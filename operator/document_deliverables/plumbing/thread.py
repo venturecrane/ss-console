@@ -5,12 +5,13 @@ from __future__ import annotations
 
 import hashlib
 import json
-import os
 import re
 from collections.abc import Callable
 from email.utils import parseaddr
 from pathlib import Path
 from typing import Any
+
+from records_contract.whole_file import whole
 
 from document_deliverables.plumbing import AFTER_CLAIM, REQUEST_DIR, THREAD_FILES, Row, Seat, ops
 
@@ -47,23 +48,6 @@ MARKED = {
     "queued": "An email marked `a request of its own` is answered by its own run, never by you.",
     "answers": "One of ours that names the email it answers did not answer the others: read it to be sure.",
 }
-
-
-def whole(path: Path, held: str | bytes) -> None:
-    """A file replaced whole or not at all, on the disk itself, name and all, before this returns: a full disk or a kill
-    never leaves half of one to be read as all of it."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(f".{path.name}.tmp")
-    with tmp.open("wb") as f:
-        f.write(held if isinstance(held, bytes) else held.encode("utf-8"))
-        f.flush()
-        os.fsync(f.fileno())
-    os.replace(tmp, path)
-    folder = os.open(path.parent, os.O_RDONLY)
-    try:
-        os.fsync(folder)
-    finally:
-        os.close(folder)
 
 
 def read_json(path: Path, none: Any) -> Any:
@@ -115,12 +99,11 @@ def still_ours(seat: Seat, home: Path) -> Row | str:
         return "not_here"
     if held_by_person(home):
         return "held_by_person"
-    got = ops.handover_row(seat, owed_id=home.name)
+    got = ops.handed_row(seat, owed_id=home.name)
     if not got["ok"]:
         return str(got["error"])
     raw, keys = got["row"], ("request_ref", "claimed_at", "matter_id")
-    supports = tuple(got.get("supports") or ())
-    return Row(owed_id=home.name, raw=raw, supports=supports, **{k: str(raw.get(k) or "") for k in keys})
+    return Row(home.name, *(str(raw.get(k) or "") for k in keys), raw=raw, supports=tuple(got.get("supports") or ()))
 
 
 def _after(home: Path) -> dict[str, Any]:
@@ -137,7 +120,7 @@ def lay(seat: Seat, home: Path, row: Row, say: Say) -> bool:
     fetched, so a slow file never hides the thread."""
     request = home / REQUEST_DIR
     _beside(request, row, say)  # first: a mailbox that cannot be read now still leaves these read
-    mail = ops.handover_mail(seat, owed_id=row.owed_id)
+    mail = ops.handed_mail(seat, owed_id=row.owed_id)
     if not mail["ok"]:
         recorded = str((row.raw.get("envelope") or {}).get("request_text") or "").strip()
         if recorded and not (request / REQUEST).exists():
@@ -203,7 +186,7 @@ def _beside(request: Path, row: Row, say: Say) -> None:
     for t in row.raw["tasks"] if "tasks" in row.supports else []:
         far = ". Your tools do not read it: " if t["matter_id"] not in (None, row.matter_id or t["matter_id"]) else ""
         far += far and ("its ready-made run does" if t["envelope"] else "this request cannot make it, so it is `left`")
-        what = t["lane"].replace("_", " ") or "what the email asks"
+        what = t["work_kind"].replace("_", " ") or "what the email asks"
         say(f"TASK {t['id']}: {what}, on matter {t['matter_id'] or 'not set yet'}{far}")
     if stop:
         say(f"The Operator's own try at this stopped at {stop}: that is about its try, not a limit on yours.")
@@ -239,8 +222,7 @@ def _say_emails(emails: list[dict[str, Any]], say: Say) -> None:
     """One line an email, oldest first, each once: its id is what an "already answered" ending names."""
     seen, marks = set[str](), set[str]()
     for m in sorted(emails, key=lambda m: str(m.get("received_at") or "")):
-        mid = str(m.get("graph_message_id") or m.get("internet_message_id") or "")
-        if not mid or mid in seen:
+        if not (mid := str(m.get("graph_message_id") or m.get("internet_message_id") or "")) or mid in seen:
             continue
         seen.add(mid)
         ours = m.get("ours")
@@ -266,8 +248,7 @@ def _fetch(seat: Seat, home: Path, emails: list[dict[str, Any]], say: Say) -> No
     rows: list[tuple[bool, str]] = []
     (home / THREAD_FILES).mkdir(parents=True, exist_ok=True)
     for gid, m in once.items():
-        files = m.get("attachments")
-        if files is None:
+        if (files := m.get("attachments")) is None:
             rows.append((False, f"{gid} | its files could not be listed"))
         names = [fitted(str(a["name"])) for a in files or []]
         for a, name in zip(files or [], names, strict=True):

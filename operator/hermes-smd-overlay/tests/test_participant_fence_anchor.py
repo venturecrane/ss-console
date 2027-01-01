@@ -22,7 +22,7 @@ from shared.turn_sources import TURN_SOURCES
 from tests.conftest import load_plugin
 
 ROOT = Path(__file__).resolve().parents[1]
-JOB = "01M4BXJ2DYY5ARPXSMG869YMCR"
+TASK = "01M4BXJ2DYY5ARPXSMG869YMCR"
 
 
 def _email_turn(session: str, message_id: str, sender: str = "alice@firm.example") -> None:
@@ -134,29 +134,29 @@ def test_an_agentmail_seat_anchors_on_the_agentmail_message(monkeypatch) -> None
 
 
 def test_a_task_wake_anchors_on_its_own_task() -> None:
-    TURN_SOURCES.note("s-wake", "webhook:handoff", f"Held: for chronology job {JOB}.")
-    assert send_anchor.turn_anchor("s-wake") == {"kind": "medchron_job", "job_id": JOB}
+    TURN_SOURCES.note("s-wake", "webhook:handoff", f"Held: for chronology task {TASK}.")
+    assert send_anchor.turn_anchor("s-wake") == {"kind": "medchron_task", "task_id": TASK}
     # A wake the model writes into a cron turn is not a wake.
-    TURN_SOURCES.note("s-not", "webhook:agentmail", f"for chronology job {JOB}.")
+    TURN_SOURCES.note("s-not", "webhook:agentmail", f"for chronology task {TASK}.")
     assert send_anchor.turn_anchor("s-not") is None
 
 
 @pytest.mark.parametrize(
     ("word", "kind"),
     [
-        ("demand", "demand_job"),
-        ("drafting", "drafting_job"),
-        ("chronology", "medchron_job"),
-        ("litigation", "litigation_job"),
+        ("demand", "demand_task"),
+        ("drafting", "drafting_task"),
+        ("chronology", "medchron_task"),
+        ("litigation", "litigation_task"),
     ],
 )
 def test_every_task_work_kind_wake_anchors_on_its_task(word: str, kind: str) -> None:
     """Every job lane, the litigation status lane (#431) included: the broker
-    resolves the job's request email and requires its From to be the job's
+    resolves the task's request email and requires its From to be the task's
     requester. FALSIFIER: drop a kind from shared.turn_sources and its wake has
     no anchor."""
-    TURN_SOURCES.note(f"s-{word}", "webhook:handoff", f"Done: for {word} job {JOB}.")
-    assert send_anchor.turn_anchor(f"s-{word}") == {"kind": kind, "job_id": JOB}
+    TURN_SOURCES.note(f"s-{word}", "webhook:handoff", f"Done: for {word} job {TASK}.")
+    assert send_anchor.turn_anchor(f"s-{word}") == {"kind": kind, "task_id": TASK}
 
 
 def test_the_address_keyed_recovery_is_gone() -> None:

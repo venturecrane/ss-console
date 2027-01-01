@@ -91,7 +91,7 @@ def stamp_raise(event: dict, append: dict, dispatch_ref: str) -> dict:
 
 
 #: The casework ledger's raises (``shared/casework_ledger.py``): a task-review
-#: proposal line, a one-time handover line, and a date-prep decision. They ride
+#: proposal line, a one-time hand-off line, and a date-prep decision. They ride
 #: the same join as a digest's raises: ``dispatch_ref`` from the send, ``n`` from
 #: the body, ``thread_ref`` stamped by the broker, never by the overlay.
 CASEWORK_RAISE_EVENTS = frozenset({"proposed", "named", "briefed"})

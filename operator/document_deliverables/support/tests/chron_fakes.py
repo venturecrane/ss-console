@@ -16,7 +16,7 @@ from typing import Any
 
 from document_deliverables.runs.ports.worker import WorkerReply, WorkTask
 
-JOB = "01HZZZZZZZZZZZZZZZZZZZZCHR"
+TASK = "01HZZZZZZZZZZZZZZZZZZZZCHR"
 TEXT = "Saguaro Valley Orthopedics. Patient Dana Whitcombe DOB 03/17/1984. Visit 03/04/2025, knee pain."
 CHRON_ID = "chron-1"
 
@@ -167,13 +167,13 @@ class ChronSeat:
         handler = getattr(self, f"op_{op}", None)
         return handler(**args) if handler else {"ok": False, "error": "no_such_op"}
 
-    def op_envelope(self, job: str) -> dict[str, Any]:
+    def op_envelope(self, task: str) -> dict[str, Any]:
         return {"ok": False, "error": "not_queued"}
 
-    def op_chron_envelope(self, job: str) -> dict[str, Any]:
-        return {"ok": True, "job": self.envelope()}
+    def op_chron_envelope(self, task: str) -> dict[str, Any]:
+        return {"ok": True, "task": self.envelope()}
 
-    def op_chron_facts(self, job: str, matter_id: str, request_ref: str, cap_usd: Any) -> dict[str, Any]:
+    def op_chron_facts(self, task: str, matter_id: str, request_ref: str, cap_usd: Any) -> dict[str, Any]:
         limits = {"cap_usd": self.cap_usd, "monthly_budget_usd": self.budget_usd, "month_cents_used": self.cents_used}
         self.facts_read += 1
         left = self.pages_left if self.facts_read == 1 or self.pages_left_later is None else self.pages_left_later
@@ -201,29 +201,29 @@ class ChronSeat:
             ]
         return {"ok": True, "files": files}
 
-    def op_chron_take(self, job: str) -> dict[str, Any]:
+    def op_chron_take(self, task: str) -> dict[str, Any]:
         return {"ok": True}
 
-    def op_chron_progress(self, job: str, marker: str, cents: int | None = None) -> dict[str, Any]:
+    def op_chron_progress(self, task: str, marker: str, cents: int | None = None) -> dict[str, Any]:
         return {"ok": True, "marker": marker}
 
     def op_client_names(self, matter_id: str) -> dict[str, Any]:
         dana = {"name": "Dana Whitcombe", "birth_date": "1984-03-17", "other_names": list(self.other_names)}
         return {"ok": True, "clients": [dana, *self.more_clients]}
 
-    def op_chron_approved(self, job: str) -> dict[str, Any]:
+    def op_chron_approved(self, task: str) -> dict[str, Any]:
         return {"ok": True, "approved_pages": self.approved}
 
-    def op_chron_release(self, job: str) -> dict[str, Any]:
+    def op_chron_release(self, task: str) -> dict[str, Any]:
         return {"ok": True}
 
-    def op_chron_end(self, job: str, code: str, cents: int | None = None) -> dict[str, Any]:
+    def op_chron_end(self, task: str, code: str, cents: int | None = None) -> dict[str, Any]:
         return {"ok": True}
 
-    def op_chron_hold_allowance(self, job: str, pages: int, left: int, over: int) -> dict[str, Any]:
+    def op_chron_hold_allowance(self, task: str, pages: int, left: int, over: int) -> dict[str, Any]:
         return {"ok": True}
 
-    def op_chron_approve_standing(self, job: str, need: int, pages: int, left: int) -> dict[str, Any]:
+    def op_chron_approve_standing(self, task: str, need: int, pages: int, left: int) -> dict[str, Any]:
         """As the seat: refused without the setting; else the approvals cover ``need`` (already so when they did)."""
         if self.overage != "proceed":
             return {"ok": False, "error": "approve_standing_refused"}
@@ -232,9 +232,9 @@ class ChronSeat:
         return {"ok": True, **({"already": True} if already else {"approved_pages": self.approved})}
 
     def op_measures(
-        self, lane: str, job: str, limits: dict[str, Any], measures: dict[str, Any] | None = None
+        self, work_kind: str, task: str, limits: dict[str, Any], measures: dict[str, Any] | None = None
     ) -> dict[str, Any]:
-        """A job's limits and measurements on its seat row (seat_calls ``op_measures``), as recorded."""
+        """A task's limits and measurements on its seat row (seat_calls ``op_measures``), as recorded."""
         return {"ok": True, "written": True}
 
     def op_pull_matter(self, matter_id: str, dest: str, cache: str = "") -> dict[str, Any]:
@@ -304,7 +304,7 @@ class ChronSeat:
         return {"ok": True, "folder_id": "fo-delivered", "file_id": file_id, "name": "Dana Whitcombe - Medical Chronology 01-02-26.docx",
                 "bytes": len(data), "sha256": hashlib.sha256(data).hexdigest()}  # fmt: skip
 
-    def op_chron_deliver(self, job: str, record: dict[str, Any], update: bool, confirm: str | None) -> dict[str, Any]:
+    def op_chron_deliver(self, task: str, record: dict[str, Any], update: bool, confirm: str | None) -> dict[str, Any]:
         if self.delivered is not None:
             return {"ok": True, "error": "already_delivered"}
         if self.deliver_refuses:

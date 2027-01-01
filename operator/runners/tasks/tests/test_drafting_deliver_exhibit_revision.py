@@ -3,7 +3,7 @@
 
 "Add pages 1 to 2 of 101 Scene Photos to Exhibit 1" changes no Word file: the revision files only a new
 version of the firm's Exhibit 1. The recorder refused any record without a draft, so the exhibit was changed
-on the matter, the job was never delivered, no reply went out, and it ended held. A revision's record may now
+on the matter, the task was never delivered, no reply went out, and it ended held. A revision's record may now
 name only new versions of delivered files (each with ``revises``); a first draft's still needs a draft.
 
 Driven against the real broker and ledger (test_drafting_deliver_by_smd.py's seat). Every name is invented.
@@ -50,7 +50,7 @@ def _seat_zone(monkeypatch, tmp_path):
 
 
 def _revision(seat) -> str:
-    """A reply in the first job's thread, queued as its revision, claimed and stopped as the workspace's
+    """A reply in the first task's thread, queued as its revision, claimed and stopped as the workspace's
     delivery stops it before recording."""
     broker, _client, work_kind, _db, queue = seat
     first = _ended(seat, "stopped")
@@ -59,14 +59,14 @@ def _revision(seat) -> str:
         {"action": "drafting_task_submit", "envelope": _envelope(REPLY, ASK)}, peer_pid=GATEWAY_PID, peer_uid=4242
     )
     assert out["accepted"] and out["mode"] == "revise", out
-    jid = out["job_id"]
+    jid = out["task_id"]
     jd = work_kind.task_dir(jid)
     jd.mkdir(parents=True)
     (queue / f"{jid}.json").replace(jd / "envelope.json")
     assert json.loads((jd / "envelope.json").read_text())["revise"]["prior_task_id"] == first
     for state, fields in (("running", {}), ("failed", {"cents": 80, "reason": "stopped_by_smd: by workrunner"})):
         broker.handle(
-            {"action": "drafting_task_record", "job_id": jid, "state": state, "fields": fields}, peer_pid=1, peer_uid=0
+            {"action": "drafting_task_record", "task_id": jid, "state": state, "fields": fields}, peer_pid=1, peer_uid=0
         )
     (jd / "daemon.json").write_text(json.dumps({"claimed": True, "state": "stopped_by_smd", "attempts": 1}))
     return jid

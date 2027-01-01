@@ -8,7 +8,7 @@ module-size ceiling; ``served_find`` re-exports every name:
 * ``prior_drafts`` and ``with_priors``: a draft of a set already on the matter.
   The Operator's own delivered draft is named, not drafted again; any other
   draft of one set HOLDS that set for SMD (``served_holds.HAND_DRAFT``), where
-  it once stopped the whole job.
+  it once stopped the whole task.
 """
 
 from __future__ import annotations
@@ -142,13 +142,13 @@ def prior_drafts(data: Path, title: str) -> dict[tuple[str, int], list[str]]:
 
 
 def with_priors(f: Any, prior: dict[tuple[str, int], list[str]], delivered: list[Any]) -> list[ServedSet]:
-    """The kept sets, each with the draft of it an earlier Operator job
+    """The kept sets, each with the draft of it an earlier Operator task
     delivered for the SAME served set (type, number and asking party) and that
     is on the matter as its only draft: named in the reply, revised from the
     delivery's thread, never drafted again (2026-11-23). Any other draft of a
     kept set (a hand "DRAFT ...", a draft for another party's set, a second
-    draft) HOLDS that set for SMD (2026-11-30; it once stopped the job,
-    ``served_prior_draft``, still the stop when every set is held). A job whose
+    draft) HOLDS that set for SMD (2026-11-30; it once stopped the task,
+    ``served_prior_draft``, still the stop when every set is held). A task whose
     every Operator set already has a delivered draft stops."""
     out = []
     for s in f.keep:
@@ -162,9 +162,9 @@ def with_priors(f: Any, prior: dict[tuple[str, int], list[str]], delivered: list
             and parties.same(d.propounding_party, s.propounding_party) and _stem(d.document) == _stem(names[0])
         ]  # fmt: skip
         if len(names) == 1 and ours:
-            out.append(replace(s, prior_draft=names[0], prior_job=ours[-1].job_id))
+            out.append(replace(s, prior_draft=names[0], prior_task=ours[-1].task_id))
             f.note(None, "prior_draft", True, f"{s.label}: the Operator's delivered draft is on the matter; named, "
-                   "not drafted", document=names[0], job=ours[-1].job_id)  # fmt: skip
+                   "not drafted", document=names[0], job=ours[-1].task_id)  # fmt: skip
             continue
         detail = f"a draft the Operator did not deliver for this set is on the matter: {' and '.join(map(repr, names))}"
         out.append(f.held(s, holds.HAND_DRAFT.format(names=", ".join(f'"{n}"' for n in names)), "served_prior_draft",

@@ -35,7 +35,7 @@ check = true
 timeout_s = 60
 """
 
-# KEYS work runs in order, each with no ceiling (the document job's shape).
+# KEYS work runs in order, each with no ceiling (the document task's shape).
 PLUGIN = """\
 from document_deliverables.runs.api import CheckVerdict, Done, Retry
 
@@ -61,18 +61,18 @@ class Harness:
         self.answers = answers
         self.runs: list[str] = []
         ports = standin_ports(tmp / "standins.db")
-        ports.worker = StandinWorker(self._job)
+        ports.worker = StandinWorker(self._task)
         assert isinstance(ports.clock, ManualClock)
         self.clock = ports.clock
         self.st = store.Store(tmp / "state.db")
         registry = Registry([tmp / "kinds"])
-        self.job_id = intake.submit(
+        self.task_id = intake.submit(
             self.st, registry, kind="limited", inputs={}, routine_id="r", reply_to=None, now=self.clock.now()
         )
         self.runner = Runner(Runtime(self.st, registry, ports, tmp), slots=1)
         self.runner.start()
 
-    def _job(self, task: WorkTask) -> WorkerReply:
+    def _task(self, task: WorkTask) -> WorkerReply:
         key = task["brief"].split()[-1]
         self.runs.append(key)
         queue = self.answers.get(key) or []
@@ -86,20 +86,20 @@ class Harness:
                 self.runner.wait_io(0.05)
             elif self.runner.idle():
                 break
-        return str(store.job(self.st.conn, self.job_id)["state"])
+        return str(store.task(self.st.conn, self.task_id)["state"])
 
     def wait_out(self, seconds: float = work.DEFER_USAGE_LIMIT_S) -> str:
         self.clock.advance(seconds)
         return self.drive()
 
     def help_codes(self) -> list[str]:
-        rows = self.st.conn.execute("SELECT stop_code FROM help_requests WHERE job_id = ?", (self.job_id,))
+        rows = self.st.conn.execute("SELECT stop_code FROM help_requests WHERE job_id = ?", (self.task_id,))
         return [r[0] for r in rows]
 
     def deferrals(self) -> int:
         return int(
             self.st.conn.execute(
-                "SELECT COUNT(*) FROM events WHERE job_id = ? AND type = 'step_deferred'", (self.job_id,)
+                "SELECT COUNT(*) FROM events WHERE job_id = ? AND type = 'step_deferred'", (self.task_id,)
             ).fetchone()[0]
         )
 

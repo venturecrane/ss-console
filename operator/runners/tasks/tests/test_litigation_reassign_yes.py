@@ -1,6 +1,6 @@
 """An administrator asks to move a colleague's cases, reads the list, and answers (2026-12-28), end to end at $0.
 
-The real broker, the real runner and the real lane report; only the firm's Smokeball (``reassign_testkit.Vendor``) and
+The real broker, the real runner and the real kind report; only the firm's Smokeball (``reassign_testkit.Vendor``) and
 its mailbox are stood in for. ``Firm.ask`` passes what the agent passes: the values it read, each with the person's own
 words. Every name, number, id and address here is invented."""
 
@@ -79,7 +79,7 @@ def world() -> dict[str, Any]:
 
 class Firm:
     def __init__(self, seat: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-        self.broker, self.lane, self.db = seat
+        self.broker, self.work_kind, self.db = seat
         self.dir, self.n = tmp_path, 0
         w = world()
         self.vendor = Book(w, staff=w["staff"])
@@ -118,28 +118,28 @@ class Firm:
         return self.call("staff_reassign_submit", requester=sender, message_ref=ref, request_text=text,
                          asked={"when": "now", **asked})  # fmt: skip
 
-    def run(self, job: str) -> dict[str, Any]:
-        """The queued job as the daemon runs it, and its verdict through the lane's own report."""
-        jd = self.lane.task_dir(job)
+    def run(self, task: str) -> dict[str, Any]:
+        """The queued task as the daemon runs it, and its verdict through the kind's own report."""
+        jd = self.work_kind.task_dir(task)
         jd.mkdir(parents=True, exist_ok=True)
-        (self.lane.queue_dir / f"{job}.json").replace(jd / "envelope.json")
-        self.lane._write_job(job)
+        (self.work_kind.queue_dir / f"{task}.json").replace(jd / "envelope.json")
+        self.work_kind._write_task(task)
         self.broker.handle(
-            {"action": "litigation_task_record", "job_id": job, "state": "running", "fields": {}},
+            {"action": "litigation_task_record", "task_id": task, "state": "running", "fields": {}},
             peer_pid=1,
             peer_uid=0,
         )
-        out = json.loads(task_run(jd, Path(self.lane.inputs_dir), self.vendor).run().to_json())
+        out = json.loads(task_run(jd, Path(self.work_kind.inputs_dir), self.vendor).run().to_json())
         (jd / "verdict.json").write_text(json.dumps(out))
-        self.lane._report(job, 0, json.dumps(out))
+        self.work_kind._report(task, 0, json.dumps(out))
         return out
 
     def list_for(self, text: str, asked: dict[str, Any], sender: str = ADMIN) -> str:
-        """Ask, run the first job, and read the email that came back."""
+        """Ask, run the first task, and read the email that came back."""
         got = self.ask(text, asked, sender)
         assert got["accepted"] is True, got
-        self.run(got["job_id"])
-        self.first = got["job_id"]
+        self.run(got["task_id"])
+        self.first = got["task_id"]
         return self.said()
 
     def said(self) -> str:
@@ -177,8 +177,8 @@ class Firm:
     def no(self, email: str) -> dict[str, Any]:
         return self.call("act_decline", proposal_id=tag(email), declined_by=ADMIN, source_ref=self.mail(ADMIN))
 
-    def job(self, job: str) -> dict[str, Any]:
-        return self.broker.litigation._db.read(job)
+    def task(self, task: str) -> dict[str, Any]:
+        return self.broker.litigation._db.read(task)
 
 
 def tag(email: str) -> str:
@@ -225,12 +225,12 @@ def test_the_lopez_matter_is_left_alone_and_nothing_moves_before_a_yes(firm: Fir
         f"[act {tag(email)}] Move the 3 cases listed above and the 1 calendar event counted above from Pat Doe to "
         "Dana Roe. Should I go ahead?"
     )
-    assert firm.job(firm.first)["state"] == "held"
-    assert "wake" not in firm.lane._daemon_state(firm.first)  # no turn is woken to write a second email
+    assert firm.task(firm.first)["state"] == "held"
+    assert "wake" not in firm.work_kind._daemon_state(firm.first)  # no turn is woken to write a second email
 
     second = firm.yes(email)
-    assert firm.job(firm.first)["close_reason"] == litigation_asks.ENDED["approved"]
-    out = firm.run(second["job_id"])
+    assert firm.task(firm.first)["close_reason"] == litigation_asks.ENDED["approved"]
+    out = firm.run(second["task_id"])
     assert out["verdict"] == "delivered" and out["counts"]["cases_moved"] == 3
     assert [assisting(firm.vendor, mid(n)) for n in (1, 2, 3, 4)] == [DANA, PAT, DANA, DANA]
     assert assignees(firm.vendor, tid(2)) == [PAT] and firm.vendor.w["events"][eid(2)]["attendees"] == [{"id": PAT}]
@@ -244,7 +244,7 @@ def test_litigation_files_with_one_left_by_number(firm: Firm) -> None:
     assert "(1): 941740\n\n" in email
     assert '935993, because the request says "leave 935993 with pat"' in email
     assert "litigation cases.\n\nTheir other cases, which stay where they are (2):\n2: not in litigation\n\n" in email
-    firm.run(firm.yes(email)["job_id"])
+    firm.run(firm.yes(email)["task_id"])
     assert [assisting(firm.vendor, mid(n)) for n in (1, 2, 3, 4)] == [PAT, PAT, PAT, DANA]
 
 
@@ -292,7 +292,7 @@ def test_two_colleagues_and_a_phrase_that_may_mean_one_attorney(firm: Firm) -> N
         "1: the responsible attorney is Carl Senior\n2: not in litigation\n\n"
     ) in narrow
     assert firm.vendor.writes == []
-    firm.run(firm.yes(narrow)["job_id"])
+    firm.run(firm.yes(narrow)["task_id"])
     now = [assisting(firm.vendor, mid(n)) for n in (1, 2, 3, 4, 6)]
     assert now == [PAT, WEN, DANA, DANA, PAT]
 
@@ -316,7 +316,7 @@ def test_a_case_to_keep_to_that_fits_two_moves_nothing_and_says_so(firm: Firm) -
         "pending cases: 935993, 941740."
     )
     assert firm.vendor.writes == [] and firm.pages == []
-    assert firm.job(firm.first)["close_reason"] == litigation_asks.ENDED["told"]
+    assert firm.task(firm.first)["close_reason"] == litigation_asks.ENDED["told"]
 
 
 # ---- between the list and the yes ------------------------------------------------------------
@@ -326,7 +326,7 @@ def test_a_case_that_joins_pat_after_the_list_does_not_move(firm: Firm) -> None:
     email = firm.list_for(MOVE_ALL, ALL)
     firm.vendor.w["matters"][mid(8)] = ({"id": mid(8), "number": "3000", "personResponsibleStaffId": ED1,
                                          "personAssistingStaffId": PAT}, {}, [])  # fmt: skip
-    out = firm.run(firm.yes(email)["job_id"])
+    out = firm.run(firm.yes(email)["task_id"])
     assert out["counts"]["cases_moved"] == 4 and out["counts"]["cases_since"] == 1
     assert assisting(firm.vendor, mid(8)) == PAT
 
@@ -334,7 +334,7 @@ def test_a_case_that_joins_pat_after_the_list_does_not_move(firm: Firm) -> None:
 def test_a_row_changed_between_the_list_and_the_yes_changes_nothing_that_moves(firm: Firm) -> None:
     email = firm.list_for(LOPEZ, LOPEZ_ASKED)
     conn = firm.broker.litigation._db._connect()
-    row = firm.job(firm.first)
+    row = firm.task(firm.first)
     plan = json.loads(row["plan_json"])
     plan["cases"].append({"id": mid(2), "number": "2305"})
     spec = {**json.loads(row["reassign_json"]), "leave": []}
@@ -342,7 +342,7 @@ def test_a_row_changed_between_the_list_and_the_yes_changes_nothing_that_moves(f
                  (json.dumps(plan), json.dumps(spec), firm.first))  # fmt: skip
     conn.commit()
     conn.close()
-    firm.run(firm.yes(email)["job_id"])
+    firm.run(firm.yes(email)["task_id"])
     assert assisting(firm.vendor, mid(2)) == PAT and assisting(firm.vendor, mid(1)) == DANA
 
 
@@ -364,7 +364,7 @@ def test_a_yes_whose_move_was_refused_is_never_recorded_as_done(firm: Firm) -> N
     email = firm.list_for(LOPEZ, LOPEZ_ASKED)
     for said in ("done", "unknown"):
         assert firm.commit(email, firm.claim(email), said) == "not_done"
-        assert litigation_asks.is_open(firm.held(email)) and firm.job(firm.first)["state"] == "held"
+        assert litigation_asks.is_open(firm.held(email)) and firm.task(firm.first)["state"] == "held"
     assert firm.yes(email)["accepted"] is True
 
 
@@ -373,7 +373,7 @@ def test_a_yes_said_twice_queues_one_move(firm: Firm) -> None:
     first = firm.yes(email)
     again = firm.call("staff_reassign_go", requester=ADMIN, message_ref=firm.mail(ADMIN), request_text="Yes",
                       list=firm.broker.establishment.pending.get(tag(email))["payload"]["list"])  # fmt: skip
-    assert again["job_id"] == first["job_id"]
+    assert again["task_id"] == first["task_id"]
 
 
 # ---- every answer but a yes ------------------------------------------------------------------
@@ -382,7 +382,7 @@ def test_a_yes_said_twice_queues_one_move(firm: Firm) -> None:
 def test_a_no_closes_it_and_moves_nothing(firm: Firm) -> None:
     email = firm.list_for(MOVE_ALL, ALL)
     assert firm.no(email)["ok"] is True
-    row = firm.job(firm.first)
+    row = firm.task(firm.first)
     assert row["state"] == "failed" and row["close_reason"] == litigation_asks.ENDED["declined"]
     late = firm.call("staff_reassign_go", requester=ADMIN, message_ref=firm.mail(ADMIN), request_text="Yes",
                      list=firm.broker.establishment.pending.get(tag(email))["payload"]["list"])  # fmt: skip
@@ -395,7 +395,7 @@ def test_no_answer_in_time_closes_it_and_moves_nothing(firm: Firm, monkeypatch: 
     for module in (litigation_asks, pending_rule_store):
         monkeypatch.setattr(module.time, "time", lambda: now)
     firm.call("establish_pending", sender=ADMIN, for_administrator=True)
-    row = firm.job(firm.first)
+    row = firm.task(firm.first)
     assert row["state"] == "failed" and row["close_reason"] == litigation_asks.ENDED["no_answer"]
     assert firm.vendor.writes == [] and firm.pages == []
 
@@ -412,7 +412,7 @@ def test_a_yes_that_changes_the_list_makes_a_new_list_with_the_change(firm: Firm
     assert '2291, because the request says "leave 2291 with her"' in new
     # The first list is over: only the new one can be said yes to.
     assert firm.yes(email)["accepted"] is False
-    firm.run(firm.yes(new)["job_id"])
+    firm.run(firm.yes(new)["task_id"])
     assert [assisting(firm.vendor, mid(n)) for n in (1, 2, 3, 4)] == [PAT, PAT, DANA, DANA]
 
 
@@ -420,7 +420,7 @@ def test_a_second_request_for_the_same_person_replaces_the_list_that_waits(firm:
     first = firm.list_for(MOVE_ALL, ALL)
     old = firm.first
     second = firm.list_for(LOPEZ, LOPEZ_ASKED, SECOND)
-    assert firm.job(old)["close_reason"] == litigation_asks.ENDED["replaced"]
+    assert firm.task(old)["close_reason"] == litigation_asks.ENDED["replaced"]
     assert firm.yes(first)["accepted"] is False and firm.yes(second)["accepted"] is True
 
 
@@ -432,12 +432,12 @@ def test_a_list_too_long_to_show_whole_is_not_asked_about(firm: Firm, monkeypatc
     email = firm.list_for(MOVE_ALL, ALL)
     assert email.startswith("Nothing was changed. The list of 4 cases that would move from Pat Doe to Dana Roe is too")
     assert "[act" not in email and firm.broker.establishment.pending.open_for(ADMIN, True) == []
-    assert firm.job(firm.first)["state"] == "failed"
+    assert firm.task(firm.first)["state"] == "failed"
 
 
 def test_a_list_that_did_not_go_leaves_no_question_open_and_pages_smd(firm: Firm) -> None:
     got = firm.ask(MOVE_ALL, ALL)
     firm.box.post_status = 503
-    firm.run(got["job_id"])
-    assert firm.pages == ["job_stopped"] and firm.job(got["job_id"])["ask_id"] is None
+    firm.run(got["task_id"])
+    assert firm.pages == ["task_stopped"] and firm.task(got["task_id"])["ask_id"] is None
     assert firm.broker.establishment.pending.open_for(ADMIN, True) == []

@@ -26,12 +26,12 @@ from tasks.seat import SeatError, SshSeat
 from tasks.seat_env import SOCKET_ENV, seat_token
 from tasks.workspace_seat import SeatPaused, WorkspaceSeat
 
-from document_deliverables.plumbing import OPS, reads
+from bin.lib.seat_names import known_fields, said_to
+from document_deliverables.plumbing import OPS, Answer, reads
 from document_deliverables.plumbing.reads import SeatUnreachable
 from document_deliverables.plumbing.scripts import PROGRAMS
 from document_deliverables.plumbing.thread import ROW_ID
 
-Answer = dict[str, Any]
 MARK, WAIT_S = "@@SEAT@@", 900
 TRIES, PAUSE_S = 3, 10.0
 PUT_S = 120.0  # each read or write of a file's put may wait this long
@@ -65,7 +65,7 @@ def _said(done: subprocess.CompletedProcess[bytes]) -> Answer:
         raise SeatUnreachable("half an answer from the seat") from exc
     if not isinstance(got, dict) or got.get("error") in ("broker_unreachable", "row_broker_unreachable"):
         raise SeatUnreachable("no answer from the broker")
-    return got
+    return dict(known_fields(got))
 
 
 def open_seat(seat_app: str, repo: Path, home: Path) -> RealSeat:
@@ -125,8 +125,7 @@ class RealSeat:
         if way == "record":
             return self._record(name, held.get("record", held))
         if way == "broker":
-            held |= {"reclaim": "reclaim"} if held.get("reclaim") else {}
-            asked = [v for k, v in held.items() if v or k != "reclaim"]
+            asked = [k if k == "reclaim" else v for k, v in held.items() if v or k != "reclaim"]
             asked += asked.pop() if "tasks" in held else []
             return self.broker(name, *asked) if all(asked) else {"ok": False, "error": "bad_ref"}
         if way == "write":
@@ -182,7 +181,7 @@ class RealSeat:
 
     def _record(self, verb: str, record: Answer) -> Answer:
         path = f"/tmp/workrunner-handover-{verb}-{record.get('owed_id', 'all')}.json"
-        with self._placed(path, json.dumps(record).encode()) as placed:
+        with self._placed(path, json.dumps(said_to(verb, record)).encode()) as placed:
             return self.broker(verb, path) if placed else {"ok": False, "error": "record_not_placed"}
 
     def _write(self, name: str, held: Answer) -> Answer:
@@ -204,10 +203,8 @@ class RealSeat:
             raise SeatUnreachable("nothing placed")
         try:
             begun = writer.connector(PROGRAMS[f"begin_{name}"], *(v for k, v in held.items() if k != "path"), sha256)
-        except SeatPaused:
-            raise
-        except CAUGHT:
-            if version:  # its begin only looks, and asks for an address
+        except CAUGHT as exc:
+            if version and not isinstance(exc, SeatPaused):  # its begin only looks, and asks for an address
                 return {"ok": False, "error": "version_refused"}
             raise
         if not begun.get("ok"):

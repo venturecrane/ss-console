@@ -195,11 +195,11 @@ def test_every_save_of_a_paused_seat_is_refused_and_nothing_is_sent(
     assert here.writes() == stored == [] and len(here.done) == 1  # a write is asked once
 
 
-# -- the job runner's own three calls ----------------------------------------------------------------------------------
+# -- the runner's own three calls ----------------------------------------------------------------------------------
 
 
 @levels
-def test_the_job_runners_own_writes_see_a_paused_seat_and_never_an_empty_answer(here: Here, level: str) -> None:
+def test_the_task_runners_own_writes_see_a_paused_seat_and_never_an_empty_answer(here: Here, level: str) -> None:
     here.stop(level)
     seat = WorkspaceSeat(SLUG, probe=__file__)
     asks: list[Callable[[], object]] = [
@@ -214,7 +214,7 @@ def test_the_job_runners_own_writes_see_a_paused_seat_and_never_an_empty_answer(
     assert here.writes() == []
 
 
-def test_the_job_runners_reads_go_on_while_paused(here: Here) -> None:
+def test_the_task_runners_reads_go_on_while_paused(here: Here) -> None:
     here.stop("HARD_STOP")
     assert WorkspaceSeat(SLUG, probe=__file__).client.get(f"/matters/{M}") == {"id": "made-1", "value": []}
 

@@ -7,7 +7,7 @@
 # root-owned 0750 by the entrypoint so the tasks uid can read its
 # falsifier and never rewrite it. The runner's own icd_tables stage therefore
 # cannot fetch on a seat (PermissionError), and a vault without icd/ failed
-# every job at that stage until someone uploaded the tables by hand. The
+# every task at that stage until someone uploaded the tables by hand. The
 # seat tree is pre-seeded read-only by the vault; only a laptop install
 # (install_root == data_root) fetches for itself. This script is the
 # console-side half of that: the runner's own `icd_fetch.vendor()` — the same

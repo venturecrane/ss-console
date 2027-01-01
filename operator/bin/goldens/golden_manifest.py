@@ -11,7 +11,7 @@ is the one that changed.
 
     python3 bin/goldens/golden_manifest.py <operator dir>
 
-Run with the jobs runner's interpreter (the harness imports the runner). A
+Run with the task runner's interpreter (the harness imports the runner). A
 module the tree does not have yet is left out (nothing to lose).
 """
 
@@ -59,7 +59,7 @@ NORMALISERS: dict[str, tuple[str, ...]] = {
 DECISIONS = "hermes-smd-overlay/tests/decisions"
 FROZEN = ("recorder.py", "census.py", "tables.py", "cases.py", "drive.py", "replay.py")
 #: The reader family's instrument (wave 5), under ``operator/``: frozen the same
-#: way for the PRs that move every lane onto one reader, one downloader and one
+#: way for the PRs that move every kind of work onto one reader, one downloader and one
 #: page store (``reader_frozen.<name>``). A changed fixture, recorder, entry
 #: point or census is a changed normaliser, named in
 #: ``allowed-instrument-changes.json``.
@@ -108,9 +108,9 @@ def _load() -> dict[str, Any]:
 
         out["goldens_kit"] = goldens_kit
     with contextlib.suppress(ImportError):
-        import test_lane_goldens
+        import test_work_kind_goldens
 
-        out["test_lane_goldens"] = test_lane_goldens
+        out["test_lane_goldens"] = test_work_kind_goldens
     with contextlib.suppress(ImportError):
         import test_paid_call_goldens
 
@@ -236,7 +236,7 @@ def cases() -> dict[str, list[str]]:
             out[key] = sorted("/".join(c) if isinstance(c, tuple) else str(c) for c in getattr(m, attr))
     ledgers = _module("ledger_golden_kit")
     if ledgers is not None:
-        kinds = getattr(ledgers, "WORK_KINDS", None) or ledgers.LANES  # the merge-base's copy may say the old name
+        kinds = getattr(ledgers, "WORK_KINDS", None) or ledgers.WORK_KINDS  # the merge-base's copy may say the old name
         out["ledgers.lanes"] = sorted(kinds)
     out.update(decision_cases())
     return out

@@ -1,6 +1,6 @@
 """A litigation status list as a $0 DRY SITTING (document_deliverables/support/dry_sitting.py), end to end: the work
-runner's own sitting (litigation_sitting.py) and the jobs runner's own job (``jobs litigate``), against the
-REAL broker and the REAL lane on the seat side, with no seat write of any kind and no model call.
+runner's own sitting (litigation_sitting.py) and the task runner's own task (``tasks litigate``), against the
+REAL broker and the REAL kind on the seat side, with no seat write of any kind and no model call.
 
 The seat underneath answers reads only (``_ReadOnlySeat``: any write it is asked raises, so a write that got
 past the dry seat fails the test); the child runs in this process under the environment the sitting gives it
@@ -9,8 +9,8 @@ litigation testkit's tenant underneath the dry seat backend.
 
 * with the saved reads of a past run of the list, the sitting reaches the dry filing: the workbooks are kept in
   ``<out>/filed/`` and read back from there, the delivery is the dry answer, and the ledger row never moved;
-* with none, every read gets the reply that says nothing and the job holds on its own gates;
-* the workspace's real lane data is copied, never written; no network is opened.
+* with none, every read gets the reply that says nothing and the task holds on its own gates;
+* the workspace's real kind data is copied, never written; no network is opened.
 
 Every name, id and value here is invented."""
 
@@ -32,7 +32,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 
 import datetime as dt
 
-from litigation_testkit import LIBRARY, M1, LitSeat, ScriptedLit, make_inputs, make_job, matter_docs
+from litigation_testkit import LIBRARY, M1, LitSeat, ScriptedLit, make_inputs, make_task, matter_docs
 from workspace_broker.tests import test_litigation_verbs as lv
 from test_litigation_workspace import seat, _waiting  # noqa: F401 - pytest finds the imported fixture by name
 
@@ -47,6 +47,7 @@ from tasks.matter import store as page_store
 from tasks.paid import session as paid_session
 from document_deliverables.support import dry_sitting
 from document_deliverables.support import litigation_sitting as ls
+from document_deliverables.support.seat_litigation import inputs_known
 
 #: The seat's read-only ops a dry sitting may ask of it.
 READS = {"envelope", "litigation_envelope", "litigation_inputs", "litigation_textcache", "litigation_state"}
@@ -55,27 +56,29 @@ READS = {"envelope", "litigation_envelope", "litigation_inputs", "litigation_tex
 class _ReadOnlySeat:
     """The seat's side for reads, answered by the seat's own commands in-process; any other op raises."""
 
-    def __init__(self, lane: Any) -> None:
-        self.lane, self.calls = lane, []
+    def __init__(self, work_kind: Any) -> None:
+        self.work_kind, self.calls = work_kind, []
         self.probe = "/nonexistent/seat-probe.sh"
         self.layout = {"TASKS_PYTHON": "/opt/tasks/bin/python"}
 
     def __call__(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
         self.calls.append(op)
         if op.endswith("envelope") and op != "litigation_envelope":
-            return {"ok": False, "error": "not_queued"}  # every other lane's queue: not this job
+            return {"ok": False, "error": "not_queued"}  # every other kind's queue: not this task
         if op not in READS:
             raise AssertionError(f"a write reached the seat: {op}")
-        task, by, dry = args.get("job", ""), "workrunner", bool(args.get("dry"))
+        task, by, dry = args.get("task", ""), "workrunner", bool(args.get("dry"))
         if op == "litigation_envelope":
-            return {"ok": True, "job": json.loads((self.lane.queue / f"{task}.json").read_text())}
+            return {"ok": True, "task": json.loads((self.work_kind.queue / f"{task}.json").read_text())}
         try:
             if op == "litigation_inputs":
-                return wj.inputs(self.lane, task, by=by, with_state=bool(args.get("with_state")), dry=dry)
+                return inputs_known(
+                    wj.inputs(self.work_kind, task, by=by, with_state=bool(args.get("with_state")), dry=dry)
+                )
             if op == "litigation_state":
-                return wj.state(self.lane, task, by=by, dry=dry)
+                return wj.state(self.work_kind, task, by=by, dry=dry)
             with open(args["dest"], "wb") as out:
-                return {"ok": True, "files": wj.textcache(self.lane, task, by=by, out=out, dry=dry)}
+                return {"ok": True, "files": wj.textcache(self.work_kind, task, by=by, out=out, dry=dry)}
         except wj.Refused as exc:
             return {"ok": False, "error": "refused", "why": str(exc)}
 
@@ -108,7 +111,7 @@ def no_network(monkeypatch: pytest.MonkeyPatch) -> list[object]:
 
 
 def _child(tenant: LitSeat, pricing: Path, out: Path, monkeypatch, seen: dict[str, str]) -> Any:
-    """``jobs litigate`` run in this process under the environment the dry sitting gives the child: its seat
+    """``tasks litigate`` run in this process under the environment the dry sitting gives the child: its seat
     the REAL dry backend (opened by ``open_seat`` from that environment) over the tenant, its model client the
     one the environment names."""
     import anthropic
@@ -140,7 +143,7 @@ def _past_run(tmp_path: Path, pricing: Path) -> Path:
     home = tmp_path / "past-home"
     (tmp_path / "pricing.json").write_text(pricing.read_text())
     r = LitigationRun(
-        make_job(home / ls.JOB),
+        make_task(home / ls.TASK),
         inputs_dir=str(make_inputs(tmp_path / "past-inputs")),
         pricing=str(tmp_path / "pricing.json"),
         state_dir=tmp_path / "past-state",
@@ -160,7 +163,7 @@ def _tree(root: Path) -> dict[str, str]:
 
 
 def _real_data(tmp_path: Path) -> Path:
-    """The workspace's own lane data, seeded as a workspace keeps it."""
+    """The workspace's own kind data, seeded as a workspace keeps it."""
     data = tmp_path / "workspace" / ls.DATA
     sd = data / "litigation" / "state"
     sd.mkdir(parents=True)
@@ -198,8 +201,8 @@ def _sit(seat, tmp_path, monkeypatch, pricing_path, answers: Path | None) -> tup
 def _with_run(run: Any) -> Any:
     real = ls.run_child
 
-    def run_child(home, jd, job_id, probe, timeout_s, _run, doors=None):
-        return real(home, jd, job_id, probe, timeout_s, run, doors)
+    def run_child(home, jd, task_id, probe, timeout_s, _run, doors=None):
+        return real(home, jd, task_id, probe, timeout_s, run, doors)
 
     return run_child
 
@@ -235,7 +238,7 @@ def test_a_dry_read_of_a_task_never_taken_is_refused_to_anyone_but_the_workspace
     _broker, work_kind, _db = seat
     jid = _waiting(seat)
     with pytest.raises(wj.Refused):
-        wj.inputs(work_kind, jid, by="workrunner")  # without --dry a job not taken is never read
+        wj.inputs(work_kind, jid, by="workrunner")  # without --dry a task not taken is never read
     assert wj.inputs(work_kind, jid, by="workrunner", dry=True)["ok"] is True
     with pytest.raises(wj.Refused):
         wj.inputs(work_kind, jid, by="somebody-else", dry=True)

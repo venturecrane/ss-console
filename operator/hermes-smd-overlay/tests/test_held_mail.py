@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from shared import msgraph_held, msgraph_poller, msgraph_replay, no_reply_handover
+from shared import msgraph_held, msgraph_poller, msgraph_replay, no_reply_handed
 from shared import request_cards as rc
 from shared import request_index as ri
 from shared.audit_contract import CREATE_TABLE_SQL
@@ -260,7 +260,7 @@ def test_the_five_minutes_start_at_the_gateways_first_answer_after_a_boot(seat) 
 
 
 def test_the_alarm_is_posted_to_the_console_and_never_handed_over(seat, monkeypatch) -> None:
-    """Handed over, the workspace would answer an email the poller may yet deliver."""
+    """Handed, the workspace would answer an email the poller may yet deliver."""
     handed = []
     monkeypatch.setattr(
         "shared.smd_owed.hand_over_no_reply", lambda ref, **_kw: handed.append(ref) is None
@@ -409,7 +409,7 @@ def test_a_held_email_that_leaves_the_mailbox_is_said_not_forgotten(seat) -> Non
 def test_the_no_reply_check_owns_a_listed_email_after_half_an_hour_or_at_once_when_lost() -> None:
     def due(minutes: float, lost: float | None = None) -> bool:
         listed = (NOW - timedelta(minutes=minutes)).timestamp()
-        return no_reply_handover.due({"received_at": listed, "turn_lost_at": lost}, NOW)
+        return no_reply_handed.due({"received_at": listed, "turn_lost_at": lost}, NOW)
 
     assert not due(29) and due(30) and due(1, lost=NOW.timestamp())
 

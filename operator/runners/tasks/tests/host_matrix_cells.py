@@ -1,5 +1,5 @@
 """One host matrix cell: build a seat, run the cell's steps through the real
-lane, and record what every step left behind (``host_matrix_kit.py`` says
+kind of work, and record what every step left behind (``host_matrix_kit.py`` says
 what is recorded and why)."""
 
 from __future__ import annotations
@@ -31,12 +31,15 @@ from host_matrix_kit import (
     seed_random,
     serve,
 )
-from host_matrix_lanes import KITS, WorkKindKit, break_settings, remove
+from host_matrix_work_kinds import KITS, WorkKindKit, break_settings, remove
 from host_matrix_normal import Normal, fixed_root, readers
 
-#: Every cell the matrix runs: lane x ending, less the declared not-applicable.
+#: Every cell the matrix runs: kind of work x ending, less the declared not-applicable.
 CELLS = tuple(
-    f"{lane}/{ending}" for lane in WORK_KINDS for ending in ENDINGS if f"{lane}/{ending}" not in NOT_APPLICABLE
+    f"{work_kind}/{ending}"
+    for work_kind in WORK_KINDS
+    for ending in ENDINGS
+    if f"{work_kind}/{ending}" not in NOT_APPLICABLE
 )
 #: The endings a verdict-returning child stands for.
 VERDICT_ENDINGS = (
@@ -65,11 +68,11 @@ class _Lines(logging.Handler):
 
 
 class Run:
-    """The seat, the lane and the recorder for one cell."""
+    """The seat, the kind of work and the recorder for one cell."""
 
-    def __init__(self, tmp_path: Path, mp: Any, lane_name: str, ending: str) -> None:
-        self.lane_name, self.ending = lane_name, ending
-        self.kit: WorkKindKit = KITS[lane_name]
+    def __init__(self, tmp_path: Path, mp: Any, work_kind_name: str, ending: str) -> None:
+        self.work_kind_name, self.ending = work_kind_name, ending
+        self.kit: WorkKindKit = KITS[work_kind_name]
         # A resolved root of the same length on every machine (fixed_root says why).
         self.sock_dir = fixed_root()
         self.seat = Seat(root=self.sock_dir / "seat", sock_dir=self.sock_dir)
@@ -79,8 +82,8 @@ class Run:
         self.norm = Normal([tmp_path, self.sock_dir], secret_names())
         self.marks = {"wire": 0, "posts": 0, "launches": 0, "audit": 0, "log": 0}
         self.handler = _Lines()
-        self.lane: Any = None
-        self.job_id = ""
+        self.work_kind: Any = None
+        self.task_id = ""
 
     # -- the seat -------------------------------------------------------------
     def setup(self) -> None:
@@ -88,8 +91,8 @@ class Run:
 
         seat, mp = self.seat, self.mp
         seat.run_dir.mkdir(parents=True)
-        for lane in work_kinds.QUEUED_KINDS:
-            (seat.run_dir / work_kinds.KIND_QUEUE_DIR[lane]).mkdir()
+        for work_kind in work_kinds.QUEUED_KINDS:
+            (seat.run_dir / work_kinds.KIND_QUEUE_DIR[work_kind]).mkdir()
         cg = seat.root / "cgroup"
         cg.mkdir()
         (cg / "cgroup.controllers").write_text("cpu memory pids\n")
@@ -114,7 +117,8 @@ class Run:
             mp.setenv(k, v)
         if self.ending != "lane_unproven":
             keys = sorted(
-                {work_kind_proof.work_kind_key(lane, {}) for lane in work_kinds.QUEUED_KINDS} | self._own_key()
+                {work_kind_proof.work_kind_key(work_kind, {}) for work_kind in work_kinds.QUEUED_KINDS}
+                | self._own_key()
             )
             (seat.run_dir / work_kind_proof.AUTHORED_NAME).write_text(
                 "lanes:\n" + "".join(f"  {k}: {{verify_id: vfy_01KTJ0BX0000000000000000AA}}\n" for k in keys)
@@ -125,9 +129,9 @@ class Run:
     def _own_key(self) -> set[str]:
         from tasks import work_kind_proof
 
-        if self.lane_name == "library_setup":
+        if self.work_kind_name == "library_setup":
             return {f"{work_kind_proof.SKILLS['drafting']}.{work_kind_proof.LIBRARY_SETUP_CLASS}"}
-        if self.lane_name == "drafting":
+        if self.work_kind_name == "drafting":
             return {f"{work_kind_proof.SKILLS['drafting']}.mediation_brief"}
         return set()
 
@@ -146,13 +150,13 @@ class Run:
             child_uid=None,
             clock=self.seat.clock,
         )
-        lane = self.kit.module().build_work_kind(d)
-        lane.clock = self.seat.clock
-        lane.child_uid = None
-        lane.drain_seconds = 0.0
-        lane.heartbeat_seconds = 3600.0
-        self.lane = lane
-        return lane
+        work_kind = self.kit.module().build_work_kind(d)
+        work_kind.clock = self.seat.clock
+        work_kind.child_uid = None
+        work_kind.drain_seconds = 0.0
+        work_kind.heartbeat_seconds = 3600.0
+        self.work_kind = work_kind
+        return work_kind
 
     # -- recording --------------------------------------------------------------
     def _audit(self) -> list[dict[str, Any]]:
@@ -177,7 +181,7 @@ class Run:
         self.marks[key] = len(rows)
         return out
 
-    def _jobs(self) -> tuple[dict[str, Any], dict[str, str]]:
+    def _tasks(self) -> tuple[dict[str, Any], dict[str, str]]:
         daemon: dict[str, Any] = {}
         files: dict[str, str] = {}
         # A folder of tasks under either of its names (jobs, tasks): the release before this one is measured too.
@@ -206,7 +210,7 @@ class Run:
         }
 
     def snap(self, step: str, result: Any) -> None:
-        daemon, files = self._jobs()
+        daemon, files = self._tasks()
         launches = self._since("launches", self.launches.rows)
         children = [{**c, "env": self.norm.env(c["env"])} for c in launches]
         self.steps.append(
@@ -233,12 +237,12 @@ class Run:
 
     # -- steps ---------------------------------------------------------------------------
     def tick(self, label: str = "tick") -> None:
-        self.snap(label, self.lane.tick())
+        self.snap(label, self.work_kind.tick())
 
     def submit(self) -> str:
-        self.job_id = self.kit.submit(self.broker, self.seat)
+        self.task_id = self.kit.submit(self.broker, self.seat)
         self.snap("submit", "queued")
-        return self.job_id
+        return self.task_id
 
     def advance(self, seconds: float) -> None:
         self.seat.now["t"] += seconds
@@ -277,7 +281,9 @@ def _stopped_queued(r: Run) -> None:
     from tasks import smd_stop
 
     jid = r.submit()
-    smd_stop.stop_queued(r.lane.queue, r.lane.task_dir(jid), by="smd@example.test", why="matrix stop", at=CLOCK)
+    smd_stop.stop_queued(
+        r.work_kind.queue, r.work_kind.task_dir(jid), by="smd@example.test", why="matrix stop", at=CLOCK
+    )
     r.snap("smd stop (queued)", "stopped")
     r.tick("sweep")
     r.tick("idle")
@@ -286,9 +292,9 @@ def _stopped_queued(r: Run) -> None:
 def _machine_stop(r: Run) -> None:
     r.submit()
     # The Machine stops once the child is under way (host_matrix_child writes the mark).
-    r.lane.stopping = machine_stopping(r.lane)
+    r.work_kind.stopping = machine_stopping(r.work_kind)
     r.tick("run, Machine stopping")
-    r.lane.stopping = lambda: False
+    r.work_kind.stopping = lambda: False
     r.launches.ending = "delivered"
     r.tick("next boot")
     r.tick("wake")
@@ -348,10 +354,10 @@ def _resume_failed(r: Run) -> None:
     r.launches.ending = "failed"
     jid = r.submit()
     r.tick("run")
-    req: dict[str, Any] = {"action": f"{r.kit.verbs}_task_resume", "job_id": jid, "reason": "the matrix fixed it"}
-    if r.lane_name == "drafting":
+    req: dict[str, Any] = {"action": f"{r.kit.verbs}_task_resume", "task_id": jid, "reason": "the matrix fixed it"}
+    if r.work_kind_name == "drafting":
         req["by"] = "matrix"  # a drafting resume names who at SMD took it
-    if r.lane_name == "medchron":
+    if r.work_kind_name == "medchron":
         req["redo"] = []  # the chronology's resume names the stages it reopens
     reply = BrokerClient(str(r.seat.socket_path))._request(req)
     r.snap("resume requested", reply.get("ok"))
@@ -365,8 +371,8 @@ def _work_kind_unproven(r: Run) -> None:
 
     r.submit()
     r.tick("unproven")
-    env = json.loads((r.lane.queue / f"{r.job_id}.json").read_text(encoding="utf-8"))
-    key = work_kind_proof.work_kind_key(r.lane.WORK_KIND, env)
+    env = json.loads((r.work_kind.queue / f"{r.task_id}.json").read_text(encoding="utf-8"))
+    key = work_kind_proof.work_kind_key(r.work_kind.WORK_KIND, env)
     work_kind_proof.append_event(
         r.seat.run_dir, {"event": "proven", "key": key, "verify_id": "vfy_01KTJ0BX0000000000000000AA"}
     )
@@ -377,8 +383,8 @@ def _work_kind_unproven(r: Run) -> None:
 
 def _wake_run(r: Run) -> None:
     """A run that leaves a DELIVER wake pending: delivered, or for the
-    negotiation lane (whose delivered job wakes per notice) failed."""
-    r.launches.ending = "failed" if r.lane_name == "negotiation" else "delivered"
+    negotiation kind of work (whose delivered task wakes per notice) failed."""
+    r.launches.ending = "failed" if r.work_kind_name == "negotiation" else "delivered"
     r.submit()
     r.tick("run")
 
@@ -415,7 +421,7 @@ def _orphan_envelope(r: Run) -> None:
     from tasks import work_kinds
 
     q = r.seat.run_dir / work_kinds.KIND_QUEUE_DIR[r.kit.queue_work_kind]
-    (q / "01KTJ0BX0000000000000000ZZ.json").write_text(json.dumps({"job_id": "01KTJ0BX0000000000000000ZZ"}))
+    (q / "01KTJ0BX0000000000000000ZZ.json").write_text(json.dumps({"task_id": "01KTJ0BX0000000000000000ZZ"}))
     r.snap("orphan written", "written")
     r.tick("claim")
 
@@ -432,7 +438,7 @@ def _another(ref: str) -> str:
 
 def _another_task(env: dict[str, Any]) -> dict[str, Any]:
     """Another request for other work (another matter, another caseload), so
-    no lane's duplicate rule refuses it as the first job again."""
+    no kind's duplicate rule refuses it as the first task again."""
     out = dict(env)
     for key in ("request_ref", "message_ref"):
         if key in out:
@@ -453,16 +459,16 @@ def _another_task(env: dict[str, Any]) -> dict[str, Any]:
 
 
 def _queued_behind_same_work_kind(r: Run) -> None:
-    """A second job of the same lane, submitted before the first has run: it
-    waits in the lane's queue, is claimed once the first has finished, and
-    each job gets its one wake (the ending ``medchron/busy`` does not cover:
-    that is a wait behind another lane's child)."""
+    """A second task of the same kind of work, submitted before the first has run: it
+    waits in the kind's queue, is claimed once the first has finished, and
+    each task gets its one wake (the ending ``medchron/busy`` does not cover:
+    that is a wait behind another kind's child)."""
     r.submit()
     db = getattr(r.broker, r.kit.queue_work_kind)._db
     real = db.submit
 
     def second(env: dict[str, Any], *a: Any, **k: Any) -> str:
-        # Another request: its own message, so the lane's duplicate rule admits it.
+        # Another request: its own message, so the kind's duplicate rule admits it.
         return real(_another_task(env), *a, **k)
 
     r.mp.setattr(db, "submit", second)

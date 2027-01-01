@@ -19,8 +19,8 @@ WHAT COUNTS AS A DOLLAR AMOUNT: one written with its $ or in words, and a bare f
 cell holds. A measurement or a rate in a sentence ("2.50 cm") is no amount, and a figure a scale word multiplies
 ("$1.2 million", "$5k") is left unread: it is not the number its digits spell.
 
-A medical chronology is not held to this (its lane, or a file the chronology bar matched): it restates charges and
-doses row by row from the record, and is measured against its own bar (result_bar) by sample. No name, value,
+A medical chronology is not held to this (its kind of work, or a file the chronology bar matched): it restates charges
+and doses row by row from the record, and is measured against its own bar (result_bar) by sample. No name, value,
 heading or matter is typed in.
 """
 
@@ -43,8 +43,8 @@ SAY = (
     "other worked total or balance goes in `sums`. A figure the law fixes that no case document prints is a claim "
     "with the official government page's url and quote."
 )
-#: The lane whose documents are measured by their own bar instead.
-CHRONOLOGY_LANE = "medchron"
+#: The kind of work whose documents are measured by their own bar instead.
+CHRONOLOGY_WORK_KIND = "medchron"
 #: An amount with its $, whole as written: never one cut short of its digits, nor one a scale word multiplies.
 _MARKED = re.compile(
     r"\$\s?\d[\d,]*(?:\.\d\d)?(?![\d.,]*\d)(?!\s?(?:k|m|mm|b|bn|thousand|million|billion)\b)", re.IGNORECASE
@@ -82,13 +82,13 @@ def carried(good: dict[str, list[Any]], result: dict[str, Any], elsewhere: Itera
     return out
 
 
-def findings(statements: Iterable[Any], have: set[int], lane: str, own: dict[str, set[int]] | None = None,
+def findings(statements: Iterable[Any], have: set[int], work_kind: str, own: dict[str, set[int]] | None = None,
              exempt: Iterable[str] = ()) -> list[dict[str, Any]]:  # fmt: skip
     """One finding per paragraph that states an amount nothing carries; none for a chronology (``lane``, or a file
     named in ``exempt``). ``own``: per file, the amounts the live file it revises already states."""
     out: list[dict[str, Any]] = []
     skip = set(exempt)
-    for st in () if lane == CHRONOLOGY_LANE else statements:
+    for st in () if work_kind == CHRONOLOGY_WORK_KIND else statements:
         if st.file not in skip and dollars(st.text) - have - (own or {}).get(st.file, set()):
             found = {"code": CODE, "file": st.file, "part": st.part, "paragraph": st.paragraph, "say": SAY}
             out += [] if found in out else [found]
@@ -103,7 +103,7 @@ NAMED_SAY = (
 )
 
 
-def named_only(statements: Iterable[Any], claims: list[Any], lane: str, exempt: Iterable[str] = (),
+def named_only(statements: Iterable[Any], claims: list[Any], work_kind: str, exempt: Iterable[str] = (),
                free: frozenset[tuple[str, str]] = frozenset(), own: dict[str, frozenset[tuple[str, str]]] | None = None,
                near: Any = None) -> list[dict[str, Any]]:  # fmt: skip
     """One finding per paragraph that states a fact of the record which only a name-only claim covers
@@ -117,7 +117,7 @@ def named_only(statements: Iterable[Any], claims: list[Any], lane: str, exempt: 
 
     out: list[dict[str, Any]] = []
     skip = set(exempt)
-    for st in () if lane == CHRONOLOGY_LANE else statements:
+    for st in () if work_kind == CHRONOLOGY_WORK_KIND else statements:
         if st.file in skip:
             continue
         facts = {k for k in vs.keys(st.text) if k[0] in vs.FACT_KINDS} - free - (own or {}).get(st.file, frozenset())

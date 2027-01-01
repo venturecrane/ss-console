@@ -15,14 +15,14 @@ from outside the file were measured there, each covering the other's hole:
 * THE FILE'S OWNER (``ownerId`` on the case system's file and on its listing rows): every file the Operator
   created carries one id. It caught the 2 the record missed. :func:`own_owner` says when that id is known.
 
-* THE JOBS RUNNER'S DELIVERIES. The runner's own filings are exempt from ``SMOKEBALL_WRITE`` rows
-  (``smokeball_connector/write_record.py``): each job's filed files are recorded instead on its
+* THE TASK RUNNER'S DELIVERIES. The runner's own filings are exempt from ``SMOKEBALL_WRITE`` rows
+  (``smokeball_connector/write_record.py``): each task's filed files are recorded instead on its
   ``DELIVERY_PROVEN`` row (``files[]``: file id and sha256, ``workspace_broker/delivery_proof.py``) and its
-  lane's ``*_JOB_DELIVERED`` row (``files[]``: sha256, and file id where the lane keeps it). The caller passes
+  kind's ``*_JOB_DELIVERED`` row (``files[]``: sha256, and file id where the kind keeps it). The caller passes
   each as a ``phase: "delivered"`` row; a delivered id counts as created only for a file created within
-  :data:`DELIVERY_SPAN` before its delivery (a file the job filed, never a firm file a job only named). A file
-  whose current sha256 is one a job delivered UNDER THAT FILE ID is ``operator_content_written`` whenever it
-  was created: a job that wrote a new version into an existing file (``Written.delivered_digests``).
+  :data:`DELIVERY_SPAN` before its delivery (a file the task filed, never a firm file a task only named). A file
+  whose current sha256 is one a task delivered UNDER THAT FILE ID is ``operator_content_written`` whenever it
+  was created: a task that wrote a new version into an existing file (``Written.delivered_digests``).
 * THE BYTES (2026-12-21). A file whose sha256 is bytes the Operator wrote (any content write or delivery) and
   that was created at or after the Operator first wrote them is ``operator_bytes``, whoever owns it: a person
   saving an Operator draft again under their own name does not make its words the firm's.
@@ -82,7 +82,7 @@ CODES = (
 )
 #: The codes that are neither ours nor the firm's: never stocked, and never a firm digest.
 UNSURE = ("before_record_owner_unknown",)
-#: How long before its delivery a file a job filed can have been created (a job files, reads back and records
+#: How long before its delivery a file a task filed can have been created (a task files, reads back and records
 #: its proof in one run).
 DELIVERY_SPAN = timedelta(days=2)
 #: Every code :func:`own_owner` answers.
@@ -123,16 +123,16 @@ class Written:
     since: str = ""
     #: Per sha256 the Operator wrote or delivered, the time it first did.
     first_write: Mapping[str, str] = field(default_factory=dict)
-    #: Per file id a job delivered, the time of the delivery.
+    #: Per file id a task delivered, the time of the delivery.
     delivered: Mapping[str, str] = field(default_factory=dict)
-    #: Per file id a job delivered, the sha256 it delivered under that id.
+    #: Per file id a task delivered, the sha256 it delivered under that id.
     delivered_digests: Mapping[str, frozenset[str]] = field(default_factory=dict)
 
     @classmethod
     def from_rows(cls, rows: Iterable[Mapping[str, Any]], since: str = "") -> Written:
         """From each row's metadata (``{phase, method, path, returned_id, status, error, body_sha256, ts}``): a
         result of a POST upload with the id it returned, a result of a PUT of a file's content that did not fail,
-        and a job's delivered file (``{phase: "delivered", file_id, body_sha256, ts}``). Intent rows, refusals
+        and a task's delivered file (``{phase: "delivered", file_id, body_sha256, ts}``). Intent rows, refusals
         and every other path are ignored."""
         created: set[str] = set()
         content: set[str] = set()
@@ -183,7 +183,7 @@ class Written:
         return cls(read=False)
 
     def made(self, file_id: str, created_at: str | None) -> bool:
-        """The Operator created this file: its upload is recorded, or a job delivered it within
+        """The Operator created this file: its upload is recorded, or a task delivered it within
         :data:`DELIVERY_SPAN` of the file's creation."""
         if file_id in self.created:
             return True
@@ -215,7 +215,7 @@ class Written:
         if written and "" not in written and written <= firm_digests:
             return "operator_copy_of_firm"
         if sha256 and sha256 in self.delivered_digests.get(file_id, frozenset()):
-            return "operator_content_written"  # a job's version written into this file, whenever it was created
+            return "operator_content_written"  # a task's version written into this file, whenever it was created
         if self.made(file_id, created_at):
             return "operator_created"
         if file_id in self.content:

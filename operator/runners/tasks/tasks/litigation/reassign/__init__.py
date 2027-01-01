@@ -1,4 +1,4 @@
-"""The staff reassignment: a litigation job kind that WRITES to the firm's
+"""The staff reassignment: a litigation task kind that WRITES to the firm's
 matters and tasks, with no model call.
 
 What the firm asks for when a paralegal leaves or a new one starts (the first

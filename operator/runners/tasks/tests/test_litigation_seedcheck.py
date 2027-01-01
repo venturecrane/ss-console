@@ -2,7 +2,7 @@
 its fetched text, never handed to the gates as-is (``seedcheck``), and a proof
 run starts from a copy of the real state (``proof_run.seed_state``).
 
-WHY (2026-10-13, A&P job 01M4VKNWGS33KFTWVNQZMMZ4V2). The live Irma list held
+WHY (2026-10-13, A&P task 01M4VKNWGS33KFTWVNQZMMZ4V2). The live Irma list held
 at the gates on the hand-run seed (save dates, dates without a source, case
 statuses without a source) while the proof run of the same scope, started
 from an EMPTY state, read everything fresh and passed."""
@@ -15,7 +15,7 @@ from pathlib import Path
 
 import pytest
 
-from litigation_testkit import M1, LitSeat, ScriptedLit, make_inputs, make_job, matter_docs
+from litigation_testkit import M1, LitSeat, ScriptedLit, make_inputs, make_task, matter_docs
 from tasks import proof_run
 from tasks.litigation import manifest, seedcheck, update, vocab
 from tasks.litigation.firm import load
@@ -29,9 +29,9 @@ def _pricing(tmp_path: Path, pricing_path: Path) -> None:
     (tmp_path / "pricing.json").write_text(pricing_path.read_text())
 
 
-def _run(tmp_path: Path, client: ScriptedLit, seat: LitSeat, job: str, job_id: str) -> LitigationRun:
+def _run(tmp_path: Path, client: ScriptedLit, seat: LitSeat, task: str, task_id: str) -> LitigationRun:
     return LitigationRun(
-        make_job(tmp_path / job, job_id=job_id),
+        make_task(tmp_path / task, task_id=task_id),
         inputs_dir=str(make_inputs(tmp_path / "inputs")),
         pricing=str(tmp_path / "pricing.json"),
         state_dir=tmp_path / "state",
@@ -53,7 +53,7 @@ def _seed(tmp_path: Path, seat: LitSeat, answered: dict) -> None:
     (tmp_path / "state" / "matters" / f"{M1}.json").write_text(json.dumps(prior))
 
 
-# ---- (a) a seed value with no text this job holds is read again --------------------------
+# ---- (a) a seed value with no text this task holds is read again --------------------------
 def test_a_seed_save_date_with_no_text_is_read_again_and_the_list_passes_the_gates(tmp_path):
     seat = LitSeat({M1: matter_docs()})
     # "Answer Delta.pdf" was SAVED 2026-05-01; its text says April 30. The seed
@@ -213,7 +213,7 @@ def test_a_proof_state_is_empty_when_the_work_kind_has_none(tmp_path):
 
 
 def test_the_litigation_twin_reads_the_copied_state(tmp_path):
-    from test_litigation_lane import _work_kind
+    from test_litigation_work_kind import _work_kind
 
     work_kind, _client = _work_kind(tmp_path)
     (Path(work_kind.state_dir) / "matters").mkdir(parents=True)

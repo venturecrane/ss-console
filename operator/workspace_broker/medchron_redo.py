@@ -4,7 +4,7 @@ WHY. A firm's delivered chronology was written in a form we have since changed
 (each visit written once). The firm keeps the document it has;
 SMD may rebuild it in the new form. Before this a RUN on a matter that already
 holds a delivered chronology was refused (``medchron_update.delivered_refusal``,
-the runner's ``list_matter`` guard), and a delivered job cannot be resumed, so
+the runner's ``list_matter`` guard), and a delivered task cannot be resumed, so
 there was no way to do it safely.
 
 THE RULES, each held here or at the call sites named:
@@ -15,12 +15,12 @@ THE RULES, each held here or at the call sites named:
   conversation can ask the Operator for.
 * ``redo_of`` must name a DELIVERED row, not already superseded, for the same
   matter and the same clients (``target_refusal``).
-* The envelope is the delivered job's, rebuilt from the ledger, never from a
-  job dir the runner wipes 72 hours after delivery: the matter, requester and
+* The envelope is the delivered task's, rebuilt from the ledger, never from a
+  task dir the runner wipes 72 hours after delivery: the matter, requester and
   request thread from the row, the units from ``medchron_task_units``, the rest
   of the work from ``medchron_task_work`` (kept at every submit from this
-  release on). For a job submitted before that, root hands the rest from the
-  old job's own envelope (or a saved copy) and the matter and clients must
+  release on). For a task submitted before that, root hands the rest from the
+  old task's own envelope (or a saved copy) and the matter and clients must
   agree with the row. The request thread is the same, so the delivery reply
   lands in the firm's original thread (``reply_binding``).
 * Only the NEWEST live delivered row for those clients, and only a full run
@@ -29,11 +29,11 @@ THE RULES, each held here or at the call sites named:
   counts no pages and no documents in the allowance's debit from its submit
   on, whatever its ending (``medchron_ledger._DEBITS_SQL``; the console
   reads the same column). While it runs, the metering read gives it the
-  delivered job's pages as headroom (``headroom``; nothing written), so a
+  delivered task's pages as headroom (``headroom``; nothing written), so a
   spent cycle does not stop it. The cents stay on the row: SMD's spend
-  budget and the per-job cap count them. ``redo_of`` is written in the row's
+  budget and the per-task cap count them. ``redo_of`` is written in the row's
   INSERT, before the queue file exists.
-* One redo of a delivered job at a time (``target_refusal``, ``in_flight``).
+* One redo of a delivered task at a time (``target_refusal``, ``in_flight``).
   Its saved work is staged under a token the redo's own envelope names
   (``redo_staging``), so a second ``redo_form`` never touches a queued
   redo's staging.
@@ -47,7 +47,7 @@ THE RULES, each held here or at the call sites named:
 * The reply is one fixed sentence with the page counts of both documents
   (``delivered_matter`` ``redo``), measured by code: the old document by
   ``redo_form`` before submit (its bytes checked against the delivered row's
-  file hashes here), the new one by the job's render stage.
+  file hashes here), the new one by the task's render stage.
 """
 
 from __future__ import annotations
@@ -60,7 +60,7 @@ from .medchron_coverage import parse_covered
 from . import medchron_redo_handled
 from .medchron_update import client_keys
 
-#: A job id (a ULID), as the runner's ``medchron/job.py`` reads ``redo_of``.
+#: A task id (a ULID), as the runner's ``medchron/task.py`` reads ``redo_of``.
 _TASK_ID_RE = re.compile(r"^[0-9A-HJKMNP-TV-Z]{26}$")
 _DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 _SHA_RE = re.compile(r"^[0-9a-f]{64}$")
@@ -97,11 +97,11 @@ def _ensure(conn: Any) -> None:
     conn.execute(CREATE_SQL)
 
 
-def remember_work(ledger: Any, job_id: str, envelope: dict[str, Any], redo: dict[str, Any] | None = None) -> None:
-    """Keep the queued envelope's work against its job id (every submit), and
+def remember_work(ledger: Any, task_id: str, envelope: dict[str, Any], redo: dict[str, Any] | None = None) -> None:
+    """Keep the queued envelope's work against its task id (every submit), and
     a queued redo's handled marks (``medchron_redo_handled``)."""
     if redo is not None:
-        medchron_redo_handled.record(ledger, redo, job_id)
+        medchron_redo_handled.record(ledger, redo, task_id)
     work = {k: envelope[k] for k in _WORK if k in envelope}
     work["title"] = str((envelope.get("matter") or {}).get("title") or "")
     conn = ledger._connect()
@@ -109,14 +109,14 @@ def remember_work(ledger: Any, job_id: str, envelope: dict[str, Any], redo: dict
         _ensure(conn)
         conn.execute(
             "INSERT OR REPLACE INTO medchron_task_work (task_id, matter_id, work_json) VALUES (?,?,?)",
-            (str(job_id), str(envelope["matter"]["id"]), json.dumps(work, sort_keys=True)),
+            (str(task_id), str(envelope["matter"]["id"]), json.dumps(work, sort_keys=True)),
         )
         conn.commit()
     finally:
         conn.close()
 
 
-def _kept(ledger: Any, table: str, job_id: str) -> Any:
+def _kept(ledger: Any, table: str, task_id: str) -> Any:
     """The JSON kept for ``job_id`` in ``work`` or ``units``, or None."""
     from .medchron_identity import ensure as ensure_units
 
@@ -129,7 +129,7 @@ def _kept(ledger: Any, table: str, job_id: str) -> Any:
         _ensure(conn)
         ensure_units(conn)
         conn.commit()
-        row = conn.execute(sql, (str(job_id),)).fetchone()
+        row = conn.execute(sql, (str(task_id),)).fetchone()
     finally:
         conn.close()
     return json.loads(row[0]) if row is not None else None
@@ -172,7 +172,7 @@ def parse(request: dict[str, Any]) -> dict[str, Any] | None:
         raise RedoRefused("bad_request", "redo must be an object")
     of = str(raw.get("of") or "")
     if not _TASK_ID_RE.match(of):
-        raise RedoRefused("bad_request", "redo.of must name the delivered job by its id")
+        raise RedoRefused("bad_request", "redo.of must name the delivered task by its id")
     by, why = str(raw.get("by") or "").strip(), str(raw.get("why") or "").strip()
     if not by or not why:
         raise RedoRefused("bad_request", "redo.by (who asked) and redo.why (the reason) are both required")
@@ -189,7 +189,7 @@ def parse(request: dict[str, Any]) -> dict[str, Any] | None:
         raise RedoRefused("bad_request", "redo.staging must name the staged saved work (a token, not a path)")
     handled = raw.get("handled", [])
     if not isinstance(handled, list) or not all(isinstance(h, str) and _TASK_ID_RE.match(h) for h in handled):
-        raise RedoRefused("bad_request", "redo.handled must list failed redo jobs by their ids")
+        raise RedoRefused("bad_request", "redo.handled must list failed redo tasks by their ids")
     check_only = raw.get("check_only", False)
     if not isinstance(check_only, bool):
         raise RedoRefused("bad_request", "redo.check_only must be true or false")
@@ -215,7 +215,7 @@ def parse(request: dict[str, Any]) -> dict[str, Any] | None:
 
 def raw_envelope(ledger: Any, redo: dict[str, Any] | None, given: dict[str, Any]) -> dict[str, Any]:
     """The submit's unvalidated envelope: ``given`` for an ordinary submit; for
-    a redo, the delivered job's (``envelope``) with root's ``cap_usd``."""
+    a redo, the delivered task's (``envelope``) with root's ``cap_usd``."""
     if redo is None:
         return given
     return {**envelope(ledger, redo, given), "cap_usd": given.get("cap_usd")}
@@ -239,7 +239,7 @@ def mark(validated: dict[str, Any], redo: dict[str, Any] | None) -> dict[str, An
 
 def audit_meta(envelope: dict[str, Any]) -> dict[str, Any]:
     """A redo's SUBMITTED audit fields: SMD asked, by name and reason, never
-    the attorney whose thread the reply lands in. {} for any other job."""
+    the attorney whose thread the reply lands in. {} for any other task."""
     if not envelope.get("redo_of"):
         return {}
     return {
@@ -251,17 +251,17 @@ def audit_meta(envelope: dict[str, Any]) -> dict[str, Any]:
 
 
 def envelope(ledger: Any, redo: dict[str, Any], given: dict[str, Any]) -> dict[str, Any]:
-    """The delivered job's envelope, rebuilt from the ledger, as an unvalidated
+    """The delivered task's envelope, rebuilt from the ledger, as an unvalidated
     request (``validate_envelope`` checks it next). ``given`` is what root read
-    off the old job (its envelope.json or a saved copy); it fills only what the
+    off the old task (its envelope.json or a saved copy); it fills only what the
     ledger never kept, and must agree with the row where both speak."""
     row = ledger.read(redo["of"])
     if row is None:
-        raise RedoRefused("not_delivered", f"no such job {redo['of']}; nothing was queued")
+        raise RedoRefused("not_delivered", f"no such task {redo['of']}; nothing was queued")
     matter = dict(given.get("matter") or {}) if isinstance(given.get("matter"), dict) else {}
     if matter.get("id") is not None and str(matter["id"]) != str(row["matter_id"]):
         raise RedoRefused(
-            "other_client", "the envelope given names another matter than the delivered job; nothing was queued"
+            "other_client", "the envelope given names another matter than the delivered task; nothing was queued"
         )
     units = _kept(ledger, "units", redo["of"]) or given.get("units")
     work = _kept(ledger, "work", redo["of"]) or {
@@ -270,16 +270,16 @@ def envelope(ledger: Any, redo: dict[str, Any], given: dict[str, Any]) -> dict[s
     }
     if not isinstance(units, list) or len(units) != 1:
         raise RedoRefused(
-            "other_client", "a redo rebuilds one client's chronology; this job's units are not on record as one"
+            "other_client", "a redo rebuilds one client's chronology; this task's units are not on record as one"
         )
     if not isinstance(work.get("incident"), dict):
         raise RedoRefused(
             "bad_request",
-            "the delivered job's incident date is not on record; pass its envelope (--envelope) to redo it",
+            "the delivered task's incident date is not on record; pass its envelope (--envelope) to redo it",
         )
     if redo.get("incident_dates"):
         # Root's other incident dates (``redo_form --incident-date``) join the
-        # delivered job's own: a redo corrects the claim, never narrows it.
+        # delivered task's own: a redo corrects the claim, never narrows it.
         inc = dict(work["incident"])
         inc["dates"] = sorted({*(str(d) for d in inc.get("dates") or []), *redo["incident_dates"]})
         work = {**work, "incident": inc}
@@ -292,7 +292,7 @@ def envelope(ledger: Any, redo: dict[str, Any], given: dict[str, Any]) -> dict[s
     }
     keys = json.loads(row["client_keys"]) if row.get("client_keys") else None
     if keys is None or client_keys(out) != sorted(keys):
-        raise RedoRefused("other_client", "the clients on record differ from the delivered job's; nothing was queued")
+        raise RedoRefused("other_client", "the clients on record differ from the delivered task's; nothing was queued")
     return out
 
 
@@ -342,7 +342,7 @@ def update_refusal(ledger: Any, env: dict[str, Any]) -> str | None:
     busy = _active(ledger, env["matter"]["id"], "redo")
     if busy is not None:
         return (
-            f"job {busy} is redoing the chronology on this matter and is not finished; an update waits for it, "
+            f"task {busy} is redoing the chronology on this matter and is not finished; an update waits for it, "
             "so nothing was queued"
         )
     fid = (env.get("update") or {}).get("chronology_file_id")
@@ -350,7 +350,7 @@ def update_refusal(ledger: Any, env: dict[str, Any]) -> str | None:
     if fid and files and str(fid) not in files:
         return (
             f"the chronology named for the update ({fid}) is not the one the firm holds now (it was replaced or "
-            "never filed by a delivered job); nothing was queued"
+            "never filed by a delivered task); nothing was queued"
         )
     return None
 
@@ -383,12 +383,12 @@ def in_flight(ledger: Any, old: str, excused: list[str] | None = None) -> str | 
     return live[0] if live else None
 
 
-def newer_delivery(ledger: Any, job_id: str) -> str | None:
+def newer_delivery(ledger: Any, task_id: str) -> str | None:
     """For a redo: a live delivered row for the same matter and clients created
     after the row it rebuilds (other than the redo itself), newest first, or
     None. The firm holds that one now, so the redo must not file (the runner
     holds it, ``redo_refused:not_newest``)."""
-    row = ledger.read(job_id) or {}
+    row = ledger.read(task_id) or {}
     old = ledger.read(str(row.get("redo_of") or "")) if row.get("redo_of") else None
     if old is None:
         return None
@@ -398,7 +398,7 @@ def newer_delivery(ledger: Any, job_id: str) -> str | None:
             "SELECT id FROM medchron_tasks WHERE matter_id=? AND client_keys=? AND state='delivered' "
             "AND superseded_by IS NULL AND id NOT IN (?, ?) AND (created_at > ? OR (created_at = ? AND id > ?)) "
             "ORDER BY created_at DESC, id DESC LIMIT 1",
-            (old["matter_id"], old["client_keys"], old["id"], job_id, old["created_at"], old["created_at"], old["id"]),
+            (old["matter_id"], old["client_keys"], old["id"], task_id, old["created_at"], old["created_at"], old["id"]),
         ).fetchone()
     finally:
         conn.close()
@@ -416,17 +416,17 @@ def target_refusal(ledger: Any, redo: dict[str, Any]) -> Any:
     def check(env: dict[str, Any]) -> str | None:
         row = ledger.read(str(env.get("redo_of") or ""))
         if row is None or row.get("state") != "delivered":
-            return "redo_refused:not_delivered: a redo names a delivered chronology, and this job is not one; nothing was queued"
+            return "redo_refused:not_delivered: a redo names a delivered chronology, and this task is not one; nothing was queued"
         if row.get("superseded_by"):
-            return f"redo_refused:superseded: job {row['id']} was already redone by job {row['superseded_by']}; redo that one instead"
+            return f"redo_refused:superseded: task {row['id']} was already redone by task {row['superseded_by']}; redo that one instead"
         if str(row["matter_id"]) != str(env["matter"]["id"]):
-            return "redo_refused:other_client: the job named for the redo is on another matter; nothing was queued"
+            return "redo_refused:other_client: the task named for the redo is on another matter; nothing was queued"
         keys = json.loads(row["client_keys"]) if row.get("client_keys") else None
         if keys is None or sorted(keys) != client_keys(env):
-            return "redo_refused:other_client: the job named for the redo is for other clients (or none on record); nothing was queued"
+            return "redo_refused:other_client: the task named for the redo is for other clients (or none on record); nothing was queued"
         if row.get("kind") == "update" or (env.get("selection") or {}).get("include_file_ids"):
             return (
-                "redo_refused:update_row: the job named for the redo was an update or a run on named files, not the whole "
+                "redo_refused:update_row: the task named for the redo was an update or a run on named files, not the whole "
                 "chronology; nothing was queued"
             )
         bad = medchron_redo_handled.refusal(ledger, row["id"], redo.get("handled") or [])
@@ -434,18 +434,16 @@ def target_refusal(ledger: Any, redo: dict[str, Any]) -> Any:
             return bad
         running = in_flight(ledger, row["id"], redo.get("handled"))
         if running is not None:
-            return f"redo_refused:in_flight: job {running} already redoes job {row['id']}; nothing was queued"
+            return f"redo_refused:in_flight: task {running} already redoes task {row['id']}; nothing was queued"
         busy = _active(ledger, row["matter_id"], "update")
         if busy is not None:
-            return (
-                f"redo_refused:update_active: job {busy}, an update on this matter, is not finished; nothing was queued"
-            )
+            return f"redo_refused:update_active: task {busy}, an update on this matter, is not finished; nothing was queued"
         newest = _live_rows(ledger, row["matter_id"], row["client_keys"])
         if newest[:1] != [row["id"]]:
-            return f"redo_refused:not_newest: job {newest[0]} is the newest chronology delivered for these clients; redo that one instead"
+            return f"redo_refused:not_newest: task {newest[0]} is the newest chronology delivered for these clients; redo that one instead"
         chron = chronology_file(row)
         if chron is None or redo["old_sha256"] != chron.get("sha256"):
-            return "redo_refused:not_delivered: the document measured is not the chronology the delivered job filed (its bytes differ); nothing was queued"
+            return "redo_refused:not_delivered: the document measured is not the chronology the delivered task filed (its bytes differ); nothing was queued"
         return None
 
     return check
@@ -472,12 +470,12 @@ def chronology_file(row: dict[str, Any]) -> dict[str, Any] | None:
     return chron[0] if len(chron) == 1 else None
 
 
-def base(ledger: Any, job_id: str) -> dict[str, Any] | None:
+def base(ledger: Any, task_id: str) -> dict[str, Any] | None:
     """What ``redo_form`` (root) needs to prove a redo's base and its saved
-    work: the matter, the clients, the documents the delivered job recorded
+    work: the matter, the clients, the documents the delivered task recorded
     reading, and the filed chronology's id and hash (None each when the row
     does not say). None for a row that does not exist."""
-    row = ledger.read(job_id)
+    row = ledger.read(task_id)
     if row is None:
         return None
     chron = chronology_file(row) or {}
@@ -504,11 +502,11 @@ def base(ledger: Any, job_id: str) -> dict[str, Any] | None:
 # -- metering, and at delivery ---------------------------------------------------
 
 
-def headroom(ledger: Any, job_id: str) -> int:
+def headroom(ledger: Any, task_id: str) -> int:
     """The pages a redo may read however spent the firm's cycle is: the
-    delivered job's pages (0 for any other job). Nothing is written, and the
+    delivered task's pages (0 for any other task). Nothing is written, and the
     redo's own pages are never debited (``medchron_ledger._DEBITS_SQL``)."""
-    row = ledger.read(job_id) or {}
+    row = ledger.read(task_id) or {}
     if not row.get("redo_of"):
         return 0
     return int((ledger.read(str(row["redo_of"])) or {}).get("pages") or 0)

@@ -1,5 +1,5 @@
 """A row worked from fetched files alone: the pages its claims cite are laid out for the checking agent to read
-(fetched_pages.py), and never become grounds for a code refusal. Invented values only. Needs the jobs venv's PDF
+(fetched_pages.py), and never become grounds for a code refusal. Invented values only. Needs the tasks venv's PDF
 libraries: runs in `runner half 1`."""
 
 from __future__ import annotations
@@ -59,7 +59,7 @@ def _result(home: Path, cites: list[dict[str, Any]], *lines: str) -> dict[str, A
 
 def _check(home: Path, result: dict[str, Any]) -> dict[str, Any]:
     result_check.run(
-        home, {"id": "owed-7", "matter_id": "m-1", "envelope": {"lane": "drafting"}}, result, owed="owed-7"
+        home, {"id": "owed-7", "matter_id": "m-1", "envelope": {"work_kind": "drafting"}}, result, owed="owed-7"
     )
     return json.loads((home / result_check.CHECK_JSON).read_text())
 

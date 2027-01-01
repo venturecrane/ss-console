@@ -1,8 +1,8 @@
 """`review`: the built workbook re-read from its own bytes before it is filed.
 
-WHY (2026-10-13). "Delivered" was the job's own claim, and three wrong outputs
-across the lanes were marked delivered with no alert. The litigation list
-already carries the strongest content checks of any lane: every value is read
+WHY (2026-10-13). "Delivered" was the task's own claim, and three wrong outputs
+across the kinds of work were marked delivered with no alert. The litigation list
+already carries the strongest content checks of any kind of work: every value is read
 twice more by independent verify and audit models (passes 2 and 3), and the
 gates refuse a date or status without a source on that matter, a future date,
 a Smokeball save date standing in for a court date, and an unresolved
@@ -22,12 +22,12 @@ on the firm's matter says what the data it was built from says.
   copy filed beside the list never disagrees with it;
 * no cell carries the system's own words or a sentinel (``proof.checks``; the
   gates' ``leak_scan`` covers internal process wording and ids, this covers
-  the shared system vocabulary every lane now refuses).
+  the shared system vocabulary every kind of work now refuses).
 
 Each finding is MUST-FIX: code has settled it. A hold is recorded ``failed``
 with a ``review_held:`` reason (litigation ``held`` is final; failed is
 resumable, and SMD is paged), and an SMD release (``release-review.json`` in
-the job dir) files past it with the record saying so.
+the task dir) files past it with the record saying so.
 """
 
 from __future__ import annotations
@@ -240,7 +240,7 @@ def run(
         fs += _per_case(per_case.read_bytes(), finals)
     if printout is not None:
         fs += _printout(printout, finals, printout_layout)
-    proof_review.save(data, fs, model="", lane="litigation")
+    proof_review.save(data, fs, model="", work_kind="litigation")
     # The code review is re-run on every attempt, so a redo needs nothing
     # forgotten; consuming it here would forget the record just saved and
     # read as "missing", never "held" (2026-10-13 integration review).

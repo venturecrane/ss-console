@@ -1,6 +1,6 @@
 """A medical chronology's inputs on the workspace volume: the disk floor, the pull, the records laid out.
 
-Laid out once (``inputs/.ready``) under the job's home: the matter's files, the records manifest
+Laid out once (``inputs/.ready``) under the task's home: the matter's files, the records manifest
 (chron_records.py), the firm's library and rules; for an update, every sitting, the covered set. Before the
 pull, the volume must hold twice the matter's bytes plus DISK_SPARE. A chronology's own delivery (any file
 named like an exhibit and its folder, on every run; an update's chronology folder) is listed in the
@@ -22,7 +22,7 @@ from document_deliverables.support.seat_home import note_not_read, write_whole
 from document_deliverables.support.sitting_end import read_ending
 
 if TYPE_CHECKING:
-    from document_deliverables.support.seat_chron_job import Sitting
+    from document_deliverables.support.seat_chron_task import Sitting
 
 #: The library ledger's kind for a chronology's base and examples, and the rules' reach.
 LIBRARY_KIND = "medical_chronology"

@@ -4,17 +4,17 @@ THE MISS. A firm email asked for a document AND for something on the file ("draf
 adjuster letters into a folder"). The document went to the firm's workspace at intake
 (``workspace_broker/task_intake.py``), and the seat's turn was told to "answer anything else the email asked":
 so the attorney could get two messages, the seat's and the workspace lead's. A second email, a kind of work
-with no job, kept the seat's turn reading the matter's documents for 26 minutes; the no-reply hand-over
-(``shared.no_reply_handover``) waits for a turn to END, so nothing reached the workspace while it read.
+with no task, kept the seat's turn reading the matter's documents for 26 minutes; the no-reply handed request
+(``shared.no_reply_handed``) waits for a turn to END, so nothing reached the workspace while it read.
 
 WHAT THIS HOLDS, in code, per email turn, keyed by the email that opened the turn (``shared.inbound``
 ``turn_prompt_id``: turns of different emails interleave on a seat, so never by order):
 
-* **With the workspace.** Set when a lane's submit answers handed with ``whole_email`` (the seat's switch,
+* **With the workspace.** Set when a kind's submit answers handed with ``whole_email`` (the seat's switch,
   ``handed_options: [whole_email]`` in its kind-proofs.yaml, read by the broker), when the bound below
   hands the email over, or when the turn itself does (:func:`hand_over`, on any seat). From then on a send to the email's own sender (a reply into its thread, or a message
   naming the sender) and every code-running tool is refused, and the turn's closing text is not sent to the
-  person: it goes on the email's hand-over row as the seat's note (``seat_note``), which the workspace lead reads
+  person: it goes on the email's handed request row as the seat's note (``seat_note``), which the workspace lead reads
   before it writes the one reply. A send to anyone else (forward a letter to an adjuster, tell a colleague) runs
   as today: the lead answers only the sender. A send whose recipients cannot be told runs as today, logged,
   except one of the reply family (a reply into the thread, named by message, ``outbound_recipient``'s module
@@ -23,14 +23,14 @@ WHAT THIS HOLDS, in code, per email turn, keyed by the email that opened the tur
   inbound fence's set: a matter document, an attachment, a letter, an email) since the turn's last act for the
   firm (a write on its systems or work, ``shared.own_state_writes``, or a send to someone else; Hermes's own
   tools, its scratch files, to-do list and memory, do not count), with no reply sent: an email not yet with the
-  workspace is offered to it through the no-reply check's own hand-over (``shared.smd_owed.offer_at_bound``),
+  workspace is offered to it through the no-reply check's own offer (``shared.smd_owed.offer_at_bound``),
   without waiting for the turn to end. The broker opens that row only on a seat whose switch is on; refused,
   the email is never offered again from here and nothing is refused. Handed (or already with the workspace),
   further content reads are refused.
 
 What is NEVER refused here, at any count: a write of any class (moving or copying files on the matter, filing
 an email or an attachment, a served document's capture, a memo, a task, a calendar entry, invoice intake), a
-lane submit, a metadata read, a send to someone other than the sender. The workspace lead has no tool for
+kind of work submit, a metadata read, a send to someone other than the sender. The workspace lead has no tool for
 those acts (``document_deliverables/support/row_tools.py``), so they stay the seat's. After :data:`REFUSALS_BEFORE_ALL`
 refusals in one email's turn, the cut-off's own classes (outside-text reads, replies to the sender, code) are
 all refused with :data:`ALL_REFUSAL`, so a model that keeps calling ends its turn; its acts on the file still run.
@@ -44,7 +44,7 @@ newest quoted message; an administrator's yes within the broker row's day, after
 
 THE OPEN MARK, only on the seat's own word. The lead's reply waits while the seat's turn on the email runs
 (``workspace_broker/seat_note.py``). The row is marked open only by a call of the seat's that names the email it
-holds: :func:`note_handed` (a lane's handed answer, for the turn's own bound email) or the bound's own offer.
+holds: :func:`note_handed` (a kind's handed answer, for the turn's own bound email) or the bound's own offer.
 Every turn's end clears it: the note (:func:`keep_as_note`), or :func:`end_of_turn`.
 
 The bound's offer runs on this module's own worker, and so does every broker call here, in order: nothing waits
@@ -59,7 +59,7 @@ offered.
 Not held here: a gateway restart mid-turn loses this record (the row's open mark then waits out the bound, time
 and not paid runs: the workspace waits without starting its lead). A reply to an earlier message of the same
 conversation is not told from a reply to another email. The look-into line a model may send before any
-hand-over is unchanged.
+handed request is unchanged.
 
 Memory only, bounded, thread-safe; ids and counts, never bodies. A pre_tool_call refusal makes no socket call
 (a slow policy hook fails closed in Hermes).
@@ -95,7 +95,7 @@ READS_BEFORE_HANDED = 25
 REFUSALS_BEFORE_ALL = 2
 _MAX = 512
 
-#: What a lane's submit tells the model when the whole email is the workspace's (``demand.handed``).
+#: What a kind's submit tells the model when the whole email is the workspace's (``demand.handed``).
 INSTRUCTION = (
     "The firm's workspace has this email's document work and sends the one reply. Send the sender no reply. Leave it "
     "every step of that work, putting the document's own papers in place included. Do now only an act the email asks "
@@ -163,10 +163,10 @@ def _get(email_id: str, *, create: bool = False) -> _Email | None:
 
 
 def note_handed(origin: Any) -> bool:
-    """A lane's submit answered handed with ``whole_email``: the turn's own email (``origin``, the one
+    """A kind's submit answered handed with ``whole_email``: the turn's own email (``origin``, the one
     ``bound_this_turn`` gives, never a guess) is the workspace's, and the seat tells the broker it holds it (the
     row's open mark, :mod:`shared.smd_owed` ``seat_turn_open``). True when noted; False without an origin with
-    both ids (the email cannot be held: the lane answers as before and nothing is marked)."""
+    both ids (the email cannot be held: the kind answers as before and nothing is marked)."""
     mid = str(getattr(origin, "message_id", "") or "").strip()
     ref = str(getattr(origin, "internet_message_id", "") or "").strip()
     if not mid or not ref:
@@ -181,7 +181,7 @@ def note_handed(origin: Any) -> bool:
 
 
 def hand_over(origin: Any, note: str, matter: str | None) -> None:
-    """The turn hands its own email to someone else (``hand_over_email``): held from here as a lane's is, and its row
+    """The turn hands its own email to someone else (``hand_over_email``): held from here as a kind's is, and its row
     asked for now, whatever other items the email has. An answer the broker did not give is asked for again at the
     turn's end (:func:`_note`), and after it by the NO REPLY check, from the request index."""
     from shared import request_index, smd_owed
@@ -201,7 +201,7 @@ def hand_over(origin: Any, note: str, matter: str | None) -> None:
 
 
 def _ask(email: str, matter: str | None = None) -> None:
-    """Ask the broker for the row of an email its turn handed over, with the note it has not taken yet."""
+    """Ask the broker for the row of an email its turn handed, with the note it has not taken yet."""
     from shared import smd_owed
 
     with _LOCK:
@@ -211,7 +211,7 @@ def _ask(email: str, matter: str | None = None) -> None:
             return
         rec.untaken = ""
     if not smd_owed.hand_over_email(ref, note, matter=matter, graph_id=email):
-        logger.error("whole_email: the broker did not take the hand-over of %s", ref[-16:])
+        logger.error("whole_email: the broker did not take the handed request of %s", ref[-16:])
         with _LOCK:
             rec.untaken = f"{note}\n\n{rec.untaken}".strip()
 
@@ -490,7 +490,7 @@ def hold_owed_act(origin: Any, readback: str) -> bool:
 
 
 def _note(origin: Any, text: str) -> None:
-    """The note (or, with no text, the turn's end alone) to the email's row, on the worker, after a hand-over the
+    """The note (or, with no text, the turn's end alone) to the email's row, on the worker, after a handed request the
     broker has not taken yet."""
     email = str(getattr(origin, "message_id", "") or "")
     with _LOCK:
@@ -502,7 +502,7 @@ def _note(origin: Any, text: str) -> None:
 
 def keep_as_note(origin: Any, text: str) -> bool:
     """End of turn: True when the turn's email is the workspace's, so its closing text is not sent; the text
-    goes on the email's hand-over row as the seat's note, with any withheld act
+    goes on the email's handed request row as the seat's note, with any withheld act
     (:func:`hold_owed_act`). The broker is told even with no text: the turn is over, so the lead's reply no longer
     waits on it (``seat_note.keep``). An offer of the bound's still unanswered is not waited for (:func:`_held`).
     Never raises."""

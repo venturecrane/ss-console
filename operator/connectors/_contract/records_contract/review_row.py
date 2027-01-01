@@ -55,11 +55,11 @@ STATUS_EXPIRED = "expired"
 #: How much of ``reason`` a row keeps.
 REASON_CHARS = 500
 TASK_ID_RE = re.compile(r"^[0-9A-HJKMNP-TV-Z]{26}$")
-#: ``job`` of a row SMD approved as answering no job (``approve --no-task``).
+#: ``job`` of a row SMD approved as answering no task (``approve --no-task``).
 #: Not digested: it records the decision, it does not change what is sent.
 TASK_NONE = "none"
 #: ``author`` of a row SMD wrote by hand (a reply SMD composed and sent through
-#: this review path). Absent, the row is the Operator's (a turn or a lane).
+#: this review path). Absent, the row is the Operator's (a turn or a kind of work).
 AUTHOR_SMD = "smd"
 
 
@@ -85,9 +85,9 @@ def digest(row: dict[str, Any]) -> str:
         "text": row.get("text"),
         "html": row.get("html"),
         "batches": [[[f.get("handle"), f.get("sha256"), f.get("name")] for f in b] for b in row.get("batches") or []],
-        # The job this reply IS the reply of (2026-11-06), only when set, so
+        # The task this reply IS the reply of (2026-11-06), only when set, so
         # every older row's digest is unchanged. Digested because the release
-        # records the job as answered: a row edited to name another job after
+        # records the task as answered: a row edited to name another task after
         # SMD read it matches no decision.
         **({"job": row["job"]} if isinstance(row.get("job"), dict) else {}),
     }
@@ -108,7 +108,7 @@ def hold_row(
     redirect: bool = False,
     now: float | None = None,
     author: str = "",
-    job: dict[str, str] | None = None,
+    task: dict[str, str] | None = None,
 ) -> dict[str, Any]:
     """One held reply for review, with a fresh ``id`` and its ``digest``. Writes nothing.
 
@@ -119,8 +119,8 @@ def hold_row(
     who wrote the words, not what is sent), else empty: the Operator's."""
     if author not in ("", AUTHOR_SMD):
         raise ReviewError(f"a review row's author is {AUTHOR_SMD!r} or none")
-    if job is not None and not valid_task(job):
-        raise ReviewError("a review row's job is {kind, job_id}, naming a job kind and its id")
+    if task is not None and not valid_task(task):
+        raise ReviewError("a review row's task is {kind, task_id}, naming a task kind and its id")
     row: dict[str, Any] = {
         "id": os.urandom(12).hex(),
         "created_at": now if now is not None else time.time(),
@@ -135,24 +135,24 @@ def hold_row(
         "reason": str(reason or "")[:REASON_CHARS],
         **({"redirect": True} if redirect else {}),
         **({"author": AUTHOR_SMD} if author else {}),
-        **({"job": both_names.stored_row(job)} if job is not None else {}),
+        **({"job": both_names.stored_row(task)} if task is not None else {}),
     }
     row["digest"] = digest(row)
     return row
 
 
-def valid_task(job: object) -> bool:
-    """Whether ``job`` is a well-formed ``{"kind", "job_id"}`` naming a job kind."""
+def valid_task(task: object) -> bool:
+    """Whether ``job`` is a well-formed ``{"kind", "job_id"}`` naming a task kind."""
     return (
-        isinstance(job, dict)
-        and set(job) == {"kind", "job_id"}
-        and job.get("kind") in TASK_KINDS
-        and bool(TASK_ID_RE.fullmatch(str(job.get("job_id") or "")))
+        isinstance(task, dict)
+        and set(task) == {"kind", "task_id"}
+        and task.get("kind") in TASK_KINDS
+        and bool(TASK_ID_RE.fullmatch(str(task.get("task_id") or "")))
     )
 
 
 def row_task(row: dict[str, Any]) -> dict[str, str] | None:
-    """The job a held row is the reply of, or None (no job, or ``JOB_NONE``). A row held by a later release names it
+    """The task a held row is the reply of, or None (no task, or ``JOB_NONE``). A row held by a later release names it
     in that release's words; it is heard in ours, and the row and its digest stay as they were written."""
     task = row.get("job")
     task = both_names.row(task) if isinstance(task, dict) else None

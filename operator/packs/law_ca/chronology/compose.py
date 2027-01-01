@@ -104,17 +104,17 @@ def content(ctx: Ctx, base: bytes, delivered: bytes | None) -> dict[str, Any]:
     }
 
 
-def expected(ctx: Ctx, job: dict[str, Any], base: bytes, delivered: bytes | None) -> CC.Expected:
+def expected(ctx: Ctx, task: dict[str, Any], base: bytes, delivered: bytes | None) -> CC.Expected:
     """What code requires of the composed document: the computed content, and the values the job states."""
-    plain = {k: v for k, v in job.items() if k != "content"}
+    plain = {k: v for k, v in task.items() if k != "content"}
     texts = [
         json.dumps(plain, ensure_ascii=False),
-        json.dumps(job["content"]["medical_summary"]),
+        json.dumps(task["content"]["medical_summary"]),
         table.text_of(table.read_xml(base)),
     ]
     if delivered is not None:
         texts.append(table.text_of(table.read_xml(delivered)))
-    c = job["content"]
+    c = task["content"]
     return CC.Expected(
         visits=c["visits"], gaps=c["treatment_gaps"], history=c["past_treatment_history"],
         exhibit_rows=c["exhibit_list"], record_pool=CC.pool_of([json.dumps(c["records"]), *c["record_counts"]]),

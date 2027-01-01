@@ -1,6 +1,6 @@
 """The ``litigation_*`` broker verbs: the request edge of the litigation status
-job (one fresh status workbook of the firm's open litigation matters, filed to
-the firm's own library matter), registered the way the drafting lane's are:
+task (one fresh status workbook of the firm's open litigation matters, filed to
+the firm's own library matter), registered the way the drafting kind's are:
 ``verbs.py`` declares each verb's peer classes and checks them first, and
 asserts at import that its litigation rows and ``VERBS`` below agree.
 
@@ -21,15 +21,15 @@ Peer gating, per verb:
                                           execute_code turn cannot start a
                                           scheduled run the firm never enabled.
     litigation_task_status   gateway PID, agent uid, or uid 0. Root gets the
-                            full row, and with no job id the Pacific month's
-                            spend (``month_cents``), which the runner's lane
+                            full row, and with no task id the Pacific month's
+                            spend (``month_cents``), which the runner's kind of work
                             meters against the firm's budget, and the billing
                             cycle's status-list allowance (``list_allowance``),
-                            which the lane checks before a list starts.
+                            which the kind checks before a list starts.
     litigation_task_record   uid 0 only (the runner daemon)
     litigation_task_resume   uid 0 only, with NO agent tool.
     litigation_task_close    uid 0 only, with NO agent tool: SMD ends a HELD
-                            job it finished by hand (``held -> failed``,
+                            task it finished by hand (``held -> failed``,
                             once), so nothing on the seat answers it again.
                             Writes no queue file, no resume marker and no
                             wake; ``failed`` is the ending the reply binding
@@ -53,20 +53,20 @@ THE SUBMIT CHECKS, in order, none of which spends anything:
    by email in Smokeball's staff list) hold any staff role on, resolved by the
    runner (2026-10-24);
    (A staff reassignment is submitted by its own verbs, ``litigation_moves``.)
-8. no unfinished job for the same scope, and this email (or this Pacific
+8. no unfinished task for the same scope, and this email (or this Pacific
    date's scheduled run) has not already queued one (re-checked in the
    ledger's write transaction). A FAILED requested run does not count: it
    delivered nothing and told nobody, so its email may ask again
    (2026-10-13); a failed scheduled run still holds its date.
 
 THE CYCLE'S LIST ALLOWANCE (2026-10-24) is NOT a submit check. Like the
-chronology's page allowance it is read when the job starts, by the lane
+chronology's page allowance it is read when the task starts, by the kind of work
 (``list_allowance`` on the root status view): a status list that would be past
 the billing cycle's included lists is HELD there (``list_allowance:``, class
 ``smd_finishing``, SMD paged ``limit_held`` to quote it), never run and never
 charged. After the firm accepts the quote, root resubmits the request with
 ``over_allowance_ref`` (the evidence id), which rides the row and lets that one
-job run; only root may set it.
+task run; only root may set it.
 
 Audit rows carry ids, counts and states, never the request text and never a
 matter fact.
@@ -125,7 +125,7 @@ from .litigation_report import EnvelopeError, writes as report_writes
 from .litigation_scope import ScopeRefused, named_scope
 from .medchron_ledger import admins_from_customer_yaml
 
-#: A person asked the runner to re-run a failed job. NOT a transition.
+#: A person asked the runner to re-run a failed task. NOT a transition.
 RESUME_AUDIT_TYPE = "LITIGATION_TASK_RESUME_REQUESTED"
 
 _PACIFIC = ZoneInfo("America/Los_Angeles")
@@ -250,7 +250,7 @@ class LitigationVerbs:
         return month, self._db.spend_between(start, end, exclude)
 
     def _status(self, request: dict[str, Any], *, full: bool) -> dict[str, Any]:
-        task_id = str(request.get("job_id") or "")
+        task_id = str(request.get("task_id") or "")
         if task_id:
             row = self._db.read(task_id)
             if row is None:
@@ -261,7 +261,7 @@ class LitigationVerbs:
             return {"ok": True, "job": task}
         out: dict[str, Any] = {"ok": True, "jobs": [LitigationLedger.project(r) for r in self._db.recent(20)]}
         if full:
-            exclude = str(request.get("exclude_job_id") or "")
+            exclude = str(request.get("exclude_task_id") or "")
             month, cents = self.month_cents(exclude)
             budget = monthly_budget_cents(firm_config(self.firm_config_path))
             out.update({"month": month, "month_cents": cents, "monthly_budget_cents": budget})
@@ -269,7 +269,7 @@ class LitigationVerbs:
         return out
 
     def list_allowance(self, exclude: str = "") -> dict[str, Any]:
-        """The billing cycle's status-list allowance the lane checks before a
+        """The billing cycle's status-list allowance the kind checks before a
         list starts (``litigation_allowance``)."""
         return litigation_allowance.list_allowance(self.customer_yaml, self._db, self._now(), exclude)
 
@@ -343,12 +343,12 @@ class LitigationVerbs:
         except (_Refused, ScopeRefused, litigation_asked.Unasked, NotTheirWords) as exc:
             return _refusal(str(exc))
         except SubmitRefused as exc:
-            return _refusal(f"{exc}; nothing new was queued", **({"job_id": exc.job_id} if exc.job_id else {}))
+            return _refusal(f"{exc}; nothing new was queued", **({"task_id": exc.task_id} if exc.task_id else {}))
         self._audit_submitted(task_id, valid, cents, over_allowance_ref=over)
         return {
             "ok": True,
             "accepted": True,
-            "job_id": task_id,
+            "task_id": task_id,
             "state": "queued",
             "trigger": valid["trigger"],
             "report": valid.get("report") or "status",
@@ -438,14 +438,14 @@ class LitigationVerbs:
         return firm, cents
 
     def _audit_submitted(
-        self, job_id: str, valid: dict[str, Any], cents: int, *, over_allowance_ref: Any = None
+        self, task_id: str, valid: dict[str, Any], cents: int, *, over_allowance_ref: Any = None
     ) -> None:
         scope = valid["scope"]
         people = scope.get("people") or {}
         self._audit(
             AUDIT_TYPE["queued"],
             {
-                "job_id": job_id,
+                "task_id": task_id,
                 "trigger": valid["trigger"],
                 "scope": "all"
                 if scope.get("all")
@@ -470,26 +470,26 @@ class LitigationVerbs:
 
     # -- the runner's report and a person's resume ---------------------------------
     def _record(self, request: dict[str, Any]) -> dict[str, Any]:
-        task_id = str(request.get("job_id") or "")
+        task_id = str(request.get("task_id") or "")
         state = str(request.get("state") or "")
         fields = request.get("fields")
         if not task_id or state not in STATES or not isinstance(fields, dict):
-            raise ValueError("litigation_task_record requires job_id, a known state, and a fields object")
-        # Audit-only metadata (a lost deliver wake, recorded in the job's
-        # current state), never a column, as the chronology lane keeps it
-        # (2026-10-30: a litigation job's lost wake was refused twice).
+            raise ValueError("litigation_task_record requires task_id, a known state, and a fields object")
+        # Audit-only metadata (a lost deliver wake, recorded in the task's
+        # current state), never a column, as the chronology kind keeps it
+        # (2026-10-30: a litigation task's lost wake was refused twice).
         wake = (fields := dict(fields)).pop("wake", None)
-        # Audit-only: the job's page-store counts, and the run record (run_meta.py): the workspace's take and end.
+        # Audit-only: the task's page-store counts, and the run record (run_meta.py): the workspace's take and end.
         store, run = page_store_meta.take(fields), run_meta.take(fields)
         row = self._db.record(task_id, state, fields)
-        # A same-state note writes no row but its own: the lane gate's wait, the workspace's progress, the lost
+        # A same-state note writes no row but its own: the kind gate's wait, the workspace's progress, the lost
         # wake; the release edge has its own (litigation_take.py). The row's own state: no record moves a handed list's (litigation_handed.note).
         action = litigation_take.audit_type(row, row["state"], fields, AUDIT_TYPE, wake)
         if action is None:
             return {"ok": True, "job": LitigationLedger.project(row)}
         projected = LitigationLedger.project(row)
         meta: dict[str, Any] = {
-            "job_id": task_id,
+            "task_id": task_id,
             "state": row["state"],
             "trigger": row["trigger"],
             "cents": row["cents"],
@@ -512,61 +512,63 @@ class LitigationVerbs:
     def _resume(self, request: dict[str, Any]) -> dict[str, Any]:
         """Write the resume marker the runner daemon reads; the row moves when
         the daemon actually starts (it records ``running``)."""
-        task_id = str(request.get("job_id") or "")
+        task_id = str(request.get("task_id") or "")
         reason = str(request.get("reason") or "").strip()
         if not task_id:
-            raise ValueError("litigation_task_resume requires job_id")
+            raise ValueError("litigation_task_resume requires task_id")
         if not reason:
             raise ValueError(
                 "litigation_task_resume requires a reason: what was fixed, and why the done stages still hold"
             )
         row = self._db.read(task_id)
         if row is None:
-            raise ValueError(f"no such job {task_id}")
+            raise ValueError(f"no such task {task_id}")
         if row["state"] != "failed":
-            raise ValueError(f"job {task_id} is {row['state']}, not failed; only a failed job resumes")
+            raise ValueError(f"task {task_id} is {row['state']}, not failed; only a failed task resumes")
         if row.get("close_ref"):
-            raise ValueError(f"job {task_id} was closed by SMD ({row['close_ref']}); a closed job never runs again")
+            raise ValueError(f"task {task_id} was closed by SMD ({row['close_ref']}); a closed task never runs again")
         spec = json.loads(row["reassign_json"]) if row["report"] == "reassign" else {"approved": None}
         if "approved" not in spec:
-            raise ValueError(f"job {task_id} was queued before a move waited for a yes; nobody was shown its list")
+            raise ValueError(f"task {task_id} was queued before a move waited for a yes; nobody was shown its list")
         move = approved(spec) is not None
         if move and (newer := self._db.reassignments("since", row["created_at"])):
             raise ValueError(
-                f"job {newer[0]['id']} was asked for since; resuming {task_id} would move what the later request may not want"
+                f"task {newer[0]['id']} was asked for since; resuming {task_id} would move what the later request may not want"
             )
         twin = self._db.unfinished_for_scope(row["scope_key"], move)
         if twin is not None and twin != task_id:
-            raise ValueError(f"job {twin} is already underway for this scope; resuming {task_id} would run it twice")
+            raise ValueError(f"task {twin} is already underway for this scope; resuming {task_id} would run it twice")
         again = self._db.live_for_ref(row["request_ref"], task_id)
         if again is not None:
             raise ValueError(
-                f"job {again} was submitted since for the same request email; resuming {task_id} would answer it twice"
+                f"task {again} was submitted since for the same request email; resuming {task_id} would answer it twice"
             )
         self._db.queue_dir.mkdir(parents=True, exist_ok=True)
         marker = self._db.queue_dir / f".resume-{task_id}.json"
         marker.write_text(
             json.dumps(
-                both_names.stored({"job_id": task_id, "reason": reason[:500], **delivery_proof.resume_extras(request)}),
+                both_names.stored(
+                    {"task_id": task_id, "reason": reason[:500], **delivery_proof.resume_extras(request)}
+                ),
                 sort_keys=True,
             ),
             encoding="utf-8",
         )
-        self._audit(RESUME_AUDIT_TYPE, {"job_id": task_id, "reason": reason[:500]})
-        return {"ok": True, "job_id": task_id, "queued": True}
+        self._audit(RESUME_AUDIT_TYPE, {"task_id": task_id, "reason": reason[:500]})
+        return {"ok": True, "task_id": task_id, "queued": True}
 
     def _close(self, request: dict[str, Any]) -> dict[str, Any]:
-        """SMD's close of a held job it finished by hand: the row moves
+        """SMD's close of a held task it finished by hand: the row moves
         ``held -> failed`` once and one LITIGATION_TASK_FAILED audit row records
-        it in ids and tokens only (SMD's sentence stays on the job row's
+        it in ids and tokens only (SMD's sentence stays on the task row's
         ``close_reason``). Nothing else is written: no queue file, no resume
         marker, no wake, so no completion turn exists to answer the requester,
-        and the reply binding refuses a failed job if anything asks."""
-        task_id = str(request.get("job_id") or "")
+        and the reply binding refuses a failed task if anything asks."""
+        task_id = str(request.get("task_id") or "")
         reason = str(request.get("reason") or "").strip()
         source_ref = str(request.get("source_ref") or "").strip()
         if not task_id:
-            raise ValueError("litigation_task_close requires job_id")
+            raise ValueError("litigation_task_close requires task_id")
         if not reason:
             raise ValueError("litigation_task_close requires a reason: what SMD did, and how the requester was told")
         if not CLOSE_REF.match(source_ref):
@@ -575,11 +577,11 @@ class LitigationVerbs:
             )
         row = self._db.read(task_id)
         if row is None:
-            raise ValueError(f"no such job {task_id}")
+            raise ValueError(f"no such task {task_id}")
         if row["state"] != "held":
-            raise ValueError(f"job {task_id} is {row['state']}; only a held job is closed by SMD")
+            raise ValueError(f"task {task_id} is {row['state']}; only a held task is closed by SMD")
         meta = {
-            "job_id": task_id,
+            "task_id": task_id,
             "state": "failed",
             "prev_state": "held",
             "trigger": row["trigger"],
@@ -588,7 +590,7 @@ class LitigationVerbs:
             "source_ref": source_ref,
         }
         if request.get("dry_run") is True:
-            return {"ok": True, "dry_run": True, "job_id": task_id, "from_state": "held", "audit": meta}
+            return {"ok": True, "dry_run": True, "task_id": task_id, "from_state": "held", "audit": meta}
         after = self._db.close(task_id, reason, source_ref)
         self._audit(AUDIT_TYPE["failed"], meta)
         return {"ok": True, "dry_run": False, "job": LitigationLedger.project(after), "audit": meta}
@@ -603,14 +605,14 @@ def litigation_dispatch(
     try:
         return verbs.handle(action, request, peer_uid, from_gateway=pid == broker.gateway_pid)
     except UnapprovedMove as exc:  # it ends here, once, and SMD is told; the runner that asked is refused
-        task_id = str(request["job_id"])
+        task_id = str(request["task_id"])
         if (verbs._db.read(task_id) or {}).get("state") != "failed":
-            verbs._record({"job_id": task_id, "state": "failed", "fields": {"reason": f"envelope_invalid: {exc}"}})
+            verbs._record({"task_id": task_id, "state": "failed", "fields": {"reason": f"envelope_invalid: {exc}"}})
             delivery_proof.append_alert(
                 broker,
-                lane="litigation",
-                job_id=task_id,
-                code="job_stopped",
+                work_kind="litigation",
+                task_id=task_id,
+                code="task_stopped",
                 detail=f"{exc}; the requester was not told",
             )
         raise

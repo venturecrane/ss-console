@@ -90,7 +90,7 @@ intake.submit(st, registry, kind="asked", inputs={}, routine_id="r", reply_to="x
 runner = Runner(Runtime(st, registry, ports, tmp), slots=1)
 runner.start()
 end = time.monotonic() + 60
-while time.monotonic() < end and str(store.job(st.conn, 1)["state"]) in ("queued", "running"):
+while time.monotonic() < end and str(store.task(st.conn, 1)["state"]) in ("queued", "running"):
     runner.tick()
     if runner.idle() and not runner.sessions and not runner.to_advance:
         break
@@ -99,7 +99,7 @@ while time.monotonic() < end and str(store.job(st.conn, 1)["state"]) in ("queued
 runner.close()
 row = st.conn.execute("SELECT result_json FROM step_results WHERE job_id = 1").fetchone()
 print(json.dumps({
-    "state": str(store.job(st.conn, 1)["state"]),
+    "state": str(store.task(st.conn, 1)["state"]),
     "result": json.loads(row[0]) if row else None,
     "events": [r[0] for r in st.conn.execute("SELECT type FROM events WHERE job_id = 1 ORDER BY id")],
     "spent": spend.spend_of(st.conn, 1),

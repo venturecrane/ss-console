@@ -20,7 +20,7 @@ from host_matrix_kit import CLOCK, OPERATOR
 
 _ULID = re.compile(r"\b[0-9A-HJKMNP-TV-Z]{26}\b")
 _ISO = re.compile(r"\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})?")
-#: A process id in a sentence ("child pid 4242 alive"), and seconds a lane measured.
+#: A process id in a sentence ("child pid 4242 alive"), and seconds a kind of work measured.
 _PID = re.compile(r"\b(pid) \d+\b")
 _SECONDS = re.compile(r"(\b)\d+s after")
 
@@ -33,10 +33,10 @@ def fixed_root() -> Path:
     """A fresh cell root whose path is already resolved and is the same length
     on every machine.
 
-    A lane cuts a reason to a fixed number of characters with the seat path
+    A kind of work cuts a reason to a fixed number of characters with the seat path
     inside it, so the path must reach the same character everywhere or the
     text after ``<TMP>`` ends at a different place. ``/tmp`` resolves to
-    ``/private/tmp`` on macOS and to itself on Linux, and a lane that resolves
+    ``/private/tmp`` on macOS and to itself on Linux, and a kind of work that resolves
     the path (litigation, drafting ``settings_missing``) printed 8 characters
     more of the seat path on macOS than on Linux. So the root is created
     resolved, and padded on a short base to the macOS base's length. Short,
@@ -131,7 +131,7 @@ def readers(run_dir: Path) -> dict[str, Any]:
     probe = _probe_module(run_dir)
     errors: list[str] = []
     facts = {
-        "lanes": probe.lanes(CLOCK, errors),
+        "lanes": probe.work_kinds(CLOCK, errors),
         "children": probe.children(errors),
         "turns": probe.turns(CLOCK, errors),
         "errors": errors,

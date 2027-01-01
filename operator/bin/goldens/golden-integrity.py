@@ -6,8 +6,8 @@ does not name.
 WHY. A golden test compares the code with the golden file next to it. A PR
 that changes the code AND rewrites the golden passes it, and then the golden
 proves nothing about the change. This job closes that, for EVERY golden set
-(``FAMILIES``): the job host matrix, the runner-to-broker wire, the broker
-ledgers, the lane endings, the paid calls, the firm loaders, the text rules, the filing paths,
+(``FAMILIES``): the task host matrix, the runner-to-broker wire, the broker
+ledgers, the kind endings, the paid calls, the firm loaders, the text rules, the filing paths,
 the reply relay's and trust wall's decisions and the seat-config caller table.
 
 Four checks, each a failure on its own:
@@ -57,6 +57,7 @@ Exit 0 when every check passes; 1 otherwise, listing what failed.
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import json
 import os
 import shutil
@@ -66,6 +67,7 @@ import tempfile
 import tomllib
 from collections.abc import Callable
 from pathlib import Path
+from types import ModuleType
 from typing import Any
 
 OPERATOR = Path(__file__).resolve().parents[2]
@@ -430,6 +432,47 @@ def own_tests(f: Family, py: Path, cap: Path | None, ov: Path | None = None) -> 
     return []
 
 
+#: Where the names a program calls things by meet the names they are said and stored under.
+TRANSLATORS = (
+    "connectors/_contract/records_contract/both_names.py",
+    "bin/lib/seat_names.py",
+    "contracts/client-settings-names.yaml",
+)
+
+
+def _module(at: Path, name: str) -> ModuleType:
+    spec = importlib.util.spec_from_file_location(name, at)
+    if spec is None or spec.loader is None:
+        raise SystemExit(f"golden integrity: {at} cannot be read")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def stored_otherwise(base: Path, ours: Path) -> list[str]:
+    """What this PR's ``both_names.py`` stores or looks for in other words than the base's. The base's tree is given
+    this PR's, so a look-up turned the wrong way round would be the same on both sides and show in no golden: it is
+    asked here first. Each asks by the name its own programs hold, and by either."""
+    was, now = _module(base, "both_names_of_the_base"), _module(ours, "both_names_of_this_pr")
+    words = sorted({*was.WORDS, *was.WORDS.values(), *now.WORDS, *now.WORDS.values()})
+    out = []
+    for word in (w + rest for w in words for rest in ("", ":x:1")):
+        pair = {*was.spellings(was.heard(word))}
+        if {*now.spellings(word)} != pair:
+            out.append(f"{word}: looked for as {sorted({*now.spellings(word)})}, not {sorted(pair)}")
+        if now.stored_word(word) != was.stored_word(was.heard(word)):
+            out.append(f"{word}: stored as {now.stored_word(word)}, not {was.stored_word(was.heard(word))}")
+    alert = {"lane": "drafting", "code": "job_stopped"}
+    ulid = "01J" + "0" * 22 + "A"
+    for said in ({"job_id": ulid}, alert | {"job_id": ulid}, alert | {"job_id": "month"}, {"task_id": "a-runtime-id"},
+                 {"job_id": ulid, "revise": {"prior_job_id": ulid}, "reason": "drafting_job_stopped: x"}):  # fmt: skip
+        kept = was.stored_row(was.fields(said))
+        for asked in (said, kept):
+            if (got := now.stored_row(now.fields(asked))) != kept:
+                out.append(f"{asked}: stored as {got}, not {kept}")
+    return out
+
+
 def rename_words(work: Path) -> None:
     """The base's code under this PR's names, when this PR is a rename (``scripts/rename/code_words.py``): its
     instrument calls the code by the new names. The recorded answers are not touched, so a rename that changed
@@ -443,7 +486,13 @@ def rename_words(work: Path) -> None:
         constants = tool.with_name("constants.py")  # what the generators make, and the shell's own names
         if constants.is_file():
             run([*command[:-1], str(constants), "--apply"], work.parent)
+        pairs = work / TRANSLATORS[0]
+        if pairs.is_file() and (wrong := stored_otherwise(pairs, OPERATOR / TRANSLATORS[0])):
+            raise SystemExit("golden integrity: this PR stores other words than its base:\n" + "\n".join(wrong))
         run([*command, "--apply"], work.parent)
+        for part in TRANSLATORS:  # they turn a name a program hears into the one it calls it by, which just changed
+            if (OPERATOR / part).is_file() and (work / part).is_file():
+                shutil.copyfile(OPERATOR / part, work / part)
 
 
 def move_package(tree: Path) -> None:

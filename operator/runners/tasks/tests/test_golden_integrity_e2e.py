@@ -3,11 +3,11 @@
 
 * **Introduced by the PR.** The base commit has no text-rule goldens or kit;
   the PR adds them. Nothing is regenerated against the base. With a golden that
-  disagrees with the PR's own code, the job exits 1 (the set's own tests fail on
+  disagrees with the PR's own code, the task exits 1 (the set's own tests fail on
   the PR's tree); with the goldens as captured, it exits 0 and prints a NOTICE.
 * **Present in the base.** With the base holding the set, a control PR commit
   that touches nothing the goldens measure exits 0, and a PR that changes how
-  the proof checks write a cents figure (``tasks.proof.checks.fmt_cents``) AND
+  the proof checks read a figure in cents (``tasks.proof.checks._cents``) AND
   rewrites the goldens to agree exits 1, naming the text-rule paths: the base's
   behaviour, regenerated, no longer equals what the PR committed.
 """
@@ -114,7 +114,7 @@ def _introduce(root: Path, tmp: Path, base: str) -> str:
     # scratch PR carries its list empty, as the scratch base carries every other (``_empty_allowed_lists``).
     _empty_allowed_lists(op / TEXT_RULES[0])
     good = (op / SYNTHETIC).read_text(encoding="utf-8")
-    (op / SYNTHETIC).write_text(good.replace('"$1,234,567.89"', '"$1,234,567.80"', 1), encoding="utf-8")
+    (op / SYNTHETIC).write_text(good.replace("[100, 120000,", "[100, 120001,", 1), encoding="utf-8")
     assert (op / SYNTHETIC).read_text(encoding="utf-8") != good
     _commit(root, "introduce the text-rule set, one answer wrong")
     bad = _integrity(root, base)
@@ -141,17 +141,18 @@ def test_an_introduced_set_runs_its_own_tests_and_a_present_set_is_held_to_the_b
     # The planted PR: the code changes and the golden is rewritten to agree.
     checks = op / "runners/tasks/tasks/proof/checks.py"
     text = checks.read_text(encoding="utf-8")
-    planted = 'return f"${c // 100:,}.{c % 100:02d}"'
+    planted = 'int(whole.replace(",", "")) * 100'
     assert planted in text
-    checks.write_text(text.replace(planted, 'return f"USD {c // 100:,}.{c % 100:02d}"'), encoding="utf-8")
+    checks.write_text(text.replace(planted, 'int(whole.replace(",", "")) * 1000'), encoding="utf-8")
+    before = (op / SYNTHETIC).read_text(encoding="utf-8")
     env = {**_env(root), "TASKS_WRITE_KIT_GOLDENS": "1"}
     subprocess.run(
         [sys.executable, "-m", "pytest", "-c", "runners/tasks/pyproject.toml", "runners/tasks/tests/test_text_rule_goldens.py",
          "-q", "-p", "no:cacheprovider", "-k", "not planted"],
         cwd=op, env=env, check=True, capture_output=True,
     )  # fmt: skip
-    assert "USD " in (op / SYNTHETIC).read_text(encoding="utf-8")
-    _commit(root, "change fmt_cents and rewrite its golden")
+    assert (op / SYNTHETIC).read_text(encoding="utf-8") != before
+    _commit(root, "change how a figure is read and rewrite its golden")
     planted_run = _integrity(root, base)
     assert planted_run.returncode == 1, planted_run.stdout[-3000:]
     assert "text_rules/synthetic: behaviour:" in planted_run.stdout

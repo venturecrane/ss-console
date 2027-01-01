@@ -1,16 +1,16 @@
 """Every reply the broker renders passes this seat's own reply checks.
 
-Since 2026-11-04 a job's reply, held or delivered, is rendered by the broker
+Since 2026-11-04 a task's reply, held or delivered, is rendered by the broker
 (``operator/workspace_broker/fixed_wording``) and the model may send no other
 words. The overlay still runs its output checklist over that text on the way
-out, with ``system_vocabulary`` on (a job's delivery reply). A rendered
+out, with ``system_vocabulary`` on (a task's delivery reply). A rendered
 sentence the checklist held would be a reply the model can neither send nor
 change: the broker refuses any other words, and the seat holds these. So the
-renderer's output, for a row of every lane and report, must read clean on both
+renderer's output, for a row of every kind of work and report, must read clean on both
 surfaces a bound reply meets.
 
 FALSIFIER: add a sentence that names "the job's files", an ISO timestamp or an
-em dash to a renderer and this fails on that lane.
+em dash to a renderer and this fails on that kind of work.
 """
 
 from __future__ import annotations
@@ -46,7 +46,7 @@ def _files(*pairs: tuple[str, str]) -> str:
 
 ROWS = [
     (
-        "litigation_job",
+        "litigation_task",
         {
             "state": "delivered",
             "folder_name": "Litigation Status",
@@ -61,7 +61,7 @@ ROWS = [
         },
     ),
     (
-        "litigation_job",
+        "litigation_task",
         {
             "state": "delivered",
             "report": "deadlines",
@@ -76,7 +76,7 @@ ROWS = [
         },
     ),
     (
-        "litigation_job",
+        "litigation_task",
         {
             "state": "delivered",
             "report": "reassign",
@@ -95,7 +95,7 @@ ROWS = [
         },
     ),
     (
-        "litigation_job",
+        "litigation_task",
         {
             "state": "delivered",
             "report": "discovery12",
@@ -107,7 +107,7 @@ ROWS = [
         },
     ),
     (
-        "medchron_job",
+        "medchron_task",
         {
             "state": "delivered",
             "matter_number": "900201",
@@ -117,7 +117,7 @@ ROWS = [
         },
     ),
     (
-        "medchron_job",
+        "medchron_task",
         {
             "state": "delivered",
             "matter_number": "900201",
@@ -134,7 +134,7 @@ ROWS = [
         },
     ),
     (
-        "demand_job",
+        "demand_task",
         {
             "state": "delivered",
             "matter_number": "900201",
@@ -148,7 +148,7 @@ ROWS = [
         },
     ),
     (
-        "demand_job",
+        "demand_task",
         {
             "state": "delivered",
             "matter_number": "900201",
@@ -163,16 +163,16 @@ ROWS = [
         },
     ),
     (
-        "demand_job",
+        "demand_task",
         {
             "state": "held",
             "matter_number": "900201",
             "reason": "the file does not say whether this is a pre-suit or a litigation demand: x",
         },
     ),
-    ("demand_job", {"state": "held", "matter_number": "900201", "reason": "filing refused: x"}),
+    ("demand_task", {"state": "held", "matter_number": "900201", "reason": "filing refused: x"}),
     (
-        "drafting_job",
+        "drafting_task",
         {
             "state": "delivered",
             "matter_number": "900201",
@@ -208,9 +208,9 @@ ROWS = [
             ),
         },
     ),
-    ("drafting_job", {"state": "held", "matter_number": "900201", "reason": "gate_refused: x"}),
+    ("drafting_task", {"state": "held", "matter_number": "900201", "reason": "gate_refused: x"}),
     (
-        "drafting_job",
+        "drafting_task",
         {
             "state": "held",
             "matter_number": "900201",

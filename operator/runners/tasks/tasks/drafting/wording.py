@@ -1,12 +1,10 @@
 """What never reaches an attorney, checked in code: an unfilled slot, the
-system's own vocabulary, a hedge where the record states a fact.
+system's own vocabulary.
 
 WHY (2026-10-13). A proof run of three propounded sets was held by its own
-pre-delivery review with, among its findings: ``{{ATTORNEY}}`` and
-``{{NOT IN RECORD}}`` slots standing in the served papers, the pipeline's
-vocabulary in the attorney notes, a caption note that said nothing, and notes
-that hedged on whether the requesting attorney was the handling attorney. The
-prompts already forbade each of these. A rule a model is asked to keep is a
+pre-delivery review with, among its findings, ``{{ATTORNEY}}`` and
+``{{NOT IN RECORD}}`` slots standing in the served papers. The prompts already
+forbade them. A rule a model is asked to keep is a
 hope; these are the checks that make it a rule:
 
 * ``slots``: a delivered DOCUMENT carries no unfilled slot. A ``{{FILL}}``
@@ -15,12 +13,9 @@ hope; these are the checks that make it a rule:
   request resting on what the file lacks is not a request); no marker is
   empty or of an unknown kind; no skeleton placeholder (``<NAME>``), guidance
   comment or system sentinel survives. The format check reports each as a
-  content finding: one repair pass, then the job fails (``format_check``).
-* ``vocabulary``: the system's words (the job, the auditor, the drafter, the
-  final pass, the digest, code) in a document or the notes.
-* ``hedges``: the notes state what the record shows or say it is not in the
-  record; they never hedge (``finish._notes`` asks once more, then fails).
-* ``empty_lines``: a notes line that names a thing and says nothing about it.
+  content finding: one repair pass, then the task fails (``format_check``).
+* ``document_vocabulary``: the system's own words in a document.
+* ``grammar``: "any YOUR employee".
 """
 
 from __future__ import annotations
@@ -45,28 +40,7 @@ DOCUMENT_VOCABULARY = re.compile(
     r"appears in the record as|"
     r"compose stage|repair pass|final pass|=== attorney notes ===)"
 )
-#: The notes add the words that are the system's in a note about the papers.
-#: Phrases, not bare nouns: "on the job" is an injury at work, "the gate" a
-#: premises fact, "the model" a vehicle's, "audit trail" a record.
-VOCABULARY = re.compile(
-    r"(?i)\b(job rule|under the job|job id|pipeline stage|the auditor|final audit|audit finding|audit flagged|"
-    r"open items from the audit|the drafter|drafting system|drafting gate|final pass|compose stage|repair pass|"
-    r"record digest|the digest|digest line|counted by code|code counts|by code(?!\W*(?:of|section|sec|civ|§|\d))|"
-    r"language model|a rule of the system)"
-)
-#: Hedges on a fact the record states (or does not).
-#: Narrow on purpose: a record's own "possibly" or "appears" is quoted, and
-#: quotations are skipped; these are the notes' own hedges on what the request
-#: or the file settles (who asked, who handles it, what was served).
-HEDGE = re.compile(
-    r"(?i)\b(on either reading|(?:it is )?unclear whether|may or may not|presumably|we assume|it is assumed|"
-    r"if (?:\S+\s+){0,6}is the (?:handling|responsible|requesting) attorney|"
-    r"whether (?:\S+\s+){0,8}(?:is|was) the (?:handling|responsible|requesting) attorney|"
-    r"(?:may|might) (?:not )?have been served|if (?:the|that|an?|any) (?:\w+ ){0,2}(?:set|paper)s? (?:was|were|is|had been) served|"
-    r"confirm (?:\S+\s+){0,6}(?:is|as) the (?:handling|signing|responsible|requesting) attorney)\b"
-)
 _QUOTED = re.compile(r"\"[^\"\n]*\"|“[^”\n]*”")
-_EMPTY = re.compile(r'^\s*[-*]\s+[^:\n]{1,80}:\s*(?:""|“”|\(\s*\)|none\s*\(\s*\))?\s*\.?\s*$', re.I)
 
 
 def _at_service(body: str) -> bool:
@@ -118,40 +92,5 @@ def grammar(text: str) -> list[str]:
     return list(dict.fromkeys(out))
 
 
-def vocabulary(text: str, rx: re.Pattern[str] = VOCABULARY) -> list[str]:
-    return list(dict.fromkeys(m.group(0) for m in rx.finditer(_unquoted(text))))
-
-
 def document_vocabulary(text: str) -> list[str]:
-    return vocabulary(text, DOCUMENT_VOCABULARY)
-
-
-def hedges(text: str) -> list[str]:
-    return list(dict.fromkeys(m.group(0) for m in HEDGE.finditer(_unquoted(text))))
-
-
-def empty_lines(text: str) -> list[str]:
-    """A line that names a thing and says nothing, unless indented lines
-    under it carry what it names."""
-    lines = text.splitlines()
-    out = []
-    for i, ln in enumerate(lines):
-        if not _EMPTY.match(ln):
-            continue
-        nxt = next((x for x in lines[i + 1 :] if x.strip()), "")
-        if len(nxt) - len(nxt.lstrip()) > len(ln) - len(ln.lstrip()):
-            continue
-        out.append(ln.strip())
-    return out
-
-
-def summary(text: str) -> str:
-    """The notes' problems for a reason line: the system's words themselves
-    (never client text), and counts of the rest (a hedge can name a person)."""
-    parts = [f"the system's words {', '.join(repr(w) for w in vocabulary(text))}"] if vocabulary(text) else []
-    for n, what in ((len(hedges(text)), "hedge(s)"), (len(empty_lines(text)), "empty line(s)")):
-        if n:
-            parts.append(f"{n} {what}")
-    if "{{" in text or "}}" in text:
-        parts.append("a raw marker")
-    return "; ".join(parts)[:240]
+    return list(dict.fromkeys(m.group(0) for m in DOCUMENT_VOCABULARY.finditer(_unquoted(text))))

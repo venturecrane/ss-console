@@ -8,7 +8,7 @@ subset of the same requests), so the loss is in the changes that MERGE: the
 reason-code rule (a ``refused: `` or ``proof run: `` prefix is stripped, an
 article reads ``uncoded``, a trailing ``.`` or ``-`` is cut, the token stops at
 48), the owed-refusal code (the refusal code inside the detail, not the
-detail's leading document class), a request's kind taken from its job, and the
+detail's leading document class), a request's kind taken from its task, and the
 census stop dropped when a ledger miss already has its code.
 
 WHAT IT PRINTS. The same history derived the way the collector did before
@@ -65,7 +65,7 @@ class Variant:
 VARIANTS = (
     Variant("before", md.Rules(code_before, refused_lead_word=True), adopt_kinds=False),
     # The collector of the first history run (5dc48e565): ``before`` with no hand
-    # finishes, which it did not add. A helped miss copies its stop's lane, kind,
+    # finishes, which it did not add. A helped miss copies its stop's kind of work, kind,
     # stage, code and sub, so it can land on a helped signature another cause
     # owned (a ledger hand delivery) and take that ownership away.
     Variant(
@@ -108,7 +108,7 @@ def run(
         for q in reqs:
             q.hand_done = False
     if v.adopt_kinds:
-        mh.adopt_kinds(reqs, {j.job_id: j.kind for j in d.jobs.values()})
+        mh.adopt_kinds(reqs, {j.task_id: j.kind for j in d.tasks.values()})
     sigs = mh.signatures(reqs, misses + extra(d, misses), v.census_always)
     verdicts, _ = mh.judge(reqs, sigs)
     return Run(reqs, sigs, {x.cause: x for x in verdicts})

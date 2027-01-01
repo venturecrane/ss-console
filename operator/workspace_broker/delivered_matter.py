@@ -1,7 +1,7 @@
 """The fixed words of a delivered (or, for demand and drafting, held) reply on
 a client matter: the medical chronology, the demand and the drafted document.
 The same rule as ``delivered_wording``: every sentence is code's, every value
-comes from the job's ledger row or the broker's own read at bind time, and a
+comes from the task's ledger row or the broker's own read at bind time, and a
 sentence whose value is not there is omitted.
 
 The chronology's allowance sentence is the one value that is not on the row:
@@ -35,7 +35,7 @@ SENTENCES: dict[str, dict[str, str]] = {
         ),
         "documents": "Documents read: {n}.",
         "pages": "Pages: {n}.",
-        # 2026-12-07: a chronology the work runner delivered from the firm's
+        # 2026-12-07: a chronology made in the firm's
         # workspace (``medchron_take.reply_in_code``) also says what it filed and
         # the review notes' counts its record carries. Counts and the
         # chronology's own file name only, from the delivery record.
@@ -55,7 +55,7 @@ SENTENCES: dict[str, dict[str, str]] = {
         # 2026-12-02 (``medchron_redo``): SMD's redo of a delivered chronology in
         # the current form. The whole reply; it asks nothing. Both counts are the
         # documents' own pages, measured by code (``tasks.medchron.redo``). The
-        # second sentence follows what the job recorded (``_redo``): the form
+        # second sentence follows what the task recorded (``_redo``): the form
         # the redo kept and the firm's setting when it rendered.
         "redo": "We've redone this chronology so each visit is written once: {old} pages before, {new} now.",
         "redo_admin_kept_now_omit": (
@@ -152,8 +152,8 @@ def _line_start(phrase: str | None) -> str | None:
     return phrase[:1].upper() + phrase[1:] if phrase else None
 
 
-def _s(lane: str, key: str, **values: Any) -> str | None:
-    return fill(SENTENCES, lane, key, **values)
+def _s(work_kind: str, key: str, **values: Any) -> str | None:
+    return fill(SENTENCES, work_kind, key, **values)
 
 
 def _number(row: dict[str, Any]) -> str | None:
@@ -207,7 +207,7 @@ def _already_current(row: dict[str, Any], summary: dict[str, Any], allowance: st
 def _redo(row: dict[str, Any], delivery: dict[str, Any]) -> str | None:
     """A redo's whole reply, or None when the row is not a redo. Only a row the
     broker kept ``redo_of`` on (root's submit) reads as one, and only with both
-    measured counts for that same job; a redo row missing a count says nothing
+    measured counts for that same task; a redo row missing a count says nothing
     rather than the ordinary delivery words, which would tell the firm about a
     first delivery it did not ask for."""
     if not row.get("redo_of"):
@@ -222,8 +222,8 @@ def _redo(row: dict[str, Any], delivery: dict[str, Any]) -> str | None:
 
 
 def _redo_admin(got: dict[str, Any]) -> str | None:
-    """The redo's second sentence, from what the job recorded: none when the
-    redo is written without administrative pages (the delivered job already
+    """The redo's second sentence, from what the task recorded: none when the
+    redo is written without administrative pages (the delivered task already
     was); otherwise that they are still included, adding that chronologies
     from here on leave them out only when the firm's setting is ``omit``."""
     if got.get("admin_pages") == "omit":
@@ -264,7 +264,7 @@ def medchron(row: dict[str, Any], reads: dict[str, Any]) -> str:
 
 
 def _workspace_lines(row: dict[str, Any], delivery: dict[str, Any]) -> str:
-    """What the work runner's delivery adds, from its record only: how many files
+    """What the workspace's delivery adds, from its record only: how many files
     it filed, the chronology's file name, and each review-notes count the record
     carries; "" for every other delivery, whose reply is unchanged."""
     if not reply_in_code(row):
@@ -279,7 +279,7 @@ def _workspace_lines(row: dict[str, Any], delivery: dict[str, Any]) -> str:
     )
 
 
-#: The review-notes counts a work-runner record may carry (``tasks.medchron.deliver_by_smd`` ``NOTE_COUNTS``).
+#: The review-notes counts a workspace's record may carry (``tasks.medchron.deliver_by_smd`` ``NOTE_COUNTS``).
 WORKSPACE_COUNTS = ("rows_unconfirmed", "rows_from_images", "files_not_read")
 
 
@@ -459,9 +459,9 @@ def _not_covered(delivery: dict[str, Any], key: str = "addition_not_covered") ->
 
 
 def _served_sets(delivery: dict[str, Any]) -> str:
-    """A response job's served sets, one line each: filed by its document's
+    """A response task's served sets, one line each: filed by its document's
     name, or being prepared by us (the runner's ``served.outcomes``). Nothing
-    for a job without them, so every other reply is unchanged."""
+    for a task without them, so every other reply is unchanged."""
     rows = [r for r in delivery.get("served_sets") or [] if isinstance(r, dict) and _text(r.get("set"))]
     # A held set the firm is not told of (the runner's served_holds.TELL_FIRM) says nothing here.
     rows = [r for r in rows if r.get("firm") is not False]
@@ -470,8 +470,8 @@ def _served_sets(delivery: dict[str, Any]) -> str:
     out = []
     for r in rows:
         name = _text(r.get("document")) if r.get("status") == "filed" else None
-        # The revision promise only for a draft an Operator job delivered (its job id named).
-        if name and r.get("prior_draft") is True and r.get("drafted_by") == "operator" and _text(r.get("prior_job")):
+        # The revision promise only for a draft an Operator task delivered (its task id named).
+        if name and r.get("prior_draft") is True and r.get("drafted_by") == "operator" and _text(r.get("prior_task")):
             out.append(_s("drafting", "served_prior", set=_text(r["set"]), document=name))
         elif name:
             out.append(_s("drafting", "served_filed", set=_text(r["set"]), document=name))
@@ -483,7 +483,7 @@ def _served_sets(delivery: dict[str, Any]) -> str:
 
 
 def drafting(row: dict[str, Any]) -> str:
-    """A drafted document's reply: delivered or held. A "set up our ..." job's
+    """A drafted document's reply: delivered or held. A "set up our ..." task's
     row (``library_setup_ledger``) is worded by ``library_setup_wording``."""
     if row.get("task_kind") == "library_setup":
         from . import library_setup_wording

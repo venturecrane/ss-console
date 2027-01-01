@@ -1,10 +1,10 @@
-"""The made library file, handed from the jobs runner to the root writer.
+"""The made library file, handed from the task runner to the root writer.
 
 The child filed the made file in the firm's Document Library and left its bytes
-in the job's data folder (``library_setup/accept.py``). This, in the root daemon:
+in the task's data folder (``library_setup/accept.py``). This, in the root daemon:
 
 1. hands the bytes and what the child recorded to the broker
-   (``library_setup_accept_submit``, root only). The broker checks the job row
+   (``library_setup_accept_submit``, root only). The broker checks the task row
    and the bytes' sha256 and spools a ``library_accept`` run in the shape of
    ``establish_intake/library_accept.SUBMISSION_FIELDS``;
 2. waits for the intake's answer (``library_setup_accept_status``): the root
@@ -40,31 +40,31 @@ TOLD = {"installed": "accepted", "accepted_pending_install": "accepted_pending"}
 
 
 def _held(code: str, report: dict[str, Any]) -> tuple[str, dict[str, Any]]:
-    return "held", {"cents": 0, "reason": f"{code}: the library setup job stopped", "report": {**report, "hold": code}}
+    return "held", {"cents": 0, "reason": f"{code}: the library setup task stopped", "report": {**report, "hold": code}}
 
 
-def _client(lane: Any) -> Any:
-    return getattr(lane.broker, "client", lane.broker)
+def _client(work_kind: Any) -> Any:
+    return getattr(work_kind.broker, "client", work_kind.broker)
 
 
-def _wait(lane: Any, job_id: str) -> dict[str, Any] | None:
+def _wait(work_kind: Any, task_id: str) -> dict[str, Any] | None:
     from .broker_client import BrokerError
 
-    deadline = lane.clock() + WAIT_SECONDS
+    deadline = work_kind.clock() + WAIT_SECONDS
     while True:
         try:
-            resp = _client(lane)._request({"action": "library_setup_accept_status", "job_id": job_id})
+            resp = _client(work_kind)._request({"action": "library_setup_accept_status", "task_id": task_id})
         except BrokerError as exc:
-            logger.warning("library setup %s: the acceptance could not be read yet: %s", job_id, exc)
+            logger.warning("library setup %s: the acceptance could not be read yet: %s", task_id, exc)
             resp = {}
         if resp.get("status") == "complete" and isinstance(resp.get("result"), dict):
             return resp["result"]
-        if lane.clock() >= deadline:
+        if work_kind.clock() >= deadline:
             return None
         SLEEP(POLL_SECONDS)
 
 
-def hand_over(lane: Any, job_id: str, task_dir: Path, verdict: dict[str, Any]) -> tuple[str, dict[str, Any]]:
+def hand_over(work_kind: Any, task_id: str, task_dir: Path, verdict: dict[str, Any]) -> tuple[str, dict[str, Any]]:
     """(the state to record, its fields) for a child that filed the made file."""
     from .broker_client import BrokerError
 
@@ -77,7 +77,7 @@ def hand_over(lane: Any, job_id: str, task_dir: Path, verdict: dict[str, Any]) -
         return _held("made_file_too_large", report)
     request = {
         "action": "library_setup_accept_submit",
-        "job_id": job_id,
+        "task_id": task_id,
         "data_b64": base64.b64encode(data).decode("ascii"),
         "filed": verdict.get("filed"),
         "fixed_strings": verdict.get("fixed_strings") or [],
@@ -87,13 +87,13 @@ def hand_over(lane: Any, job_id: str, task_dir: Path, verdict: dict[str, Any]) -
         "contract": verdict.get("contract") or "marked",
     }
     try:
-        resp = _client(lane)._request(request)
+        resp = _client(work_kind)._request(request)
     except BrokerError as exc:
-        logger.error("library setup %s: the acceptance was not spooled: %s", job_id, exc)
+        logger.error("library setup %s: the acceptance was not spooled: %s", task_id, exc)
         return _held("accept_not_spooled", report)
     if not resp.get("run_id"):
         return _held("accept_not_spooled", report)
-    result = _wait(lane, job_id)
+    result = _wait(work_kind, task_id)
     if result is None:
         return _held("accept_unconfirmed", report)
     outcome = TOLD.get(str(result.get("status") or ""))

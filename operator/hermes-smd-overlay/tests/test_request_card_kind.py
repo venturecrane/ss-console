@@ -1,9 +1,9 @@
-"""The ``task_done`` card names the kind of job that ended (``task.kind``).
+"""The ``task_done`` card names the kind of task that ended (``task.kind``).
 
-The kind is the job's lane-proof key, the same name the lane-proof gate gives
-the job (``operator/runners/tasks/tasks/work_kind_proof.py`` ``work_kind_key``), read from
-the lane's own ledger row. These tests run the real decider over job tables
-created by each lane's REAL ledger class (``operator/workspace_broker``), and
+The kind is the task's kind proof key, the same name the kind proof gate gives
+the task (``operator/runners/tasks/tasks/work_kind_proof.py`` ``work_kind_key``), read from
+the kind's own ledger row. These tests run the real decider over task tables
+created by each kind's REAL ledger class (``operator/workspace_broker``), and
 check each kind against ``work_kind_key`` itself. Nothing else on the card changes:
 same keys, same count, same reasons.
 
@@ -93,7 +93,7 @@ def _ulid(n: int) -> str:
 
 
 def _seat(tmp_path: Path, *, ledgers=None) -> Path:
-    """An audit db with the real audit_log DDL and each lane's REAL tables."""
+    """An audit db with the real audit_log DDL and each kind's REAL tables."""
     db = tmp_path / "audit.db"
     conn = sqlite3.connect(db)
     conn.execute(CREATE_TABLE_SQL)
@@ -144,7 +144,7 @@ _INSERT = {
 
 
 def _insert(db: Path, shape: str, n: int, state: str = "delivered", **values) -> str:
-    """One job row; columns the case does not name get a filler."""
+    """One task row; columns the case does not name get a filler."""
     row = {
         "id": _ulid(n),
         "created_at": _ts(30),
@@ -194,13 +194,13 @@ def _task_done(cards: list[dict]) -> list[dict]:
     return [c for c in cards if c["kind"] == "task_done"]
 
 
-#: The fixed set of rows the wire fixture is made from: (n, lane, row values,
-#: the envelope work_kind_proof.work_kind_key reads for the same job, expected kind).
+#: The fixed set of rows the wire fixture is made from: (n, kind of work, row values,
+#: the envelope work_kind_proof.work_kind_key reads for the same task, expected kind).
 CASES = [
     (1, "drafting", {"document_class": "discovery_response"}, {"document_class": "discovery_response"},
      "document-drafter.discovery_response"),
     (2, "drafting", {"document_class": "mediation_brief", "revise_of": _ulid(90)},
-     {"document_class": "mediation_brief", "revise": {"prior_job_id": _ulid(90)}},
+     {"document_class": "mediation_brief", "revise": {"prior_task_id": _ulid(90)}},
      "document-drafter.revise_mediation_brief"),
     (3, "medchron", {}, None, None),
     (4, "litigation", {"report": "deadlines"}, {"report": "deadlines"}, "litigation-status.deadlines"),
@@ -218,7 +218,7 @@ def _all_cases(tmp_path: Path) -> tuple[Path, list[dict]]:
 
 
 def test_each_task_done_card_names_its_work_kind_proof_key(tmp_path):
-    """FALSIFIER: on the code before this change the card's job has no
+    """FALSIFIER: on the code before this change the card's task has no
     ``kind`` key at all, and this fails at the first case (confirmed by
     restoring request_cards.py from origin/main and running it)."""
     db, requests = _all_cases(tmp_path)
@@ -228,7 +228,7 @@ def test_each_task_done_card_names_its_work_kind_proof_key(tmp_path):
         assert card["task"]["work_kind"] == work_kind
         assert card["task"]["kind"] == kind, (n, work_kind)
         if envelope is not None:
-            # The kind IS the key the lane-proof gate gives the same job.
+            # The kind IS the key the kind proof gate gives the same task.
             assert kind == _M.work_kind_proof.work_kind_key(work_kind, envelope)
 
 
@@ -260,7 +260,7 @@ def test_a_null_or_malformed_class_is_no_kind_never_the_bare_skill():
 
 def test_an_old_drafting_table_without_revise_of_still_cards_once(tmp_path):
     """A seat whose drafting table predates ``revise_of``: the class read fails
-    as "no such column" and the lane reads through today's statement, so the
+    as "no such column" and the kind reads through today's statement, so the
     card goes out with no kind, and once it has landed it is not sent again."""
     db = tmp_path / "audit.db"
     conn = sqlite3.connect(db)
@@ -316,8 +316,8 @@ def test_a_text_withholding_seat_keeps_the_kind(tmp_path):
 
 
 def test_the_heartbeat_still_finds_each_tasks_request(tmp_path):
-    """``heartbeat._request_by_job`` reads ``row[0]`` and ``row[-1]`` of
-    ``_lane_rows``: the id stays the last column under the class read."""
+    """``heartbeat._request_by_task`` reads ``row[0]`` and ``row[-1]`` of
+    ``_work_kind_rows``: the id stays the last column under the class read."""
     db, _requests = _all_cases(tmp_path)
     conn = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
     try:
@@ -348,13 +348,13 @@ def test_the_wire_fixture_is_what_the_seat_posts(tmp_path):
     assert hashlib.sha256(b"graph-msg-1").hexdigest() + ":task_done:delivered-1" in keys
 
 
-@pytest.mark.parametrize("lane", sorted(rk.KIND_SQL))
-def test_each_class_read_names_a_column_the_real_ledger_has(tmp_path, lane):
+@pytest.mark.parametrize("work_kind", sorted(rk.KIND_SQL))
+def test_each_class_read_names_a_column_the_real_ledger_has(tmp_path, work_kind):
     """A class read the REAL ledger cannot prepare would silently fall back to
     no kind on every seat: each one must run against the real DDL."""
     db = _seat(tmp_path)
     conn = sqlite3.connect(db)
     try:
-        conn.execute(rk.KIND_SQL[lane], ("0000",)).fetchall()
+        conn.execute(rk.KIND_SQL[work_kind], ("0000",)).fetchall()
     finally:
         conn.close()

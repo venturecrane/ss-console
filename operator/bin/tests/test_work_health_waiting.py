@@ -16,7 +16,7 @@ from bin.lib import work_health_could_not as could_not
 from bin.lib import work_health_owed as owed_wh
 from bin.lib import work_health_waiting as waiting
 from bin.lib import work_health as wh
-from bin.tests.test_work_health import CFG, NOW, SEAT, VID, _inbound, _job, _offline, _row, cli
+from bin.tests.test_work_health import CFG, NOW, SEAT, VID, _inbound, _task, _offline, _row, cli
 
 CAPTAIN = waiting.DEFAULT_CAPTAIN
 #: Rule-task details as written since 2026-12-02 (``shared.rules_by_hand``).
@@ -156,7 +156,7 @@ def test_a_request_owed_by_the_broker_is_listed_once_not_twice():
     """The reply plugin now records the could-not reply as an owed item; the
     could-not line for the same request steps aside. FALSIFIER: drop
     ``owed_refs`` and the request is listed (and reminded) twice."""
-    owed = {"owed": [{"id": "01OWED", "kind": "reply_not_fulfilled", "request_ref": VID}], "owed_jobs": []}
+    owed = {"owed": [{"id": "01OWED", "kind": "reply_not_fulfilled", "request_ref": VID}], "owed_tasks": []}
     assert could_not.could_not_items(SEAT, _waiting_rows(130), CFG, NOW, owed=owed_wh.owed_refs(owed)) == []
     # The item is keyed on the email's RFC id, with the mailbox's beside it (2026-12-30).
     owed["owed"][0] |= {"request_ref": "<ask@mail.firm.example>", "request_graph_id": VID}
@@ -169,7 +169,7 @@ def test_a_request_owed_by_the_broker_is_listed_once_not_twice():
         NOW,
         open_owed={
             "owed": [{**owed["owed"][0], "created_at": (NOW - timedelta(hours=3)).isoformat(), "detail": "x"}],
-            "owed_jobs": [],
+            "owed_tasks": [],
         },
     )
     assert "look into it" in line.what and "01OWED" in line.todo
@@ -191,9 +191,9 @@ def test_a_rule_to_record_is_ours_and_never_a_firm_person_waiting(kind):
         "created_at": (NOW - timedelta(hours=3)).isoformat(),
         "detail": NEW_DETAIL,
     }
-    open_owed = {"owed": [row], "owed_jobs": []}
+    open_owed = {"owed": [row], "owed_tasks": []}
     (line,) = owed_wh.smd_owed_items(SEAT, [], CFG, NOW, open_owed=open_owed)
-    assert line.kind == owed_wh.KIND_RULE_TASK and line.job == "01RULETASK"
+    assert line.kind == owed_wh.KIND_RULE_TASK and line.task == "01RULETASK"
     assert line.what.startswith("Ours to record") and "waiting on nothing" in line.what
     assert "confirm" not in line.what.lower() and "once in place" not in line.what
     assert "Send the firm nothing" in line.todo and "reply in the thread" not in line.todo
@@ -229,7 +229,7 @@ def _rule_line(hours: float, kind: str = "rule_stated", detail: str = NEW_DETAIL
         "created_at": (NOW - timedelta(hours=hours)).isoformat(),
         "detail": detail,
     }
-    (line,) = owed_wh.smd_owed_items(SEAT, [], CFG, NOW, open_owed={"owed": [row], "owed_jobs": []})
+    (line,) = owed_wh.smd_owed_items(SEAT, [], CFG, NOW, open_owed={"owed": [row], "owed_tasks": []})
     return line
 
 
@@ -288,17 +288,17 @@ def test_a_rule_row_opened_before_the_change_keeps_the_promise_it_was_given(kind
 
 
 def test_a_task_delivered_after_a_hand_step_is_never_a_firm_person_waiting():
-    """A drafting job that failed, was finished by a person and recorded
+    """A drafting task that failed, was finished by a person and recorded
     delivered: the firm has the work and waits on nothing. It stays listed as
     SMD's to make code, but the two-hour reminder never says a firm person was
     told we would get back to them (2026-12-05: two such lines reached the
     Captain worded as owed). FALSIFIER: give the line the owed kind
     ``job_hand_step`` and the reminder is due."""
     rows = [
-        _job("DRAFTING", "SUBMITTED", NOW - timedelta(hours=8), job_id="D1"),
-        _job("DRAFTING", "FAILED", NOW - timedelta(hours=7), job_id="D1", reason="rule_uncoded"),
-        _job("DRAFTING", "DELIVERED", NOW - timedelta(hours=3), job_id="D1"),
+        _task("DRAFTING", "SUBMITTED", NOW - timedelta(hours=8), task_id="D1"),
+        _task("DRAFTING", "FAILED", NOW - timedelta(hours=7), task_id="D1", reason="rule_uncoded"),
+        _task("DRAFTING", "DELIVERED", NOW - timedelta(hours=3), task_id="D1"),
     ]
-    (line,) = wh.job_items(SEAT, rows, CFG, NOW)
+    (line,) = wh.task_items(SEAT, rows, CFG, NOW)
     assert line.kind == wh.HAND_HELPED and "only after a person stepped in" in line.what
     assert waiting.due([line], {}, NOW, frozenset()) == []

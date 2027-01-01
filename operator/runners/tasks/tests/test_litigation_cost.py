@@ -1,4 +1,4 @@
-"""What the litigation lane's reads cost, and that every check stays (2026-12-11).
+"""What the litigation kind's reads cost, and that every check stays (2026-12-11).
 
 Measured before this change: $126 for one status-list run, $417 for five, single
 runs $42 to $191. Three causes: the three passes over a matter shared no cached
@@ -19,7 +19,7 @@ from typing import Any
 
 import pytest
 
-from litigation_testkit import M1, LitSeat, ScriptedLit, make_inputs, make_job, matter_docs
+from litigation_testkit import M1, LitSeat, ScriptedLit, make_inputs, make_task, matter_docs
 from jobs_testkit import make_pdf
 from tasks.litigation import papers
 from tasks.litigation.run import LitigationRun
@@ -32,10 +32,10 @@ def _pricing(tmp_path: Path, pricing_path: Path) -> None:
     (tmp_path / "pricing.json").write_text(pricing_path.read_text())
 
 
-def _lit(tmp_path: Path, client: Any, job: str = "job", **firm: Any) -> LitigationRun:
+def _lit(tmp_path: Path, client: Any, task: str = "job", **firm: Any) -> LitigationRun:
     seat = LitSeat({M1: matter_docs()})
     return LitigationRun(
-        make_job(tmp_path / job),
+        make_task(tmp_path / task),
         inputs_dir=str(make_inputs(tmp_path / "inputs", **firm)),
         pricing=str(tmp_path / "pricing.json"),
         state_dir=tmp_path / "state",
@@ -143,7 +143,7 @@ def test_a_matter_with_no_text_shown_sends_its_instructions_alone(tmp_path):
 def test_an_unchanged_matter_makes_no_call(tmp_path):
     assert _lit(tmp_path, ScriptedLit()).run().verdict == "delivered"
     again = ScriptedLit()
-    v = _lit(tmp_path, again, job="job2").run()
+    v = _lit(tmp_path, again, task="job2").run()
     assert v.verdict == "delivered", v.reason
     assert [c for c in again.calls if "Transcribe every word" not in json.dumps(c["messages"])] == []
     assert v.cents == 0
@@ -214,7 +214,7 @@ def _d12(root: Path, name: str, docs: list, client: Any, **kw: Any) -> Any:
 
         (root / "pricing.json").write_text(json.dumps(PRICING))
     args = {**_kw(root, LitSeat({M1: docs}), client), **kw}
-    return Discovery12Run(make_job(root / name, report="discovery12"), **args)
+    return Discovery12Run(make_task(root / name, report="discovery12"), **args)
 
 
 def _requests(client: Any) -> dict[str, list[dict[str, Any]]]:

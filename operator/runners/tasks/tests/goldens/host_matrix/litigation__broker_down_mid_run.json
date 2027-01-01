@@ -110,9 +110,9 @@
           "TASKS_PRICING_JSON": "<TMP>/seat/pricing.json",
           "TASKS_SEAT": "client"
         },
-        "job_id": "<ULID1>",
-        "lane": "litigation",
-        "pidfile": "<TMP>/seat/run/litigation-child.pid"
+        "pidfile": "<TMP>/seat/run/litigation-child.pid",
+        "task_id": "<ULID1>",
+        "work_kind": "litigation"
       }
     ],
     "daemon": {
@@ -131,15 +131,15 @@
         "wake": {
           "attempts": 0,
           "pending": true,
-          "task": "Run the litigation-status skill's DELIVER mode for litigation job <ULID1>.\nLoad it first: your first call is read_file on litigation-status/SKILL.md in the skills directory the handoff instructions above name. Then follow that file exactly; if it cannot be read, say so and do nothing else.\nKind: litigation.\nTrigger: request.\nOutcome: delivered.\nMatters: 9; re-read this run: 0; new flags: 0.\nFolder id: folder-7.\nFiles: report (900 bytes).\nRequested by: admin@firm.example."
+          "task": "Run the litigation-status skill's DELIVER mode for litigation task <ULID1>.\nLoad it first: your first call is read_file on litigation-status/SKILL.md in the skills directory the handoff instructions above name. Then follow that file exactly; if it cannot be read, say so and do nothing else.\nKind: litigation.\nTrigger: request.\nOutcome: delivered.\nMatters: 9; re-read this run: 0; new flags: 0.\nFolder id: folder-7.\nFiles: report (900 bytes).\nRequested by: admin@firm.example."
         }
       }
     },
     "job_files": {
-      "litigation-tasks/<ULID1>/job.json": "{\n \"file_to_matter_id\": \"aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee\",\n \"file_to_matter_number\": \"OPS-OPERATOR-LIBRARY\",\n \"folder_name\": \"Litigation Status\",\n \"kind\": \"litigation\",\n \"message_ref\": \"<list-1@firm.example>\",\n \"request_text\": \"status list please\",\n \"requester\": \"admin@firm.example\",\n \"scope\": {\n  \"paralegal_staff_ids\": [\n   \"11111111-2222-3333-4444-555555555551\"\n  ]\n },\n \"job_id\": \"<ULID1>\",\n \"trigger\": \"request\",\n \"slug\": \"example\",\n \"month_cents_used\": 0,\n \"per_job_cap_usd\": 50.0,\n \"monthly_budget_usd\": 100.0\n}"
+      "litigation-tasks/<ULID1>/job.json": "{\n \"file_to_matter_id\": \"aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee\",\n \"file_to_matter_number\": \"OPS-OPERATOR-LIBRARY\",\n \"folder_name\": \"Litigation Status\",\n \"kind\": \"litigation\",\n \"message_ref\": \"<list-1@firm.example>\",\n \"request_text\": \"status list please\",\n \"requester\": \"admin@firm.example\",\n \"scope\": {\n  \"paralegal_staff_ids\": [\n   \"11111111-2222-3333-4444-555555555551\"\n  ]\n },\n \"task_id\": \"<ULID1>\",\n \"trigger\": \"request\",\n \"slug\": \"example\",\n \"month_cents_used\": 0,\n \"per_job_cap_usd\": 50.0,\n \"monthly_budget_usd\": 100.0\n}"
     },
     "log": [
-      "ERROR tasks.daemon litigation job <ULID1>: could not record its proof: broker socket: [Errno 2] No such file or directory",
+      "ERROR tasks.daemon litigation task <ULID1>: could not record its proof: broker socket: [Errno 2] No such file or directory",
       "ERROR tasks.litigation could not record delivered for <ULID1>: broker socket: [Errno 2] No such file or directory (the state file keeps it)"
     ],
     "readers": {
@@ -163,7 +163,7 @@
           ],
           "turns": []
         },
-        "reasons": ["litigation-heartbeat.json: running job <ULID1>"]
+        "reasons": ["litigation-heartbeat.json: running task <ULID1>"]
       },
       "fleet_facts_lane_counts": {
         "queued": 0,
@@ -216,7 +216,6 @@
             "files": [],
             "flags_new": null,
             "folder_id": null,
-            "job_id": "<ULID1>",
             "matters_reread": null,
             "matters_total": null,
             "reason": null,
@@ -264,6 +263,7 @@
             },
             "stage": null,
             "state": "queued",
+            "task_id": "<ULID1>",
             "trigger": "request",
             "updated_at": "<TS>"
           },
@@ -271,7 +271,7 @@
         },
         "request": {
           "action": "litigation_task_status",
-          "job_id": "<ULID1>"
+          "task_id": "<ULID1>"
         }
       },
       {
@@ -285,7 +285,6 @@
               "files": [],
               "flags_new": null,
               "folder_id": null,
-              "job_id": "<ULID1>",
               "matters_reread": null,
               "matters_total": null,
               "reason": null,
@@ -294,6 +293,7 @@
               "requester": "admin@firm.example",
               "stage": null,
               "state": "queued",
+              "task_id": "<ULID1>",
               "trigger": "request",
               "updated_at": "<TS>"
             }
@@ -308,7 +308,7 @@
         },
         "request": {
           "action": "litigation_task_status",
-          "exclude_job_id": "<ULID1>"
+          "exclude_task_id": "<ULID1>"
         }
       },
       {
@@ -322,7 +322,6 @@
               "files": [],
               "flags_new": null,
               "folder_id": null,
-              "job_id": "<ULID1>",
               "matters_reread": null,
               "matters_total": null,
               "reason": null,
@@ -331,6 +330,7 @@
               "requester": "admin@firm.example",
               "stage": null,
               "state": "queued",
+              "task_id": "<ULID1>",
               "trigger": "request",
               "updated_at": "<TS>"
             }
@@ -345,7 +345,7 @@
         },
         "request": {
           "action": "litigation_task_status",
-          "exclude_job_id": "<ULID1>"
+          "exclude_task_id": "<ULID1>"
         }
       },
       {
@@ -358,7 +358,6 @@
             "files": [],
             "flags_new": null,
             "folder_id": null,
-            "job_id": "<ULID1>",
             "matters_reread": null,
             "matters_total": null,
             "reason": null,
@@ -367,6 +366,7 @@
             "requester": "admin@firm.example",
             "stage": null,
             "state": "running",
+            "task_id": "<ULID1>",
             "trigger": "request",
             "updated_at": "<TS>"
           },
@@ -375,8 +375,8 @@
         "request": {
           "action": "litigation_task_record",
           "fields": {},
-          "job_id": "<ULID1>",
-          "state": "running"
+          "state": "running",
+          "task_id": "<ULID1>"
         }
       }
     ]
@@ -397,7 +397,7 @@
         "reply_watch": {
           "attempt": 1,
           "due": "<CLOCK+1200.0>",
-          "kind": "litigation_job",
+          "kind": "litigation_task",
           "state": "delivered"
         },
         "resume_redo": [],
@@ -410,13 +410,13 @@
           "pending": false,
           "sent_at": "<CLOCK+0.0>",
           "seq": 1,
-          "task": "Run the litigation-status skill's DELIVER mode for litigation job <ULID1>.\nLoad it first: your first call is read_file on litigation-status/SKILL.md in the skills directory the handoff instructions above name. Then follow that file exactly; if it cannot be read, say so and do nothing else.\nKind: litigation.\nTrigger: request.\nOutcome: delivered.\nMatters: 9; re-read this run: 0; new flags: 0.\nFolder id: folder-7.\nFiles: report (900 bytes).\nRequested by: admin@firm.example."
+          "task": "Run the litigation-status skill's DELIVER mode for litigation task <ULID1>.\nLoad it first: your first call is read_file on litigation-status/SKILL.md in the skills directory the handoff instructions above name. Then follow that file exactly; if it cannot be read, say so and do nothing else.\nKind: litigation.\nTrigger: request.\nOutcome: delivered.\nMatters: 9; re-read this run: 0; new flags: 0.\nFolder id: folder-7.\nFiles: report (900 bytes).\nRequested by: admin@firm.example."
         },
         "wake_seq": 1
       }
     },
     "job_files": {
-      "litigation-tasks/<ULID1>/job.json": "{\n \"file_to_matter_id\": \"aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee\",\n \"file_to_matter_number\": \"OPS-OPERATOR-LIBRARY\",\n \"folder_name\": \"Litigation Status\",\n \"kind\": \"litigation\",\n \"message_ref\": \"<list-1@firm.example>\",\n \"request_text\": \"status list please\",\n \"requester\": \"admin@firm.example\",\n \"scope\": {\n  \"paralegal_staff_ids\": [\n   \"11111111-2222-3333-4444-555555555551\"\n  ]\n },\n \"job_id\": \"<ULID1>\",\n \"trigger\": \"request\",\n \"slug\": \"example\",\n \"month_cents_used\": 0,\n \"per_job_cap_usd\": 50.0,\n \"monthly_budget_usd\": 100.0\n}"
+      "litigation-tasks/<ULID1>/job.json": "{\n \"file_to_matter_id\": \"aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee\",\n \"file_to_matter_number\": \"OPS-OPERATOR-LIBRARY\",\n \"folder_name\": \"Litigation Status\",\n \"kind\": \"litigation\",\n \"message_ref\": \"<list-1@firm.example>\",\n \"request_text\": \"status list please\",\n \"requester\": \"admin@firm.example\",\n \"scope\": {\n  \"paralegal_staff_ids\": [\n   \"11111111-2222-3333-4444-555555555551\"\n  ]\n },\n \"task_id\": \"<ULID1>\",\n \"trigger\": \"request\",\n \"slug\": \"example\",\n \"month_cents_used\": 0,\n \"per_job_cap_usd\": 50.0,\n \"monthly_budget_usd\": 100.0\n}"
     },
     "log": [],
     "readers": {
@@ -492,7 +492,7 @@
         "auth": true,
         "body": {
           "handoff_id": "litigation-<ULID1>",
-          "task": "Run the litigation-status skill's DELIVER mode for litigation job <ULID1>.\nLoad it first: your first call is read_file on litigation-status/SKILL.md in the skills directory the handoff instructions above name. Then follow that file exactly; if it cannot be read, say so and do nothing else.\nKind: litigation.\nTrigger: request.\nOutcome: delivered.\nMatters: 9; re-read this run: 0; new flags: 0.\nFolder id: folder-7.\nFiles: report (900 bytes).\nRequested by: admin@firm.example."
+          "task": "Run the litigation-status skill's DELIVER mode for litigation task <ULID1>.\nLoad it first: your first call is read_file on litigation-status/SKILL.md in the skills directory the handoff instructions above name. Then follow that file exactly; if it cannot be read, say so and do nothing else.\nKind: litigation.\nTrigger: request.\nOutcome: delivered.\nMatters: 9; re-read this run: 0; new flags: 0.\nFolder id: folder-7.\nFiles: report (900 bytes).\nRequested by: admin@firm.example."
         },
         "path": "/webhooks/handoff"
       }
@@ -509,10 +509,10 @@
         },
         "request": {
           "action": "delivery_reply_status",
-          "job_id": "<ULID1>",
-          "kind": "litigation_job",
+          "kind": "litigation_task",
           "requester": "admin@firm.example",
-          "since": "<TS>"
+          "since": "<TS>",
+          "task_id": "<ULID1>"
         }
       }
     ]
@@ -533,7 +533,7 @@
         "reply_watch": {
           "attempt": 1,
           "due": "<CLOCK+1200.0>",
-          "kind": "litigation_job",
+          "kind": "litigation_task",
           "state": "delivered"
         },
         "resume_redo": [],
@@ -546,13 +546,13 @@
           "pending": false,
           "sent_at": "<CLOCK+0.0>",
           "seq": 1,
-          "task": "Run the litigation-status skill's DELIVER mode for litigation job <ULID1>.\nLoad it first: your first call is read_file on litigation-status/SKILL.md in the skills directory the handoff instructions above name. Then follow that file exactly; if it cannot be read, say so and do nothing else.\nKind: litigation.\nTrigger: request.\nOutcome: delivered.\nMatters: 9; re-read this run: 0; new flags: 0.\nFolder id: folder-7.\nFiles: report (900 bytes).\nRequested by: admin@firm.example."
+          "task": "Run the litigation-status skill's DELIVER mode for litigation task <ULID1>.\nLoad it first: your first call is read_file on litigation-status/SKILL.md in the skills directory the handoff instructions above name. Then follow that file exactly; if it cannot be read, say so and do nothing else.\nKind: litigation.\nTrigger: request.\nOutcome: delivered.\nMatters: 9; re-read this run: 0; new flags: 0.\nFolder id: folder-7.\nFiles: report (900 bytes).\nRequested by: admin@firm.example."
         },
         "wake_seq": 1
       }
     },
     "job_files": {
-      "litigation-tasks/<ULID1>/job.json": "{\n \"file_to_matter_id\": \"aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee\",\n \"file_to_matter_number\": \"OPS-OPERATOR-LIBRARY\",\n \"folder_name\": \"Litigation Status\",\n \"kind\": \"litigation\",\n \"message_ref\": \"<list-1@firm.example>\",\n \"request_text\": \"status list please\",\n \"requester\": \"admin@firm.example\",\n \"scope\": {\n  \"paralegal_staff_ids\": [\n   \"11111111-2222-3333-4444-555555555551\"\n  ]\n },\n \"job_id\": \"<ULID1>\",\n \"trigger\": \"request\",\n \"slug\": \"example\",\n \"month_cents_used\": 0,\n \"per_job_cap_usd\": 50.0,\n \"monthly_budget_usd\": 100.0\n}"
+      "litigation-tasks/<ULID1>/job.json": "{\n \"file_to_matter_id\": \"aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee\",\n \"file_to_matter_number\": \"OPS-OPERATOR-LIBRARY\",\n \"folder_name\": \"Litigation Status\",\n \"kind\": \"litigation\",\n \"message_ref\": \"<list-1@firm.example>\",\n \"request_text\": \"status list please\",\n \"requester\": \"admin@firm.example\",\n \"scope\": {\n  \"paralegal_staff_ids\": [\n   \"11111111-2222-3333-4444-555555555551\"\n  ]\n },\n \"task_id\": \"<ULID1>\",\n \"trigger\": \"request\",\n \"slug\": \"example\",\n \"month_cents_used\": 0,\n \"per_job_cap_usd\": 50.0,\n \"monthly_budget_usd\": 100.0\n}"
     },
     "log": [],
     "readers": {
@@ -636,10 +636,10 @@
         },
         "request": {
           "action": "delivery_reply_status",
-          "job_id": "<ULID1>",
-          "kind": "litigation_job",
+          "kind": "litigation_task",
           "requester": "admin@firm.example",
-          "since": "<TS>"
+          "since": "<TS>",
+          "task_id": "<ULID1>"
         }
       }
     ]

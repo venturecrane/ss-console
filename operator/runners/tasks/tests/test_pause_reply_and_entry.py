@@ -1,5 +1,5 @@
-"""A pause that lands while the seat is already at work, over the real broker: a hand-over's one reply (its row, spool,
-binding, claim and mailbox send) and the negotiation watch's entry (its lane, ledger and notices). Every value is
+"""A pause that lands while the seat is already at work, over the real broker: a handed request's one reply (its row, spool,
+binding, claim and mailbox send) and the negotiation watch's entry (its kind, ledger and notices). Every value is
 invented."""
 
 from __future__ import annotations
@@ -16,10 +16,10 @@ from typing import Any
 import pytest
 from records_testkit import MATTER, FakeSmokeball, pdf
 from test_negotiation_give_way import Watch, cut_short, emails, queued
-from workspace_broker import handover
-from workspace_broker.tests import test_handover_attach_reply as mail
+from workspace_broker import handed
+from workspace_broker.tests import test_handed_attach_reply as mail
 
-from tasks import handover_seat, work_kind_proof, smd_stop, workspace_write as ww
+from tasks import handed_seat, work_kind_proof, smd_stop, workspace_write as ww
 from tasks.negotiation import enter_apply
 
 ENV = "SMD_STICKY_STOP_DB_PATH"
@@ -64,7 +64,7 @@ class Request:
 
     def deliver(self) -> dict[str, Any]:
         self.acts.clear()
-        return handover_seat.run(["deliver", str(self.path)], self.ask, client_of=lambda: self.file)
+        return handed_seat.run(["deliver", str(self.path)], self.ask, client_of=lambda: self.file)
 
     def pause(self) -> None:
         level(self.db, "HARD_STOP")
@@ -79,7 +79,7 @@ class Request:
 @pytest.fixture
 def asked(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Request:
     monkeypatch.setenv("SMD_BROKER_ATTACHMENT_SPOOL", str(tmp_path / "attachment-spool"))
-    monkeypatch.setattr(handover, "switched_on", lambda: frozenset({"could_not_reply"}))
+    monkeypatch.setattr(handed, "switched_on", lambda: frozenset({"could_not_reply"}))
     monkeypatch.setenv(ENV, str(tmp_path / "stop.db"))
     return Request(tmp_path)
 
@@ -138,7 +138,7 @@ def test_a_pause_as_the_row_closes_sends_nothing_until_resume_then_one_email(ask
 
 @pytest.fixture
 def seat(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Watch:
-    monkeypatch.setenv(ENV, str(tmp_path / "sticky.db"))  # the kit's lane reads the same file
+    monkeypatch.setenv(ENV, str(tmp_path / "sticky.db"))  # the kit's kind reads the same file
     return Watch(tmp_path, monkeypatch)
 
 
@@ -204,13 +204,13 @@ def test_the_seats_own_finish_waits_out_a_pause_and_the_first_tick_after_resume_
     pause(seat)
     assert seat.fire(8)["accepted"] is False
     for _ in range(3):
-        seat.lane._later_slot_came()
+        seat.work_kind._later_slot_came()
     assert seat.row(old)["state"] == "running" and len(seat.sb.writes) == 1 and seat.notices(old) == []
-    assert ww.busy(seat.lane._daemon_state(old)) and queued(seat) == []
+    assert ww.busy(seat.work_kind._daemon_state(old)) and queued(seat) == []
     assert seat.row(old)["reason"] == enter_apply.FINISH
     pause(seat, False)
     for _ in range(3):
-        seat.lane._later_slot_came()
+        seat.work_kind._later_slot_came()
     assert seat.row(old)["state"] == "delivered" and len(seat.sb.writes) == 2 and len(emails(seat, old)) == 2
     assert len(queued(seat)) == 1
 
@@ -239,7 +239,7 @@ def test_the_seats_own_finish_names_itself_so_its_offer_is_entered(seat, capsys,
     down["on"] = False
     who = through_the_connector(seat, monkeypatch)
     assert seat.fire(8)["accepted"] is False
-    seat.lane._later_slot_came()
+    seat.work_kind._later_slot_came()
     assert who == [ww.FINISHER] and "SMD_DIRECT_WRITE_ACTOR" not in os.environ
     assert len(seat.sb.writes) == 2 and len(emails(seat, old)) == 2
     assert not any("Not entered" in str(n) for n in seat.notices(old))
@@ -251,9 +251,9 @@ def test_a_pause_that_lands_inside_the_seats_own_finish_keeps_the_slots_ask(seat
     then = [lambda: pause(seat)]
     through_the_connector(seat, monkeypatch, lambda: then.pop()() if then else None)
     assert seat.fire(8)["accepted"] is False
-    seat.lane._later_slot_came()
+    seat.work_kind._later_slot_came()
     assert len(seat.sb.writes) == 1 and seat.notices(old) == [] and seat.row(old)["reason"] == enter_apply.FINISH
     pause(seat, False)
-    seat.lane._later_slot_came()
+    seat.work_kind._later_slot_came()
     assert seat.row(old)["state"] == "delivered" and len(seat.sb.writes) == 2 and len(emails(seat, old)) == 2
     assert len(queued(seat)) == 1

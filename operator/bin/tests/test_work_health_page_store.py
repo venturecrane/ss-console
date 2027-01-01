@@ -1,6 +1,6 @@
-"""The page store in SMD's work digest (wave 5): a lane whose job read pages
+"""The page store in SMD's work digest (wave 5): a kind of work whose task read pages
 with the store off, or paid again for a page the store already held, is an
-item; ordinary jobs reading new pages are not. Each test fails if the line it
+item; ordinary tasks reading new pages are not. Each test fails if the line it
 defends is removed."""
 
 from __future__ import annotations
@@ -16,12 +16,18 @@ CFG = wh.load_config()
 
 
 def _row(
-    n: int, store: str, hits: int, misses: int, lane: str = "LITIGATION", state: str = "DELIVERED", repeats: int = 0
+    n: int,
+    store: str,
+    hits: int,
+    misses: int,
+    work_kind: str = "LITIGATION",
+    state: str = "DELIVERED",
+    repeats: int = 0,
 ) -> dict:
     ts = f"2026-11-16T1{n}:00:00Z"
     counts = {"store": store, "hits": hits, "misses": misses, "repeats": repeats}
-    md = {"job_id": f"J{n}", "state": state.lower(), "page_store": counts}
-    return {"id": ts, "ts": ts, "action_type": f"{lane}_JOB_{state}", "metadata": json.dumps(md)}
+    md = {"task_id": f"J{n}", "state": state.lower(), "page_store": counts}
+    return {"id": ts, "ts": ts, "action_type": f"{work_kind}_JOB_{state}", "metadata": json.dumps(md)}
 
 
 def test_the_contract_names_the_window() -> None:
@@ -36,9 +42,9 @@ def test_a_task_that_read_pages_with_the_store_off_is_an_item() -> None:
 
 
 def test_ordinary_tasks_of_new_pages_raise_nothing_however_many() -> None:
-    """The litigation lane serves a repeat file whole before any page is asked
-    for, and the chronology seeds an update from the delivered job first, so
-    jobs that only ever miss are a healthy seat."""
+    """The litigation kind of work serves a repeat file whole before any page is asked
+    for, and the chronology seeds an update from the delivered task first, so
+    tasks that only ever miss are a healthy seat."""
     rows = [_row(n, "on", 0, 5, "LITIGATION") for n in range(1, 6)]
     rows += [_row(n, "on", 0, 9, "MEDCHRON") for n in range(6, 9)]
     assert page_store_items("seat-a", rows, CFG, NOW) == []
@@ -59,7 +65,7 @@ def test_a_repeat_outside_the_work_kinds_last_three_reading_tasks_is_history() -
     rows = [_row(1, "on", 0, 5, "DEMAND", repeats=1)] + [_row(n, "on", 0, 2, "DEMAND") for n in range(2, 5)]
     assert page_store_items("seat-a", rows, CFG, NOW) == []
     bare = {"id": "x", "ts": "2026-11-16T15:00:00Z", "action_type": "DEMAND_TASK_DELIVERED",
-            "metadata": json.dumps({"job_id": "J9", "state": "delivered"})}  # fmt: skip
+            "metadata": json.dumps({"task_id": "J9", "state": "delivered"})}  # fmt: skip
     assert page_store_items("seat-a", [bare], CFG, NOW) == []
 
 

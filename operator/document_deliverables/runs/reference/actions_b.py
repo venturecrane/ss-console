@@ -1,6 +1,6 @@
 """Script actions that are the world sending the runner a signal. Builder B owns this file from here.
 
-Each is one ``signals.receive`` on the primary job, keyed by the action's place
+Each is one ``signals.receive`` on the primary task, keyed by the action's place
 in the script, so the payload shapes are the ones core/signals.py documents.
 Like a real person replying, each echoes the id of the request it answers:
 the client the question's wait id (from what the responder delivered), the
@@ -23,7 +23,7 @@ if TYPE_CHECKING:
 def _send(driver: Driver, index: int, payload: dict[str, Any], idem_key: str | None = None) -> None:
     signals.receive(
         driver.store,
-        job_id=driver.primary,
+        task_id=driver.primary,
         idem_key=idem_key or f"{driver.row.id}:script:{index}",
         payload=payload,
         now=driver.clock.now(),
@@ -37,8 +37,8 @@ def _question_wait(driver: Driver, code: str) -> int | None:
         raise TypeError("the harness answers through the responder stand-in")
     found = None
     for sent in responder.sent():
-        job, _gen, which = responses.parse_idem_key(sent["idem_key"])
-        if job == driver.primary and which == "need_something" and sent["code"] == code:
+        task, _gen, which = responses.parse_idem_key(sent["idem_key"])
+        if task == driver.primary and which == "need_something" and sent["code"] == code:
             found = int(sent["idem_key"].split(":")[3])
     return found
 

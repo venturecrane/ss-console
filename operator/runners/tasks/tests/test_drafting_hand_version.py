@@ -47,7 +47,7 @@ def test_a_hand_filing_names_who_filed_it_and_keeps_its_served_sets(seat) -> Non
     assert _delivered_meta(db)["by"] == "smd:pat"
     kept = json.loads((work_kind.run_dir / saved.STORE / f"{jid}.json").read_text())
     assert kept["served"] == SERVED
-    assert kept["units"] == []  # the job's own form values are not what SMD filed by hand
+    assert kept["units"] == []  # the task's own form values are not what SMD filed by hand
 
 
 def test_a_hand_filing_without_a_person_records_none(seat) -> None:

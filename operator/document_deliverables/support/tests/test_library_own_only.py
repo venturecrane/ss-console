@@ -218,13 +218,13 @@ class _Demand(_Seat):
         if op != "handover_row":
             return got
         row = {k: v for k, v in got["row"].items() if k != "document_class"}
-        return got | {"row": row | {"envelope": {"lane": "demand"}}}
+        return got | {"row": row | {"envelope": {"work_kind": "demand"}}}
 
 
 def test_a_demand_rows_variant_is_paired_by_its_folder_whatever_name_the_lead_asked_by(
     tmp_path: Path, capsys: Any
 ) -> None:
-    """A shape the fix was not built from: the claim's sub-folder per variant, the lead asking by the lane's name.
+    """A shape the fix was not built from: the claim's sub-folder per variant, the lead asking by the kind's name.
     The other variant, which the library answered nothing for, keeps what the claim laid out."""
     seat = _Demand(ANN, [KIT, FIRM], kind="demand_letter.pre_suit")
     home = tmp_path / "workrunner" / ROW

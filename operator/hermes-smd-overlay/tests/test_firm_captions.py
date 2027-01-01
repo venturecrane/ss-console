@@ -23,7 +23,7 @@ from tests.test_reply import _draft, relay_mod  # noqa: F401 - fixture reuse
 from tests.test_reply_binding import (  # noqa: F401 - fixture reuse
     ADMIN,
     GRAPH_ID,
-    JOB,
+    TASK,
     WAKE,
     _bind,
     _wake,
@@ -200,7 +200,7 @@ def test_the_draft_gate_takes_the_firms_caption_too() -> None:
     assert held is not None and held["action"] == "block"
 
 
-# -- a reply bound to an earlier email (a job's completion wake)
+# -- a reply bound to an earlier email (a task's completion wake)
 
 
 def test_a_bound_reply_takes_the_bound_emails_caption(lane) -> None:  # noqa: F811 - pytest fixture injection
@@ -209,7 +209,7 @@ def test_a_bound_reply_takes_the_bound_emails_caption(lane) -> None:  # noqa: F8
         vendor_message_id=GRAPH_ID, sender=ADMIN, subject=f"Re: {CAPTION}", body="Draft it."
     )
     _wake(mod)
-    assert _bind(mod, {"job_id": JOB})["bound"] is True
+    assert _bind(mod, {"task_id": TASK})["bound"] is True
     assert "alder v. brookline freight" in firm_captions.captions_for(WAKE)
     mod.on_post_tool_call(
         tool_name="mcp_msgraph_mail_create_draft",

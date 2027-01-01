@@ -18,8 +18,8 @@ kind has its own reader and nothing falls through silently:
   negative finding on a matter until the unreadable file is named on it.
 * A STOP is not a failure: a spend cap (``LimitHold``) or a vision call that
   ran out of network retries (``deadline.is_transient``) says nothing about
-  the file. It propagates, so the job holds or fails as a whole and a resume
-  reads the file again; a failure record is permanent for the job.
+  the file. It propagates, so the task holds or fails as a whole and a resume
+  reads the file again; a failure record is permanent for the task.
 """
 
 from __future__ import annotations
@@ -50,7 +50,7 @@ from ..text_rules import (
     part_text,
 )
 
-#: This lane's reading rules (``matter/policy``): its floor, its 3 + 2 pages
+#: This kind's reading rules (``matter/policy``): its floor, its 3 + 2 pages
 #: transcribed at extract, its marker for a scanned page left for ``view_page``.
 POLICY = matter_policy.LITIGATION
 HEAD, TAIL = int(POLICY.head or 0), int(POLICY.tail or 0)
@@ -88,7 +88,7 @@ def _stop(exc: BaseException) -> bool:
     return isinstance(exc, LimitHold) or is_transient(exc)
 
 
-# MEMORY: every MuPDF use of this lane runs under the one MuPDF lock and ends by
+# MEMORY: every MuPDF use of this kind of work runs under the one MuPDF lock and ends by
 # releasing MuPDF's process-wide store (``matter/pdf`` says why).
 _MUPDF = matter_pdf.MUPDF
 _release = matter_pdf.release
@@ -130,7 +130,7 @@ def pdf_text(data: bytes | Path, ocr: Ocr | None) -> tuple[str, int]:
     return _pages(texts), scanned
 
 
-#: This lane's "no text" rules (``matter/readable``), under the names it always used.
+#: This kind's "no text" rules (``matter/readable``), under the names it always used.
 _REAL_WORD = readable._REAL_WORD
 garbled = readable.litigation_garbled
 _no_text = readable.litigation_no_text
@@ -291,7 +291,7 @@ def extract_file(path: Path, ext: str, out: Path, ocr: Ocr | None) -> dict[str, 
         return {"ok": False, "problem": exc.problem}
     except Exception as exc:  # a reader crash is a failure record, never an absence
         if _stop(exc):
-            raise  # a spend cap or a network give-up stops the job; a resume re-reads the file
+            raise  # a spend cap or a network give-up stops the task; a resume re-reads the file
         return {"ok": False, "problem": f"reader_error: {type(exc).__name__}"}
     body = re.sub(r"===== page \d+ =====", "", text)
     if len(body.strip()) < MIN_TEXT:
@@ -365,7 +365,7 @@ def extract_cached(mdir: Path, r: dict[str, Any], ocr: Ocr | None, cache: Any = 
     * a downloaded row whose content (sha256) the cache holds: the text is
       copied, no vision call is made, and this matter joins the entry;
     * anything else is extracted, and a success is written to the cache (a
-      failure never is: the next job tries the file again)."""
+      failure never is: the next task tries the file again)."""
     fid = str(r["id"])
     out = mdir / "txt" / f"{fid}.txt"
     sha = r.get("sha256")

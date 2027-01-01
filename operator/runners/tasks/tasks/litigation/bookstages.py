@@ -32,7 +32,7 @@ DISCOVERY_AS_LAST_READ = "Discovery is shown as last read; it was not read again
 class BookStages:
     # The run's own attributes and helpers (``run.py``, ``runbase.py``).
     data: Path
-    job: Any
+    task: Any
     today: Any
     seat: Any
     log: Any
@@ -44,7 +44,9 @@ class BookStages:
     firm: Any
 
     def _out(self) -> Path:
-        return self.data / "out" / f"Litigation status {self.today.isoformat()} (Operator {self.job.job_id[-6:]}).xlsx"
+        return (
+            self.data / "out" / f"Litigation status {self.today.isoformat()} (Operator {self.task.task_id[-6:]}).xlsx"
+        )
 
     def _make_shown(self) -> list[dict[str, Any]]:
         """The values the list SHOWS: the final values with the calendar's
@@ -63,7 +65,7 @@ class BookStages:
         return shown
 
     def _shown(self) -> list[dict[str, Any]]:
-        """shown.json, or final.json for a job whose book stage ran before the
+        """shown.json, or final.json for a task whose book stage ran before the
         merge existed (its files were built from the final values)."""
         return self._json("shown.json" if (self.data / "shown.json").is_file() else "final.json")
 
@@ -113,13 +115,13 @@ class BookStages:
         """A people scope's "Litigated files tagged on" (header, rows), built
         from the inventory's people and roles and the final values; None for
         every other scope."""
-        if self.job.people is None:
+        if self.task.people is None:
             return None
         who = list(self._json("inventory.json").get("people") or [])
         return book.tagged_header(len(who) > 1), book.tagged_rows(self._json("final.json"), self._matters(), who)
 
     def _ensure_per_case(self) -> None:
-        """A job whose book stage ran before the per-case copy (or the
+        """A task whose book stage ran before the per-case copy (or the
         print-out) existed builds it on resume, through the same leak gate."""
         if self._out().is_file() and not self._per_case_out().is_file():
             self._build_per_case()
@@ -128,7 +130,7 @@ class BookStages:
 
     def _review(self) -> None:
         self._ensure_per_case()
-        args = (self.data, self.job.task_dir, self._out(), self._shown(), self._matters())
+        args = (self.data, self.task.task_dir, self._out(), self._shown(), self._matters())
         status = review_mod.run(
             *args,
             tagged=self._tagged(),
@@ -140,7 +142,7 @@ class BookStages:
 
     def _file(self) -> None:
         pause = deliver.READBACK_PAUSE_SECONDS if self.readback_pause is None else self.readback_pause
-        args = (self.seat, self.job.file_to_id, self.job.folder_name)
+        args = (self.seat, self.task.file_to_id, self.task.folder_name)
         rec = deliver.file_workbook(*args, self._out(), self.data, self.log, pause=pause)
         dump(self.data / "filed.json", rec)
         # The per-case copy only after the list itself is filed and read back:
@@ -156,7 +158,7 @@ class BookStages:
         dump(self.data / "filed-printout.json", rec)
 
     def _filed(self) -> list[tuple[str, dict[str, Any]]]:
-        """(role, filed record) for every file this job filed; a job filed
+        """(role, filed record) for every file this task filed; a task filed
         before the print-out existed has none for it."""
         out = [("workbook", self._json("filed.json")), (PER_CASE_ROLE, self._json("filed-percase.json"))]
         if (self.data / "filed-printout.json").is_file():

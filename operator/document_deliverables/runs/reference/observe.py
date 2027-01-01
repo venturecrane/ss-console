@@ -103,8 +103,8 @@ def _observe(
         act_keys[eff[0]] = applied[eff[0]]
     calls: Counter[tuple[str, int]] = Counter()
     for (key,) in sdb.execute("SELECT idem_key FROM model_calls"):
-        job_id, generation, step = spend.parse_call_idem_key(key)
-        if job_id == primary:
+        task_id, generation, step = spend.parse_call_idem_key(key)
+        if task_id == primary:
             calls[(step, generation)] += 1
     return Observed(
         state=jobrow["state"],
@@ -234,7 +234,7 @@ def check_kill(row: Scenario, obs: Observed, kills: int) -> list[str]:
     if twice:
         out.append(f"responses sent more than once: {twice}")
     # A kill cannot lose a response either: each is sent exactly once. The one permitted
-    # alternative (D14) is the job in help over an act whose outcome cannot be known.
+    # alternative (D14) is the task in help over an act whose outcome cannot be known.
     want = Counter((s.response, s.code) for s in e.responses)
     got = Counter(obs.responses)
     if not unknown_ok and got != want:

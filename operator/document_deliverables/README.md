@@ -34,7 +34,18 @@ one reply in the same conversation, and never sends a second.
 Between the last save and the reply it lists the matter once more. When a paper
 of anyone else's has come in or changed since the Worker last listed it, another
 request's saved work included, the Worker reads those papers and puts right what
-they make untrue in the reply, once (`reply.py` `true_now`). A document already
+they make untrue in the reply, once (`reply.py` `true_now`). The client's system can
+list for minutes what a paper was before, so a paper on that list is no news when
+all else its row said is the same, it was made before the request was opened and
+last changed within seconds of being made, and what the work has of it is what is
+there now: the copy that came of `fetch`, whole, or nothing at all. `fetch` writes
+each id down before it does anything else (`case-files/asked.txt`), so one that was
+asked for and did not come is new. The times say only that the paper was there
+before the request and was not saved again since, never that its bytes are the
+same: an email can come with other bytes at each download. So a copy is trusted by
+its hash alone, and of a paper nobody fetched the work used no contents. The
+last-changed time is never held to our clock: some are stamped hours or years
+early. A document already
 saved stays as it is: when a paper shows it is wrong, the reply says so. An email
 that comes during that look is the next request's. A reply somebody sends during
 it is the only one: nothing of ours goes, and SMD is told. A look never costs the
@@ -96,11 +107,24 @@ writes the document. Where the system has a ready-made run for the document, it
 starts from that. Some of those runs make the document whole: it is handed back
 as the run left it. Before the Checker reads the work, code looks at it as the save
 will (`Route.unfit`: a paper with no folder, a file that does not open, a paper the
-reply cannot carry), and it goes back once with the reason. Fixes what the Checker sends back, and what the save refuses;
+reply cannot carry, a paragraph plainly dropped from the Library paper it was started from that is
+neither in it nor in the note under "Left out"), and it goes back once with the reason. The last of
+these never stops the save. The Worker sees the same list first, with `left` (`records_contract/left_out.py`). Fixes what the Checker sends back, and what the save refuses;
 a fix the Checker still finds something wrong in is fixed once more, then it is SMD's.
 
 It brings each paper it works on up to every rule laid for it, not only the one asked
 about, and the reply says what changed. The person's own changes to the paper stay.
+When `fetch` brings a paper we delivered that somebody has changed since, code puts it
+beside our own latest copy, kept with the request that saved it, and lists what was changed
+(`records_contract/changed_since.py`), so the Worker keeps it. Where it cannot be sure the
+change is theirs, nothing is listed.
+
+A detail a rule keeps from the reader of a PDF is hidden with the tool's `redact` and
+no other way: the page becomes one picture with the place painted out, as tall as its line.
+Once something was hidden in a paper, only that hidden copy can be saved, as a new file, and it
+stays hidden in every later run unless it is taken back with a reason, which the Checker is told.
+Before work leaves the client for a court or anyone else, it looks at every page, exhibits and
+records too, for details about a person that must not reach that reader in full.
 
 ## 4. Checker (pages/checker.md)
 
@@ -116,6 +140,11 @@ reply names it if somebody stated it), and where the person's own change departs
 with the ids marked. Ids with fewer lines than papers go back to the Checker once, for
 those lines alone; with or without them the reply goes. A stated rule not followed is wrong, a
 learned one could be better.
+
+It opens both close-ups of each place hidden in a PDF (as it prints, and what the file holds),
+which code lists with its reason: any part of a hidden line still visible is wrong. A place covered
+by other means it looks under itself, with the tool's `look`, and it looks at every page of work
+that leaves the client for a detail that should have been hidden and was not.
 
 ## 5. Supervisor (pages/supervisor.md)
 
@@ -174,6 +203,13 @@ conversation and the rule behind each correction of our work, with the person's
 own words. The seat checks the words, reads them a second time, and keeps what
 holds up: a stated rule for whom it was stated, a learned one for the person whose
 document was corrected. The next work of that kind is laid out with it.
+Two things nobody states are noticed too, and are followed only once they show on
+a second request: how a person changed a paper we delivered, and something about
+how a paper is made that they ask for again. For the first, the Worker names the
+lines of the list made at the fetch, and code adds who the Word file says worked
+on it, its maker too unless our own copy names the same one: a file that names
+anybody but the client's own people, or nobody, teaches nothing. The first ten
+things learned on a request are given (`records_contract/changed_since.py`, `workspace_broker/rule_record_stated.py`).
 
 The system's agents also read Relationships for the person who asked: what that
 person has told or shown the Operator about how they like to be worked with
@@ -214,7 +250,8 @@ and SMD hears of it from the hourly triage.
 Code lists and the Checker judges: every paragraph of a Word file left out,
 changed or added, beside the ready-made run's file and the client's own copy or,
 after a fix, the copy the Checker read (and the client's own too, where that copy was the fetched file itself), with
-how many were changed first; each act the Worker marked done; each paper fetched that has pages with
+how many were changed first; what a new document leaves out of its Library paper that the Worker's note still does not
+account for; each act the Worker marked done; each paper fetched that has pages with
 few words or none and no reading kept; and each total of money the Worker
 listed that does not come to its parts or is not found where it is said to be. A check whose last line is not a plain
 verdict is asked once more for that line; still none is WRONG. Whether a document is a new paper or a

@@ -1,7 +1,7 @@
 """The daemon's proven-delivery duties, kept out of ``daemon.py`` (which sits at
-its module size ceiling) and shared by every lane:
+its module size ceiling) and shared by every kind of work:
 
-* ``settle``: before a lane records its verdict. A dry run never becomes
+* ``settle``: before a kind records its verdict. A dry run never becomes
   ``delivered``; a ``delivered`` without proof becomes ``failed`` (resumable);
   a review hold, a read-back failure, and every hold our side caused
   (``holds.classify``: gates, seed, update, upload, refusal, limit) page SMD;
@@ -11,8 +11,8 @@ its module size ceiling) and shared by every lane:
 * ``arm_reply_watch`` / ``check_reply_watches``: after the DELIVER wake. The
   turn the wake starts is what emails the requester, and until now nothing
   checked that it did: a wake answered by a timeout after send was counted as
-  sent (``dispatch_wakes``), and a turn that never replied left the job green.
-  The watch reads the job's bound replies through the broker until one is
+  sent (``dispatch_wakes``), and a turn that never replied left the task green.
+  The watch reads the task's bound replies through the broker until one is
   ``sent`` and was found in Sent Items by the send's own lookup; an ``unknown``
   send, or nothing by the deadline, pages SMD.
 * ``wake_lost``: the DELIVER turn could not be started after every attempt.
@@ -20,7 +20,7 @@ its module size ceiling) and shared by every lane:
 Every alert goes through the broker's root-only ``delivery_proof_alert``, one
 ``DELIVERY_PROOF_FAILED`` audit row, which the overlay heartbeat pages on.
 Alerts are de-duplicated per (code, attempt), and an open one is re-raised
-once a day while the job stays where it stopped: the shortfall window is 24
+once a day while the task stays where it stopped: the shortfall window is 24
 hours, and a hold must not age out of the pager while the firm still waits.
 """
 
@@ -42,10 +42,10 @@ REPLY_DEADLINE_SECONDS = 20 * 60.0
 #: The model's one redraft lands in seconds (A&P 20:29Z 2026-10-20: 8 s).
 HELD_GRACE_SECONDS = 3 * 60.0
 REALERT_SECONDS = 23 * 3600.0
-#: The bound-reply kind each lane's jobs answer under (reply_binding.KINDS),
-#: ``<lane>_job`` for every lane in operator/contracts/work-kinds.yaml. An
+#: The bound-reply kind each kind's tasks answer under (reply_binding.KINDS),
+#: ``<kind>_job`` for every kind of work in operator/contracts/work-kinds.yaml. An
 #: SMD note is sent by the broker itself (``workspace_broker/note_send.py``); a
-#: request for papers of a matter's file runs no job at all.
+#: request for papers of a matter's file runs no task at all.
 REPLY_KIND = dict(work_kinds.KIND_TASK_KIND)
 #: A reason that begins with one of these is already a proof failure the
 #: runner named; the daemon pages it under the same code.
@@ -53,7 +53,7 @@ _REASON_CODES = ("review_held", "readback_mismatch", "readback_unproven")
 
 
 def in_proof_run(d: Any) -> bool:
-    """A lane proof run's twin (``proof_run.twin``): its child runs with the
+    """A kind proof run's twin (``proof_run.twin``): its child runs with the
     proof flag and its ``dry_run`` is the expected ending, judged by
     ``proof_run.judge`` and reported to SMD there. Nothing here may page or
     record for it: its broker proxies reads to the real one, so an alert from a
@@ -67,16 +67,22 @@ def _client(d: Any) -> Any:
     return getattr(b, "client", b)
 
 
-def _attempt(d: Any, job_id: str) -> int:
+def _attempt(d: Any, task_id: str) -> int:
     try:
-        return max(1, int(d._daemon_state(job_id).get("attempts") or 1))
+        return max(1, int(d._daemon_state(task_id).get("attempts") or 1))
     except (TypeError, ValueError):
         return 1
 
 
-def alert(d: Any, job_id: str, code: str, detail: str = "", *, unit: str = "") -> bool:
+def _kept_as(key: str) -> str:
+    """An alert's key as the task's file keeps it: its code and its unit in the words before, which the release before
+    looks for, so neither a release nor a put-back alerts SMD twice. Read in either; today's are written in slice F2."""
+    return ":".join(both_names.spellings(part)[1] for part in key.split(":", 1))
+
+
+def alert(d: Any, task_id: str, code: str, detail: str = "", *, unit: str = "") -> bool:
     """One proof alert, de-duplicated per (code, attempt) within a day, or per
-    (code, ``unit``) when one is named (a reply key: one alert per job state).
+    (code, ``unit``) when one is named (a reply key: one alert per task state).
     Returns whether a row was written. Never raises: an alert that cannot be
     written is logged at ERROR and retried on the next occasion."""
     from ..broker_client import BrokerError
@@ -85,12 +91,12 @@ def alert(d: Any, job_id: str, code: str, detail: str = "", *, unit: str = "") -
         raise ValueError(f"unknown proof code {code!r}")
     if in_proof_run(d):
         return False
-    attempt = _attempt(d, job_id)
-    st = d._daemon_state(job_id)
+    attempt = _attempt(d, task_id)
+    st = d._daemon_state(task_id)
     if st.get("state") == task_state.UNREADABLE:
         return False  # that read told SMD already, and what is said here could not be kept, so it would be said again
-    sent = dict(st.get("proof_alerts") or {})
-    key = f"{code}:{unit}" if unit else f"{code}:{attempt}"
+    sent = {_kept_as(k): at for k, at in (st.get("proof_alerts") or {}).items()}
+    key = _kept_as(f"{code}:{unit or attempt}")
     now = d.clock()
     if key in sent and now - float(sent[key]) < REALERT_SECONDS:
         return False
@@ -98,26 +104,26 @@ def alert(d: Any, job_id: str, code: str, detail: str = "", *, unit: str = "") -
         _client(d)._request(
             {
                 "action": "delivery_proof_alert",
-                "lane": d.WORK_KIND,
-                "job_id": job_id,
+                "work_kind": d.WORK_KIND,
+                "task_id": task_id,
                 "attempt": attempt,
                 "code": code,
                 "detail": str(detail or "")[:300],
             }
         )
     except (BrokerError, OSError, AttributeError, TypeError, ValueError) as exc:
-        logger.error("%s job %s: could not raise the %s proof alert: %s", d.WORK_KIND, job_id, code, exc)
+        logger.error("%s task %s: could not raise the %s proof alert: %s", d.WORK_KIND, task_id, code, exc)
         return False
     sent[key] = now
-    if d.task_dir(job_id).is_dir():
-        d._write_state(job_id, proof_alerts=sent)
-    logger.warning("%s job %s: proof alert %s raised (%s)", d.WORK_KIND, job_id, code, str(detail or "")[:200])
+    if d.task_dir(task_id).is_dir():
+        d._write_state(task_id, proof_alerts=sent)
+    logger.warning("%s task %s: proof alert %s raised (%s)", d.WORK_KIND, task_id, code, str(detail or "")[:200])
     return True
 
 
-def _record_proven(d: Any, job_id: str, outcomes: list[Any]) -> bool:
-    """One ``DELIVERY_PROVEN`` row; whether it landed (also kept on the lane as
-    ``proof_recorded``, so a lane whose state record then failed knows whether
+def _record_proven(d: Any, task_id: str, outcomes: list[Any]) -> bool:
+    """One ``DELIVERY_PROVEN`` row; whether it landed (also kept on the kind of work as
+    ``proof_recorded``, so a kind of work whose state record then failed knows whether
     its later retry must record the proof too, and never records it twice)."""
     from ..broker_client import BrokerError
 
@@ -143,9 +149,9 @@ def _record_proven(d: Any, job_id: str, outcomes: list[Any]) -> bool:
         _client(d)._request(
             {
                 "action": "delivery_proof_record",
-                "lane": d.WORK_KIND,
-                "job_id": job_id,
-                "attempt": _attempt(d, job_id),
+                "work_kind": d.WORK_KIND,
+                "task_id": task_id,
+                "attempt": _attempt(d, task_id),
                 "review": review,
                 "review_cents": gate.review_cents(outcomes),
                 "review_model": model,
@@ -154,22 +160,22 @@ def _record_proven(d: Any, job_id: str, outcomes: list[Any]) -> bool:
             }
         )
     except (BrokerError, OSError, AttributeError, TypeError, ValueError) as exc:
-        logger.error("%s job %s: could not record its proof: %s", d.WORK_KIND, job_id, exc)
+        logger.error("%s task %s: could not record its proof: %s", d.WORK_KIND, task_id, exc)
         d.proof_recorded = False
         return False
     d.proof_recorded = True
     return True
 
 
-#: The delivered proof, recorded again by a lane whose first record failed.
+#: The delivered proof, recorded again by a kind of work whose first record failed.
 record_proven = _record_proven
 
 
-def _carried_alerts(d: Any, job_id: str, outcomes: list[Any]) -> None:
-    """A delivered outcome may still carry codes its lane raised on the way
-    (``proof.alerts``: e.g. SMD released a review hold, so the job filed with
+def _carried_alerts(d: Any, task_id: str, outcomes: list[Any]) -> None:
+    """A delivered outcome may still carry codes its kind of work raised on the way
+    (``proof.alerts``: e.g. SMD released a review hold, so the task filed with
     findings an attorney must read). Each known code pages once; an unknown
-    one is logged, never raised, because a lane's typo must not lose the
+    one is logged, never raised, because a kind's typo must not lose the
     delivery it decorates."""
     raised: set[str] = set()
     for o in outcomes:
@@ -179,25 +185,25 @@ def _carried_alerts(d: Any, job_id: str, outcomes: list[Any]) -> None:
         unit = str(o.get("unit") or o.get("kind") or "job") if isinstance(o, dict) else "job"
         for code in codes if isinstance(codes, list) else []:
             if code not in gate.CODES:
-                logger.error("%s job %s: %s carries unknown proof alert %r", d.WORK_KIND, job_id, unit, code)
+                logger.error("%s task %s: %s carries unknown proof alert %r", d.WORK_KIND, task_id, unit, code)
             elif code not in raised:
                 raised.add(code)
                 said = details.get(code) if isinstance(details, dict) else None
-                alert(d, job_id, code, f"{unit}: delivered, and its lane raised {code}{f': {said}' if said else ''}")
+                alert(d, task_id, code, f"{unit}: delivered, and its lane raised {code}{f': {said}' if said else ''}")
 
 
-def settle(d: Any, job_id: str, outcomes: list[Any], state: str, fields: dict[str, Any]) -> tuple[str, dict[str, Any]]:
-    """The state a lane may record, given its runner's outcomes. Mutates and
+def settle(d: Any, task_id: str, outcomes: list[Any], state: str, fields: dict[str, Any]) -> tuple[str, dict[str, Any]]:
+    """The state a kind of work may record, given its runner's outcomes. Mutates and
     returns ``fields`` (the reason). A proof run's twin passes through as it
     stands: its broker records nothing and its verdict is judged elsewhere."""
     if in_proof_run(d):
         return state, fields
     if any(isinstance(o, dict) and str(o.get("outcome") or o.get("verdict")) == "dry_run" for o in outcomes):
-        # A dry run files nothing, so it can never be a delivery; on a lane whose
+        # A dry run files nothing, so it can never be a delivery; on a kind of work whose
         # ledger has no resumable hold it is a (resumable) failure instead.
         state = "held" if d.WORK_KIND == "medchron" else "failed"
         fields["reason"] = "dry_run_reported: a dry run reached the daemon as a verdict; nothing was filed"
-        alert(d, job_id, "dry_run_reported", "a dry run reported as a job verdict")
+        alert(d, task_id, "dry_run_reported", "a dry run reported as a task verdict")
         for k in ("folder_id", "delivery", "covered", "notices", "files"):
             fields.pop(k, None)
         return state, fields
@@ -208,19 +214,19 @@ def settle(d: Any, job_id: str, outcomes: list[Any], state: str, fields: dict[st
             fields["reason"] = f"{code}: {detail}"[:500]
             for k in ("folder_id", "delivery", "covered", "notices", "files"):
                 fields.pop(k, None)
-            alert(d, job_id, code, detail)
+            alert(d, task_id, code, detail)
             return "failed", fields
-        _record_proven(d, job_id, outcomes)
-        _carried_alerts(d, job_id, outcomes)
+        _record_proven(d, task_id, outcomes)
+        _carried_alerts(d, task_id, outcomes)
         return state, fields
     reason = str(fields.get("reason") or "")
     for code in _REASON_CODES:
         if reason.startswith(code) or reason.startswith(f"refused: {code}"):
-            alert(d, job_id, code, reason)
+            alert(d, task_id, code, reason)
             return state, fields
     if state == "held":
         # Every hold pages SMD here, with the technical reason, under the
-        # hold's own code (proof/holds.py). On the chronology lane this page is
+        # hold's own code (proof/holds.py). On the chronology kind of work this page is
         # the only notice anyone gets: the firm hears nothing until delivery.
         # A page-allowance hold carries the figures SMD decides it on and
         # the two commands that decide it (``allowance.py``).
@@ -228,7 +234,7 @@ def settle(d: Any, job_id: str, outcomes: list[Any], state: str, fields: dict[st
 
         code = holds.classify(d.WORK_KIND, reason)[1]
         if code is not None:
-            alert(d, job_id, code, allowance.on_hold(d, job_id, outcomes, reason) or reason)
+            alert(d, task_id, code, allowance.on_hold(d, task_id, outcomes, reason) or reason)
     return state, fields
 
 
@@ -237,18 +243,18 @@ def _iso(epoch: float) -> str:
     return datetime.fromtimestamp(max(0.0, epoch), timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z")
 
 
-def _requester(d: Any, job_id: str) -> str:
+def _requester(d: Any, task_id: str) -> str:
     try:
-        env = both_names.read_json(d.task_dir(job_id) / "envelope.json")
+        env = both_names.read_json(d.task_dir(task_id) / "envelope.json")
     except (OSError, ValueError):
         return ""
     return str(env.get("requested_by") or env.get("requester") or "")
 
 
 def wake_owed(d: Any, state: str, reason: Any) -> bool:
-    """Whether a job that ended in ``state`` gets a DELIVER wake.
+    """Whether a task that ended in ``state`` gets a DELIVER wake.
 
-    The chronology lane (the Captain, 2026-10-24): the firm hears from the
+    The chronology kind of work (the Captain, 2026-10-24): the firm hears from the
     Operator about a chronology ONLY when it is delivered. A held chronology
     gets no wake, so no turn exists that could word a hold to the firm; SMD is
     paged at ``settle``. The one held chronology that still wakes is
@@ -257,7 +263,7 @@ def wake_owed(d: Any, state: str, reason: Any) -> bool:
     and ``check_reroutes`` pages when no UPDATE was queued. A FAILED
     chronology gets no wake either (2026-11-06): its turn could only read the
     failure and send nothing, and SMD is paged in code instead
-    (``task_notes.tell``, one ``job_stopped``). Every other lane, and every
+    (``task_notes.tell``, one ``job_stopped``). Every other kind of work, and every
     other ending, is unchanged."""
     if d.WORK_KIND != "medchron":
         return True
@@ -269,67 +275,67 @@ def wake_owed(d: Any, state: str, reason: Any) -> bool:
 
 
 def held_reply_refused(d: Any) -> bool:
-    """Whether the broker refuses every reply on a held job of this lane: its
+    """Whether the broker refuses every reply on a held task of this kind of work: its
     kind is in ``work_kinds.SILENT_STOP_TASK_KINDS``, the list the broker's
     ``stop_note.SILENT_KINDS`` is (the firm hears nothing of a stop, SMD is
     paged by the hold's own alert or ``task_notes.tell``; Captain, 2026-11-06)."""
     return REPLY_KIND.get(d.WORK_KIND) in work_kinds.SILENT_STOP_TASK_KINDS
 
 
-def arm_reply_watch(d: Any, job_id: str) -> None:
+def arm_reply_watch(d: Any, task_id: str) -> None:
     """After a DELIVER wake is consumed: watch for the requester's reply when
-    one is owed (the job ended delivered or held, and it has a requester; a
+    one is owed (the task ended delivered or held, and it has a requester; a
     negotiation notice is always owed its one email). A held chronology is owed
-    no reply (``wake_owed``): its only watch is the reroute's. A held job of a
+    no reply (``wake_owed``): its only watch is the reroute's. A held task of a
     silent kind is owed none either (``held_reply_refused``): the broker
     refuses that reply, so a watch could only page ``reply_unproven`` falsely."""
-    st = d._daemon_state(job_id)
+    st = d._daemon_state(task_id)
     if st.get("state") not in ("delivered", "held"):
         return
-    _arm_reroute(d, job_id, st)
+    _arm_reroute(d, task_id, st)
     if st.get("state") == "held" and (d.WORK_KIND == "medchron" or held_reply_refused(d)):
         return
-    if not (st.get("notice") or _requester(d, job_id)):
+    if not (st.get("notice") or _requester(d, task_id)):
         return  # a rehearsal submission: nobody is owed a reply
     d._write_state(
-        job_id,
+        task_id,
         reply_watch={
             "kind": REPLY_KIND[d.WORK_KIND],
             "due": d.clock() + REPLY_DEADLINE_SECONDS,
-            "attempt": _attempt(d, job_id),
+            "attempt": _attempt(d, task_id),
             "state": st.get("state"),
         },
     )
 
 
 def _watched(d: Any) -> list[str]:
-    if not d.jobs.is_dir():
+    if not d.tasks.is_dir():
         return []
     out = []
-    for p in sorted(d.jobs.iterdir()):
+    for p in sorted(d.tasks.iterdir()):
         w = d._daemon_state(p.name).get("reply_watch")
         if isinstance(w, dict) and not w.get("done"):
             out.append(p.name)
     return out
 
 
-def _rows_for(job_id: str, w: dict[str, Any], resp: dict[str, Any]) -> list[dict[str, Any]]:
+def _rows_for(task_id: str, w: dict[str, Any], resp: dict[str, Any]) -> list[dict[str, Any]]:
     """The bound-reply rows that answer this watch. The broker names the key the
-    job's reply is owed under (``expected_key``: its own ledger's attempt and
+    task's reply is owed under (``expected_key``: its own ledger's attempt and
     state, the key ``reply_binding`` claims), and only that row counts. The
     daemon's ``attempts`` is NOT that number: it counts every start, a restart
     after a deploy included, and the chronology ledger has no attempt at all
-    (always 1), so a watch keyed on it never matched a resumed job's reply and
+    (always 1), so a watch keyed on it never matched a resumed task's reply and
     paged on a reply that went (2026-10-13). The daemon's own key is the
     fallback for a broker that predates ``expected_key``."""
     replies = [r for r in resp.get("replies") or [] if isinstance(r, dict)]
     expected = str(resp.get("expected_key") or "")
     if not expected:
-        expected = f"{w.get('kind')}:{job_id}:{w.get('attempt') or 1}:{w.get('state')}"
+        expected = f"{w.get('kind')}:{task_id}:{w.get('attempt') or 1}:{w.get('state')}"
     return [r for r in replies if str(r.get("key") or "") == expected]
 
 
-def _arm_reroute(d: Any, job_id: str, st: dict[str, Any]) -> None:
+def _arm_reroute(d: Any, task_id: str, st: dict[str, Any]) -> None:
     """A RUN the runner refused on a delivered matter (``rerouted_to_update``)
     pages nothing at settle: the DELIVER turn resubmits it as the UPDATE and
     sends the firm nothing. When that resubmission is refused nobody else will
@@ -340,12 +346,12 @@ def _arm_reroute(d: Any, job_id: str, st: dict[str, Any]) -> None:
     if holds.classify("medchron", st.get("reason"))[0] != holds.REROUTED_TO_UPDATE:
         return
     try:
-        env = both_names.read_json(d.task_dir(job_id) / "envelope.json")
+        env = both_names.read_json(d.task_dir(task_id) / "envelope.json")
     except (OSError, ValueError):
         env = {}
     finished = float(st.get("finished_at") or d.clock())
     d._write_state(
-        job_id,
+        task_id,
         reroute_watch={
             "matter_number": str((env.get("matter") or {}).get("number") or ""),
             "since": _iso(finished - 60.0),
@@ -359,9 +365,9 @@ def check_reroutes(d: Any) -> None:
     queued; page ``stage_refused`` when none is by the deadline."""
     from ..broker_client import BrokerError
 
-    if not d.jobs.is_dir():
+    if not d.tasks.is_dir():
         return
-    for p in sorted(d.jobs.iterdir()):
+    for p in sorted(d.tasks.iterdir()):
         st = d._daemon_state(p.name)
         w = st.get("reroute_watch")
         if not isinstance(w, dict) or w.get("done"):
@@ -369,7 +375,7 @@ def check_reroutes(d: Any) -> None:
         try:
             resp = _client(d)._request({"action": "medchron_task_status"})
         except (BrokerError, OSError, AttributeError, TypeError, ValueError) as exc:
-            logger.warning("medchron job %s: job list unreadable (%s); reroute watch stays open", p.name, exc)
+            logger.warning("medchron task %s: task list unreadable (%s); reroute watch stays open", p.name, exc)
             continue
         queued = any(
             isinstance(j, dict)
@@ -395,7 +401,7 @@ def check_reroutes(d: Any) -> None:
 
 
 def check_reply_watches(d: Any) -> None:
-    """Each tick: settle every open reply watch from the job's bound replies."""
+    """Each tick: settle every open reply watch from the task's bound replies."""
     from ..broker_client import BrokerError
 
     for task_id in _watched(d):
@@ -406,7 +412,7 @@ def check_reply_watches(d: Any) -> None:
                 {
                     "action": "delivery_reply_status",
                     "kind": both_names.heard(w["kind"]),
-                    "job_id": task_id,
+                    "task_id": task_id,
                     # An AgentMail seat has no bound replies; the broker counts its own
                     # dispatched sends to this requester since the watch was armed.
                     "requester": _requester(d, task_id),
@@ -414,7 +420,7 @@ def check_reply_watches(d: Any) -> None:
                 }
             )
         except (BrokerError, OSError, AttributeError, TypeError, ValueError) as exc:
-            logger.warning("%s job %s: reply status unreadable (%s); watch stays open", d.WORK_KIND, task_id, exc)
+            logger.warning("%s task %s: reply status unreadable (%s); watch stays open", d.WORK_KIND, task_id, exc)
             continue
         rows = _rows_for(task_id, w, resp)
         if not rows and resp.get("channel") == "agentmail" and int(resp.get("sends_to_requester") or 0) > 0:
@@ -445,8 +451,8 @@ def check_reply_watches(d: Any) -> None:
                 d,
                 task_id,
                 "reply_unproven",
-                "the workspace had already answered this request, so the job's own reply was refused; what the "
-                "job filed is filed. Check that the workspace's answer covers it",
+                "the workspace had already answered this request, so the task's own reply was refused; what the "
+                "task filed is filed. Check that the workspace's answer covers it",
             )
             w.update(done=True, outcome="workspace_answered")
             d._write_state(task_id, reply_watch=w)
@@ -471,17 +477,17 @@ def check_reply_watches(d: Any) -> None:
             d._write_state(task_id, reply_watch=w)
 
 
-def wake_lost(d: Any, job_id: str, outcome: str) -> None:
-    """The DELIVER turn could not be started. A code-sent lane's delivered
+def wake_lost(d: Any, task_id: str, outcome: str) -> None:
+    """The DELIVER turn could not be started. A code-sent kind's delivered
     reply does not need that turn: the broker sends its words itself
-    (``task_notes``). A stopped job's requester is told nothing (2026-11-06), so
+    (``task_notes``). A stopped task's requester is told nothing (2026-11-06), so
     for one the page says nobody was told."""
     from .. import task_notes
 
-    told = task_notes.tell(d, job_id, why="the DELIVER wake was lost")
+    told = task_notes.tell(d, task_id, why="the DELIVER wake was lost")
     heard = {"sent": "the requester was sent the reply in code", "already_sent": "the requester already had it"}
-    said = heard.get(told, "nobody was told")
-    alert(d, job_id, "wake_lost", f"the DELIVER wake failed every attempt ({outcome}); {said}")
+    said = heard.get(told, "a reply may have gone, or not" if told == "unknown" else "nobody was told")
+    alert(d, task_id, "wake_lost", f"the DELIVER wake failed every attempt ({outcome}); {said}")
 
 
 __all__ = [

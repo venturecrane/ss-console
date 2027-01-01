@@ -11,7 +11,7 @@ compared only with references of its own slot.
 
 The paper's slot comes from the row and the lead's own pulls, never from what the paper looks like:
 
-* the row's own slots (handover_job ``library_slots``: its document class, else its lane's), with each library folder
+* the row's own slots (handover_job ``library_slots``: its document class, else its kind's), with each library folder
   the lead pulled under another name for the same slot (handover_job ``same_slot``);
 * a row that names none: the one slot the lead pulled (its choice records, ``library/<slot>/examples/choice.json``,
   and asked.json); with none pulled, what the claim laid out at ``inputs/examples`` and ``inputs/base``;
@@ -116,7 +116,7 @@ def _slot(home: Path, name: str, laid: str | None) -> Slot:
 
 def own(home: Path, row: dict[str, Any]) -> Own:
     """The paper's own slot(s) and their papers (module doc)."""
-    from document_deliverables.support.handover_job import library_slots, same_slot
+    from document_deliverables.support.handed_task import library_slots, same_slot
     from document_deliverables.support.result_format import _asked
 
     rows, lead = library_slots(row), pulled(home)

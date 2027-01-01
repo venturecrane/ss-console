@@ -1,6 +1,6 @@
-"""A held job's reply is its hold class's fixed wording, enforced at the send.
+"""A held task's reply is its hold class's fixed wording, enforced at the send.
 
-INCIDENT (2026-10-24 01:19Z, ashton-price). Litigation job
+INCIDENT (2026-10-24 01:19Z, ashton-price). Litigation task
 01M5MWGBKCK2E08FTCSFA03QTW was held; its DELIVER wake carried
 ``Hold class: smd_finishing.`` and the skill held the fixed sentence for that
 class. The model bound the reply and sent its own words instead ("The
@@ -8,16 +8,16 @@ litigation status list was not produced ... tell me if you want the run
 requested again. SMD will also need to look at why it stopped."), and the
 broker transmitted them: the wording was an instruction in a skill, and
 nothing checked it. Now the broker holds the wording (``fixed_wording``) and
-refuses any other body for a held litigation job, naming the exact text so the
+refuses any other body for a held litigation task, naming the exact text so the
 retry succeeds in one step.
 
 A held CHRONOLOGY has no wording at all since 2026-10-24 (the Captain: the
 firm hears about a chronology only when it is delivered): its bind and its
 send are refused whatever the words, before any wording check.
 
-A held LITIGATION job is not replied on either since 2026-11-06 (the Captain:
+A held LITIGATION task is not replied on either since 2026-11-06 (the Captain:
 SMD should know, the firm should not; ``stop_note.SILENT_KINDS``). The wording
-and its enforcement stay for when the lane's held replies reopen, so this file
+and its enforcement stay for when the kind's held replies reopen, so this file
 runs with litigation taken out of the silent set (``_reopened``); the default,
 silent behaviour is pinned in ``test_litigation_stopped_notes``.
 """
@@ -53,7 +53,7 @@ from workspace_broker.reply_binding import BindingRefused
 def _reopened(monkeypatch: pytest.MonkeyPatch) -> None:
     from workspace_broker import stop_note
 
-    monkeypatch.setattr(stop_note, "SILENT_KINDS", stop_note.SILENT_KINDS - {"litigation_job"})
+    monkeypatch.setattr(stop_note, "SILENT_KINDS", stop_note.SILENT_KINDS - {"litigation_task"})
 
 
 IMPROVISED = (
@@ -121,12 +121,12 @@ def _chron(tmp_path: Path, state: str, reason: str | None = None) -> str:
     return task
 
 
-def _send_body(tmp_path: Path, box: FakeMailbox, kind: str, job: str, body: str, *, html: str = "") -> dict:
+def _send_body(tmp_path: Path, box: FakeMailbox, kind: str, task: str, body: str, *, html: str = "") -> dict:
     payload = {"comment": body, **({"html": html} if html else {})}
     return _call(
         _broker(tmp_path, box, LIT_YAML),
         "msgraph_reply_bound",
-        {"kind": kind, "job_id": job},
+        {"kind": kind, "task_id": task},
         payload=payload,
         session_id="sess-1",
     )
@@ -146,12 +146,12 @@ def test_the_incidents_improvised_held_reply_is_refused(tmp_path: Path) -> None:
     task = _lit(tmp_path, "held", "gate_refused: 3 values without a document")
     box = _box()
     with pytest.raises(BindingRefused) as refused:
-        _send_body(tmp_path, box, "litigation_job", task, IMPROVISED)
+        _send_body(tmp_path, box, "litigation_task", task, IMPROVISED)
     assert box.replies() == []
     # The refusal names the exact text to send, so one retry succeeds.
     assert STATUS_SMD in str(refused.value)
     # Nothing was claimed: the retry with the fixed wording still has its one reply.
-    out = _send_body(tmp_path, box, "litigation_job", task, STATUS_SMD)
+    out = _send_body(tmp_path, box, "litigation_task", task, STATUS_SMD)
     assert out["recipients"] == [ADMIN] and len(box.replies()) == 1
     assert any(r.get("outcome") == "send_refused" for r in _rows(_broker(tmp_path, box, LIT_YAML), "REPLY_BINDING"))
 
@@ -162,7 +162,7 @@ def test_the_refusal_reaches_the_overlay_under_its_own_code(tmp_path: Path) -> N
     from workspace_broker.request_errors import error_response_for
 
     with pytest.raises(BindingRefused) as refused:
-        _send_body(tmp_path, box, "litigation_job", task, IMPROVISED)
+        _send_body(tmp_path, box, "litigation_task", task, IMPROVISED)
     reply = error_response_for(refused.value)  # what the socket writes back
     assert reply["ok"] is False and reply["error"] == "FixedWordingRefused"
     assert STATUS_SMD in reply["message"]
@@ -173,7 +173,7 @@ def test_the_exact_wording_passes_with_line_breaks_and_rendered_html(tmp_path: P
     box = _box()
     wrapped = STATUS_SMD.replace("; SMD", ";\nSMD").replace(" Nothing is", "\n\nNothing is")
     html = "<p>" + STATUS_SMD.replace("firm's", "firm&#x27;s") + "</p>"
-    assert _send_body(tmp_path, box, "litigation_job", task, wrapped, html=html)["recipients"] == [ADMIN]
+    assert _send_body(tmp_path, box, "litigation_task", task, wrapped, html=html)["recipients"] == [ADMIN]
 
 
 @pytest.mark.parametrize(
@@ -189,7 +189,7 @@ def test_any_other_difference_is_refused(tmp_path: Path, body: str) -> None:
     task = _lit(tmp_path, "held", "gate_refused: x")
     box = _box()
     with pytest.raises(BindingRefused):
-        _send_body(tmp_path, box, "litigation_job", task, body)
+        _send_body(tmp_path, box, "litigation_task", task, body)
     assert box.replies() == []
 
 
@@ -197,18 +197,18 @@ def test_a_correct_text_part_cannot_carry_a_different_html_part(tmp_path: Path) 
     task = _lit(tmp_path, "held", "gate_refused: x")
     box = _box()
     with pytest.raises(BindingRefused):
-        _send_body(tmp_path, box, "litigation_job", task, STATUS_SMD, html=f"<p>{IMPROVISED}</p>")
+        _send_body(tmp_path, box, "litigation_task", task, STATUS_SMD, html=f"<p>{IMPROVISED}</p>")
     assert box.replies() == []
 
 
 def test_the_bind_names_the_wording_before_the_draft(tmp_path: Path) -> None:
     task = _lit(tmp_path, "held", "gate_refused: x")
-    out = _call(_broker(tmp_path, _box(), LIT_YAML), "msgraph_reply_bind", {"kind": "litigation_job", "job_id": task})
+    out = _call(_broker(tmp_path, _box(), LIT_YAML), "msgraph_reply_bind", {"kind": "litigation_task", "task_id": task})
     # The key the deployed skills read, as it has been since 2026-10-24.
     assert out["bound"] is True and out["held_wording"] == [STATUS_SMD] and "fixed_wording" not in out
 
 
-# -- every class, every lane ------------------------------------------------------
+# -- every class, every kind of work ------------------------------------------------------
 
 LIT_CASES = [
     # (report, reason, the exact text)
@@ -216,7 +216,7 @@ LIT_CASES = [
     ("status", "something nobody classified", STATUS_SMD),
     (
         "status",
-        "scope_empty: no open litigation matters are in this job's scope",
+        "scope_empty: no open litigation matters are in this task's scope",
         "No list was filed: none of the firm's open litigation matters fit this request. Nothing is needed from you.",
     ),
     (
@@ -228,7 +228,7 @@ LIT_CASES = [
     ),
     (
         "deadlines",
-        "scope_empty: no Open or Pending matters are in this job's scope",
+        "scope_empty: no Open or Pending matters are in this task's scope",
         "No report was filed: none of the firm's Open or Pending matters fit this request. Nothing is needed from you.",
     ),
     (
@@ -258,9 +258,9 @@ def test_each_litigation_class_accepts_its_wording_and_refuses_the_rest(
     task = _lit(tmp_path, "held", reason, report=None if report == "status" else report)
     box = _box()
     with pytest.raises(BindingRefused) as refused:
-        _send_body(tmp_path, box, "litigation_job", task, IMPROVISED)
+        _send_body(tmp_path, box, "litigation_task", task, IMPROVISED)
     assert text in str(refused.value)
-    assert _send_body(tmp_path, box, "litigation_job", task, text)["recipients"] == [ADMIN]
+    assert _send_body(tmp_path, box, "litigation_task", task, text)["recipients"] == [ADMIN]
 
 
 def test_staff_unresolved_refuses_a_name_the_request_did_not_give(tmp_path: Path) -> None:
@@ -268,7 +268,7 @@ def test_staff_unresolved_refuses_a_name_the_request_did_not_give(tmp_path: Path
     box = _box()
     wrong = "Nothing was changed: Lee Example is not on the firm's staff list in Smokeball."
     with pytest.raises(BindingRefused) as refused:
-        _send_body(tmp_path, box, "litigation_job", task, wrong)
+        _send_body(tmp_path, box, "litigation_task", task, wrong)
     assert "Nothing was changed: Dana Roe is not on the firm's staff list in Smokeball" in str(refused.value)
     assert box.replies() == []
 
@@ -280,7 +280,7 @@ def test_staff_unresolved_refuses_the_wrong_kind(tmp_path: Path) -> None:
         _send_body(
             tmp_path,
             box,
-            "litigation_job",
+            "litigation_task",
             task,
             "Nothing was changed: Dana Roe matches more than one person on the firm's staff list in Smokeball, "
             "so I did not guess.",
@@ -326,47 +326,47 @@ def test_a_held_chronology_sends_nothing_even_in_its_old_fixed_wording(tmp_path:
     """2026-10-24: the firm hears about a chronology only when it is delivered.
     The bind is refused and so is a send, whatever the words, and the bind
     names no held wording. FALSIFIER: drop the held-chronology refusal in
-    ``reply_binding._verify_job`` and the old wording goes out."""
+    ``reply_binding._verify_task`` and the old wording goes out."""
     task = _chron(tmp_path, "held", reason)
     box = _box()
-    bound = _call(_broker(tmp_path, box, LIT_YAML), "msgraph_reply_bind", {"kind": "medchron_job", "job_id": task})
+    bound = _call(_broker(tmp_path, box, LIT_YAML), "msgraph_reply_bind", {"kind": "medchron_task", "task_id": task})
     assert bound["bound"] is False and "Send nothing to anyone" in bound["reason"] and "fixed_wording" not in bound
     for body in (text, IMPROVISED):
         with pytest.raises(BindingRefused) as refused:
-            _send_body(tmp_path, box, "medchron_job", task, body)
+            _send_body(tmp_path, box, "medchron_task", task, body)
         assert "only when it is delivered" in str(refused.value)
     assert box.replies() == []
 
 
 def test_the_chronology_has_no_held_wording() -> None:
-    """Its delivered reply is worded (KIND_LANE); a held one never is."""
+    """Its delivered reply is worded (KIND_WORK_KIND); a held one never is."""
     from workspace_broker import fixed_wording
 
     assert "medchron" not in fixed_wording.WORDING and "medchron" not in fixed_wording.HELD_CLASS_WORK_KINDS
     held = {"state": "held", "reason": "review_held: 2 must-fix findings", "matter_number": "900201"}
-    assert fixed_wording.render("medchron_job", held) == []
+    assert fixed_wording.render("medchron_task", held) == []
 
 
 # -- what is unaffected -------------------------------------------------------------
 
 
-@pytest.mark.parametrize("kind", ["litigation_job", "medchron_job"])
+@pytest.mark.parametrize("kind", ["litigation_task", "medchron_task"])
 def test_a_delivered_reply_goes_in_the_models_words_with_the_switch_off(tmp_path: Path, kind: str) -> None:
     """A seat in ``observe``, which is every seat until the proofs need it."""
-    task = _lit(tmp_path, "delivered") if kind == "litigation_job" else _chron(tmp_path, "delivered")
+    task = _lit(tmp_path, "delivered") if kind == "litigation_task" else _chron(tmp_path, "delivered")
     box = _box()
     out = _send_body(tmp_path, box, kind, task, "Filed: 64 matters, 3 new flags.")
     assert out["recipients"] == [ADMIN] and len(box.replies()) == 1
 
 
-@pytest.mark.parametrize("kind", ["litigation_job", "medchron_job"])
+@pytest.mark.parametrize("kind", ["litigation_task", "medchron_task"])
 def test_a_delivered_reply_is_held_to_its_fixed_wording_when_enforced(tmp_path: Path, kind: str) -> None:
     """FLIPPED 2026-11-04 (mechanism 4), for a seat in ``enforce``. The model's
     own words are refused with nothing spent, and the exact text then sends, once."""
-    task = _lit(tmp_path, "delivered") if kind == "litigation_job" else _chron(tmp_path, "delivered")
+    task = _lit(tmp_path, "delivered") if kind == "litigation_task" else _chron(tmp_path, "delivered")
     box = _box()
     yaml_text = LIT_YAML + "logic_in_code:\n  fixed_wording: enforce\n"
-    binding = {"kind": kind, "job_id": task}
+    binding = {"kind": kind, "task_id": task}
     bound = _call(_broker(tmp_path, FakeMailbox(), yaml_text), "msgraph_reply_bind", binding)
     texts = bound["fixed_wording"]
     assert len(texts) == 1 and "<" not in texts[0]
@@ -379,13 +379,13 @@ def test_a_delivered_reply_is_held_to_its_fixed_wording_when_enforced(tmp_path: 
     assert out["recipients"] == [ADMIN] and len(box.replies()) == 1
 
 
-@pytest.mark.parametrize("kind", ["litigation_job", "medchron_job"])
+@pytest.mark.parametrize("kind", ["litigation_task", "medchron_task"])
 def test_a_failed_task_reaches_no_firm_send_at_all(tmp_path: Path, kind: str) -> None:
-    """The brief asked whether a failed job can reach a firm send: it cannot.
+    """The brief asked whether a failed task can reach a firm send: it cannot.
     The bind and the send both refuse before any held-wording check runs."""
-    task = _lit(tmp_path, "failed") if kind == "litigation_job" else _chron(tmp_path, "failed")
+    task = _lit(tmp_path, "failed") if kind == "litigation_task" else _chron(tmp_path, "failed")
     box = _box()
-    bound = _call(_broker(tmp_path, box, LIT_YAML), "msgraph_reply_bind", {"kind": kind, "job_id": task})
+    bound = _call(_broker(tmp_path, box, LIT_YAML), "msgraph_reply_bind", {"kind": kind, "task_id": task})
     assert bound["bound"] is False and "Send nothing to anyone" in bound["reason"]
     for body in (STATUS_SMD, CHRON_SMD, IMPROVISED):
         with pytest.raises(BindingRefused) as refused:
@@ -398,6 +398,6 @@ def test_the_refusal_message_is_json_safe_and_bounded() -> None:
     from workspace_broker import fixed_wording
 
     row = {"state": "held", "reason": "gate_refused: x", "report": None}
-    texts = fixed_wording.allowed("litigation_job", row)
+    texts = fixed_wording.allowed("litigation_task", row)
     assert texts == [STATUS_SMD]
     json.dumps(texts)

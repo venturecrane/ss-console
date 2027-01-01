@@ -1,4 +1,4 @@
-"""Whether a redo could be answered in the delivered job's thread, checked before it stages.
+"""Whether a redo could be answered in the delivered task's thread, checked before it stages.
 
 WHY (2026-12-03, the bug review of the redo). A redo files a new chronology and
 replies in the thread of the email that asked for the delivered one. That email
@@ -21,24 +21,24 @@ from .reply_binding import _ops, request_email
 
 
 def refusal(broker: BrokerContext, ref: Any, requester: Any) -> str | None:
-    """Why the redo's reply could not be sent in the delivered job's thread, or
+    """Why the redo's reply could not be sent in the delivered task's thread, or
     None: its request email must resolve in this seat's Inbox, and its sender
-    pass the rule ``reply_binding.verify`` binds a job's reply by
+    pass the rule ``reply_binding.verify`` binds a task's reply by
     (``recipient_policy.reply_refusal``: one the seat may reply to, and the
-    job's requester)."""
+    task's requester)."""
     text = str(ref or "").strip()
     if not text:
-        return "redo_refused:no_reply: the delivered job records no request email, so the redo could not be answered"
+        return "redo_refused:no_reply: the delivered task records no request email, so the redo could not be answered"
     try:
         found = request_email(_ops(broker), text)
     except (ValueError, MsGraphRefused, MsGraphTransportError) as exc:
         return f"redo_refused:no_reply: the request email could not be looked up ({exc}); nothing was queued"
     if found is None or not found.get("graph_message_id"):
         return (
-            "redo_refused:no_reply: the delivered job's request email is not in this seat's Inbox as a received "
+            "redo_refused:no_reply: the delivered task's request email is not in this seat's Inbox as a received "
             "message, so the redo's reply could not be sent in its thread; nothing was queued"
         )
-    refused = reply_refusal(broker.customer_path, str(found.get("sender") or ""), requester, job=True)
+    refused = reply_refusal(broker.customer_path, str(found.get("sender") or ""), requester, task=True)
     if refused is not None:
         return f"redo_refused:no_reply: {refused}, so the redo's reply could not be sent; nothing was queued"
     return None

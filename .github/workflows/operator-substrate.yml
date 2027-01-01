@@ -144,7 +144,7 @@ jobs:
       # it does in the seat's Hermes venv (stdlib only). The connector SDK's
       # library package goes in too: the workspace route chooses a task's
       # examples and attorney through it (document_deliverables/support/library_choice.py),
-      # as the workspace's jobs venv has it; the parts it uses are stdlib only.
+      # as the workspace's tasks venv has it; the parts it uses are stdlib only.
       - &overlay-shared
         name: Install the overlay's shared package (the filters the gateway runs)
         if: steps.changes.outputs.relevant == 'true'
@@ -365,7 +365,7 @@ jobs:
       # The connector SDK: the workspace route chooses a task's attorney and
       # examples through its library package (document_deliverables/support/
       # library_choice.py), and the pack holds each document to the falling
-      # order in library/pick.py, as the workspace's jobs venv has them
+      # order in library/pick.py, as the workspace's tasks venv has them
       # (ops-machine/bin/ops-tasks-venv). Its package imports the MCP server
       # base, whose pinned mcp and pydantic the step above installs.
       # --no-deps: its dependencies are those pins.
@@ -489,9 +489,9 @@ jobs:
           uv pip install --python /tmp/jobsv/bin/python --no-config --require-hashes -r requirements/jobs.txt
           uv pip install --python /tmp/jobsv/bin/python --no-deps ./connectors/_sdk ./connectors/_contract ./connectors/smokeball ./runners/tasks ./runners/jobs
           # No pinned distribution may ship a top-level folder named like one of
-          # our packages: on a workspace the jobs venv refresh stops on it and
-          # every task waits (document_deliverables/support/lane_python.py, --pin-collisions).
-          /tmp/jobsv/bin/python -I document_deliverables/support/lane_python.py --pin-collisions
+          # our packages: on a workspace the tasks venv refresh stops on it and
+          # every task waits (document_deliverables/support/tasks_python.py, --pin-collisions).
+          /tmp/jobsv/bin/python -I document_deliverables/support/tasks_python.py --pin-collisions
           uv pip install --python /tmp/jobsv/bin/python pytest pytest-xdist==3.8.0
           mapfile -t files < <(python3 bin/runner-half.py "$HALF")
           [ "${#files[@]}" -gt 0 ] || { echo "::error::half $HALF has no test files"; exit 1; }
@@ -515,6 +515,7 @@ jobs:
           # And every kind's slot, and the lead's find and keep of the firm's own papers on that firm (2026-12-22).
           # And the independent read of each statement against its page, with the tasks package's own libraries (2026-12-22).
           # And a picture page drawn for that read, which needs the PDF library the substrate job lacks (2026-12-22).
+          # And whole requests with a detail hidden in a PDF (2026-12-31).
           # poppler-utils: a cut counts and splits its pages with poppler, as the
           # workspace and the seat image (operator/templates/Dockerfile) have it.
           if [ "$HALF" = 1 ]; then
@@ -533,6 +534,8 @@ jobs:
               document_deliverables/support/tests/test_stock_reader.py \
               document_deliverables/support/tests/test_verify_reader.py document_deliverables/support/tests/test_verify_statements.py \
               document_deliverables/support/tests/test_verify_pictures.py document_deliverables/support/tests/test_fetched_pages.py
+            PYTHONPATH="$PWD:$PWD/hermes-smd-overlay" /tmp/jobsv/bin/python -m pytest -q -rs -p no:cacheprovider \
+              document_deliverables/tests/test_hidden.py
           fi
 
       # Every broker verb the runner's source names is frozen in the wire

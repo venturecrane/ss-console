@@ -6,12 +6,12 @@ the portal; if it is missing from ``adapter.audit_log.ACCEPTED_ACTION_TYPES``
 (which ``src/lib/portal/operator/audit.ts`` mirrors, and the portal's
 client-language decision and the producer manifest key off) and from the
 vocabulary contract, the row renders as nothing and reads as no event at all. The
-old records job wrote nine types none of which was declared anywhere, and the
+old records task wrote nine types none of which was declared anywhere, and the
 chronology three (its backfills and recompute), before this test.
 
 The types are read from the broker's source by its shape, not from a list kept
 by hand: a string constant handed to any call whose name says audit, assigned
-to a name that says it is an audit type (``AUDIT_TYPES``, ``LANE_HELD_AUDIT_TYPE``
+to a name that says it is an audit type (``AUDIT_TYPES``, ``WORK_KIND_HELD_AUDIT_TYPE``
 and the like, dict values included), or written as an ``"action_type"`` value.
 A new type written any of those ways is held to the declarations the day it is
 added.

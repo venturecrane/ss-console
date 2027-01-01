@@ -1,7 +1,7 @@
 """A medical chronology through the seat driver, against a stand-in seat, records tools, agent and kind.
 
 The kind is a stand-in with the law pack's inputs and question (tests/chron_kind), so what is tested here
-is the driver: the lane it finds, the limits it reads and passes, the hold it makes instead of asking the
+is the driver: the kind of work it finds, the limits it reads and passes, the hold it makes instead of asking the
 firm, the pause before its wall, the disk floor, the one delivery record and its figures.
 """
 
@@ -16,10 +16,10 @@ from pathlib import Path
 import pytest
 
 from document_deliverables.runs.core import store
-from document_deliverables.support import chron_layout, seat_chron_job, seat_job
+from document_deliverables.support import chron_layout, seat_chron_task, seat_task
 from document_deliverables.support.tests.chron_fakes import (
     CHRON_ID,
-    JOB,
+    TASK,
     TEXT,
     ChronSeat,
     FakeTools,
@@ -28,31 +28,31 @@ from document_deliverables.support.tests.chron_fakes import (
 )
 
 STAND_IN = Path(__file__).parent / "chron_kind"
-#: The pickup's alphabet for a continue's marker (bin/ops-finisher-claim ``end``).
+#: The pickup's alphabet for a continue's marker (bin/ops-coordinator-take ``end``).
 MARKER = re.compile(r"^continue:[a-z0-9_.,-]{1,120}$")
 
 
 @pytest.fixture(autouse=True)
 def stand_in_kind(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(seat_job, "PACK_KINDS", STAND_IN)
+    monkeypatch.setattr(seat_task, "PACK_KINDS", STAND_IN)
 
 
 def _run(tmp: Path, seat: ChronSeat, worker: FakeWorker | None = None, **kw: object) -> str:
-    return seat_job.run_job(
-        JOB,
+    return seat_task.run_task(
+        TASK,
         home_root=tmp / "workrunner",
         seat=seat,
         make_worker=lambda: worker or FakeWorker(),
         cap_usd=20.0,
-    ) if not kw else seat_chron_job.run_chron(
-        JOB, home=tmp / "workrunner" / JOB, seat=seat, make_worker=lambda: worker or FakeWorker(), tools=FakeTools(),
+    ) if not kw else seat_chron_task.run_chron(
+        TASK, home=tmp / "workrunner" / TASK, seat=seat, make_worker=lambda: worker or FakeWorker(), tools=FakeTools(),
         envelope=seat.envelope(), **kw,
     )  # fmt: skip
 
 
 @pytest.fixture(autouse=True)
 def fake_tools(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(seat_chron_job.chron_records, "Poppler", FakeTools)
+    monkeypatch.setattr(seat_chron_task.chron_records, "Poppler", FakeTools)
 
 
 def test_a_new_chronology_is_taken_laid_out_filed_once_and_recorded_with_its_figures(tmp_path: Path) -> None:
@@ -79,7 +79,7 @@ def test_a_new_chronology_is_taken_laid_out_filed_once_and_recorded_with_its_fig
         "chron_deliver:dry",
         "chron_deliver:confirm",
         "measures",
-    ]  # fmt: skip (``measures``: its limits and pages on its row, document_deliverables/support/job_measures.py)
+    ]  # fmt: skip (``measures``: its limits and pages on its row, document_deliverables/support/task_measures.py)
     progress = [a["marker"] for op, a in seat.calls if op == "chron_progress"]
     assert "batches_2_of_2_pages_5" in progress  # the seat's stage note, written as the batches settled
     assert all(re.fullmatch(r"[a-z][a-z0-9_]{0,59}", m) for m in progress)  # every one the seat accepts
@@ -106,7 +106,7 @@ def test_a_new_chronology_is_taken_laid_out_filed_once_and_recorded_with_its_fig
 def test_the_kind_is_given_the_client_the_pages_left_and_the_approved_pages_apart(tmp_path: Path) -> None:
     seat = ChronSeat(pages_left=3, approved=10)
     assert _run(tmp_path, seat) == "delivered"
-    st = store.Store(tmp_path / "workrunner" / JOB / "state" / "whitcombe" / "state.db")
+    st = store.Store(tmp_path / "workrunner" / TASK / "state" / "whitcombe" / "state.db")
     inputs = json.loads(st.conn.execute("SELECT inputs_json FROM jobs").fetchone()[0])
     assert inputs["client_name"] == "Dana Whitcombe" and inputs["client_birth_date"] == "1984-03-17"
     assert inputs["pages_left"] == 3 and inputs["allowance_approved_pages"] == 10  # each as the seat has it
@@ -127,7 +127,7 @@ def test_a_seat_with_no_gap_days_set_gives_the_kind_none(tmp_path: Path) -> None
 
 
 def _inputs(tmp: Path) -> dict:
-    st = store.Store(tmp / "workrunner" / JOB / "state" / "whitcombe" / "state.db")
+    st = store.Store(tmp / "workrunner" / TASK / "state" / "whitcombe" / "state.db")
     return json.loads(st.conn.execute("SELECT inputs_json FROM jobs").fetchone()[0])
 
 
@@ -166,7 +166,7 @@ def test_over_the_page_allowance_holds_once_to_smd_sends_nothing_to_the_firm_and
     first = ChronSeat(pages_left=2)
     assert _run(tmp_path, first, worker) == "waiting_allowance:5_pages,2_left,0_approved"
     holds = [a for op, a in first.calls if op == "chron_hold_allowance"]
-    assert holds == [{"job": JOB, "pages": 5, "left": 2, "over": 3}]
+    assert holds == [{"task": TASK, "pages": 5, "left": 2, "over": 3}]
     assert not {"file", "ask", "chron_deliver:dry"} & set(first.ops) and worker.runs == 0  # nothing read
     again = ChronSeat(pages_left=2)
     assert _run(tmp_path, again, worker) == "waiting_allowance:5_pages,2_left,0_approved"
@@ -196,14 +196,14 @@ def test_a_full_volume_takes_nothing_and_pulls_nothing(tmp_path: Path, monkeypat
 
 
 def test_a_true_could_not_ends_the_seat_row_with_its_code_and_a_wait_never_does(tmp_path: Path) -> None:
-    from document_deliverables.support import seat_chron_job as job
+    from document_deliverables.support import seat_chron_task as task
 
-    assert job.end_code("could_not_allowance_declined") == "allowance_declined"
+    assert task.end_code("could_not_allowance_declined") == "allowance_declined"
     seat = ChronSeat()
-    sitting = job.Sitting(JOB, tmp_path, seat, seat.envelope(), {"limits": {}})
-    assert job.after(sitting, {}, "could_not_no_records") == "could_not_no_records"
-    assert seat.calls == [("chron_end", {"job": JOB, "code": "no_records", "cents": 0})]
-    assert job.after(sitting, {}, "needs_firm:example_needed") == "needs_smd:example_needed"
+    sitting = task.Sitting(TASK, tmp_path, seat, seat.envelope(), {"limits": {}})
+    assert task.after(sitting, {}, "could_not_no_records") == "could_not_no_records"
+    assert seat.calls == [("chron_end", {"task": TASK, "code": "no_records", "cents": 0})]
+    assert task.after(sitting, {}, "needs_firm:example_needed") == "needs_smd:example_needed"
     assert len(seat.calls) == 1  # a wait leaves the seat row as it is
 
 
@@ -222,7 +222,7 @@ def test_a_usage_limit_ends_the_sitting_continue_and_a_settled_batch_is_not_run_
     worker = FakeWorker(limit_on=(2,))
     end = _run(tmp_path, ChronSeat(), worker, pause_at=time.monotonic() + 3600)
     assert MARKER.match(end), end
-    db = tmp_path / "workrunner" / JOB / "state" / "whitcombe" / "state.db"
+    db = tmp_path / "workrunner" / TASK / "state" / "whitcombe" / "state.db"
     st = store.Store(db)
     with st.tx() as conn:
         conn.execute("UPDATE jobs SET run_after = NULL")  # the usage limit's wait has passed
@@ -264,7 +264,7 @@ def test_an_updates_delivered_folder_holds_the_chronology_as_it_stands_and_names
     assert door.delivered["folder_id"] == "fo-delivered"
 
 
-def test_a_chronology_the_firm_changed_during_the_job_is_never_overwritten(tmp_path: Path) -> None:
+def test_a_chronology_the_firm_changed_during_the_task_is_never_overwritten(tmp_path: Path) -> None:
     class ChangedSeat(ChronSeat):
         def op_file_version(self, **kw: object) -> dict[str, object]:
             self.chronology = b"PK the firm's own edit"
@@ -279,8 +279,8 @@ def test_a_lost_answer_to_the_recording_records_nothing_twice(tmp_path: Path) ->
     class LostSeat(ChronSeat):
         lost = True
 
-        def op_chron_deliver(self, job: str, record: dict, update: bool, confirm: str | None) -> dict:
-            got = super().op_chron_deliver(job, record, update, confirm)
+        def op_chron_deliver(self, task: str, record: dict, update: bool, confirm: str | None) -> dict:
+            got = super().op_chron_deliver(task, record, update, confirm)
             if confirm and self.lost:
                 self.lost = False
                 return {"ok": False, "error": "deliver_exit_255"}  # recorded on the seat; the answer lost
@@ -291,16 +291,16 @@ def test_a_lost_answer_to_the_recording_records_nothing_twice(tmp_path: Path) ->
     assert seat.ops.count("chron_deliver:confirm") == 2 and seat.delivered is not None
 
 
-def test_a_drafting_job_still_reads_only_the_drafting_queue(tmp_path: Path) -> None:
-    from document_deliverables.support.tests.test_seat_job import FakeSeat
+def test_a_drafting_task_still_reads_only_the_drafting_queue(tmp_path: Path) -> None:
+    from document_deliverables.support.tests.test_seat_task import FakeSeat
 
     seat = FakeSeat()
-    seat_job.run_job(JOB, home_root=tmp_path, seat=seat, make_worker=FakeWorker, cap_usd=20.0)
+    seat_task.run_task(TASK, home_root=tmp_path, seat=seat, make_worker=FakeWorker, cap_usd=20.0)
     assert "chron_envelope" not in seat.ops and seat.ops[0] == "envelope"
 
 
 def _question_seat(code: str) -> ChronSeat:
-    """A seat whose job the kind asks ``code`` of."""
+    """A seat whose task the kind asks ``code`` of."""
     if code == "example_needed":
         seat = ChronSeat()
         seat.examples = 0
@@ -344,7 +344,7 @@ def test_over_the_allowance_the_seat_line_names_it_and_nothing_is_asked(tmp_path
     seat = ChronSeat(pages_left=-2413)
     assert _run(tmp_path, seat).startswith("waiting_allowance:5_pages,-2413_left,0_approved")
     holds = [a for op, a in seat.calls if op == "chron_hold_allowance"]
-    assert holds == [{"job": JOB, "pages": 5, "left": 0, "over": 5}]  # a cycle past its allowance: 0 left
+    assert holds == [{"task": TASK, "pages": 5, "left": 0, "over": 5}]  # a cycle past its allowance: 0 left
     assert "ask" not in seat.ops
     approved = ChronSeat(pages_left=-2413, approved=5)  # an approval over a cycle already past its allowance
     assert _run(tmp_path, approved) == "delivered"
@@ -373,11 +373,11 @@ def test_a_full_volume_holds_the_sitting_no_space_files_nothing_and_the_next_goe
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     worker = FakeWorker()
-    monkeypatch.setattr(seat_chron_job.chron_records, "Poppler", _FullDisk)
+    monkeypatch.setattr(seat_chron_task.chron_records, "Poppler", _FullDisk)
     first = ChronSeat()
     assert _run(tmp_path, first, worker) == "no_space"
     assert "file" not in first.ops and first.delivered is None and worker.runs == 0
-    monkeypatch.setattr(seat_chron_job.chron_records, "Poppler", FakeTools)
+    monkeypatch.setattr(seat_chron_task.chron_records, "Poppler", FakeTools)
     then = ChronSeat()
     assert _run(tmp_path, then, worker) == "delivered"
     assert worker.runs == 2  # the batch the full volume stopped ran once, when there was room
@@ -385,11 +385,11 @@ def test_a_full_volume_holds_the_sitting_no_space_files_nothing_and_the_next_goe
 
 def test_pages_past_what_the_seat_now_allows_are_never_filed_and_wait_on_the_allowance(tmp_path: Path) -> None:
     turned = ChronSeat(pages_left=100)
-    turned.pages_left_later = 2  # the figures moved while the job read
+    turned.pages_left_later = 2  # the figures moved while the task read
     assert _run(tmp_path, turned) == "waiting_allowance:5_pages,2_left,0_approved"
     assert "file" not in turned.ops and turned.delivered is None
     assert [a for op, a in turned.calls if op == "chron_hold_allowance"] == [
-        {"job": JOB, "pages": 5, "left": 2, "over": 3}
+        {"task": TASK, "pages": 5, "left": 2, "over": 3}
     ]
     approved = ChronSeat(pages_left=2, approved=3)
     assert _run(tmp_path, approved) == "delivered"
@@ -435,12 +435,12 @@ def test_the_cost_so_far_rides_every_progress_note_and_the_held_ending(tmp_path:
     assert all(isinstance(a["cents"], int) for op, a in done.calls if op == "chron_progress")
 
 
-def test_a_could_not_carries_the_jobs_final_cost() -> None:
+def test_a_could_not_carries_the_tasks_final_cost() -> None:
     seat = ChronSeat()
-    sitting = seat_chron_job.Sitting(JOB, Path("/nonexistent-not-written"), seat, seat.envelope(), {"limits": {}})
+    sitting = seat_chron_task.Sitting(TASK, Path("/nonexistent-not-written"), seat, seat.envelope(), {"limits": {}})
     sitting.cents = lambda: 7  # type: ignore[method-assign]
-    seat_chron_job.after(sitting, {}, "could_not_allowance_declined")
-    assert seat.calls == [("chron_end", {"job": JOB, "code": "allowance_declined", "cents": 7})]
+    seat_chron_task.after(sitting, {}, "could_not_allowance_declined")
+    assert seat.calls == [("chron_end", {"task": TASK, "code": "allowance_declined", "cents": 7})]
 
 
 def test_a_take_never_runnable_is_given_back_and_one_with_paid_work_or_an_approval_is_kept(tmp_path: Path) -> None:
@@ -454,7 +454,7 @@ def test_a_take_never_runnable_is_given_back_and_one_with_paid_work_or_an_approv
     assert "chron_release" not in approved.ops
     worker = FakeWorker(limit_on=(2,))
     assert _run(tmp_path / "c", ChronSeat(), worker, pause_at=time.monotonic() + 3600).startswith("continue:")
-    (tmp_path / "c" / "workrunner" / JOB / "inputs" / ".ready").unlink()  # the inputs laid out again
+    (tmp_path / "c" / "workrunner" / TASK / "inputs" / ".ready").unlink()  # the inputs laid out again
     paid = ChronSeat()
     paid.pull_error = "seat_unreachable"
     assert _run(tmp_path / "c", paid, worker, pause_at=time.monotonic() + 3600) == "continue:pull_seat_unreachable"
@@ -468,7 +468,7 @@ def test_work_done_on_the_subscription_is_kept_though_it_cost_nothing_metered(tm
     assert _run(tmp_path, first, worker, pause_at=time.monotonic() + 3600).startswith("continue:")
     progress = [a for op, a in first.calls if op == "chron_progress"]
     assert progress and all(a["cents"] == 0 for a in progress)  # the seat is told metered cost only
-    (tmp_path / "workrunner" / JOB / "inputs" / ".ready").unlink()
+    (tmp_path / "workrunner" / TASK / "inputs" / ".ready").unlink()
     again = ChronSeat()
     again.pull_error = "seat_unreachable"
     assert _run(tmp_path, again, worker, pause_at=time.monotonic() + 3600) == "continue:pull_seat_unreachable"
@@ -496,6 +496,6 @@ def test_no_time_left_ends_the_sitting_continue_at_once_and_the_next_goes_on_str
 
 def test_the_frames_own_usage_limit_stop_is_held_for_smd_like_the_other_waits() -> None:
     seat = ChronSeat()
-    sitting = seat_chron_job.Sitting(JOB, Path("/nonexistent-not-written"), seat, seat.envelope(), {"limits": {}})
-    assert seat_chron_job.after(sitting, {}, "help_usage_limit") == "needs_smd:usage_limit"
+    sitting = seat_chron_task.Sitting(TASK, Path("/nonexistent-not-written"), seat, seat.envelope(), {"limits": {}})
+    assert seat_chron_task.after(sitting, {}, "help_usage_limit") == "needs_smd:usage_limit"
     assert seat.calls == []  # the seat row is left as it is; one email from the pickup

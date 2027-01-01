@@ -159,9 +159,9 @@ def test_a_move_is_never_asked_for_through_the_lists_tool(moving) -> None:
 
 
 def test_a_move_is_never_handed_to_the_workspace(moving, monkeypatch) -> None:
-    from workspace_broker import handover
+    from workspace_broker import handed
 
-    monkeypatch.setattr(handover, "switched_on", lambda: frozenset({handover.REQUEST}))
+    monkeypatch.setattr(handed, "switched_on", lambda: frozenset({handed.REQUEST}))
     broker, _db, _y, queue = moving
     out = ask(broker)
     assert out["accepted"] is True and "handed_to_workspace" not in out and len(queued(queue)) == 1
@@ -176,10 +176,10 @@ def test_a_task_from_before_the_yes_is_not_read_as_one_with_it() -> None:
 
 def test_the_write_list_rides_the_audit_row_with_what_was_there_before(moving) -> None:
     broker, db, _y, _queue = moving
-    task = ask(broker)["job_id"]
+    task = ask(broker)["task_id"]
 
     def record(state: str, **fields):
-        return call(broker, "litigation_task_record", pid=1, uid=0, job_id=task, state=state, fields=fields)
+        return call(broker, "litigation_task_record", pid=1, uid=0, task_id=task, state=state, fields=fields)
 
     record("running")
     with pytest.raises(ValueError, match="each write is"):
@@ -199,7 +199,7 @@ def test_the_write_list_rides_the_audit_row_with_what_was_there_before(moving) -
     record("delivered", counts=counts, writes=writes)
     kind, meta = audit_rows(db)[-1]
     assert kind == "LITIGATION_TASK_DELIVERED" and meta["writes"] == writes and meta["counts"] == counts
-    got = call(broker, "litigation_task_status", job_id=task)["job"]
+    got = call(broker, "litigation_task_status", task_id=task)["job"]
     assert got["report"] == "reassign" and "writes" not in got
 
 

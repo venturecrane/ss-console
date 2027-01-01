@@ -1,15 +1,15 @@
 """Request cards for a request the seat handed to the firm's workspace (2026-12-23).
 
 The request cards (``shared/request_cards.py``) learn that a request was answered from the seat's own
-``REPLY_SENT`` rows, and that its work ended from the seat's lane job tables. A request handed to the
-firm's workspace (``workspace_broker/handover.py``: at intake, reason ``request``; at the no-reply alarm,
-reason ``no_reply``; a stopped job; a reply that could not help) has neither: no lane job is written, the
+``REPLY_SENT`` rows, and that its work ended from the seat's kind task tables. A request handed to the
+firm's workspace (``workspace_broker/handed.py``: at intake, reason ``request``; at the no-reply alarm,
+reason ``no_reply``; a stopped task; a reply that could not help) has neither: no kind task is written, the
 seat sends nothing of its own on it (``whole_email``), and the workspace's one reply goes out through the
-broker. So from 2026-12-15, when job requests began going to the workspace at intake, such a request
+broker. So from 2026-12-15, when task requests began going to the workspace at intake, such a request
 produced no ``task_done`` card, and from 2026-12-23, with ``whole_email`` on, no card at all: its no-reply
-alarm was offered to the hand-over, found the row already open, and was marked done unsent.
+alarm was offered to the broker, found the row already open, and was marked done unsent.
 
-Its cards are read here from the hand-over row itself (``smd_owed`` in the same audit db file the job
+Its cards are read here from the handed request row itself (``smd_owed`` in the same audit db file the task
 tables live in, read-only), keyed on the request so the console groups them under it:
 
 * ``handed``: the request is with the workspace, and why (the row's reason, a closed code). One per
@@ -54,7 +54,7 @@ REPLY_WAIT = timedelta(minutes=30)
 #: How long a seat turn on a row's email counts as running: the broker's own bound
 #: (``workspace_broker/seat_note.TURN_LIMIT``, pinned equal by the tests), past which it stops waiting on it.
 SEAT_TURN_LIMIT = timedelta(minutes=30)
-#: How recent a row's hand-over or ending must be to be carded: long enough to ride out a seat that was
+#: How recent a row's opening or ending must be to be carded: long enough to ride out a seat that was
 #: down overnight, short enough that the first release mails only the last half day.
 WINDOW = timedelta(hours=12)
 #: How far back the rows are read: the request index's lookback (``shared/request_cards.LOOKBACK``, 7 days)
@@ -62,32 +62,32 @@ WINDOW = timedelta(hours=12)
 HOLD_BACK = timedelta(days=8)
 
 KINDS = ("handed", "handed_done", "handed_waiting")
-#: The row reasons (``workspace_broker/handover.py`` ``REASONS``); anything else reads as ``other``.
+#: The row reasons (``workspace_broker/handed.py`` ``REASONS``); anything else reads as ``other``.
 REASONS = frozenset(
     {
         "change_to_filed",
         "could_not_reply",
         "unfamiliar_request",
-        "job_stopped",
+        "task_stopped",
         "no_reply",
         "request",
     }
 )
-#: The lanes a row can name (a job request's envelope ``lane``, or a stopped job's kind): the one list.
+#: The kinds of work a row can name (a task request's envelope ``lane``, or a stopped task's kind): the one list.
 WORK_KINDS = frozenset(work_kinds.WORK_KINDS)
 _STOPPED_KIND_WORK_KIND = {
-    "drafting_job_stopped": "drafting",
-    "medchron_job_stopped": "medchron",
-    "demand_job_stopped": "demand",
+    "drafting_task_stopped": "drafting",
+    "medchron_task_stopped": "medchron",
+    "demand_task_stopped": "demand",
 }
-#: ``closed_why`` of a row the workspace ended (``workspace_broker/handover_settle.closed_why``,
+#: ``closed_why`` of a row the workspace ended (``workspace_broker/handed_settle.closed_why``,
 #: ``handover_return._cover``) -> the ending the card names.
 _ENDINGS = {
-    "handover_delivered": "delivered",
-    "handover_already_answered": "already_answered",
-    "handover_nothing_asked": "nothing_asked",
+    "handed_delivered": "delivered",
+    "handed_already_answered": "already_answered",
+    "handed_nothing_asked": "nothing_asked",
 }
-_COVERED = "handover_covered:"
+_COVERED = "handed_covered:"
 TAKER_WORKSPACE = "workspace"
 TAKER_SMD = "smd"
 
@@ -134,8 +134,8 @@ def _turns(value: object) -> list[object]:
 
 
 def rows(conn: sqlite3.Connection, now: datetime) -> list[dict]:
-    """Every hand-over row opened within :data:`HOLD_BACK`, with only its ids, codes and times. A seat
-    without the table (or with a table older than the hand-over columns) has none."""
+    """Every handed request row opened within :data:`HOLD_BACK`, with only its ids, codes and times. A seat
+    without the table (or with a table older than those columns) has none."""
     horizon = (now - HOLD_BACK).astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S")
     try:
         found = conn.execute(_ROWS_SQL, (horizon,)).fetchall()
@@ -152,7 +152,9 @@ def rows(conn: sqlite3.Connection, now: datetime) -> list[dict]:
         kind, reason, why = (both_names.heard(str(said or "")) for said in (kind, reason, why))
         also = env.get("also")
         work_kind = (
-            env.get("lane") if env.get("lane") in WORK_KINDS else _STOPPED_KIND_WORK_KIND.get(kind)
+            env.get("work_kind")
+            if env.get("work_kind") in WORK_KINDS
+            else _STOPPED_KIND_WORK_KIND.get(kind)
         )
         out.append(
             {
@@ -192,7 +194,7 @@ def holders(handed: list[dict]) -> dict[str, dict]:
 
 
 def holder_of(held: dict[str, dict], req: dict) -> dict | None:
-    """The hand-over row that holds this indexed request, by its RFC id, or None."""
+    """The handed request row that holds this indexed request, by its RFC id, or None."""
     ref = req.get("internet_message_id")
     return held.get(ref) if isinstance(ref, str) and ref else None
 
@@ -227,7 +229,7 @@ def ending(row: dict) -> str | None:
 
 def ended_at(row: dict, now: datetime) -> datetime:
     """When the row's work ended: its close, or for one back with SMD (no close time) the latest of its
-    hand-over, its claim and a deadline that has passed (the deadline sweep's could-not)."""
+    handed request, its claim and a deadline that has passed (the deadline sweep's could-not)."""
     if row["closed"] is not None:
         return row["closed"]
     times = [row["opened"], row["claimed_at"]]
@@ -297,8 +299,8 @@ def _done_card(
         return None
     if ended == "delivered" and not reached and now - at < REPLY_WAIT:
         return None  # the reply is on its way: carded once it is recorded, or at REPLY_WAIT
-    # A job ending the lane table counts (``.claude/bin/lanes``): delivered, or could not. An email found
-    # answered already, asking nothing, covered by another's reply, or closed by SMD delivered no job of
+    # A task ending the kind table counts (``.claude/bin/lanes``): delivered, or could not. An email found
+    # answered already, asking nothing, covered by another's reply, or closed by SMD delivered no task of
     # its own and names no outcome.
     state = {"delivered": "delivered", "could_not": "failed"}.get(ended)
     task = (

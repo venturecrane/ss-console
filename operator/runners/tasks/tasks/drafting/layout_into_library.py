@@ -4,7 +4,7 @@ version the ledger records as written by code (design 2026-11-06, piece 5,
 
 DARK BEHIND ``logic_in_code.layout_into_library`` (observe on every seat).
 
-* OBSERVE (absent, or ``observe``): the job computes what it WOULD apply, the
+* OBSERVE (absent, or ``observe``): the task computes what it WOULD apply, the
   rule values the order of precedence gives to a rule that the accepted file
   does not yet carry (``layout_precedence``, ``in_file`` False), and records it
   in the record beside the document (``into_library``). It writes nothing: the
@@ -21,8 +21,8 @@ DARK BEHIND ``logic_in_code.layout_into_library`` (observe on every seat).
 
 An unreadable switch is not "on": this writes into the firm's library, so the
 door that fails closed is the one that writes nothing. Nothing is written for a
-lane proof run, for a job that is itself accepting a firm's save (one new
-version per job), or for a file that is not a marked file.
+kind proof run, for a task that is itself accepting a firm's save (one new
+version per task), or for a file that is not a marked file.
 
 THE DAEMON'S HALF (after the child): :func:`alert_unplaced` pages SMD with
 :data:`UNPLACED` for every rule the ledger could not place against a firm's
@@ -49,7 +49,7 @@ from . import layout_precedence as LP
 logger = logging.getLogger(__name__)
 
 SWITCH = "layout_into_library"
-#: What the job leaves for the root daemon when it wrote a rule version.
+#: What the task leaves for the root daemon when it wrote a rule version.
 RULE_JSON = "library-rule.json"
 RULE_DOCX = "library-rule.docx"
 #: The proof code: a rule the ledger could not place against a firm's edit, or
@@ -116,9 +116,9 @@ def _why_not(run: Any, made_in: Any, mode: str, error: str) -> str:
     if mode != "enforce":
         return "observe"
     if proof_mode.active():
-        return "a lane proof run writes nothing"
+        return "a kind proof run writes nothing"
     if made_in.edit is not None:
-        return "this job is accepting the firm's own save; one new version per job"
+        return "this task is accepting the firm's own save; one new version per task"
     f = made_in.resolution.file
     if f is None or f.contract != MARKED:
         return "the accepted file is not a marked file"
@@ -168,30 +168,30 @@ def settle(run: Any, made_in: Any, prec: LP.Precedence, store: Any) -> dict[str,
 
 
 # ---- the daemon's half ---------------------------------------------------------------------
-def _record(d: Any, job_id: str) -> dict[str, Any]:
+def _record(d: Any, task_id: str) -> dict[str, Any]:
     try:
-        doc = json.loads((d.task_dir(job_id) / "data" / RECORD_NAME).read_text("utf-8"))
+        doc = json.loads((d.task_dir(task_id) / "data" / RECORD_NAME).read_text("utf-8"))
     except (OSError, ValueError):
         return {}
     return doc if isinstance(doc, dict) else {}
 
 
-def alert_unplaced(d: Any, job_id: str) -> None:
+def alert_unplaced(d: Any, task_id: str) -> None:
     """After the child: each rule the ledger could not place, by rule and key, ids only."""
     from ..proof import watch
 
-    block = _record(d, job_id).get(LP.RECORD_KEY)
+    block = _record(d, task_id).get(LP.RECORD_KEY)
     unplaced = (block or {}).get("unplaced") if isinstance(block, dict) else None
     ids = [f"{u.get('rule_id')}:{u.get('key')}" for u in unplaced or () if isinstance(u, dict)]
     if ids and not watch.in_proof_run(d):
-        watch.alert(d, job_id, UNPLACED, "the rule stood: " + ",".join(ids)[:280])
+        watch.alert(d, task_id, UNPLACED, "the rule stood: " + ",".join(ids)[:280])
 
 
-def hand_over(d: Any, job_id: str) -> str:
+def hand_over(d: Any, task_id: str) -> str:
     """After the child: a written rule version, handed to the root writer."""
     from ..library_edit import handoff
 
-    return handoff.hand_over(d, job_id, names=(RULE_JSON, RULE_DOCX), code=UNPLACED, what="the layout rules' version")
+    return handoff.hand_over(d, task_id, names=(RULE_JSON, RULE_DOCX), code=UNPLACED, what="the layout rules' version")
 
 
 __all__ = ["RULE_DOCX", "RULE_JSON", "SWITCH", "UNPLACED", "alert_unplaced", "hand_over", "settle", "would_apply"]

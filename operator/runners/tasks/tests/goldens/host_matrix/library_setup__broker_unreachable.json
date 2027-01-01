@@ -164,9 +164,9 @@
           "TASKS_PRICING_JSON": "<TMP>/seat/pricing.json",
           "TASKS_SEAT": "client"
         },
-        "job_id": "<ULID1>",
-        "lane": "drafting",
-        "pidfile": "<TMP>/seat/run/drafting-child.pid"
+        "pidfile": "<TMP>/seat/run/drafting-child.pid",
+        "task_id": "<ULID1>",
+        "work_kind": "drafting"
       }
     ],
     "daemon": {
@@ -182,12 +182,12 @@
         "wake": {
           "attempts": 0,
           "pending": true,
-          "task": "Run the document-drafter skill's DELIVER mode for drafting job <ULID1>.\nLoad it first: your first call is read_file on document-drafter/SKILL.md in the skills directory the handoff instructions above name. Then follow that file exactly; if it cannot be read, say so and do nothing else.\nKind: drafting.\nDocument class: memo.\nOutcome: delivered.\nSpend cents: 0.\nMatter number: OPS-LIBRARY.\nFolder id: none.\nFiles: none.\nRequested by: admin@firm.example.\nCaption discrepancies: 0.\nCaption corrections: 0.\nMode: library setup (nothing was filed; the reply is the job record's own words)."
+          "task": "Run the document-drafter skill's DELIVER mode for drafting task <ULID1>.\nLoad it first: your first call is read_file on document-drafter/SKILL.md in the skills directory the handoff instructions above name. Then follow that file exactly; if it cannot be read, say so and do nothing else.\nKind: drafting.\nDocument class: memo.\nOutcome: delivered.\nSpend cents: 0.\nMatter number: OPS-LIBRARY.\nFolder id: none.\nFiles: none.\nRequested by: admin@firm.example.\nCaption discrepancies: 0.\nCaption corrections: 0.\nMode: library setup (nothing was filed; the reply is the task record's own words)."
         }
       }
     },
     "job_files": {
-      "drafting-tasks/<ULID1>/job.json": "{\n \"attorney_named\": null,\n \"document_class\": \"memo\",\n \"kind\": \"library_setup\",\n \"library_matter_number\": \"OPS-LIBRARY\",\n \"live\": true,\n \"message_ref\": \"<setup-1@firm.example>\",\n \"requester\": \"admin@firm.example\",\n \"setup_kind\": \"memo\",\n \"job_id\": \"<ULID1>\",\n \"slug\": \"example\"\n}"
+      "drafting-tasks/<ULID1>/job.json": "{\n \"attorney_named\": null,\n \"document_class\": \"memo\",\n \"kind\": \"library_setup\",\n \"library_matter_number\": \"OPS-LIBRARY\",\n \"live\": true,\n \"message_ref\": \"<setup-1@firm.example>\",\n \"requester\": \"admin@firm.example\",\n \"setup_kind\": \"memo\",\n \"task_id\": \"<ULID1>\",\n \"slug\": \"example\"\n}"
     },
     "log": [],
     "readers": {
@@ -211,7 +211,7 @@
           ],
           "turns": []
         },
-        "reasons": ["drafting-heartbeat.json: running job <ULID1>"]
+        "reasons": ["drafting-heartbeat.json: running task <ULID1>"]
       },
       "fleet_facts_lane_counts": {
         "queued": 0,
@@ -290,7 +290,7 @@
         },
         "request": {
           "action": "drafting_task_status",
-          "job_id": "<ULID1>"
+          "task_id": "<ULID1>"
         }
       },
       {
@@ -320,8 +320,8 @@
         "request": {
           "action": "drafting_task_record",
           "fields": {},
-          "job_id": "<ULID1>",
-          "state": "running"
+          "state": "running",
+          "task_id": "<ULID1>"
         }
       },
       {
@@ -364,8 +364,8 @@
               "setup_outcome": "proposed"
             }
           },
-          "job_id": "<ULID1>",
-          "state": "delivered"
+          "state": "delivered",
+          "task_id": "<ULID1>"
         }
       }
     ]
@@ -385,7 +385,7 @@
         "reply_watch": {
           "attempt": 1,
           "due": "<CLOCK+1200.0>",
-          "kind": "drafting_job",
+          "kind": "drafting_task",
           "state": "delivered"
         },
         "retry_after": null,
@@ -396,13 +396,13 @@
           "pending": false,
           "sent_at": "<CLOCK+0.0>",
           "seq": 1,
-          "task": "Run the document-drafter skill's DELIVER mode for drafting job <ULID1>.\nLoad it first: your first call is read_file on document-drafter/SKILL.md in the skills directory the handoff instructions above name. Then follow that file exactly; if it cannot be read, say so and do nothing else.\nKind: drafting.\nDocument class: memo.\nOutcome: delivered.\nSpend cents: 0.\nMatter number: OPS-LIBRARY.\nFolder id: none.\nFiles: none.\nRequested by: admin@firm.example.\nCaption discrepancies: 0.\nCaption corrections: 0.\nMode: library setup (nothing was filed; the reply is the job record's own words)."
+          "task": "Run the document-drafter skill's DELIVER mode for drafting task <ULID1>.\nLoad it first: your first call is read_file on document-drafter/SKILL.md in the skills directory the handoff instructions above name. Then follow that file exactly; if it cannot be read, say so and do nothing else.\nKind: drafting.\nDocument class: memo.\nOutcome: delivered.\nSpend cents: 0.\nMatter number: OPS-LIBRARY.\nFolder id: none.\nFiles: none.\nRequested by: admin@firm.example.\nCaption discrepancies: 0.\nCaption corrections: 0.\nMode: library setup (nothing was filed; the reply is the task record's own words)."
         },
         "wake_seq": 1
       }
     },
     "job_files": {
-      "drafting-tasks/<ULID1>/job.json": "{\n \"attorney_named\": null,\n \"document_class\": \"memo\",\n \"kind\": \"library_setup\",\n \"library_matter_number\": \"OPS-LIBRARY\",\n \"live\": true,\n \"message_ref\": \"<setup-1@firm.example>\",\n \"requester\": \"admin@firm.example\",\n \"setup_kind\": \"memo\",\n \"job_id\": \"<ULID1>\",\n \"slug\": \"example\"\n}"
+      "drafting-tasks/<ULID1>/job.json": "{\n \"attorney_named\": null,\n \"document_class\": \"memo\",\n \"kind\": \"library_setup\",\n \"library_matter_number\": \"OPS-LIBRARY\",\n \"live\": true,\n \"message_ref\": \"<setup-1@firm.example>\",\n \"requester\": \"admin@firm.example\",\n \"setup_kind\": \"memo\",\n \"task_id\": \"<ULID1>\",\n \"slug\": \"example\"\n}"
     },
     "log": [],
     "readers": {
@@ -474,7 +474,7 @@
         "auth": true,
         "body": {
           "handoff_id": "drafting-<ULID1>",
-          "task": "Run the document-drafter skill's DELIVER mode for drafting job <ULID1>.\nLoad it first: your first call is read_file on document-drafter/SKILL.md in the skills directory the handoff instructions above name. Then follow that file exactly; if it cannot be read, say so and do nothing else.\nKind: drafting.\nDocument class: memo.\nOutcome: delivered.\nSpend cents: 0.\nMatter number: OPS-LIBRARY.\nFolder id: none.\nFiles: none.\nRequested by: admin@firm.example.\nCaption discrepancies: 0.\nCaption corrections: 0.\nMode: library setup (nothing was filed; the reply is the job record's own words)."
+          "task": "Run the document-drafter skill's DELIVER mode for drafting task <ULID1>.\nLoad it first: your first call is read_file on document-drafter/SKILL.md in the skills directory the handoff instructions above name. Then follow that file exactly; if it cannot be read, say so and do nothing else.\nKind: drafting.\nDocument class: memo.\nOutcome: delivered.\nSpend cents: 0.\nMatter number: OPS-LIBRARY.\nFolder id: none.\nFiles: none.\nRequested by: admin@firm.example.\nCaption discrepancies: 0.\nCaption corrections: 0.\nMode: library setup (nothing was filed; the reply is the task record's own words)."
         },
         "path": "/webhooks/handoff"
       }
@@ -483,7 +483,7 @@
       {
         "reply": {
           "channel": "agentmail",
-          "expected_key": "drafting_job:<ULID1>:1:delivered",
+          "expected_key": "drafting_task:<ULID1>:1:delivered",
           "holds": 0,
           "ok": true,
           "replies": [],
@@ -491,15 +491,15 @@
         },
         "request": {
           "action": "delivery_reply_status",
-          "job_id": "<ULID1>",
-          "kind": "drafting_job",
+          "kind": "drafting_task",
+          "task_id": "<ULID1>",
           "thread": true
         }
       },
       {
         "reply": {
           "channel": "agentmail",
-          "expected_key": "drafting_job:<ULID1>:1:delivered",
+          "expected_key": "drafting_task:<ULID1>:1:delivered",
           "holds": 0,
           "ok": true,
           "replies": [],
@@ -507,10 +507,10 @@
         },
         "request": {
           "action": "delivery_reply_status",
-          "job_id": "<ULID1>",
-          "kind": "drafting_job",
+          "kind": "drafting_task",
           "requester": "admin@firm.example",
-          "since": "<TS>"
+          "since": "<TS>",
+          "task_id": "<ULID1>"
         }
       }
     ]

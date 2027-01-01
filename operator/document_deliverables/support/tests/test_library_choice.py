@@ -1,4 +1,4 @@
-"""Whose examples, base and rules a workspace drafting job takes: the matter's attorney's (library_choice.py).
+"""Whose examples, base and rules a workspace drafting task takes: the matter's attorney's (library_choice.py).
 
 The Captain's design (2026-12-10): the Document Library is a firm baseline with a variation for each attorney,
 and the first firm's documents differ by attorney in every kind of set. A paralegal asking about an attorney's
@@ -44,7 +44,7 @@ def test_a_request_that_names_another_of_the_firms_attorneys_takes_that_attorney
     assert lc.decide("Lee Park", ask, ROSTER) == lc.Whose("ann roe", "Ann Roe", lc.FROM_REQUEST)
 
 
-def test_an_attorney_the_roster_does_not_list_or_an_unreadable_roster_holds_the_job() -> None:
+def test_an_attorney_the_roster_does_not_list_or_an_unreadable_roster_holds_the_task() -> None:
     assert lc.decide("Pat Para", PARALEGAL_ASK, ROSTER).hold == "attorney_not_rostered"
     assert lc.decide("Lee Park", PARALEGAL_ASK, b"{not json").hold == "roster_unreadable"
 

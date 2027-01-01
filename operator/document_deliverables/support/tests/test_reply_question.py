@@ -15,7 +15,7 @@ from typing import Any
 
 import pytest
 
-from document_deliverables.support import check_agent, check_bound, handover_from_worker, handover_job, handover_staged
+from document_deliverables.support import check_agent, check_bound, handed_from_worker, handed_task, handed_staged
 from document_deliverables.support import lead_says
 from document_deliverables.support import reply_question, result_check, verify_wait
 from document_deliverables.support.check_questions import Unit
@@ -128,7 +128,7 @@ ACT_LINE = "[act 7Q2X] Order the records from the invented clinic for the case? 
 
 def _seat_note(home: Path, act: str = ACT_LINE) -> None:
     """The row's seat note as row_tools ``thread`` lays it out, with one act waiting for a go-ahead."""
-    note = home / "inputs" / "request" / handover_job.SEAT_NOTE_FILE
+    note = home / "inputs" / "request" / handed_task.SEAT_NOTE_FILE
     note.parent.mkdir(parents=True, exist_ok=True)
     note.write_text(f"Moved the invented letter to Correspondence.\nNot done: this act waits. {reply_question.ACT_LINE}"
                     f"{act}\n")  # fmt: skip
@@ -173,7 +173,7 @@ def test_the_ask_which_case_reply_is_not_read_and_stays_as_it_is(tmp_path, world
     assert reply_question.unread(home, {}, asking) == ([], [])
     # The same answer on a row whose case is set is a reply that answers: read like any other.
     assert _codes(_unread(home, {"matter_id": "m-1"}, asking)) == [reply_question.NOT_READ]
-    (home / handover_staged.FINISH_HOME).mkdir()  # something of the row is filed already: never the asking reply
+    (home / handed_staged.FINISH_HOME).mkdir()  # something of the row is filed already: never the asking reply
     assert _codes(_unread(home, {}, asking)) == [reply_question.NOT_READ]
 
 
@@ -193,7 +193,7 @@ def test_a_reader_that_cannot_be_reached_holds_the_reply_while_the_check_waits(t
     assert reply_question.ASKS not in _codes(found)
     (refused,) = _unread(home, {"matter_id": "m-1"}, _result(CLEAN), notes)
     assert refused["fixable"] is False and refused["say"] == reply_question.NOT_READ_SAY
-    assert refused["code"] in handover_from_worker.UNREAD  # held and tried again next tick, the lead not sent back
+    assert refused["code"] in handed_from_worker.UNREAD  # held and tried again next tick, the lead not sent back
 
 
 def test_the_reply_is_not_read_where_the_checking_agent_is_off(tmp_path, monkeypatch) -> None:
@@ -233,7 +233,7 @@ def test_a_clean_delivering_reply_stages(tmp_path, monkeypatch, staged) -> None:
     message = CLEAN.replace("Responses to Requests", "Its Own Name")
     result = rc._new(tmp_path, rc._brief(*rc.GOOD_TEXT), rc.CLAIMS, message=message)
     end, _seat = rc._stage(tmp_path, home, rc._row(), result, monkeypatch)
-    assert end == handover_staged.ENDING, rc._check(home)
+    assert end == handed_staged.ENDING, rc._check(home)
     assert [c for c in staged.calls if c[1].startswith("reply:")]
 
 
@@ -253,7 +253,7 @@ def _bound_passes(home: Path) -> None:
 
 
 def _filed_unread(end: str, home: Path, why: str) -> None:
-    assert end == handover_staged.ENDING, rc._check(home)
+    assert end == handed_staged.ENDING, rc._check(home)
     notes = [n for n in rc._check(home)["notes"] if n["code"] == reply_question.UNREAD]
     assert [n["was"] for n in notes] == [why]  # in check.json beside the facts' own note: the triage reads it there
     record = reply_question.record(home)
@@ -264,16 +264,16 @@ def test_an_unread_reply_holds_the_stage_and_does_not_send_the_lead_back(tmp_pat
     _reader(monkeypatch, Model(down=True))
     home = _staged_home(tmp_path)
     end, seat = rc._stage(tmp_path, home, rc._row(), _clean_result(tmp_path), monkeypatch)
-    assert end == handover_from_worker.VERIFY_UNAVAILABLE
+    assert end == handed_from_worker.VERIFY_UNAVAILABLE
     assert not {"file", "file_version", "handover_deliver", "handover_stage"} & set(seat.ops)
-    assert rc._codes(home) <= set(handover_from_worker.UNREAD)  # the facts and the reply wait together
+    assert rc._codes(home) <= set(handed_from_worker.UNREAD)  # the facts and the reply wait together
 
 
 def test_a_reader_down_past_the_facts_own_bound_files_and_sends_the_reply_unread(tmp_path, monkeypatch, world) -> None:
     _reader(monkeypatch, Model(down=True))
     home = _staged_home(tmp_path)
     end, _seat = rc._stage(tmp_path, home, rc._row(), _clean_result(tmp_path), monkeypatch)
-    assert end == handover_from_worker.VERIFY_UNAVAILABLE  # waits as the facts do, tried again each tick
+    assert end == handed_from_worker.VERIFY_UNAVAILABLE  # waits as the facts do, tried again each tick
     _bound_passes(home)
     end, seat = rc._stage(tmp_path, home, rc._row(), _clean_result(tmp_path), monkeypatch)
     _filed_unread(end, home, "verify_unreached")
@@ -301,7 +301,7 @@ def test_a_reply_the_reader_finds_asking_is_never_filed_by_the_bound(tmp_path, m
     asking = rc._new(tmp_path, rc._brief(*rc.GOOD_TEXT), rc.CLAIMS,
                      message=DELIVERED.replace("Responses to Requests", "Its Own Name"))  # fmt: skip
     end, _seat = rc._stage(tmp_path, home, rc._row(), asking, monkeypatch)
-    assert end == handover_from_worker.VERIFY_UNAVAILABLE
+    assert end == handed_from_worker.VERIFY_UNAVAILABLE
     _bound_passes(home)
     _reader(monkeypatch, Model(reader))
     for _ in range(3):
@@ -313,18 +313,18 @@ def test_a_reply_the_reader_finds_asking_is_never_filed_by_the_bound(tmp_path, m
 
 def test_a_reply_restaged_after_a_new_email_is_read_and_one_that_asks_is_not_kept(tmp_path, staged) -> None:
     home = _home(tmp_path)
-    finish = home / handover_staged.FINISH_HOME
+    finish = home / handed_staged.FINISH_HOME
     finish.mkdir()
     (finish / "awaiting-message").write_text("1\n")
     from document_deliverables.support.finish_from import FINISH_FILED
 
     (finish / FINISH_FILED).write_text(json.dumps({"x": {"name": "Responses to Requests.docx"}}))
-    end = handover_from_worker.restage_message(home, {"form": "new_document", "message": DELIVERED})
+    end = handed_from_worker.restage_message(home, {"form": "new_document", "message": DELIVERED})
     assert end == reply_question.ASKS
     assert not (home / "message.json").exists()  # nothing kept for the finish to send
     assert "Please confirm" in _quoted(home)
-    assert handover_from_worker.restage_message(home, {"form": "new_document", "message": CLEAN}) == (
-        handover_staged.ENDING
+    assert handed_from_worker.restage_message(home, {"form": "new_document", "message": CLEAN}) == (
+        handed_staged.ENDING
     )
 
 
@@ -464,7 +464,9 @@ def test_a_reply_still_asking_past_the_bound_is_smds_and_never_filed(tmp_path, m
         end, seat = rc._stage(tmp_path, home, rc._row(), result, monkeypatch)
         rc._refused(end, seat, home)
     bound = [f for f in rc._check(home)["findings"] if f["code"] == reply_question.BOUND]
-    assert len(bound) == 2 and all(f["fixable"] is False for f in bound)  # the monitor takes it to SMD (ops-monitor)
+    assert len(bound) == 2 and all(
+        f["fixable"] is False for f in bound
+    )  # the Supervisor takes it to SMD (ops-supervisor)
     assert "Please confirm both dates" in _quoted(home)
 
 
@@ -499,7 +501,7 @@ def test_once_a_reply_asked_no_reply_of_the_row_goes_out_unread(tmp_path, monkey
     result = rc._new(tmp_path, rc._brief(rc.GOOD_TEXT[0] + " Again.", *rc.GOOD_TEXT[1:]), rc.CLAIMS, message=message)
     end, seat = rc._stage(tmp_path, home, rc._row(), result, monkeypatch)
     rc._refused(end, seat, home)  # nothing filed, nothing sent
-    # Never read now: SMD's (ops-monitor unfixable). Read now (the same sentences answer from the cache): asking.
+    # Never read now: SMD's (ops-supervisor unfixable). Read now (the same sentences answer from the cache): asking.
     assert rc._codes(home) & {reply_question.CLOSED, reply_question.ASKS, reply_question.BOUND}, rc._codes(home)
     if change.strip():  # a new ask: its sentences are new, so it is never read from the cache
         assert rc._codes(home) == {reply_question.CLOSED}

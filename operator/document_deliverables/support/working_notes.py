@@ -74,7 +74,7 @@ print("@@SEAT@@" + json.dumps({"working_notes": {n: note(n) for n in names}}))
 def names(kind: str) -> list[str]:
     """The notes a document of ``kind`` takes, widest first, by the class its rules are recorded under (firm_rules
     ``kind_of``), so any name for it finds the same note. A name that is no kind's takes ``all`` alone."""
-    from operator_connector_sdk.library import ledger  # pyright: ignore[reportMissingImports] - the jobs venv's
+    from operator_connector_sdk.library import ledger  # pyright: ignore[reportMissingImports] - the tasks venv's
 
     klass, variant = firm_rules.kind_of(kind)
     try:
@@ -85,9 +85,9 @@ def names(kind: str) -> list[str]:
 
 def is_kind(name: str) -> bool:
     """Whether ``name`` is a kind's, and its variant, when it names one, a slot code knows (handover_job)."""
-    from operator_connector_sdk.library import ledger  # pyright: ignore[reportMissingImports] - the jobs venv's
+    from operator_connector_sdk.library import ledger  # pyright: ignore[reportMissingImports] - the tasks venv's
 
-    from document_deliverables.support.handover_job import named_slots
+    from document_deliverables.support.handed_task import named_slots
 
     try:
         variant = ledger.parse_slot(name)[1]

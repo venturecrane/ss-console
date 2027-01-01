@@ -3,8 +3,8 @@ Machine) is the seat out of reach, and the sitting ends ``seat_unreachable:deliv
 it again; a writer that crashed on the seat (a traceback) or refused stays the writer's own ending.
 
 The incident (2026-12-15): a negotiation watch's dry run was cut by a seat restart, flyctl exited 1, the
-workspace read it as ``deliver_exit_1`` and held the job for a person, though a dry run writes nothing. These
-tests use other lanes' writers (the chronology, the document delivery) and made-up jobs only."""
+workspace read it as ``deliver_exit_1`` and held the task for a person, though a dry run writes nothing. These
+tests use other kinds' writers (the chronology, the document delivery) and made-up tasks only."""
 
 from __future__ import annotations
 
@@ -17,7 +17,7 @@ from document_deliverables.support import seat_calls, seat_chron, seat_take, sit
 from document_deliverables.support.seat_errors import unreached_delivery
 
 REPO = Path(__file__).resolve().parents[4]
-JOB = "01HZZZZZZZZZZZZZZZZZZZRECS"
+TASK = "01HZZZZZZZZZZZZZZZZZZZRECS"
 
 
 def _seat(monkeypatch: Any, done: subprocess.CompletedProcess[bytes]) -> seat_calls.RealSeat:
@@ -33,7 +33,7 @@ CRASHED = subprocess.CompletedProcess(["fly"], 1, b"", b"Traceback (most recent 
 REFUSED = subprocess.CompletedProcess(["fly"], 2, b"", b"refused: the record names no file\n")
 
 
-def test_a_lane_writer_cut_off_is_the_seat_out_of_reach_and_a_crash_or_refusal_is_its_own() -> None:
+def test_a_work_kind_writer_cut_off_is_the_seat_out_of_reach_and_a_crash_or_refusal_is_its_own() -> None:
     assert seat_take.written_answer(DROPPED, ("already",), "changed") == {"ok": False, "error": "seat_unreachable"}
     assert seat_take.written_answer(CRASHED, ("already",), "changed") == {"ok": False, "error": "deliver_exit_1"}
     assert seat_take.written_answer(REFUSED, ("already",), "changed") == {"ok": False, "error": "deliver_exit_2"}
@@ -43,8 +43,8 @@ def test_the_chronology_and_document_writers_read_a_cut_off_call_the_same_way(mo
     assert seat_chron.delivered_answer(DROPPED) == {"ok": False, "error": "seat_unreachable"}
     assert seat_chron.delivered_answer(CRASHED)["error"] == "deliver_exit_1"
     # The document delivery's writer, past its record's placing (which needs a seat): the answer alone.
-    assert _seat(monkeypatch, DROPPED)._deliver(JOB, "/tmp/r.json", None) == {"ok": False, "error": "seat_unreachable"}
-    assert _seat(monkeypatch, CRASHED)._deliver(JOB, "/tmp/r.json", None)["error"] == "deliver_exit_1"
+    assert _seat(monkeypatch, DROPPED)._deliver(TASK, "/tmp/r.json", None) == {"ok": False, "error": "seat_unreachable"}
+    assert _seat(monkeypatch, CRASHED)._deliver(TASK, "/tmp/r.json", None)["error"] == "deliver_exit_1"
 
 
 def test_a_delivery_the_seat_never_answered_ends_as_a_seat_out_of_reach_the_claim_runs_again() -> None:

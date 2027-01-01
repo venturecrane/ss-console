@@ -2,7 +2,7 @@
 binding's new-message mode (a scheduled litigation list, a negotiation notice,
 a new-message SMD note), held apart from ``reply_binding`` (its size ceiling).
 
-The recipient is never named by a caller: it is the job's requester, who must
+The recipient is never named by a caller: it is the task's requester, who must
 still be a Named Administrator AND an authored ``scheduled_recipients`` entry of
 that kind's skill, re-read from the live customer.yaml at bind and at send time.
 """
@@ -21,11 +21,11 @@ def _authored_recipients(kind: str, customer_path: Any) -> tuple[list[str], bool
     FIRST entry may be reached). An explicit table that raises on any other
     kind: the old ``else`` read negotiation-watch's list for anything that was
     not litigation, which a note must never inherit (2026-10-16)."""
-    if kind == "litigation_job":
+    if kind == "litigation_task":
         from . import litigation_intake as intake
-    elif kind == "negotiation_job":
+    elif kind == "negotiation_task":
         from . import negotiation_intake as intake
-    elif kind == "note_job":
+    elif kind == "note_task":
         from .note_verbs import note_recipients
 
         return note_recipients(customer_path) or [], False

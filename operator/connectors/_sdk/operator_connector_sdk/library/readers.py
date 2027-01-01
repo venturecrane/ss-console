@@ -14,15 +14,15 @@ THE PROFILE OF A READER is one that ALREADY exists. None is made here, and a
 reader with no profile of its own is carried by the firm's base way of writing,
 said as such (:data:`FIRM_BASE`). Where each lives today, per path:
 
-* the demand job: the adjuster profile is the demand inputs' voice files
+* the demand task: the adjuster profile is the demand inputs' voice files
   (``demand-firm.yaml`` ``inputs``: ``voice_profile``, ``voice_fixed_strings``,
   ``voice_adjustments``), which the demand composer sends. It is the demand
-  lane's only voice, so a litigation demand (defense counsel) is carried by it
-  as that lane's base;
-* the drafting job: the court register (a mediation brief; served discovery,
+  kind's only voice, so a litigation demand (defense counsel) is carried by it
+  as that kind's base;
+* the drafting task: the court register (a mediation brief; served discovery,
   "the plain register the rules call for") and the internal register (a memo, a
   deposition outline) are written in each class's own compose prompt in the
-  drafting inputs (``prompts/compose-<class>.md``); the drafting lane's base is
+  drafting inputs (``prompts/compose-<class>.md``); the drafting kind's base is
   its ``style`` file;
 * the chat turn's document tool: the installed ``work_product`` voice spec
   (``specs/classes/work_product/``) is the only voice it reads, so every reader
@@ -79,8 +79,8 @@ VARIANT_READERS: dict[str, dict[str, str]] = {
     "demand_letter": {"litigation": "opposing_counsel"},
 }
 
-DEMAND_TASK = "demand_job"
-DRAFTING_TASK = "drafting_job"
+DEMAND_TASK = "demand_task"
+DRAFTING_TASK = "drafting_task"
 CHAT_TOOL = "chat_tool"
 
 #: The profile names a record may carry.
@@ -105,7 +105,7 @@ _HAS: dict[tuple[str, str, str], tuple[str, str]] = {
 }
 #: Each path's base: what carries a reader with no profile of its own.
 _BASE: dict[str, str] = {
-    DEMAND_TASK: _DEMAND_VOICE + ", the demand lane's only voice",
+    DEMAND_TASK: _DEMAND_VOICE + ", the demand kind's only voice",
     DRAFTING_TASK: "the drafting inputs' style file",
     CHAT_TOOL: _INSTALLED,
 }

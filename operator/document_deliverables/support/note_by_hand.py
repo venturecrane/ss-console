@@ -18,7 +18,7 @@ its sha256 is taken over those bytes, and its words are read from the same bytes
 checks the note against are the words of the file whose filing it checks (critique, 2026-12-09). The dry run
 says when the live run would refuse one of them.
 
-A DOCUMENT SMD CORRECTED (``--corrected``) after a handed-over request delivered it: saved over the delivered
+A DOCUMENT SMD CORRECTED (``--corrected``) after a handed request delivered it: saved over the delivered
 file, then recorded here, on that request's delivery, by its row id, each file's id and its local copy. The seat
 reads each file back from the matter first and records nothing unless it is there as the copy is. The note may
 then cite it, and the matter's next request starts from it. It sends nothing; run again, it changes nothing.
@@ -195,8 +195,8 @@ def print_preview(p: dict[str, Any]) -> None:
         print(
             f"FILING NOT RECORDED YET: the live run is refused until it is. {wait.get('why') or wait.get('unreadable')}"
         )
-    if p.get("job_id"):
-        print(f"Already recorded as note job {p['job_id']}; its reply: {p.get('sent') or 'not sent yet'}")
+    if p.get("task_id"):
+        print(f"Already recorded as note task {p['task_id']}; its reply: {p.get('sent') or 'not sent yet'}")
     print(f"digest: {p['digest']}")
     print("Nothing was recorded. To send, rerun without --dry-run and with --confirm <digest>.")
 
@@ -253,7 +253,9 @@ def run(a: argparse.Namespace, call: SeatCall) -> int:
         if found is False
         else ""
     )
-    print(f"note job {out.get('job_id') or '(none recorded)'}: {line}{located if out.get('outcome') == 'sent' else ''}")
+    print(
+        f"note task {out.get('task_id') or '(none recorded)'}: {line}{located if out.get('outcome') == 'sent' else ''}"
+    )
     if out.get("why"):
         print(f"why: {out['why']}")
     return code

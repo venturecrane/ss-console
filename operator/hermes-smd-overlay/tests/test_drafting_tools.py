@@ -1,6 +1,6 @@
-"""The drafting job's agent tools (hermes-smd-tasks/drafting.py).
+"""The drafting task's agent tools (hermes-smd-tasks/drafting.py).
 
-The demand job's rules for five litigation document classes. Who asked is never
+The demand task's rules for five litigation document classes. Who asked is never
 the model's to say: requested_by, request_ref and the request text come from the
 turn's verified inbound email, and a turn no email opened submits nothing. Each
 test fails if the guard it names is removed.
@@ -20,7 +20,7 @@ from tests.email_turn import email_arrived, open_email
 ADMIN = "admin@firm.example"
 IMID = "<CA1x2y3z@mail.firm.example>"
 SESSION = "mail-turn-1"
-JOB = "01J0000000000000000000000Z"
+TASK = "01J0000000000000000000000Z"
 MATTER = {
     "matter_id": "b041dd06-30a4-4c1f-912b-27724bd77a64",
     "matter_number": "900201",
@@ -47,7 +47,7 @@ class _Client:
         return {
             "ok": True,
             "accepted": True,
-            "job_id": JOB,
+            "task_id": TASK,
             "state": "submitted",
             "document_class": envelope["document_class"],
         }
@@ -156,10 +156,8 @@ def test_the_schema_has_no_requester_field_and_enumerates_the_classes(drafting) 
 
 
 def _switched(monkeypatch, tmp_path, on: bool) -> None:
-    """The seat's lane-proofs file: ``request`` among its hand-over reasons, or not."""
-    body = "schema: 1\nlanes: {}\nrevoked: []\n" + (
-        "handover_reasons:\n  - request\n" if on else ""
-    )
+    """The seat's kind proofs file: ``request`` among its reasons for handing, or not."""
+    body = "schema: 1\nlanes: {}\nrevoked: []\n" + ("handed_reasons:\n  - request\n" if on else "")
     (tmp_path / "kind-proofs.yaml").write_text(body, encoding="utf-8")
     monkeypatch.setenv("SMD_KIND_PROOFS_DIR", str(tmp_path))
 
@@ -255,7 +253,8 @@ PAGE_ASKS = (
     "the attorney's OWN sets of discovery, attached to the email as Word documents, to be put in the case caption "
     "or on pleading paper",
     "our responses to their discovery: objections and answers to interrogatories, RFAs or RFPs served on our client",
-    "a drafted memo document (a case or legal memo to the file or the attorney); never a note in the record",
+    "a memo: a paper on the case, its law or the work done on it (work already delivered included) that they want to "
+    "have; not a short note of something that happened or a fact they give you to record",
     "a deposition outline, depo outline, questions for a deposition",
     "a pleadings chart, a pleadings and parties chart: one matter's pleadings with its parties and their counsel",
     "a response to an Order to Show Cause (an OSC response) on one matter",
@@ -265,7 +264,7 @@ PAGE_ASKS = (
 
 
 def test_each_class_the_tool_takes_is_described_by_what_the_email_asks(drafting) -> None:
-    """The ask-to-class table has one home, built over the lane's own class list: every class the enum offers has a
+    """The ask-to-class table has one home, built over the kind's own class list: every class the enum offers has a
     line of its own carrying each of its asks, in the enum's order; every ask the pages carried is still there."""
     mod, _client = drafting
     asks = mod.drafting_asks
@@ -305,7 +304,7 @@ def test_a_class_with_an_empty_or_missing_ask_fails(drafting, monkeypatch, bad) 
 
 
 def test_a_switched_seat_is_told_the_workspace_takes_the_request(broker_of) -> None:
-    """The routing page reads the lane's skill only where the submit does not say the workspace takes the request:
+    """The routing page reads the kind's skill only where the submit does not say the workspace takes the request:
     the sentence is on the switched seat's tool, with the asks still in the class description, and nowhere else."""
     mod, _client = broker_of("handed")
     description, schema, _handler = mod.for_seat(mod.TOOLS)["drafting_task_submit"]
@@ -373,7 +372,7 @@ def test_a_wake_in_the_emails_session_submits_nothing(drafting) -> None:
     """FALSIFIER: use get() instead of bound_this_turn in demand._origin."""
     mod, client = drafting
     _email()
-    _turn(f"Run the document-drafter skill's DELIVER mode for drafting job {JOB}.")
+    _turn(f"Run the document-drafter skill's DELIVER mode for drafting task {TASK}.")
     assert json.loads(mod.drafting_task_submit(MATTER))["accepted"] is False
     assert client.envelopes == []
 
@@ -417,13 +416,13 @@ def test_a_rehearsal_files_elsewhere(drafting) -> None:
 
 def test_a_broker_refusal_with_no_code_is_smds_and_says_it_could_not(drafting, monkeypatch) -> None:
     """A broker that answers no closed code (an older one) is never relayed in
-    its own prose, and never acknowledged: no job exists. The reply is SMD's
-    could-not sentence, and the job id is not in the result."""
+    its own prose, and never acknowledged: no task exists. The reply is SMD's
+    could-not sentence, and the task id is not in the result."""
     mod, _client = drafting
 
     class _Refuses:
         def drafting_submit(self, envelope):
-            return {"ok": True, "accepted": False, "reason": "already underway", "job_id": JOB}
+            return {"ok": True, "accepted": False, "reason": "already underway", "task_id": TASK}
 
     monkeypatch.setattr(mod, "TasksBrokerClient", lambda: _Refuses())
     _email()
@@ -432,7 +431,7 @@ def test_a_broker_refusal_with_no_code_is_smds_and_says_it_could_not(drafting, m
     assert out["forbid"] == {
         "matter": "900201",
         "words": ["brief", "mediation brief"],
-    } and JOB not in json.dumps(out)
+    } and TASK not in json.dumps(out)
 
 
 def test_a_revision_the_broker_routed_is_named_as_one(drafting, monkeypatch) -> None:
@@ -446,7 +445,7 @@ def test_a_revision_the_broker_routed_is_named_as_one(drafting, monkeypatch) -> 
             return {
                 "ok": True,
                 "accepted": True,
-                "job_id": JOB,
+                "task_id": TASK,
                 "state": "submitted",
                 "document_class": "mediation_brief",
                 "mode": "revise",
@@ -479,12 +478,12 @@ def test_the_client_speaks_the_broker_verbs(monkeypatch) -> None:
     )
     client.drafting_submit({"x": 1})
     client.drafting_status()
-    client.drafting_status(JOB)
+    client.drafting_status(TASK)
     client.drafting_allowance()
     assert sent == [
         {"action": "drafting_task_submit", "envelope": {"x": 1}},
         {"action": "drafting_task_status"},
-        {"action": "drafting_task_status", "job_id": JOB},
+        {"action": "drafting_task_status", "task_id": TASK},
         {"action": "drafting_allowance"},
     ]
 
@@ -493,8 +492,8 @@ class _Status:
     def __init__(self, state: str) -> None:
         self.state = state
 
-    def drafting_status(self, job_id=None):
-        return {"ok": True, "job": {"id": job_id, "state": self.state}}
+    def drafting_status(self, task_id=None):
+        return {"ok": True, "job": {"id": task_id, "state": self.state}}
 
     def drafting_allowance(self):
         return {
@@ -511,14 +510,14 @@ class _Status:
 
 
 def test_a_failed_task_status_is_a_shortfall_for_smd(drafting, monkeypatch) -> None:
-    """A failed drafting job raises SMD's shortfall alert through the audit
-    plugin's shortfall shape. FALSIFIER: return the bare job and the failure is
+    """A failed drafting task raises SMD's shortfall alert through the audit
+    plugin's shortfall shape. FALSIFIER: return the bare task and the failure is
     recorded as an ordinary ok read, so nobody at SMD hears."""
     from tests.conftest import load_plugin
 
     mod, _client = drafting
     monkeypatch.setattr(mod, "TasksBrokerClient", lambda: _Status("failed"))
-    result = mod.drafting_task_status({"job_id": JOB})
+    result = mod.drafting_task_status({"task_id": TASK})
     emit = load_plugin("hermes-smd-audit").emit
     assert emit._outcome_from_result(result) == ("shortfall", "drafting_job_failed")
 
@@ -528,7 +527,7 @@ def test_a_delivered_task_status_is_an_ordinary_read(drafting, monkeypatch) -> N
 
     mod, _client = drafting
     monkeypatch.setattr(mod, "TasksBrokerClient", lambda: _Status("delivered"))
-    result = mod.drafting_task_status({"job_id": JOB})
+    result = mod.drafting_task_status({"task_id": TASK})
     emit = load_plugin("hermes-smd-audit").emit
     assert emit._outcome_from_result(result) == ("ok", None)
 
@@ -552,7 +551,7 @@ def test_the_allowance_projects_counts_and_classes_never_cents(drafting, monkeyp
 # -- the acknowledgment and the refusals are code's words (2026-11-19) -----------
 
 #: Words that hand the firm the mechanics of how a request is handled.
-MECHANICS = ("job", "queue", "machine", "lane", "system", JOB.lower())
+MECHANICS = ("job", "queue", "machine", "work_kind", "system", TASK.lower())
 
 ACK_4417 = (
     "Received. The discovery responses for matter 4417 are with us, and you'll get a reply in "
@@ -584,7 +583,7 @@ def test_an_accepted_draft_is_answered_with_the_fixed_acknowledgment(drafting, m
     job <id> is queued on this Machine" to relay."""
     mod, _ = drafting
     raw, out = _submit(
-        mod, monkeypatch, {"accepted": True, "job_id": JOB, "state": "submitted", "mode": "draft"}
+        mod, monkeypatch, {"accepted": True, "task_id": TASK, "state": "submitted", "mode": "draft"}
     )
     assert out == {"accepted": True, "document_class": "discovery_response", "say": ACK_4417}
     lowered = raw.lower()
@@ -712,16 +711,16 @@ def test_the_same_email_on_the_same_matter_is_the_same_acknowledgment(
         {
             "accepted": False,
             "code": "already_queued",
-            "job_id": JOB,
+            "task_id": TASK,
             "queued_matter_number": "4417",
         },
     )
-    assert out["say"] == ACK_4417 and JOB not in raw
+    assert out["say"] == ACK_4417 and TASK not in raw
 
 
 def test_a_second_matter_in_one_email_is_looked_into_never_sent_back(drafting, monkeypatch) -> None:
     """ "Draft mediation briefs for 1001 and 1002": the second submit meets the
-    first's job under the email's key. Nothing was queued, so it is not
+    first's task under the email's key. Nothing was queued, so it is not
     acknowledged; the firm is never asked to send 1002 in its own email
     (2026-12-03): the reply's looking_into stamp records it as work SMD owes.
     FALSIFIER: acknowledge it and the firm is told 1002 is with us."""
@@ -732,7 +731,7 @@ def test_a_second_matter_in_one_email_is_looked_into_never_sent_back(drafting, m
         {
             "accepted": False,
             "code": "already_queued",
-            "job_id": JOB,
+            "task_id": TASK,
             "queued_matter_number": "1001",
         },
         matter_number="1002",
@@ -740,7 +739,7 @@ def test_a_second_matter_in_one_email_is_looked_into_never_sent_back(drafting, m
     )
     assert out["accepted"] is False and out["code"] == "second_matter"
     assert out["say"] == "none" and out["instruction"] == mod.HAND_OVER_INSTRUCTION
-    assert JOB not in raw
+    assert TASK not in raw
 
 
 def test_every_broker_firm_code_has_a_sentence() -> None:
@@ -753,7 +752,7 @@ def test_every_broker_firm_code_has_a_sentence() -> None:
 
 
 def test_a_reply_carrying_a_drafting_task_id_is_refused_by_the_outbound_checklist(drafting) -> None:
-    """The status tool still hands the model job ids (add-to-request takes one).
+    """The status tool still hands the model task ids (add-to-request takes one).
     They never reach the firm: the reply relay's output checklist refuses a
     ULID-shaped id on both reply surfaces (``internal_id``), and the tool says so.
     FALSIFIER: drop the ULID pattern from ``internal_id`` and this goes out."""
@@ -761,7 +760,7 @@ def test_a_reply_carrying_a_drafting_task_id_is_refused_by_the_outbound_checklis
 
     mod, _ = drafting
     assert "never write it in a reply" in mod.TOOLS["drafting_task_status"][0]
-    body = f"Received. Drafting job {JOB} is underway."
+    body = f"Received. Drafting job {TASK} is underway."
     for surface in (oc.STAFF_SEND, oc.EXTERNAL_REPLY):
         assert [v.rule for v in oc.refusing(oc.check(body, surface))] == ["internal_id"]
 
@@ -857,7 +856,9 @@ def test_no_email_this_turn_and_a_draft_underway_reach_the_audit_row_as_their_co
         "no_email_this_turn",
     )
     monkeypatch.setattr(
-        mod, "TasksBrokerClient", lambda: _Answers(_refusal("underway", underway=True, job_id=JOB))
+        mod,
+        "TasksBrokerClient",
+        lambda: _Answers(_refusal("underway", underway=True, task_id=TASK)),
     )
     monkeypatch.setattr(
         mod, "_add_to_request", lambda *_a, **_k: json.dumps({"result": "applied", "say": "x"})

@@ -3,7 +3,7 @@
 Runs ON THE SEAT (piped to `python3 -` by laptop/ops-requests through the
 client's ops workspace), as the hermes user, read-only. Prints a digest a
 person reads in a terminal: each request received that day in Phoenix time
-(who, subject, what was asked, what the Operator replied), every job created
+(who, subject, what was asked, what the Operator replied), every task created
 or updated that day with its state, and the instrument lines that tell an
 empty day from a read that failed (total rows, newest row of any date, the
 day before's count, when the index was last written).
@@ -32,14 +32,14 @@ PHOENIX = dt.timezone(dt.timedelta(hours=-7))  # Arizona keeps no daylight time
 SEAT_LAYOUT = os.environ.get("SMD_SEAT_LAYOUT", "/app/seat-layout.generated.json")
 REQUESTS_DB = AUDIT_DB = ""
 TEXT_CHARS = 500
-JOB_FIELDS = (
+TASK_FIELDS = (
     "job_id",
     "task_id",
     "id",
     "kind",
     "state",
     "stage",
-    # A running drafting job's pull count, n/N (workspace_broker/drafting_progress.py).
+    # A running drafting task's pull count, n/N (workspace_broker/drafting_progress.py).
     "progress",
     "expected_finish",
     "matter_id",
@@ -50,14 +50,14 @@ JOB_FIELDS = (
     "cents",
     "spent_cents",
 )
-JOB_TIMES = ("created_at", "submitted_at", "updated_at")
-#: One literal query per lane job table: a table name cannot be a bound
-#: parameter, and a formatted one is a query built from data. A lane table the
+TASK_TIMES = ("created_at", "submitted_at", "updated_at")
+#: One literal query per kind task table: a table name cannot be a bound
+#: parameter, and a formatted one is a query built from data. A kind table the
 #: seat has that is missing here is REPORTED as not read, never skipped, and
 #: tests/ops-requests.test.ts fails when the Operator code creates one this
 #: map lacks.
-JOB_QUERIES = {
-    # casefile_jobs: a lane since removed from the code whose table stays on the A&P seat (its last job
+TASK_QUERIES = {
+    # casefile_jobs: a kind of work since removed from the code whose table stays on the A&P seat (its last task
     # is from 2026-10-28). Read, so every digest stops printing it as NOT READ.
     "casefile_jobs": "select * from casefile_jobs",
     "demand_jobs": "select * from demand_jobs",
@@ -100,7 +100,7 @@ def clock(epoch):
 
 
 def parse_time(value):
-    """A job timestamp as epoch seconds: the lanes store epoch or ISO text."""
+    """A task timestamp as epoch seconds: the kinds of work store epoch or ISO text."""
     if value is None:
         return None
     if isinstance(value, (int, float)):
@@ -168,9 +168,9 @@ def notes_for(audit, row):
         return []
 
 
-#: The hand-over rows that hold an email, as its request or as one added to it (the envelope's ``also``). A
+#: The handed request rows that hold an email, as its request or as one added to it (the envelope's ``also``). A
 #: row names an email by its RFC id or by its mailbox id, by what opened it, so both of the request's are tried
-#: (the seat matches the same way: shared/handed_cards.py ``holder_of``, workspace_broker/job_intake.py ``_holds``).
+#: (the seat matches the same way: shared/handed_cards.py ``holder_of``, workspace_broker/task_intake.py ``_holds``).
 #: The table of what each handed request was delivered with, by the name a renamed seat gives it, then the older one.
 #: Where a seat has both, one is a view of the other. operator/bin/lib/seat_names.py has the pair (this script runs
 #: alone on a seat and cannot import it); a test holds this to it.
@@ -193,7 +193,7 @@ def handed_for(audit, row):
     delivery (handover_deliveries), never in the replies table, so without this every handed request read
     NONE YET however it ended (2026-12-28). A lookup that could not be made says so: it is not NONE YET."""
     if audit is None:
-        return ["Reply:   could not look at the hand-overs (no %s)" % AUDIT_DB]
+        return ["Reply:   could not look at the handed requests (no %s)" % AUDIT_DB]
     # An id the index does not hold matches nothing; an empty one would match every row still missing its own.
     ids = {"rfc": row["internet_message_id"] or None, "mailbox": row["vendor_message_id"] or None}
     try:
@@ -204,7 +204,7 @@ def handed_for(audit, row):
         table = next((t for t in HANDED_TABLES if t in held), HANDED_TABLES[-1])
         found = audit.execute(HANDED_SQL[table], ids).fetchall()
     except sqlite3.Error as exc:
-        return ["Reply:   could not look at the hand-overs (%s)" % exc]
+        return ["Reply:   could not look at the handed requests (%s)" % exc]
     lines = []
     for h in found:
         if h["reply_sent_at"]:
@@ -258,22 +258,22 @@ def print_requests(con, start, end, audit=None):
     return len(rows)
 
 
-def job_line(table, row, cols):
+def task_line(table, row, cols):
     parts = [table.replace("_jobs", "")]
-    for k in JOB_FIELDS:
+    for k in TASK_FIELDS:
         if k in cols and row[k] not in (None, ""):
             parts.append("%s=%s" % (k, row[k]))
-    for k in JOB_TIMES:
+    for k in TASK_TIMES:
         t = parse_time(row[k]) if k in cols else None
         if t:
             parts.append("%s=%s" % (k.replace("_at", ""), clock(t)))
     return "  ".join(parts)
 
 
-def print_jobs(audit, start, end):
+def print_tasks(audit, start, end):
     print()
     if audit is None:
-        print("JOBS: could not look (no %s). This is not 'no jobs'." % AUDIT_DB)
+        print("TASKS: could not look (no %s). This is not 'no tasks'." % AUDIT_DB)
         return
     tables = [
         r[0]
@@ -283,29 +283,29 @@ def print_jobs(audit, start, end):
         )
     ]
     lines, attention = [], 0
-    unread = [t for t in tables if t not in JOB_QUERIES]
+    unread = [t for t in tables if t not in TASK_QUERIES]
     for t in tables:
-        if t not in JOB_QUERIES:
+        if t not in TASK_QUERIES:
             continue
         cols = columns(audit, t)
-        for row in audit.execute(JOB_QUERIES[t]):
-            times = [parse_time(row[k]) for k in JOB_TIMES if k in cols]
+        for row in audit.execute(TASK_QUERIES[t]):
+            times = [parse_time(row[k]) for k in TASK_TIMES if k in cols]
             if not any(x is not None and start <= x < end for x in times):
                 continue
             state = str(row["state"]).lower() if "state" in cols and row["state"] else ""
             flag = "  <-- needs a look" if state in ("held", "failed") else ""
             attention += 1 if flag else 0
-            lines.append("  " + job_line(t, row, cols) + flag)
+            lines.append("  " + task_line(t, row, cols) + flag)
     print(
-        "JOBS CREATED OR UPDATED THAT DAY: %d (%d held or failed), across %d lane table(s)"
+        "TASKS CREATED OR UPDATED THAT DAY: %d (%d held or failed), across %d kind table(s)"
         % (len(lines), attention, len(tables))
     )
     for line in lines:
         print(line)
     if unread:
         print(
-            "NOT READ: lane table(s) this script does not know: %s. Their jobs are "
-            "missing above; that is not 'no jobs'." % ", ".join(unread)
+            "NOT READ: kind table(s) this script does not know: %s. Their tasks are "
+            "missing above; that is not 'no tasks'." % ", ".join(unread)
         )
     if "audit_log" in [r[0] for r in audit.execute("select name from sqlite_master where type='table'")]:
         print_held(audit, start, end)
@@ -387,7 +387,7 @@ def main(argv):
         print()
         audit = open_ro(AUDIT_DB)
         print_requests(con, start, end, audit)
-        print_jobs(audit, start, end)
+        print_tasks(audit, start, end)
         print()
         print(
             "READ CHECK: %d requests in the index in all; newest of any date %s; "

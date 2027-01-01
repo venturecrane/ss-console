@@ -32,7 +32,7 @@ class Doorway:
     def __init__(self, texts=None, looks=None, fail=(), cost=0.0):
         self.texts, self.looks, self.fail = texts or {}, looks or {}, set(fail)
         self.calls: list[str] = []
-        #: USD each call adds to the job's ledger (``run.budget.refresh``).
+        #: USD each call adds to the task's ledger (``run.budget.refresh``).
         self.cost, self.spent = cost, 0.0
 
     def call(self, stage, *, model, system, messages, max_tokens, effort="", custom_id=""):
@@ -61,7 +61,7 @@ class Pricing:
 
 
 class Limits:
-    """The job's limits: ``cap`` in USD, checked as ``limits.Limits`` checks it."""
+    """The task's limits: ``cap`` in USD, checked as ``limits.Limits`` checks it."""
 
     usd_per_scanned_page = 0.012
 
@@ -91,13 +91,13 @@ def _run(m: K.Matter, tmp_path: Path, doorway: Doorway, facts: dict[str, Any] | 
     logs: list[str] = []
     return SimpleNamespace(
         data=m.data, doorway=doorway, firm=Firm(K.firm()), log=logs.append, logs=logs,
-        job=SimpleNamespace(matter_id="m-1", task_dir=task_dir), _json=lambda _name: facts,
+        task=SimpleNamespace(matter_id="m-1", task_dir=task_dir), _json=lambda _name: facts,
         budget=SimpleNamespace(refresh=lambda: 3.0 + doorway.spent), pricing=Pricing(), limits=Limits(),
     )  # fmt: skip
 
 
 def _stage(tmp_path: Path, doorway: Doorway, files: list[K.File] | None = None, facts=None, usd=100.0):
-    """The stage on a priced job (``usd``: the exhibits' price, as ``price`` wrote it)."""
+    """The stage on a priced task (``usd``: the exhibits' price, as ``price`` wrote it)."""
     m = K.make(tmp_path, files if files is not None else K.main_files())
     X._atomic(m.data / S.PRICE, {"usd": usd})
     run = _run(m, tmp_path, doorway, facts)
@@ -186,7 +186,7 @@ def test_a_scanned_page_is_read_once_and_code_reads_its_text_like_any_page(tmp_p
     assert rec is not None and rec["hold"] is None, run.logs
     assert rec["built"][0]["documents"][0]["pages"] == [1, 2, 3, 4]
     assert door.calls == ["exhibit-read-1-p3"]
-    # A resumed job pays for nothing again.
+    # A resumed task pays for nothing again.
     again = Doorway(texts={})
     R.Readers(m.data, again, X.sources(m.data), read_model="claude-sonnet-5-5", look_model="").read([("1", 3)])
     assert again.calls == []
@@ -268,7 +268,7 @@ def test_the_price_counts_one_ask_of_each_reading_the_code_read_shows():
 
 
 def test_reads_this_matter_already_has_are_not_priced_and_their_text_decides_the_looks(tmp_path):
-    """A page this job (or a chronology, through the page store) already read is
+    """A page this task (or a chronology, through the page store) already read is
     read by code at the price: no read is priced for it, and no look when its
     text confirms the client."""
     files = [K.File("1", "Clinic chart.pdf", "/Medical/Clinic", "medical_records",
@@ -346,7 +346,7 @@ def test_one_wrong_birth_date_on_a_client_page_is_looked_at_never_made_another_p
 
 
 def test_a_pdf_that_does_not_open_holds_before_anything_is_paid(tmp_path):
-    """Finding 5b. FALSIFIER: the picture read opened it and raised, failing the job."""
+    """Finding 5b. FALSIFIER: the picture read opened it and raised, failing the task."""
     files = [*K.main_files(), K.File("9", "Broken scan.pdf", "/Medical/Clinic", "medical_records", blob=b"not a pdf")]
     door = Doorway(looks=LOOKS)
     m, run, rec = _stage(tmp_path, door, files)
@@ -357,7 +357,7 @@ def test_a_pdf_that_does_not_open_holds_before_anything_is_paid(tmp_path):
 
 def test_a_page_still_needing_a_read_after_the_readings_holds_instead_of_failing_the_task(tmp_path, monkeypatch):
     """Finding 5a: an exhibit left unbuilt for a page still needing a read was
-    listed in the Index and failed the job at filing (``index_unpaired``).
+    listed in the Index and failed the task at filing (``index_unpaired``).
     FALSIFIER: without the guard the stage builds the rest and returns a record."""
     monkeypatch.setattr(R.Readers, "read", lambda self, pages: {})
     m, run, rec, _ = _scanned(tmp_path, {})
@@ -378,7 +378,7 @@ def test_a_placed_file_that_was_not_pulled_holds_at_the_price_before_spend(tmp_p
 
 def test_a_locked_file_holds_at_the_price_before_spend_naming_its_pages(tmp_path):
     """Rehearsal 6 (2026-12-02): a placed file that does not open holds the
-    job at the price, before any read, look or price is written, with a row
+    task at the price, before any read, look or price is written, with a row
     per page for the person who reads it. FALSIFIER: without the price's
     ``cannot_read`` check the locked file's pages are priced as reads."""
     import pymupdf
@@ -515,7 +515,7 @@ def test_code_certain_paperwork_does_not_count_toward_the_hold(main):
 
 
 def test_a_task_priced_before_the_switch_turned_on_holds_and_makes_no_reading(tmp_path):
-    """Finding 6, and re-read round 3: a job in flight when the switch turns on
+    """Finding 6, and re-read round 3: a task in flight when the switch turns on
     had no price. It pays for nothing, and it HOLDS: with the firm's rule stop
     lifted, doing nothing sent the responses out with no exhibits and no page
     to SMD. FALSIFIER: returning None leaves ``held`` empty."""
@@ -526,7 +526,7 @@ def test_a_task_priced_before_the_switch_turned_on_holds_and_makes_no_reading(tm
 
 
 def test_any_error_in_the_stage_holds_the_exhibits_by_its_class_name(tmp_path, monkeypatch):
-    """Finding 2: an error outside the readers failed the job after the paid
+    """Finding 2: an error outside the readers failed the task after the paid
     stages. FALSIFIER: without the last ``except`` the OSError propagates."""
 
     def full_disk(*_a, **_k):
@@ -539,7 +539,7 @@ def test_any_error_in_the_stage_holds_the_exhibits_by_its_class_name(tmp_path, m
 
 def test_readings_past_the_exhibits_price_run_on_under_the_tasks_own_cap(tmp_path):
     """Review r32 re-read (2026-12-02): the price is checked against the cap
-    before the reads start; while they run, the job's spend cap is the only
+    before the reads start; while they run, the task's spend cap is the only
     guard. Each call costs 1 USD and the exhibits were priced at 0.50, under a
     1,000 USD cap: every read is paid and the exhibits are built.
     FALSIFIER: the per-call ceiling held this matter ``over_price``."""
@@ -552,7 +552,7 @@ def test_readings_past_the_exhibits_price_run_on_under_the_tasks_own_cap(tmp_pat
 
 def test_page_pictures_are_made_a_bounded_number_at_a_time(tmp_path, monkeypatch):
     """Finding 1: every page picture was made before the first call, so a large
-    matter passed the lane's memory. FALSIFIER: rendering everything first
+    matter passed the kind's memory. FALSIFIER: rendering everything first
     holds all 40 pictures at once."""
     n = 40
     live = {"now": 0, "most": 0}
@@ -588,7 +588,7 @@ def test_an_index_listing_a_letter_not_built_is_index_unpaired(main):
 
 
 def test_the_shared_page_reader_reads_a_picture_named_pdf_as_it_did(tmp_path):
-    """Re-read round 3: ``pdf.PageImages`` sits under every lane's page read
+    """Re-read round 3: ``pdf.PageImages`` sits under every kind's page read
     (demand, chronology, drafting). On a picture saved as ``.pdf`` it must
     neither raise nor end the process: it asks the per-page questions, as
     before the class. Run in a child process, so a segmentation fault fails
@@ -673,7 +673,7 @@ def _unnamed_scans(tmp_path: Path, cap: float, usd: float):
     m = K.make(tmp_path, [K.File("1", "Clinic chart.pdf", "/Medical/Clinic", "medical_records",
                                  [K.record(1), K.SCANNED, K.SCANNED, K.SCANNED])])  # fmt: skip
     X._atomic(m.data / S.PRICE, {"usd": usd, "parts": {"reads": usd, "looks": 0.0}, "pages": {"reads": 3, "looks": 0}})
-    # The job is estimated at 5 USD plus the exhibits; 3 USD is spent before the stage (``_run``).
+    # The task is estimated at 5 USD plus the exhibits; 3 USD is spent before the stage (``_run``).
     (m.data / "response-estimate.json").write_text(json.dumps({"usd": 5.0 + usd, "parts": {"exhibits": usd}}))
     run = _run(m, tmp_path, door)
     run.limits = Limits(cap=cap)
@@ -682,7 +682,7 @@ def _unnamed_scans(tmp_path: Path, cap: float, usd: float):
 
 def test_looks_a_read_adds_past_the_price_are_held_against_the_cap_before_any_look(tmp_path):
     """Three reads priced at 0.04 USD, then three looks the read text needs
-    (0.04 USD more): the job's cap would be passed, so the exhibits hold and no
+    (0.04 USD more): the task's cap would be passed, so the exhibits hold and no
     look is paid. FALSIFIER: without ``reprice`` the looks are paid past the
     price (or stop mid-way at the ceiling)."""
     m, run, door = _unnamed_scans(tmp_path, cap=5.05, usd=0.04)

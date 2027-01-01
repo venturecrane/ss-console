@@ -1,30 +1,30 @@
-"""Words a requester adds while his job runs: they reach the job, or he hears
+"""Words a requester adds while his task runs: they reach the task, or he hears
 that they did not.
 
 WHY (2026-11-05, A&P). An attorney asked for a discovery set and widened it in
 the same thread two minutes later. The reply said the direction was noted, and
 nothing carried it: ``request_text`` is fixed in the envelope at admission and
-each process loads the job once. The first fix was by hand (stop, edit, resume).
+each process loads the task once. The first fix was by hand (stop, edit, resume).
 
 THE TWO HALVES, split as ``resume.py`` splits them and for the same reason. The
-broker cannot read a job dir (``jobs/`` is root:tasks 0710), so it cannot tell how
-far a job has got. It drops ``queue/.add-<job>-<key>.json`` and waits for
-``queue/.added-<job>-<key>.json``; the root daemon answers. The lane thread sits
-in ``child.run_child`` for as long as a job runs, so ``take`` runs from that
-wait, from the idle sleep and from every tick: all on the lane's own thread,
+broker cannot read a task dir (``jobs/`` is root:tasks 0710), so it cannot tell how
+far a task has got. It drops ``queue/.add-<task>-<key>.json`` and waits for
+``queue/.added-<task>-<key>.json``; the root daemon answers. The kind thread sits
+in ``child.run_child`` for as long as a task runs, so ``take`` runs from that
+wait, from the idle sleep and from every tick: all on the kind's own thread,
 which is also the only thing that claims a queue file.
 
 THE DOOR. A paid stage already done is never redone, so words are good until
 the first stage that reads the request, and no stop or resume is needed. The
 child closes the door (:func:`close_door`) before that stage, whichever it is
 (compose, or earlier: a caption read that looks for the parties the request
-names, a plan of which sets to draft), and only then reloads its job file.
+names, a plan of which sets to draft), and only then reloads its task file.
 2026-12-04 (review DC1): a discovery set planned before its door closed, so
 "also requests for admission" was answered applied and never drafted; the
-jobs suite now fails any drafting walk that reads the request with the door
+tasks suite now fails any drafting walk that reads the request with the door
 open (``tests/conftest.py``). Both sides hold a
 ``flock`` across their one decision, so the daemon's "applied" can never be
-told to a job that has already read the request: either the words were written
+told to a task that has already read the request: either the words were written
 before the door closed, and the reload has them, or the door was closed and the
 answer says so.
 
@@ -32,10 +32,10 @@ WHAT THE ENVELOPE HOLDS. ``request_text`` with the words appended under an
 attributed line, and ``request_additions``: one ``{key, result, by, at}`` per
 email, which is what makes a repeat the same answer. ``job.json`` is re-stamped
 from the envelope on every attempt, so a later attempt reads the same request.
-Words the door refused are kept by the broker on the job's row, for the delivery
+Words the door refused are kept by the broker on the task's row, for the delivery
 reply (``drafting_additions.py``), not here.
 
-A CORE MODULE: it names no lane. Only the drafting lane calls it today.
+A CORE MODULE: it names no kind of work. Only the drafting kind of work calls it today.
 """
 
 from __future__ import annotations
@@ -78,12 +78,12 @@ def key_of(ref: str) -> str:
     return hashlib.sha256(ref.strip().encode("utf-8")).hexdigest()[:32]
 
 
-def marker_name(job_id: str, key: str) -> str:
-    return f"{MARKER_PREFIX}{job_id}-{key}.json"
+def marker_name(task_id: str, key: str) -> str:
+    return f"{MARKER_PREFIX}{task_id}-{key}.json"
 
 
-def answer_name(job_id: str, key: str) -> str:
-    return f"{ANSWER_PREFIX}{job_id}-{key}.json"
+def answer_name(task_id: str, key: str) -> str:
+    return f"{ANSWER_PREFIX}{task_id}-{key}.json"
 
 
 def attributed(by: str, at: str, words: str) -> str:
@@ -100,12 +100,12 @@ def _shareable(fd: int, task_dir: Path) -> None:
     """Make the lock file openable by both sides, whoever created it.
 
     WHY (2026-11-24, A&P). The root daemon created the lock when an attorney
-    added to his request an hour into a drafting job. ``O_CREAT``'s mode is
+    added to his request an hour into a drafting task. ``O_CREAT``'s mode is
     filtered by the umask, and the daemon inherits the entrypoint's ``umask
-    027``, so the file was ``0640 root:root``: the jobs-uid child, which owns
-    the job dir, got EACCES at compose after $10.24 was spent. So the mode is
+    027``, so the file was ``0640 root:root``: the tasks-uid child, which owns
+    the task dir, got EACCES at compose after $10.24 was spent. So the mode is
     set outright (the umask cannot narrow ``fchmod``), and root hands the file
-    to the job dir's owner, which is the child. Each side fixes only what it
+    to the task dir's owner, which is the child. Each side fixes only what it
     may: root anything, the child only a file it owns."""
     st = os.fstat(fd)
     me = os.geteuid()
@@ -114,14 +114,14 @@ def _shareable(fd: int, task_dir: Path) -> None:
         if (st.st_uid, st.st_gid) != (dst.st_uid, dst.st_gid):
             os.fchown(fd, dst.st_uid, dst.st_gid)
     if (me == 0 or st.st_uid == me) and st.st_mode & 0o777 != 0o644:
-        # nosemgrep: python.lang.security.audit.insecure-file-permissions.insecure-file-permissions - a lock file with no content; both the root daemon and the jobs-uid child must open it.
+        # nosemgrep: python.lang.security.audit.insecure-file-permissions.insecure-file-permissions - a lock file with no content; both the root daemon and the tasks-uid child must open it.
         os.fchmod(fd, 0o644)
 
 
 @contextlib.contextmanager
 def _door_lock(task_dir: Path) -> Iterator[None]:
     """Held across one decision. Read-only is enough for ``flock``, which lets
-    root and the job's uid share a lock file either of them created
+    root and the task's uid share a lock file either of them created
     (:func:`_shareable` keeps it so)."""
     fd = os.open(task_dir / LOCK, os.O_RDONLY | os.O_CREAT, 0o644)
     try:
@@ -134,12 +134,12 @@ def _door_lock(task_dir: Path) -> Iterator[None]:
 
 def close_door(task_dir: Path | str) -> None:
     """The child, before the first stage that reads the request. The caller
-    reloads its job file after this: no write can follow it.
+    reloads its task file after this: no write can follow it.
 
     A lock file the child cannot open raises :class:`DoorUnopenable`. The child
     never replaces it: the daemon may hold a ``flock`` on that very file, and a
     second file would let it write words this process never reads. The next
-    attempt opens it, because the daemon gives the whole job dir to the child's
+    attempt opens it, because the daemon gives the whole task dir to the child's
     uid before every run (``daemon._chown_child``)."""
     jd = Path(task_dir)
     try:
@@ -147,7 +147,7 @@ def close_door(task_dir: Path | str) -> None:
             (jd / DOOR).touch()
     except PermissionError as exc:
         raise DoorUnopenable(
-            exc.errno, f"the request's door in job {jd.name} cannot be opened by this process"
+            exc.errno, f"the request's door in task {jd.name} cannot be opened by this process"
         ) from exc
 
 
@@ -167,8 +167,8 @@ def _digest(doc: dict[str, Any]) -> str:
     return hashlib.sha256(json.dumps(doc, sort_keys=True).encode("utf-8")).hexdigest()
 
 
-def _ended(d: Any, job_id: str, task_dir: Path) -> bool:
-    st = d._daemon_state(job_id)
+def _ended(d: Any, task_id: str, task_dir: Path) -> bool:
+    st = d._daemon_state(task_id)
     state = st.get("state")
     if state in TERMINAL or (state == "held" and not st.get("held_paused")):
         return True
@@ -177,7 +177,7 @@ def _ended(d: Any, job_id: str, task_dir: Path) -> bool:
 
 def _decide(d: Any, path: Path, req: dict[str, Any], *, door_closed: bool) -> dict[str, Any]:
     """One email against one envelope, written only when the answer is new."""
-    env = json.loads(path.read_text(encoding="utf-8"))
+    env = both_names.read_json(path)
     seen = [a for a in env.get("request_additions") or [] if isinstance(a, dict)]
     for prior in seen:
         if prior.get("key") == req["key"]:
@@ -193,7 +193,7 @@ def _decide(d: Any, path: Path, req: dict[str, Any], *, door_closed: bool) -> di
     _write_as_it_was(path, env)
     task_file = path.with_name(TASK_FILE)
     if path.name == ENVELOPE and task_file.is_file():
-        doc = json.loads(task_file.read_text(encoding="utf-8"))
+        doc = both_names.read_json(task_file)
         _write_as_it_was(
             task_file, {**doc, "request_text": env["request_text"], "request_additions": env["request_additions"]}
         )
@@ -201,8 +201,8 @@ def _decide(d: Any, path: Path, req: dict[str, Any], *, door_closed: bool) -> di
 
 
 def answer(d: Any, req: dict[str, Any]) -> dict[str, Any]:
-    """The answer to one marker. Nothing here stops, resumes or restarts a job."""
-    task_id = str(req["job_id"])
+    """The answer to one marker. Nothing here stops, resumes or restarts a task."""
+    task_id = str(req["task_id"])
     jd = d.task_dir(task_id)
     env, queued = jd / ENVELOPE, d.queue / f"{task_id}.json"
     if _ended(d, task_id, jd):
@@ -215,8 +215,8 @@ def answer(d: Any, req: dict[str, Any]) -> dict[str, Any]:
     return {"result": TASK_ENDED}
 
 
-def _write_answer(d: Any, job_id: str, key: str, out: dict[str, Any]) -> None:
-    path = d.queue / answer_name(job_id, key)
+def _write_answer(d: Any, task_id: str, key: str, out: dict[str, Any]) -> None:
+    path = d.queue / answer_name(task_id, key)
     tmp = path.with_name(f".tmp-{path.name}")
     tmp.write_text(json.dumps(out), encoding="utf-8")
     os.chmod(tmp, 0o644)  # no words in it; the queue dir is what is closed
@@ -224,7 +224,7 @@ def _write_answer(d: Any, job_id: str, key: str, out: dict[str, Any]) -> None:
 
 
 def take(d: Any) -> list[str]:
-    """Answer every marker in the lane's queue. Never raises: this runs inside
+    """Answer every marker in the kind's queue. Never raises: this runs inside
     the wait for a running child, which must outlive any fault here."""
     done: list[str] = []
     try:
@@ -235,7 +235,7 @@ def take(d: Any) -> list[str]:
     for marker in markers:
         try:
             req = both_names.read_json(marker)
-            task_id, key = str(req["job_id"]), str(req["key"])
+            task_id, key = str(req["task_id"]), str(req["key"])
         except (OSError, ValueError, KeyError, TypeError) as exc:
             logger.error("unreadable request addition %s: %s", marker.name, type(exc).__name__)
             marker.unlink(missing_ok=True)
@@ -243,12 +243,12 @@ def take(d: Any) -> list[str]:
         try:
             out = answer(d, req)
         except Exception:  # whatever failed, the requester is told it was not confirmed, never that it landed
-            logger.exception("the request addition for job %s could not be applied", task_id)
+            logger.exception("the request addition for task %s could not be applied", task_id)
             out = {"result": NOT_CONFIRMED}
         try:
             _write_answer(d, task_id, key, out)
         except OSError:
-            logger.exception("the answer for job %s could not be written", task_id)
+            logger.exception("the answer for task %s could not be written", task_id)
         marker.unlink(missing_ok=True)
         done.append(task_id)
     return done

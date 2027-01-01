@@ -3,7 +3,7 @@ old session's answer only when its brief and every input file are the old run's 
 gap's second turn) is refused unless asked for and then counted apart; an agent session is served the old run of
 the same request; and anything else raises, so the step fails and no model is called.
 
-The old job's state is made here in the shape the runner keeps (its calls and kept files). Every value is
+The old task's state is made here in the shape the runner keeps (its calls and kept files). Every value is
 invented; no model is called.
 """
 
@@ -25,7 +25,7 @@ ROWS = {"rows": [{"cat": "complaint", "fact": "knee pain 5 of 10", "file": "Clin
 
 
 class Old:
-    """An old job's state dir: one job, its calls, its kept files."""
+    """An old task's state dir: one task, its calls, its kept files."""
 
     def __init__(self, tmp: Path) -> None:
         self.dir = tmp / "old"
@@ -78,7 +78,7 @@ def test_an_unchanged_call_is_served_the_old_sessions_answer_at_no_cost(tmp_path
     old = Old(tmp_path)
     was, new = _facts_request(old)
     old.run("facts:v001:0.0", was, {"rows.json": json.dumps(ROWS).encode()})
-    model = RP.ReplayModel(RP.OldJob(old.dir))
+    model = RP.ReplayModel(RP.OldTask(old.dir))
     reply = model.call(IDEM, new)
     assert reply.content["json"] == ROWS and reply.cost_micros == 0
     assert dict(model.counts["served"]) == {"facts": 1} and not model.unreplayable
@@ -90,11 +90,11 @@ def test_a_call_whose_input_changed_is_refused_and_no_answer_is_made_up(tmp_path
     was, _new = _facts_request(old)
     old.run("facts:v001:0.0", was, {"rows.json": json.dumps(ROWS).encode()})
     _was, changed = _facts_request(old, PAGES.replace("5 of 10", "6 of 10"))
-    model = RP.ReplayModel(RP.OldJob(old.dir))
+    model = RP.ReplayModel(RP.OldTask(old.dir))
     with pytest.raises(RP.Unreplayable):
         model.call(IDEM, changed)
     with pytest.raises(RP.Unreplayable):
-        model.call("1:1:facts:facts:v009:0.0:0123456789abcdef", changed)  # a key the old job never had
+        model.call("1:1:facts:facts:v009:0.0:0123456789abcdef", changed)  # a key the old task never had
     assert model.unreplayable == ["facts:v001:0.0", "facts:v009:0.0"] and not model.counts["served"]
 
 
@@ -105,8 +105,8 @@ def test_the_gaps_second_turn_is_unreplayable_unless_asked_and_then_counted_apar
     turn = DR.follow_up(new, json.dumps(ROWS), "inputs/pages.txt is the file given in the first message.")
     idem = "1:1:facts:gap:v001:0.0:0123456789abcdef"
     with pytest.raises(RP.Unreplayable):
-        RP.ReplayModel(RP.OldJob(old.dir)).call(idem, turn)
-    model = RP.ReplayModel(RP.OldJob(old.dir), serve_reshaped=True)
+        RP.ReplayModel(RP.OldTask(old.dir)).call(idem, turn)
+    model = RP.ReplayModel(RP.OldTask(old.dir), serve_reshaped=True)
     assert model.call(idem, turn).content["json"] == {"rows": []}
     assert dict(model.counts["reshaped"]) == {"gap": 1} and not model.counts["served"]
 
@@ -114,7 +114,7 @@ def test_the_gaps_second_turn_is_unreplayable_unless_asked_and_then_counted_apar
 def test_an_agent_session_is_served_only_the_old_run_of_the_same_request(tmp_path: Path) -> None:
     old = Old(tmp_path)
     old.run("form", {"brief": "b"}, {"form.json": b'{"columns": []}'}, rhash="cd" * 32)
-    worker = RP.ReplayWorker(RP.OldJob(old.dir))
+    worker = RP.ReplayWorker(RP.OldTask(old.dir))
     out = tmp_path / "out"
     out.mkdir()
     reply = worker.run("1:1:write:form:" + "cd" * 8, {"out_dir": str(out)})
@@ -136,5 +136,5 @@ def test_the_listing_names_each_chronology_home_with_its_recorded_runs_and_nothi
     (tmp_path / "homes" / "01JOBDRAFT").mkdir()
     (tmp_path / "homes" / "01JOBDRAFT" / "envelope.json").write_text(json.dumps({"kind": "discovery"}))
     listed = RP.listing(tmp_path / "homes")
-    assert listed == [{"job": "01JOBCHRON", "delivered": "2026-12-09", "update": False, "recorded_runs": {"c1": 1}}]
+    assert listed == [{"task": "01JOBCHRON", "delivered": "2026-12-09", "update": False, "recorded_runs": {"c1": 1}}]
     assert "Robin" not in json.dumps(listed), "ids and counts only"

@@ -60,24 +60,24 @@ def _begun(home: Path, monkeypatch, kind: str = "recipe") -> Path:
 def _route(monkeypatch, ending: str, spent: float = 1.25, approve: bool = False) -> list[dict]:
     """The seat route as a stand-in: it pulls into its home, files, records and replies through the seat it is
     given, as the real one does, then ends ``ending`` (``approve``: it asks for the standing approval first)."""
-    from document_deliverables.support import seat_chron_job
+    from document_deliverables.support import seat_chron_task
 
     given: list[dict] = []
 
-    def run_chron(job: str, *, home: Path, seat: Any, make_worker: Any, envelope: dict, pause_at: float) -> str:
-        given.append({"job": job, "home": home, "envelope": envelope})
+    def run_chron(task: str, *, home: Path, seat: Any, make_worker: Any, envelope: dict, pause_at: float) -> str:
+        given.append({"task": task, "home": home, "envelope": envelope})
         doc = home / "pulled" / "chronology.docx"
         doc.parent.mkdir(parents=True, exist_ok=True)
         doc.write_bytes(b"invented chronology")
-        if approve and not seat("chron_approve_standing", {"job": job, "need": 9, "pages": 20, "left": 11})["ok"]:
+        if approve and not seat("chron_approve_standing", {"task": task, "need": 9, "pages": 20, "left": 11})["ok"]:
             return "waiting_allowance:20_pages,11_left"
-        seat("chron_take", {"job": job})
+        seat("chron_take", {"task": task})
         seat("file", {"matter_id": "m-1", "folder_id": "", "folder_name": "F", "name": "Chron.docx", "path": str(doc)})
         seat("handover_deliver", {"owed_id": ROW})
         seat("job_note_send", {"text": "invented"})
         return ending
 
-    monkeypatch.setattr(seat_chron_job, "run_chron", run_chron)
+    monkeypatch.setattr(seat_chron_task, "run_chron", run_chron)
     monkeypatch.setattr(row_recipe, "spent_usd", lambda _h, reserved=False: spent)
     return given
 
@@ -113,7 +113,7 @@ def test_the_recipe_runs_the_route_files_and_sends_nothing_and_settles_its_meter
 
 
 def test_the_pulled_copy_is_deleted_once_the_run_is_settled_and_its_output_stays(tmp_path: Path, monkeypatch) -> None:
-    """FALSIFIER (review 2, item 7): keep the job home and every run leaves a whole copy of the matter behind."""
+    """FALSIFIER (review 2, item 7): keep the task home and every run leaves a whole copy of the matter behind."""
     home = _home(tmp_path)
     _capped(home)
     given = _route(monkeypatch, "delivered")
@@ -144,11 +144,11 @@ def test_a_failed_route_is_reported_and_settled_at_what_it_paid(tmp_path: Path, 
     assert row_recipe.status(home) == "invented alpha person failed:needs_smd:invented_code"
 
 
-def _state(job_home: Path, name: str, *, state: str, helps: list[tuple[str, str, str]], events: int) -> None:
+def _state(task_home: Path, name: str, *, state: str, helps: list[tuple[str, str, str]], events: int) -> None:
     """A run's real runner state, as the runner's own schema makes it, holding invented stops and events."""
     from document_deliverables.runs.core import store
 
-    db = job_home / "state" / name / "state.db"
+    db = task_home / "state" / name / "state.db"
     db.parent.mkdir(parents=True, exist_ok=True)
     st = store.Store(db)
     try:
@@ -178,7 +178,7 @@ def _state(job_home: Path, name: str, *, state: str, helps: list[tuple[str, str,
 
 
 @pytest.mark.parametrize(
-    ("helps", "events", "jobs"),
+    ("helps", "events", "tasks"),
     [
         ([("alpha_step", "invented_stop", "alpha batch 3: invented_error")], 3, 1),
         ([("alpha_step", "invented_stop", "one"), ("beta_step", "other_stop", "two")], 55, 2),
@@ -186,19 +186,19 @@ def _state(job_home: Path, name: str, *, state: str, helps: list[tuple[str, str,
     ],
 )
 def test_a_run_that_did_not_finish_keeps_what_its_state_said_and_the_state_itself(
-    tmp_path: Path, monkeypatch, helps: list[tuple[str, str, str]], events: int, jobs: int
+    tmp_path: Path, monkeypatch, helps: list[tuple[str, str, str]], events: int, tasks: int
 ) -> None:
     home = _home(tmp_path)
     _capped(home)
     _route(monkeypatch, "help_invented_stop", spent=0.5)
     given = _begun(home, monkeypatch)
-    job_home = prepare_reads.matter_side(home) / "recipe" / given.stem
-    for n in range(jobs):
-        _state(job_home, f"job-{n}", state="waiting_help" if helps else "running", helps=helps, events=events)
+    task_home = prepare_reads.matter_side(home) / "recipe" / given.stem
+    for n in range(tasks):
+        _state(task_home, f"job-{n}", state="waiting_help" if helps else "running", helps=helps, events=events)
     assert row_tools.run("recipe-run", ChronSeat(), home, ROW, ["chronology", "alpha"]) == "failed:help_invented_stop"
-    assert job_home.is_dir()  # kept: the next recipe resumes it (test_row_recipe_resume.py)
+    assert task_home.is_dir()  # kept: the next recipe resumes it (test_row_recipe_resume.py)
     kept = json.loads((home / "recipe" / given.stem / "why.json").read_text())
-    assert [k["state_db"] for k in kept] == [f"job-{n}" for n in range(jobs)]
+    assert [k["state_db"] for k in kept] == [f"job-{n}" for n in range(tasks)]
     for k in kept:
         assert [(h["step"], h["stop_code"], h["tried"]) for h in k["help"]] == helps
         assert k["jobs"] == [{"id": 1, "state": "waiting_help" if helps else "running"}]
@@ -223,7 +223,7 @@ def test_a_finished_run_and_a_state_that_does_not_read_keep_no_false_record(tmp_
 def test_nothing_stops_a_recipe_from_outside(tmp_path: Path) -> None:
     """FALSIFIER (item 1, 5): a stop that settles at the whole limit takes the half from prepare for the row's life,
     and one that settles at the runner's spend undercounts a walled run still paying."""
-    assert not hasattr(row_recipe, "stop") and not hasattr(row_recipe, "Stopped")  # ops-monitor: test_ops_monitor.py
+    assert not hasattr(row_recipe, "stop") and not hasattr(row_recipe, "Stopped")  # ops-supervisor: test_ops_monitor.py
 
 
 @pytest.mark.parametrize("paid", [3.5, 25.0])
@@ -233,15 +233,15 @@ def test_a_run_killed_outright_is_settled_as_a_killed_prepare_is(tmp_path: Path,
     home = _home(tmp_path)
     _capped(home)
     given = prepare_reads.reserve(home, "recipe", 20.0)
-    job = prepare_reads.matter_side(home) / "recipe" / given.stem
-    job.mkdir(parents=True)
-    monkeypatch.setattr(row_recipe, "spent_usd", lambda h, reserved=False: paid if h == job and reserved else 0.0)
+    task = prepare_reads.matter_side(home) / "recipe" / given.stem
+    task.mkdir(parents=True)
+    monkeypatch.setattr(row_recipe, "spent_usd", lambda h, reserved=False: paid if h == task and reserved else 0.0)
     assert row_recipe.status(home) == "client failed:no_ending"
-    assert json.loads(given.read_text()) == {"total_cost_usd": max(paid, 20.0)} and not job.exists()
+    assert json.loads(given.read_text()) == {"total_cost_usd": max(paid, 20.0)} and not task.exists()
 
 
 def test_a_run_that_raises_is_settled_at_its_whole_limit(tmp_path: Path, monkeypatch) -> None:
-    from document_deliverables.support import seat_chron_job
+    from document_deliverables.support import seat_chron_task
 
     home = _home(tmp_path)
     _capped(home)
@@ -250,7 +250,7 @@ def test_a_run_that_raises_is_settled_at_its_whole_limit(tmp_path: Path, monkeyp
     def boom(*_a: Any, **_k: Any) -> str:
         raise RuntimeError("invented")
 
-    monkeypatch.setattr(seat_chron_job, "run_chron", boom)
+    monkeypatch.setattr(seat_chron_task, "run_chron", boom)
     given = _begun(home, monkeypatch)
     with pytest.raises(RuntimeError):
         row_tools.run("recipe-run", ChronSeat(), home, ROW, ["chronology", "alpha"])
@@ -265,7 +265,7 @@ def test_the_route_is_run_again_only_while_it_moves_and_inside_one_wall(
 ) -> None:
     """FALSIFIER (item 2): stop only on the ending just before and a route that cycles between two runs for ever;
     give each sitting a wall of its own and one that keeps moving is never ended."""
-    from document_deliverables.support import seat_chron_job, seat_job, sitting
+    from document_deliverables.support import seat_chron_task, seat_task, sitting
 
     home = _home(tmp_path)
     _capped(home)
@@ -273,9 +273,9 @@ def test_the_route_is_run_again_only_while_it_moves_and_inside_one_wall(
     left = list(endings)
     clock = iter(range(0, 10_000, 1000))
     monkeypatch.setattr(row_recipe.time, "monotonic", lambda: float(next(clock)))
-    monkeypatch.setattr(seat_job, "WALL_S", 2500 if want == "failed:deadline" else 10**6)
+    monkeypatch.setattr(seat_task, "WALL_S", 2500 if want == "failed:deadline" else 10**6)
     monkeypatch.setattr(sitting, "PAUSE_BEFORE_S", 0)
-    monkeypatch.setattr(seat_chron_job, "run_chron", lambda *_a, **_k: left.pop(0))
+    monkeypatch.setattr(seat_chron_task, "run_chron", lambda *_a, **_k: left.pop(0))
     _begun(home, monkeypatch)
     assert row_tools.run("recipe-run", ChronSeat(), home, ROW, ["chronology", "alpha"]) == want
 
@@ -283,7 +283,7 @@ def test_the_route_is_run_again_only_while_it_moves_and_inside_one_wall(
 def test_the_run_writes_its_own_claim_and_never_settles_below_one_written(tmp_path: Path, monkeypatch) -> None:
     """FALSIFIER (item 5): leave the claim to the starter and a run begun before the starter wrote it reads as dead
     (settled under it); overwrite a settle and what a status already counted is lost."""
-    from document_deliverables.support import seat_chron_job
+    from document_deliverables.support import seat_chron_task
 
     home = _home(tmp_path)
     _capped(home)
@@ -299,20 +299,20 @@ def test_the_run_writes_its_own_claim_and_never_settles_below_one_written(tmp_pa
         prepare_reads.settle(given, 0.5)  # a status meanwhile, and the run's metered spend is more
         return "needs_smd:invented_code"
 
-    monkeypatch.setattr(seat_chron_job, "run_chron", route)
+    monkeypatch.setattr(seat_chron_task, "run_chron", route)
     row_tools.run("recipe-run", ChronSeat(), home, ROW, ["chronology", "alpha"])
     assert seen == [("recipe", "recipe-1")]
     assert json.loads(given.read_text()) == {"total_cost_usd": 1.25}
 
 
-def test_each_run_has_its_own_job_home_and_output(tmp_path: Path, monkeypatch) -> None:
+def test_each_run_has_its_own_task_home_and_output(tmp_path: Path, monkeypatch) -> None:
     home = _home(tmp_path)
     _capped(home)
     given = _route(monkeypatch, "needs_smd:invented_code", spent=0.5)
     for _ in (1, 2):
         _begun(home, monkeypatch)
         row_tools.run("recipe-run", ChronSeat(), home, ROW, ["chronology", "alpha"])
-    assert [g["home"].name for g in given] == ["recipe-1", "recipe-2"] and given[0]["job"] != given[1]["job"]
+    assert [g["home"].name for g in given] == ["recipe-1", "recipe-2"] and given[0]["task"] != given[1]["task"]
 
 
 def test_the_ceiling_is_half_what_the_conversation_has_left(tmp_path: Path) -> None:
@@ -375,7 +375,7 @@ def test_the_checks_independent_read_counts_as_a_side_run(tmp_path: Path) -> Non
 
 
 def test_spend_that_cannot_be_read_refuses_the_side_runs_alone(tmp_path: Path, monkeypatch) -> None:
-    """FALSIFIER (review 4): the lead goes on when spend is unread (bin/ops-monitor); a side run must not."""
+    """FALSIFIER (review 4): the lead goes on when spend is unread (bin/ops-supervisor); a side run must not."""
     from document_deliverables.support import lead_spend
 
     home = _home(tmp_path)
@@ -524,11 +524,11 @@ def test_news_says_running_then_each_ending_once(tmp_path: Path, monkeypatch) ->
 
 def test_the_run_verbs_are_only_the_runs_a_starter_began(tmp_path: Path, monkeypatch) -> None:
     """FALSIFIER: let the lead call a -run verb and it runs the paid route attached, outside the claim and the ceiling."""
-    from document_deliverables.support import seat_chron_job
+    from document_deliverables.support import seat_chron_task
 
     home = _home(tmp_path)
     _capped(home)
-    monkeypatch.setattr(seat_chron_job, "run_chron", lambda *_a, **_k: pytest.fail("the lead ran the route"))
+    monkeypatch.setattr(seat_chron_task, "run_chron", lambda *_a, **_k: pytest.fail("the lead ran the route"))
     assert (
         row_tools.run("recipe-run", ChronSeat(), home, ROW, ["chronology"]) == "refused:recipe_run_is_started_by_recipe"
     )
@@ -542,7 +542,7 @@ def test_the_run_verbs_are_only_the_runs_a_starter_began(tmp_path: Path, monkeyp
 @pytest.mark.parametrize("how", ["switch", "case_home"])
 def test_a_rehearsal_never_reaches_the_paid_route(tmp_path: Path, monkeypatch, how: str) -> None:
     """FALSIFIER: drop the rehearsal check and a rehearsed lead's recipe runs the walled worker on the firm's key."""
-    from document_deliverables.support import rehearse_seat, seat_chron_job, worker_cli
+    from document_deliverables.support import rehearse_seat, seat_chron_task, worker_cli
 
     home = _home(tmp_path)
     _capped(home)
@@ -555,7 +555,7 @@ def test_a_rehearsal_never_reaches_the_paid_route(tmp_path: Path, monkeypatch, h
         pytest.fail("a rehearsal reached the paid route")
 
     _popen(monkeypatch, never)
-    monkeypatch.setattr(seat_chron_job, "run_chron", never)
+    monkeypatch.setattr(seat_chron_task, "run_chron", never)
     monkeypatch.setattr(worker_cli, "walled", never)
     assert row_tools.run("recipe", ChronSeat(), home, ROW, ["chronology"]) == row_recipe.REHEARSAL
     monkeypatch.setenv(side_run.ENV, f"{ROW} recipe-1")

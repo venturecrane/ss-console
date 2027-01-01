@@ -817,7 +817,7 @@ class SessionInboundOrigin:
     _by_delivery: "OrderedDict[str, tuple[InboundOrigin, bool]]" = field(
         default_factory=OrderedDict
     )
-    # Per-turn provenance (2026-10-06, the demand job's requester). For each
+    # Per-turn provenance (2026-10-06, the demand task's requester). For each
     # session: the message id the inbound plugin read off THIS turn's trusted
     # prompt prefix ("" for a turn whose prompt carried none: a wake, a cron,
     # an MCP turn), and every such id the session has ever been handed. A
@@ -964,7 +964,7 @@ def bind_turn(session_id: str, user_message: Any) -> bool:
     opened = bool(delivery) and _route_and_id(delivery)[1] == _event_of_turn() != ""
     origin = SESSION_INBOUND_ORIGIN.of_delivery(delivery, session_id)[0] if opened else None
     # With no sender on record the prompt still says that an email opened the turn:
-    # a job asked for in it is refused, never attributed to a name the model chose.
+    # a task asked for in it is refused, never attributed to a name the model chose.
     named = prompt_message_id(user_message) if isinstance(user_message, str) else ""
     SESSION_INBOUND_ORIGIN.note_turn_prompt(session_id, origin.message_id if origin else named)
     if origin is None:
@@ -987,7 +987,7 @@ def unvouched(session_id: str, sender_id: Any) -> bool:
 
     The router's mark lives in memory: one lost with a restart, dropped for space,
     or never made because the router failed, must read as a stranger's. SMD's own
-    bearer-authenticated handoff channel (a finished job's wake) is never fenced."""
+    bearer-authenticated handoff channel (a finished task's wake) is never fenced."""
     delivery = delivery_of_turn()
     route = _route_and_id(delivery)[0] if delivery else str(sender_id or "")
     if not delivery and not route.startswith("webhook:"):

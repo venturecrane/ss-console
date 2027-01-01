@@ -11,7 +11,7 @@ import sqlite3
 import pytest
 
 from shared import reply_could_not, request_answers
-from workspace_broker import handover, promise_owed, smd_owed
+from workspace_broker import handed, promise_owed, smd_owed
 from workspace_broker.tests.test_reply_binding import (
     YAML,
     AGENT_UID,
@@ -111,7 +111,7 @@ def test_a_promise_whose_row_cannot_be_written_is_not_sent(tmp_path, monkeypatch
 
 def test_after_the_refusal_the_no_reply_hand_over_still_offers_the_email(tmp_path, monkeypatch) -> None:
     """The real ``broker_answered`` read the no-reply check uses: no dispatch row, so the email is not answered
-    and stays due for the hand-over. (A dispatch row, as the incident had, takes it off.)"""
+    and stays due to be handed. (A dispatch row, as the incident had, takes it off.)"""
     box = FakeMailbox()
     broker = _broker(tmp_path, box)
     with monkeypatch.context() as mp:
@@ -119,13 +119,13 @@ def test_after_the_refusal_the_no_reply_hand_over_still_offers_the_email(tmp_pat
         with pytest.raises(promise_owed.PromiseUnrecorded):
             _reply(broker, PROMISE)
     assert GRAPH_ID not in _answered(broker)
-    # The control: a sent reply is answered, which is what kept the incident's emails off the hand-over.
+    # The control: a sent reply is answered, which is what kept the incident's emails from being handed.
     _reply(broker, PLAIN)
     assert GRAPH_ID in _answered(broker)
 
 
 def _no_reply_offers(broker, tmp_path, monkeypatch) -> list[str]:
-    """One tick of the seat's real request-card leg over this broker's ledger: the refs it hands over."""
+    """One tick of the seat's real request-card leg over this broker's ledger: the refs it hands."""
     import time
 
     from shared import request_cards, request_index
@@ -187,16 +187,16 @@ def test_a_plain_reply_goes_even_with_the_owed_store_broken(tmp_path, monkeypatc
 
 
 def test_on_a_switched_seat_the_promise_is_the_emails_hand_over_row(tmp_path, monkeypatch) -> None:
-    monkeypatch.setattr(handover, "switched_on", lambda: frozenset({handover.COULD_NOT_REPLY}))
+    monkeypatch.setattr(handed, "switched_on", lambda: frozenset({handed.COULD_NOT_REPLY}))
     box = FakeMailbox()
     broker = _broker(tmp_path, box)
     _reply(broker, PROMISE)
     ((kind, ref, why),) = _owed(broker)
-    assert (kind, ref, why) == (smd_owed.KIND_NOT_FULFILLED, IMID, handover.COULD_NOT_REPLY)
+    assert (kind, ref, why) == (smd_owed.KIND_NOT_FULFILLED, IMID, handed.COULD_NOT_REPLY)
 
 
 def test_on_an_unswitched_seat_the_promise_is_smds_owed_item(tmp_path, monkeypatch) -> None:
-    monkeypatch.setattr(handover, "switched_on", lambda: frozenset())
+    monkeypatch.setattr(handed, "switched_on", lambda: frozenset())
     box = FakeMailbox()
     broker = _broker(tmp_path, box)
     _reply(broker, PROMISE)
@@ -312,11 +312,11 @@ def _from(address: str) -> FakeMailbox:
 
 
 def _switch_on(monkeypatch) -> None:
-    monkeypatch.setattr(handover, "switched_on", lambda *_a, **_k: True, raising=False)
+    monkeypatch.setattr(handed, "switched_on", lambda *_a, **_k: True, raising=False)
 
 
 def test_a_promise_to_smds_own_address_is_sent_and_owes_nothing(tmp_path, monkeypatch) -> None:
-    """SMD writing to a switched seat and getting the promise: no owed row, so no hand-over row the workspace
+    """SMD writing to a switched seat and getting the promise: no owed row, so no handed request row the workspace
     would work as firm work. The seat's owe_reply skips the same reply by the same rule."""
     _switch_on(monkeypatch)
     box = _from(SMD_SENDER)

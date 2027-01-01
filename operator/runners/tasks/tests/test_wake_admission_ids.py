@@ -1,11 +1,11 @@
-"""Every distinct DELIVER wake a job writes is admitted under its own id.
+"""Every distinct DELIVER wake a task writes is admitted under its own id.
 
-The 2026-11-03 drafting job on the A&P seat: attempt 1 ended failed and its
-wake was admitted as ``drafting-<job>``. SMD resumed it, attempt 2 delivered,
+The 2026-11-03 drafting task on the A&P seat: attempt 1 ended failed and its
+wake was admitted as ``drafting-<task>``. SMD resumed it, attempt 2 delivered,
 and its wake (new text) was posted under the SAME id. The gateway's durable
 admission refuses a known id carrying different text (``admission_conflict``,
 503), so all five posts failed, ``wake_lost`` paged, and the attorney's reply
-went out only after a hand ``jobs rewake``.
+went out only after a hand ``tasks rewake``.
 
 The gate below models that admission: the same id with the same text is a
 duplicate (202, not run again); the same id with other text is refused.
@@ -77,9 +77,9 @@ class _AdmissionGate:
 
 def _failed_then_resumed_and_delivered(tmp_path):
     """Since 2026-11-06 a failed chronology pages SMD once and posts no wake
-    (the firm is told nothing). A job that failed on an OLDER image did post
+    (the firm is told nothing). A task that failed on an OLDER image did post
     one, under the bare id, so the gate starts with that admission on record:
-    the resumed job's delivered wake must still be admitted beside it."""
+    the resumed task's delivered wake must still be admitted beside it."""
     gate = _AdmissionGate()
     d, broker = _wake_daemon(tmp_path, gate.url, script=FAIL_THEN_DELIVER)
     _submit(d, broker, "01A")
@@ -88,7 +88,7 @@ def _failed_then_resumed_and_delivered(tmp_path):
     assert gate.posts == []
     assert [k.split(":")[0] for k in d._daemon_state("01A")["proof_alerts"]] == ["job_stopped"]  # SMD paged once
     gate.admitted["medchron-01A"] = "Outcome: failed. (posted by an image before 2026-11-06)"
-    (d.queue / ".resume-01A.json").write_text(json.dumps({"job_id": "01A", "reason": "fixed", "redo": []}))
+    (d.queue / ".resume-01A.json").write_text(json.dumps({"task_id": "01A", "reason": "fixed", "redo": []}))
     assert d.tick() == "delivered"
     d.tick()  # the delivered wake
     return gate, d
@@ -102,6 +102,24 @@ def test_a_resumed_tasks_delivered_wake_is_admitted_after_its_failure(tmp_path):
     st = d._daemon_state("01A")
     assert st["wake"]["pending"] is False and st["wake"]["outcome"] == "delivered"
     assert st["wake_seq"] == 2 and d.wakes_failed == 0
+
+
+@pytest.mark.parametrize("held", ["job", "task"])
+def test_an_alerts_kept_key_is_the_one_before_and_either_is_read(tmp_path, held):
+    """MUTATION: keep the key in today's words, and after a put-back the release before tells SMD of one stopped task
+    twice; compare the kept keys as they are written, and this one does."""
+    from tasks.proof import watch
+
+    gate = _AdmissionGate()
+    d, broker = _wake_daemon(tmp_path, gate.url, script=FAIL_THEN_DELIVER)
+    _submit(d, broker, "01B")
+    assert d.tick() == "failed"
+    ((key, at),) = d._daemon_state("01B")["proof_alerts"].items()
+    assert key.startswith("job_stopped:medchron_job:01B:") and "task" not in key
+    d._write_state("01B", proof_alerts={key.replace("job", held): at})
+    unit = key.partition(":")[2].replace("job", "task")
+    assert watch.alert(d, "01B", "task_stopped", "again", unit=unit) is False
+    gate.close()
 
 
 def test_a_re_post_of_the_same_wake_keeps_its_id_and_dedupes(tmp_path):
@@ -130,10 +148,10 @@ def test_a_rewake_of_the_second_wake_does_not_collide_with_the_first(tmp_path):
 @pytest.mark.parametrize(
     "state, seq",
     [
-        ({}, 1),  # a new job: its first wake keeps the bare id
+        ({}, 1),  # a new task: its first wake keeps the bare id
         ({"resumes": 1}, 2),  # resumed before the count existed: its first wake went bare
         ({"delivered_by": "smd", "attempts": 1}, 2),  # SMD's record over a run that failed
-        ({"delivered_by": "smd"}, 1),  # a note job: never ran, its one wake
+        ({"delivered_by": "smd"}, 1),  # a note task: never ran, its one wake
         ({"wake_seq": 3, "resumes": 9}, 4),  # the count wins once it exists
     ],
 )
@@ -145,12 +163,12 @@ def test_a_wake_is_numbered_past_every_wake_the_task_already_posted(state, seq):
 
 def test_every_waking_work_kind_posts_through_the_numbered_dispatch():
     """drafting, demand, negotiation, litigation and the
-    chronology lane all wake through ``Daemon._dispatch_wakes``."""
+    chronology kind of work all wake through ``Daemon._dispatch_wakes``."""
     from tasks.demand_work_kind import DemandWorkKind
     from tasks.drafting_work_kind import DraftingWorkKind
     from tasks.litigation_work_kind import LitigationWorkKind
     from tasks.negotiation_work_kind import NegotiationWorkKind
-    from tasks.medchron.lane import MedchronWorkKind
+    from tasks.medchron.work_kind import MedchronWorkKind
 
     for cls in (DraftingWorkKind, DemandWorkKind, NegotiationWorkKind, LitigationWorkKind, MedchronWorkKind):
         assert cls._dispatch_wakes is Daemon._dispatch_wakes, cls.__name__

@@ -61,7 +61,7 @@ class Tab:
 
 @pytest.fixture
 def seat(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Watch:
-    db = tmp_path / "sticky.db"  # the kit's lane reads the same file
+    db = tmp_path / "sticky.db"  # the kit's kind of work reads the same file
     monkeypatch.setenv("SMD_STICKY_STOP_DB_PATH", str(db))
     monkeypatch.setenv(wr.ACTOR_ENV, "workrunner")
     for name in (wr.SOCKET_ENV, wr.TASKS_TASK_MARKER_ENV, wr.PROOF_RUN_ENV):
@@ -92,7 +92,7 @@ def test_a_pause_between_two_offers_holds_the_second_and_enters_it_once_after_re
     assert (code, said["retry"]) == (PARTWAY, True)
     assert len(seat.tab.writes) == 2 and len(seat.tab.offers()) == 1
     assert seat.notices(task) == [] and seat.wakes() == [] and seat.row(task)["state"] == "running"
-    kept = seat.lane._daemon_state(task)[enter_apply.WRITES]
+    kept = seat.work_kind._daemon_state(task)[enter_apply.WRITES]
     assert [e["status"] for g in kept.values() for e in g["entries"]] == ["written"]
     assert seat.enter(task, rec, capsys, dry=dry)[0] == PARTWAY and len(seat.tab.writes) == 2  # still paused
     level(seat.tab.db, "OK")

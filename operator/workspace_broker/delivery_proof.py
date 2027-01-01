@@ -3,7 +3,7 @@
 Two root-only verbs (the runner daemon is uid 0; nothing on the agent side can
 raise or read these):
 
-    delivery_proof_alert    one ``DELIVERY_PROOF_FAILED`` audit row: a job's
+    delivery_proof_alert    one ``DELIVERY_PROOF_FAILED`` audit row: a task's
                             delivery could not be proven (its review held it,
                             its read-back failed, a dry run reached the ledger,
                             the DELIVER turn could not be started, or the
@@ -12,7 +12,7 @@ raise or read these):
                             shortfall, which pages team@ within minutes. The
                             wire carries the code token only; the detail stays
                             in this seat's own audit row.
-    delivery_reply_status   the bound-reply rows of one job: claimed, sent or
+    delivery_reply_status   the bound-reply rows of one task: claimed, sent or
                             unknown, and whether the send's own Sent Items
                             lookup found the message. The daemon's reply watch
                             reads it; "the DELIVER turn ran" was never proof the
@@ -41,7 +41,7 @@ from . import bound_replies, work_kinds
 
 AUDIT_TYPE = "DELIVERY_PROOF_FAILED"
 PROVEN_TYPE = "DELIVERY_PROVEN"
-#: Every job lane writes a delivery-proof row (operator/contracts/work-kinds.yaml).
+#: Every kind of work writes a delivery-proof row (operator/contracts/work-kinds.yaml).
 WORK_KINDS = frozenset(work_kinds.WORK_KINDS)
 #: Mirrors ``tasks/proof/gate.py`` CODES: the wire vocabulary.
 CODES = frozenset(
@@ -65,7 +65,7 @@ CODES = frozenset(
         "limit_held",
         "identity_held",
         "repair_unconverged",
-        "job_stopped",
+        "task_stopped",
         "library_edit_refused",
         "layout_rule_unplaced",
         "spend_unrecorded",
@@ -80,13 +80,13 @@ CODES = frozenset(
 )
 REPLY_KINDS = frozenset(
     {
-        "demand_job",
-        "drafting_job",
-        "handover_job",
-        "litigation_job",
-        "medchron_job",
-        "negotiation_job",
-        "note_job",
+        "demand_task",
+        "drafting_task",
+        "handed_task",
+        "litigation_task",
+        "medchron_task",
+        "negotiation_task",
+        "note_task",
     }
 )
 _IDENT = re.compile(r"^[0-9A-Za-z_-]{1,64}$")
@@ -104,19 +104,19 @@ def _ident(request: dict[str, Any], field: str) -> str:
 
 
 def append_alert(
-    broker: BrokerContext, *, lane: str, job_id: str, code: str, attempt: int = 1, detail: str = ""
+    broker: BrokerContext, *, work_kind: str, task_id: str, code: str, attempt: int = 1, detail: str = ""
 ) -> str:
     """Write one DELIVERY_PROOF_FAILED row; returns its id ("" without a ledger).
     Also the broker's own entry point (a bound reply its send could not find)."""
-    if lane not in WORK_KINDS:
-        raise ValueError(f"lane must be one of {sorted(WORK_KINDS)}")
+    if work_kind not in WORK_KINDS:
+        raise ValueError(f"kind of work must be one of {sorted(WORK_KINDS)}")
     if code not in CODES:
         raise ValueError(f"code must be one of {sorted(CODES)}")
     if broker.ledger is None:
         return ""
     meta = {
-        "lane": lane,
-        "job_id": job_id,
+        "work_kind": work_kind,
+        "task_id": task_id,
         "attempt": int(attempt),
         "code": code,
         "detail": str(detail or "")[:DETAIL_MAX],
@@ -139,8 +139,8 @@ def alert_verb(
         raise ValueError("attempt must be a positive integer")
     row_id = append_alert(
         broker,
-        lane=str(request.get("lane") or ""),
-        job_id=_ident(request, "job_id"),
+        work_kind=str(request.get("work_kind") or ""),
+        task_id=_ident(request, "task_id"),
         code=str(request.get("code") or ""),
         attempt=attempt,
         detail=str(request.get("detail") or ""),
@@ -169,13 +169,13 @@ def _proven_files(raw: Any) -> list[dict[str, Any]]:
 def record_verb(
     broker: BrokerContext, _action: str, request: dict[str, Any], _pid: int, _uid: int | None
 ) -> dict[str, Any]:
-    """One ``DELIVERY_PROVEN`` row: the evidence a delivered job's claim rests
+    """One ``DELIVERY_PROVEN`` row: the evidence a delivered task's claim rests
     on (the far end re-read by id, size and hash; the review's status) and what
     the review cost. The ledger row says delivered; this row says why that is
     believed."""
-    work_kind = str(request.get("lane") or "")
+    work_kind = str(request.get("work_kind") or "")
     if work_kind not in WORK_KINDS:
-        raise ValueError(f"lane must be one of {sorted(WORK_KINDS)}")
+        raise ValueError(f"kind of work must be one of {sorted(WORK_KINDS)}")
     review = str(request.get("review") or "")
     if review not in ("passed", "released", "code_only"):
         raise ValueError("review must be passed, released or code_only")
@@ -187,8 +187,8 @@ def record_verb(
         raise ValueError("attempt must be a positive integer")
     rows = request.get("rows", 0)
     meta = {
-        "lane": work_kind,
-        "job_id": _ident(request, "job_id"),
+        "work_kind": work_kind,
+        "task_id": _ident(request, "task_id"),
         "attempt": attempt,
         "review": review,
         "review_cents": cents,
@@ -210,7 +210,7 @@ def record_verb(
 
 
 def resume_extras(request: dict[str, Any]) -> dict[str, Any]:
-    """What a root-only ``*_task_resume`` may add to its marker for a job the
+    """What a root-only ``*_task_resume`` may add to its marker for a task the
     pre-delivery review held: ``release_review`` (SMD read the findings and
     files the work as it stands, the findings in the attorney notes) or
     ``redo_review`` (review afresh after a fix). Both are SMD acts: the resume
@@ -235,7 +235,7 @@ def reply_rows(db_path: str, kind: str, ident: str) -> list[dict[str, Any]]:
     try:
         conn.row_factory = sqlite3.Row
         # A prefix compare, not LIKE: ``_`` in every kind (``medchron_job``) is
-        # a LIKE wildcard, and a job id may carry one too.
+        # a LIKE wildcard, and a task id may carry one too.
         # The kind either way: a later release's own word for it may be on the row.
         prefixes = both_names.spellings(f"{kind}:{ident}:")
         rows = conn.execute(
@@ -262,19 +262,19 @@ def reply_status_verb(
     kind = str(request.get("kind") or "")
     if kind not in REPLY_KINDS:
         raise ValueError(f"kind must be one of {sorted(REPLY_KINDS)}")
-    ident = _ident(request, "job_id")
+    ident = _ident(request, "task_id")
     out: dict[str, Any] = {
         "ok": True,
         "replies": reply_rows(str(broker.audit_db_path), kind, ident),
         "expected_key": _expected_key(broker, kind, ident),
         "channel": "msgraph" if broker.msgraph is not None else "agentmail",
         "holds": holds_for(str(broker.audit_db_path), kind, ident, str(request.get("since") or "")),
-        # Named only when it is so: every other job's answer reads as it always has.
+        # Named only when it is so: every other task's answer reads as it always has.
         **({"workspace_answered": True} if _workspace_answered(broker, kind, ident) else {}),
     }
     if request.get("thread") is True and out["channel"] == "msgraph":
         # Asked by ``jobs rewake`` and the drafting DELIVER wake before they
-        # start a completion turn (2026-11-06): a reply already in the job's
+        # start a completion turn (2026-11-06): a reply already in the task's
         # thread since it finished (an SMD hand release counts) means the
         # completion would be a second email. Read from the mailbox, so it is
         # asked for only there, never on the reply watch's every tick.
@@ -297,7 +297,7 @@ def sends_to(db_path: str, requester: str, since: str) -> int:
     Graph seat (``msgraph_reply_bind``/``msgraph_reply_bound``), and only Graph
     has a Sent Items folder to read the message back from. An AgentMail seat's
     DELIVER turn replies through the AgentMail transmit verbs, which write no
-    bound-reply row, so a watch that required one would page every job there
+    bound-reply row, so a watch that required one would page every task there
     (2026-10-13 audit). The broker is the only transmit path on the Machine and
     writes this row itself, so the agent can forge none of it; it is the
     strongest proof the channel offers ("the vendor accepted a message to that
@@ -326,14 +326,14 @@ def sends_to(db_path: str, requester: str, since: str) -> int:
 #: The holds stamped with one wake, its kind and its id under either spelling.
 _HOLDS_SQL = (
     "SELECT COUNT(*) FROM audit_log WHERE action_type='REPLY_HELD' "  # noqa: S608 - the names are the contract's own
-    f"AND json_extract(metadata,'$.wake_kind') IN (?, ?) AND {both_names.sql('wake_job_id')} = ? "
+    f"AND json_extract(metadata,'$.wake_kind') IN (?, ?) AND {both_names.sql('wake_task_id')} = ? "
     "AND coalesce(json_extract(metadata,'$.held_for_release'), 0) = 0 "
     "AND substr(ts,1,19) >= substr(?,1,19)"
 )
 
 
 def holds_for(db_path: str, kind: str, ident: str, since: str) -> int:
-    """Replies the outgoing-email checks held in this job's own wake turn since
+    """Replies the outgoing-email checks held in this task's own wake turn since
     ``since``: ``REPLY_HELD`` rows the trust plugin stamped with the wake's
     ``wake_kind``/``wake_job_id`` (overlay, 2026-10-20). A reply queued for
     automatic release (``held_for_release``) is not counted: it goes by itself.
@@ -356,7 +356,7 @@ def holds_for(db_path: str, kind: str, ident: str, since: str) -> int:
 
 
 def _workspace_answered(broker: BrokerContext, kind: str, ident: str) -> bool:
-    """Whether the workspace answered the job's request before the job could, so the job's own reply is
+    """Whether the workspace answered the task's request before the task could, so the task's own reply is
     refused (``reply_binding``) and the page says why."""
     from . import reply_binding  # reply_binding imports this module
 
@@ -369,9 +369,9 @@ def _workspace_answered(broker: BrokerContext, kind: str, ident: str) -> bool:
 
 
 def _expected_key(broker: BrokerContext, kind: str, ident: str) -> str:
-    """The key this job's reply is owed under NOW, from the job's own ledger
+    """The key this task's reply is owed under NOW, from the task's own ledger
     row: the same ``reply_binding.reply_key`` the send claims. "" when the row
-    is unreadable or the job is not in a replyable state, a held chronology
+    is unreadable or the task is not in a replyable state, a held chronology
     included (2026-10-24: it is owed no reply, so no key is expected)."""
     from . import reply_binding  # reply_binding imports this module
 

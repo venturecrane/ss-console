@@ -6,7 +6,7 @@ THE DEFECT. An attorney's layout rule was installed to the seat's spec store
 documents read it, so the next brief ignored it. The seat's spec applier now
 compiles a mechanical rule into ``classes/work_product/layout.json``
 (``shared/layout_rules.py`` in the overlay) and ``firm_rules`` lays it over the
-firm's layout at job start: on our renderer through ``format.layout``, on the
+firm's layout at task start: on our renderer through ``format.layout``, on the
 firm's own Word file by revise's in-place editor, proven to touch only the
 rule's leaves. Every fixture is synthetic.
 """
@@ -62,7 +62,7 @@ def _install(spec_dir: Path, *texts: str) -> dict:
     return doc
 
 
-# ---- parity: the seat's compiler and this lane hold one key set --------------------------
+# ---- parity: the seat's compiler and this kind hold one key set --------------------------
 def test_the_compilers_keys_are_the_work_kinds_keys():
     assert LR.LAYOUT_KEYS == layout_keys.LAYOUT_KEYS
     assert set(LR.LAYOUT_KEYS) <= set(firm.LAYOUT_KEYS)
@@ -319,7 +319,7 @@ def test_a_relative_rule_carried_by_hand_changes_nothing():
     assert notes == []
 
 
-# ---- Fix A in the lane: a class on pleading paper or a base never takes line_spacing -------
+# ---- Fix A in the kind: a class on pleading paper or a base never takes line_spacing -------
 @pytest.mark.parametrize("paper, on_base", [("pleading", False), ("plain", True), ("pleading", True)])
 def test_double_spaced_with_no_class_named_becomes_the_pitch_where_the_pitch_rules(paper, on_base):
     rules = [_rule(layout={"line_spacing": 2.0, "heading_line_spacing": 2.0})]
@@ -344,13 +344,13 @@ def test_single_spaced_is_refused_where_the_pitch_rules():
     assert layout == {} and rows[0]["applied"] is False and rows[0]["refused"] is True
 
 
-# ---- job start ----------------------------------------------------------------------------
+# ---- task start ----------------------------------------------------------------------------
 class _Run:
     def __init__(self, tmp_path: Path, base: bool = False) -> None:
         self.cls = "mediation_brief"
         self.data = tmp_path / "data"
         self.data.mkdir(parents=True)
-        self.job = SimpleNamespace(job_id="01DRAFTJ0B000000000000000A", revise=None)
+        self.task = SimpleNamespace(task_id="01DRAFTJ0B000000000000000A", revise=None)
         data = copy.deepcopy(firm_data())
         self.firm = SimpleNamespace(data=data, firm_base=lambda cls: (Path("b"), {}) if base else None)
         self.st: dict = {}
@@ -376,7 +376,7 @@ def test_task_start_lays_the_rule_over_and_records_a_rule_read(tmp_path, spec_st
         **row,
         "action_type": "RULE_READ",
         "rule_id": "00000001",
-        "task_id": run.job.job_id,
+        "task_id": run.task.task_id,
         "work_kind": "drafting",
         "key": "front_court_gap_lines",
         "applied": True,
@@ -467,7 +467,7 @@ def test_a_torn_store_writes_a_row_and_applies_nothing(tmp_path, spec_store, cap
 
 
 def test_a_resume_after_repair_reads_the_rules_a_torn_start_could_not(tmp_path, spec_store):
-    """FAILS ON #3784: the empty result was frozen in the job's state."""
+    """FAILS ON #3784: the empty result was frozen in the task's state."""
     _install(spec_store, "Three blank lines before the court name.")
     p = spec_store / firm_rules.LAYOUT_REL
     good = p.read_bytes()
@@ -504,7 +504,7 @@ def test_the_daemon_pages_an_unusable_store_before_the_child_runs(tmp_path, spec
 
     _install(spec_store, "Three blank lines before the court name.")
     d = _Daemon(tmp_path)
-    monkeypatch.setattr(watch, "alert", lambda _d, job_id, code, detail="": d.alerts.append((job_id, code, detail)))
+    monkeypatch.setattr(watch, "alert", lambda _d, task_id, code, detail="": d.alerts.append((task_id, code, detail)))
     firm_rules.alert_unusable(d, "J1")
     assert d.alerts == []
     _tear(spec_store)
@@ -518,7 +518,7 @@ def test_the_daemon_pages_a_refused_value_with_ids_only(tmp_path, monkeypatch):
     d = _Daemon(tmp_path)
     data = tmp_path / "data"
     data.mkdir()
-    monkeypatch.setattr(watch, "alert", lambda _d, job_id, code, detail="": d.alerts.append((job_id, code, detail)))
+    monkeypatch.setattr(watch, "alert", lambda _d, task_id, code, detail="": d.alerts.append((task_id, code, detail)))
     firm_rules.alert_refused(d, "J1")
     assert d.alerts == []
     (data / firm_rules.LEDGER).write_text(

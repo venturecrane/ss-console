@@ -1,5 +1,5 @@
-"""'Set up our ...': the job that finds the firm's own files of a kind, both switch
-states, the roster, the holds, and the drafting lane's second kind of job. Every
+"""'Set up our ...': the task that finds the firm's own files of a kind, both switch
+states, the roster, the holds, and the drafting kind's second kind of task. Every
 fixture is made up; no document system is reached, and the client fake refuses
 every call that is not a read."""
 
@@ -22,7 +22,7 @@ from tasks import work_kind_proof
 from tasks.work_kind_proof import admits as real_admits  # before the conftest's every-lane-proven stub
 from tasks.drafting_work_kind import DraftingBroker, DraftingWorkKind
 from tasks.firmbase import hunt as H
-from tasks.library_setup import job as J, roster as R
+from tasks.library_setup import task as J, roster as R
 from tasks.library_setup_work_kind import child_cmd, compose_wake
 
 NOW = datetime(2026, 11, 7, tzinfo=timezone.utc)
@@ -143,7 +143,7 @@ def _inputs(*emails: str):
     return kit.loaded(Path(tempfile.mkdtemp()) / "inputs", *emails)
 
 
-JOB = {"kind": "library_setup", "setup_kind": "memo", "attorney_named": None, "live": True}
+TASK = {"kind": "library_setup", "setup_kind": "memo", "attorney_named": None, "live": True}
 
 
 # ---- the hunt narrowed to one attorney -------------------------------------------------
@@ -225,12 +225,12 @@ def test_a_named_attorney_is_exactly_one_on_the_roster_or_not_at_all(named, want
     assert (found.folded_name if found else None, said) == (want, outcome)
 
 
-# ---- the job, both switch states ------------------------------------------------------
+# ---- the task, both switch states ------------------------------------------------------
 
 
-def _run(job=None, mode="enforce", **kw):
+def _run(task=None, mode="enforce", **kw):
     client = kw.pop("client", None) or _client()
-    out = J.run({**JOB, **(job or {})}, client=client, switch=_switch(mode, kw.pop("error", None)), now=NOW, **kw)
+    out = J.run({**TASK, **(task or {})}, client=client, switch=_switch(mode, kw.pop("error", None)), now=NOW, **kw)
     return out, client
 
 
@@ -254,7 +254,7 @@ def test_off_the_task_records_the_same_facts_as_observed_and_reads_only():
 
 
 def test_a_switch_on_now_but_off_when_queued_stays_observed():
-    out, _ = _run(job={"live": False}, mode="enforce")
+    out, _ = _run(task={"live": False}, mode="enforce")
     assert out["outcome"] == "observed"
 
 
@@ -389,7 +389,7 @@ def test_nothing_in_the_band_is_none_found():
 
 def test_an_attorneys_setup_hunts_only_their_files_and_names_them():
     out, _ = _run(
-        job={"attorney_named": "Blair Sample"}, inputs_dir=_inputs_dir("alex@firm.example", "blair@firm.example")
+        task={"attorney_named": "Blair Sample"}, inputs_dir=_inputs_dir("alex@firm.example", "blair@firm.example")
     )
     assert out["setup_outcome"] == J.CANDIDATES and [c["file_id"] for c in out["candidates"]] == ["f-old"]
     assert out["attorney_key"] == "blair sample" and out["attorney_name"] == "Blair Sample"
@@ -397,13 +397,13 @@ def test_an_attorneys_setup_hunts_only_their_files_and_names_them():
 
 @pytest.mark.parametrize("mode,state", [("enforce", "delivered"), ("observe", "observed")])
 def test_an_attorney_not_on_the_roster_is_said_and_nothing_is_hunted(mode, state):
-    out, client = _run(job={"attorney_named": "Casey"}, mode=mode, inputs_dir=_inputs_dir("alex@firm.example"))
+    out, client = _run(task={"attorney_named": "Casey"}, mode=mode, inputs_dir=_inputs_dir("alex@firm.example"))
     assert (out["outcome"], out["setup_outcome"]) == (state, R.ATTORNEY_NOT_ROSTERED)
     assert not any(c.startswith("download") for c in client.calls)
 
 
 def test_a_roster_email_the_case_system_lacks_holds_for_smd():
-    out, _ = _run(job={"attorney_named": "Alex"}, inputs_dir=_inputs_dir("gone@firm.example"))
+    out, _ = _run(task={"attorney_named": "Alex"}, inputs_dir=_inputs_dir("gone@firm.example"))
     assert out["outcome"] == "held" and out["hold"] == R.ROSTER_UNMATCHED
 
 
@@ -420,17 +420,17 @@ def test_the_roster_reads_the_real_loaders_attorneys_property():
 
 
 def test_drafting_inputs_that_do_not_load_hold_the_named_attorney_for_smd():
-    out, _ = _run(job={"attorney_named": "Alex"}, inputs_dir=str(Path(tempfile.mkdtemp()) / "missing"))
+    out, _ = _run(task={"attorney_named": "Alex"}, inputs_dir=str(Path(tempfile.mkdtemp()) / "missing"))
     assert out["outcome"] == "held" and out["hold"] == R.ROSTER_INPUTS_MISSING
 
 
 def test_an_unknown_kind_or_an_unreadable_task_file_holds(tmp_path):
-    out, _ = _run(job={"setup_kind": "letter"})
+    out, _ = _run(task={"setup_kind": "letter"})
     assert out["outcome"] == "held" and out["hold"] == J.BAD_TASK
     assert J.run_dir(tmp_path)["hold"] == J.BAD_TASK
 
 
-# ---- the drafting lane's second kind of job --------------------------------------------
+# ---- the drafting kind's second kind of task --------------------------------------------
 
 RUNNER = """
 import json, sys, pathlib
@@ -455,14 +455,14 @@ class Broker:
         self.requests.append(req)
         a = req["action"]
         if a == "drafting_task_status":
-            return {"ok": True, "job": self.rows.get(req["job_id"])}
+            return {"ok": True, "job": self.rows.get(req["task_id"])}
         if a == "drafting_task_record":
-            self.records.append((req["job_id"], req["state"], req["fields"]))
-            self.rows[req["job_id"]]["state"] = req["state"]
+            self.records.append((req["task_id"], req["state"], req["fields"]))
+            self.rows[req["task_id"]]["state"] = req["state"]
             return {"ok": True}
         if a.startswith("delivery_"):
             return {"ok": True, "replies": []}
-        raise AssertionError(f"a library setup job speaks only the drafting job's status and record, not {a}")
+        raise AssertionError(f"a library setup task speaks only the drafting job's status and record, not {a}")
 
 
 def _work_kind(tmp_path: Path, outcome: str) -> tuple[DraftingWorkKind, Broker]:
@@ -487,11 +487,11 @@ def _work_kind(tmp_path: Path, outcome: str) -> tuple[DraftingWorkKind, Broker]:
     return work_kind, broker
 
 
-def _queue(lane: DraftingWorkKind, broker: Broker, live: bool, job_id: str = "01SETUPJ0B00000000000000AB") -> str:
-    broker.rows[job_id] = {"state": "submitted"}
+def _queue(work_kind: DraftingWorkKind, broker: Broker, live: bool, task_id: str = "01SETUPJ0B00000000000000AB") -> str:
+    broker.rows[task_id] = {"state": "submitted"}
     env = {
         "kind": "library_setup",
-        "job_id": job_id,
+        "task_id": task_id,
         "setup_kind": "memo",
         "document_class": "memo",
         "attorney_named": None,
@@ -500,8 +500,8 @@ def _queue(lane: DraftingWorkKind, broker: Broker, live: bool, job_id: str = "01
         "library_matter_number": "LIB-1",
         "live": live,
     }
-    (lane.queue / f"{job_id}.json").write_text(json.dumps(env))
-    return job_id
+    (work_kind.queue / f"{task_id}.json").write_text(json.dumps(env))
+    return task_id
 
 
 def test_dark_the_work_kind_records_observed_and_wakes_no_one(tmp_path):
@@ -521,7 +521,7 @@ def test_live_the_work_kind_records_delivered_and_wakes_deliver_mode_with_ids_on
     jid = _queue(work_kind, broker, live=True)
     assert work_kind.tick() == "delivered"
     task = work_kind._daemon_state(jid)["wake"]["task"]
-    assert task.splitlines()[0] == f"Run the document-drafter skill's DELIVER mode for drafting job {jid}."
+    assert task.splitlines()[0] == f"Run the document-drafter skill's DELIVER mode for drafting task {jid}."
     assert "Mode: library setup" in task and "Document class: memo." in task and "Files: none." in task
 
 

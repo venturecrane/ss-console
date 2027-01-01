@@ -3,7 +3,7 @@
 THE DAY IT WENT WRONG. An attorney replied in the thread where five propounded
 special interrogatory sets had been filed the day before ("the interrogatories
 need follow-up questions": if trained, describe it; if he saw it deleted, who
-and what). Those sets had been filed by SMD's hand after the Operator's own job
+and what). Those sets had been filed by SMD's hand after the Operator's own task
 failed. The reply's words went only into a DIFFERENT draft still running on the
 matter ("we added what you wrote to the instructions"), and nothing revised the
 sets he was reading. Earlier that day another reply in the thread had started a
@@ -22,9 +22,9 @@ What this module does, all by code:
   or held for SMD (``also_submit``). The reply then says the submit's sentence.
 * The broker holding an email for SMD's hand (``HAND_CODES``): nothing is said
   about it; the person's next message is the changed document.
-* An addition to a draft whose job had already ended DELIVERED (2026-12-02,
+* An addition to a draft whose task had already ended DELIVERED (2026-12-02,
   ``submit_delivered``): the email is about the filed document, so code submits
-  it with that job's matter and class (the broker revises it in place, or holds
+  it with that task's matter and class (the broker revises it in place, or holds
   it for SMD), and the reply says the submit's sentence. Until then the tool
   answered ``next: drafting_task_submit`` and the change landed only if the
   model made that second call.
@@ -121,11 +121,11 @@ def submit_delivered(
     """An addition to a draft that had ended delivered, submitted by code:
     ``task_of(job_id)`` is the broker's status row (None when unreadable) and
     ``submit(args)`` the drafting submit. The submit's answer is the reply's;
-    ``added`` (``next``) is returned unchanged when the job cannot be read or
+    ``added`` (``next``) is returned unchanged when the task cannot be read or
     the submit gave nothing to say."""
     if added.get("next") != NEXT_SUBMIT or resp.get("email_kind") not in (None, ASK):
         return added  # not a named response or series: the model decides, as before
-    task = task_of(str(resp.get("job_id") or "").strip())
+    task = task_of(str(resp.get("task_id") or "").strip())
     if not isinstance(task, dict) or task.get("state") != "delivered":
         return added
     args = {k: str(task.get(k) or "") for k in ("matter_id", "matter_number", "document_class")}

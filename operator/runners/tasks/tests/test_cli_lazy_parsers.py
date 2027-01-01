@@ -1,9 +1,9 @@
 """Three subcommands' parsers are built only when they run (``tasks/__main__.py``).
 
-``firmbase``, ``library-setup`` and ``library-stock`` import the drafting lane's
+``firmbase``, ``library-setup`` and ``library-stock`` import the drafting kind's
 modules to build their arguments. Built eagerly, every child (a chronology's
 included) imported them, and almost any drafting change moved the chronology's
-lane fingerprint, so a release could never pause a running chronology. Each is
+kind fingerprint, so a release could never pause a running chronology. Each is
 now a stand-in carrying its name and help; its handler puts the real parser in
 its place and parses again. What a person sees must not change: the top-level
 help, each subcommand's help, usage and errors are compared here with the tree

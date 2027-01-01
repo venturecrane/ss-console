@@ -1,6 +1,6 @@
 """The records a medical chronology reads, laid out once for the kind (the ``records`` read), and pages served.
 
-The matter's files are pulled into the job's home on the workspace volume
+The matter's files are pulled into the task's home on the workspace volume
 (seat_calls ``pull_matter``); this lays them out as the kind reads them, one
 ``manifest.json`` (paths relative to its folder):
 
@@ -17,7 +17,7 @@ The matter's files are pulled into the job's home on the workspace volume
   kind asks for each one it needs (``page_image``, chron_pages.py: the sort reads a file's
   first pages, the reading and the checks the pages of records and bills),
   rendered then, once, as a grayscale JPEG at RENDER_DPI, and kept under the
-  job's home. Every write first leaves SPARE_BYTES free on the volume (a page's
+  task's home. Every write first leaves SPARE_BYTES free on the volume (a page's
   picture counted at IMAGE_ESTIMATE); a full volume raises NoSpace, which ends
   the sitting held ``no_space`` and never lists a file as unread.
 - A loose image file (.jpg, .jpeg, .png): one page with no text layer, its
@@ -32,8 +32,8 @@ The matter's files are pulled into the job's home on the workspace volume
   what is not kept is counted by kind in ``skipped_attachments``, and an
   attachment that could not be read is listed unread.
 - A Word file (.docx): in ``documents``, beside the records and not among
-  them (a file of the records has pages), its text in ``text``; a .doc or
-  .rtf is listed unread (``word_format_not_read``).
+  them (a file of the records has pages), its text in ``text``; a real .doc
+  or .rtf is listed unread (``word_format_not_read``).
 - Every file is listed under a name no other file has: a second file of one
   name gets " (2)" before its extension (the kind keys pages by name).
 - The same bytes twice (an attachment forwarded in a thread, a PDF also saved
@@ -49,7 +49,7 @@ Nothing holds a matter in memory: one file is read at a time, a PDF's text is
 written by ``pdftotext`` to disk and split page by page from there, a file is
 hashed in pieces. The tools are the poppler programs the workspace image
 already carries (ops-machine/Dockerfile ``poppler-utils``), and for cutting pages
-the PDF library the jobs environment carries (``cut_pdf``): poppler's
+the PDF library the tasks environment carries (``cut_pdf``): poppler's
 ``pdfseparate`` copies every resource a page's dictionary names into that
 page, so on a scanned set whose pages share one resource dictionary each page
 cut weighed nearly the whole file, and ``pdfunite`` kept every copy (a real
@@ -70,7 +70,7 @@ from collections.abc import Callable, Iterable, Iterator, Sequence
 from pathlib import Path
 from typing import Any, Protocol
 
-from records_contract import exhibits as EX
+from records_contract import case_words, exhibits as EX
 from document_deliverables.support import page_reading as PR
 
 MANIFEST = "manifest.json"
@@ -81,7 +81,7 @@ IMAGES = (".jpg", ".jpeg", ".png")
 WORD = ".docx"
 OLD_WORD = (".doc", ".rtf")
 EMAILS = (".msg", ".eml")
-#: The old route's floor for an attached image (jobs/stages/msg.py ``IMAGE_MIN``).
+#: The old route's floor for an attached image (tasks/stages/msg.py ``IMAGE_MIN``).
 IMAGE_MIN = 50_000
 #: Fewer letters and digits than this on a page and it is read from its image (the one rule,
 #: document_deliverables.support.page_reading, which also reads a page from its image, its layer kept, when its ink lies outside its text).
@@ -146,7 +146,7 @@ UNRENDERABLE = "page_unrenderable"
 class ReadRefused(ToolFailed, ValueError):
     """A file the Doorway cannot make as asked (``code``): the step is told and names the page. A ValueError
     too, so the runner hands it to the step as a refused read, never as its own failure (which set the whole
-    job aside, review 2026-12-07)."""
+    task aside, review 2026-12-07)."""
 
     def __init__(self, code: str, why: str) -> None:
         super().__init__(f"{code}: {why}")
@@ -316,7 +316,7 @@ def cut_pdf(pieces: Sequence[Piece], dest: Path, *, prune: bool = True) -> None:
 
     NoSpace when the volume fills mid-write; every other failure (the PDF library absent, a file cut short
     or not a PDF at all) is CutRefused ``cut_unreadable`` naming the piece's pages, a refused read the step
-    names them for, never a failure of the job (review, 2026-12-07: a plain ToolFailed set the job aside).
+    names them for, never a failure of the task (review, 2026-12-07: a plain ToolFailed set the task aside).
 
     ``prune`` (``_insert``): each page carries what it draws and its drawing as the source has it; False is
     the path before 2026-12-09, kept only for tests/test_pdf_prune.py to compare."""
@@ -335,7 +335,7 @@ def cut_pdf(pieces: Sequence[Piece], dest: Path, *, prune: bool = True) -> None:
     except (CutRefused, NoSpace):
         dest.unlink(missing_ok=True)
         raise
-    except Exception as exc:  # the PDF library raises many types: every one is the cut's, never the job's
+    except Exception as exc:  # the PDF library raises many types: every one is the cut's, never the task's
         dest.unlink(missing_ok=True)
         if _full(exc):
             raise NoSpace("a cut could not be written") from exc
@@ -362,7 +362,7 @@ def _insert(pymupdf: Any, out: Any, piece: Piece, *, prune: bool = True) -> None
                 graft = out.Graftmaps.pop(source._graft_id, None)  # the graft map insert_pdf kept (final=False)
                 if graft is not None:
                     pdf_prune.carry_layers(pymupdf, out, source, graft)
-    except Exception as exc:  # the PDF library raises many types: every one is this piece's, never the job's
+    except Exception as exc:  # the PDF library raises many types: every one is this piece's, never the task's
         if _full(exc):
             raise NoSpace("a cut could not be written") from exc
         raise CutRefused(UNREADABLE, f"{named([piece])} could not be cut ({type(exc).__name__})") from exc
@@ -459,15 +459,15 @@ def _link(source: Path, target: Path) -> None:
 
 def _pdf_head() -> Any:
     """The one rule for a PDF by its bytes: the task runner's ``tasks/matter/pdf_head.py``, read by its path."""
-    from document_deliverables.support.exhibit_check import jobs_module
+    from document_deliverables.support.exhibit_check import tasks_module
 
-    return jobs_module("matter/pdf_head.py")
+    return tasks_module("matter/pdf_head.py")
 
 
 def pdf_pages(path: Path) -> int | None:
     """A PDF's pages, whatever the file is named."""
     try:
-        from pypdf import PdfReader  # pyright: ignore[reportMissingImports] - the jobs venv has it; CI may not
+        from pypdf import PdfReader  # pyright: ignore[reportMissingImports] - the tasks venv has it; CI may not
     except ImportError:
         found = len(_PAGE_OBJECT.findall(path.read_bytes()))
         return found or None
@@ -482,19 +482,21 @@ def is_pdf(path: Path) -> bool:
     return bool(_pdf_head().is_pdf(path))
 
 
-def ending(path: Path, known: Iterable[str]) -> str:
-    """A known ending as it is, else ``.pdf`` when the bytes are a PDF's (``pdf_head.ending``)."""
-    return str(_pdf_head().ending(path, frozenset(known)))
+def ending(path: Path, known: frozenset[str]) -> str:
+    """A known ending as it is, else ``.pdf`` when the bytes are a PDF's (``pdf_head.ending``), ``.docx`` when they are
+    a .docx's."""
+    ext = str(_pdf_head().ending(path, frozenset(known)))
+    return WORD if ext not in known and case_words.is_docx(path) else ext
 
 
 #: The endings the layout routes by their name: a PDF, a picture, a Word file, an email. Any other ending, or none,
-#: is a PDF when its bytes are one.
+#: is a PDF or a .docx when its bytes are one.
 KNOWN = frozenset({PDF, *IMAGES, WORD, *OLD_WORD, *EMAILS})
 
 
 def attachment_kind(name: str, size: int) -> str:
     """What an email's attachment is to the records: ``pdf`` and ``image`` are laid out; an image under the
-    old route's floor (jobs/stages/msg.py ``IMAGE_MIN``: inline logos and signature glyphs) is
+    old route's floor (tasks/stages/msg.py ``IMAGE_MIN``: inline logos and signature glyphs) is
     ``skipped-tiny``; any other kind is ``skipped-<ext>``. Every PDF is kept, however small: a one-page
     record can be. Decided here and not imported, so a run does not decide differently by what its venv holds."""
     ext = Path(name).suffix.lower()
@@ -508,7 +510,7 @@ def attachment_kind(name: str, size: int) -> str:
 def email_attachments(path: Path) -> list[tuple[str, bytes | None, str | None]]:
     """(name, bytes or None, error or None) of each attachment of a saved email, one email in memory."""
     if path.suffix.lower() == ".eml":
-        from document_deliverables.support.rehearse_job import _attachments_eml
+        from document_deliverables.support.rehearse_task import _attachments_eml
 
         return [(n, d, None) for n, d in _attachments_eml(path)]
     from smokeball_connector.msg_read import open_msg  # pyright: ignore[reportMissingImports] - the connector
@@ -610,12 +612,12 @@ class _Layout:
         return pages
 
     def word(self, path: Path, name: str, file_id: str) -> None:
-        if path.suffix.lower() in OLD_WORD:
+        if path.suffix.lower() in OLD_WORD and not case_words.is_docx(path):  # a .docx is often named .doc
             self.unread_file(name, file_id, WORD_NOT_READ)
             return
         try:
-            # The task runner's own Word reader (tasks/matter/word.py, the chronology lanes' form), in the jobs
-            # venv the driver runs in: one reader of a Word file for every lane.
+            # The task runner's own Word reader (tasks/matter/word.py, the chronology kinds' form), in the tasks
+            # venv the driver runs in: one reader of a Word file for every kind of work.
             from tasks.matter.word import record_docx_text  # pyright: ignore[reportMissingImports] - the task runner
 
             text = record_docx_text(path)
@@ -684,7 +686,7 @@ def lay_out(
     """``out/manifest.json`` for the files in ``matter``; answers the counts (files, pages, image pages, unread).
 
     ``not_pulled``: the files the pull could not fetch, ``{"name", "why"}`` (seat_calls ``pull_matter``),
-    listed unread under the pull's code. ``own``: the file ids of the job's own earlier delivery (an update's
+    listed unread under the pull's code. ``own``: the file ids of the task's own earlier delivery (an update's
     chronology folder), listed by name under ``own_delivery``: neither records nor files not read. A file named
     like an exhibit (``Exhibit N - ...``) is listed there too, on every run.
     """

@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any
 
 from tasks.wording_rules_store import LEARNED_HEADING, name_key as _fold
-from operator_connector_sdk.library import pick, voice  # pyright: ignore[reportMissingImports] - the jobs venv's
+from operator_connector_sdk.library import pick, voice  # pyright: ignore[reportMissingImports] - the tasks venv's
 from workspace_broker.knowledge_for import people_of
 
 from document_deliverables.plumbing import LIBRARY, REQUEST_DIR, RULES, Row, Seat, later, ops
@@ -94,8 +94,7 @@ def _standard(got: dict[str, Any], whose: Whose, named: Any, kind: str) -> tuple
     sets = {e["set_type"] for e in held if e["role"] == "examples"}
     own = any(e["attorney"] and e["role"] == "examples" for e in held)  # beside it, one of no kind of set never stands
     theirs = [e for e in got["files"] if e["attorney"] == key]
-    finished = [e for e in theirs if e["role"] == "examples" and not sets & {e["set_type"], None}]
-    done = [e for e in finished if e["set_type"] or not own]
+    done = [e for e in theirs if e["role"] == "examples" and not sets & {st := e["set_type"], None} and (st or not own)]
     done += [e for e in theirs if e["role"] == "base" and not held]
     found = [{**e, "standard_of": named} for e in done]
     line = f"FIRM STANDARD of {', '.join(dict.fromkeys(_words(e['set_type'] or kind) for e in found))}: from {named}'s"

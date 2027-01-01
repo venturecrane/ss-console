@@ -100,6 +100,7 @@ from shared import (
     matter_gate,
     msgraph_broker,
     output_checklist,
+    plugin_loops,
     policy_profile,
     provenance,
     reply_could_not,
@@ -223,8 +224,8 @@ def _reply_guard_key(
     turn: its binding in THIS session, so the guard lives exactly as long as the
     turn it protects (binding.py: "``RepliedOnce`` is only the in-turn guard").
     Never the bound email's id: an ack or failure reply to the request email
-    must not suppress the job's delivery, and the broker's durable claim already
-    keeps a bound reply to one per job, attempt and outcome."""
+    must not suppress the task's delivery, and the broker's durable claim already
+    keeps a bound reply to one per task, attempt and outcome."""
     if bound is None:
         return origin.message_id
     request = "&".join(f"{k}={v}" for k, v in bound.request)
@@ -253,7 +254,6 @@ def _commit_reply(reply_key: str, origin: inbound.InboundOrigin) -> None:
 # release is ON is a live per-call/per-pass question (send_policy), so the
 # sweeper thread starts unconditionally and no-ops while release is unauthored.
 _HELD_STORE: held_store.HeldReplyStore | None = None
-_SWEEPER: Any | None = None
 
 
 def _msgraph_reply_html(text: str, html: str) -> str:
@@ -297,7 +297,7 @@ def _send_msgraph_reply(
     matter_ref: str | None = None,
     to: str | None = None,
     attachments: list[dict[str, str]] | None = None,
-    for_job: dict[str, str] | None = None,
+    for_task: dict[str, str] | None = None,
     asker_only: bool = False,
     dispatch_ref: str = "",
 ) -> str:
@@ -374,9 +374,9 @@ def _send_msgraph_reply(
             # exactly the call it made before device senders existed.
             **({"to": to} if to else {}),
             **({"attachments": attachments} if attachments else {}),
-            # Only an SMD review release of a job's reply (2026-11-06): the
-            # broker records it as that job's bound reply, with the send.
-            **({"for_job": for_job} if for_job else {}),
+            # Only an SMD review release of a task's reply (2026-11-06): the
+            # broker records it as that task's bound reply, with the send.
+            **({"for_task": for_task} if for_task else {}),
             **({"asker_only": True} if asker_only else {}),
             **({"dispatch_ref": dispatch_ref} if dispatch_ref else {}),
             # The participant fence: a reply's anchor is the email it answers,
@@ -538,12 +538,12 @@ def _held(reason: str, origin: inbound.InboundOrigin, **extra: Any) -> None:
     # reads and NEVER into the row, which records rule names only.
     detail = extra.pop("_detail", "")
     recipient, device = _reply_recipient(origin)
-    # ss-console 2026-10-20 (A&P): a job's wake turn whose reply is held
-    # names the job, so the daemon's reply watch can page on the hold itself
+    # ss-console 2026-10-20 (A&P): a task's wake turn whose reply is held
+    # names the task, so the daemon's reply watch can page on the hold itself
     # instead of twenty minutes later on the absence of a send. The session id
     # alone is hermes' own and cannot be traced back to the wake.
     wake = binding.TURN_SOURCES.wake_task(_current_session_id())
-    task = {"wake_kind": wake[0], "wake_job_id": wake[1]} if wake else {}
+    task = {"wake_kind": wake[0], "wake_task_id": wake[1]} if wake else {}
     _emit_reply_event(
         action_type="REPLY_HELD",
         metadata={
@@ -582,7 +582,7 @@ def _held(reason: str, origin: inbound.InboundOrigin, **extra: Any) -> None:
 # the transport's own error text stays in the audit row, never in the model's
 # context or the monitoring tags.
 _SEND_FAILED_REASON = "send_failed"
-# A job's bound reply the broker refused for its words (fixed_wording).
+# A task's bound reply the broker refused for its words (fixed_wording).
 _FIXED_WORDING_REASON = "fixed_wording"
 
 
@@ -592,14 +592,14 @@ _send_failed = reply_confirm.send_failed
 _UNCONFIRMED = reply_confirm.Unconfirmed()
 
 
-#: The bound kinds whose reply delivers a job's work to the firm, and so meets
-#: ``system_vocabulary`` (output_checklist): every job kind but an SMD note,
+#: The bound kinds whose reply delivers a task's work to the firm, and so meets
+#: ``system_vocabulary`` (output_checklist): every task kind but an SMD note,
 #: whose words SMD approved and the broker recorded verbatim.
-_TASK_REPLY_KINDS = binding.TASK_KINDS - {"note_job"}
+_TASK_REPLY_KINDS = binding.TASK_KINDS - {"note_task"}
 
 
 def _is_job_reply(bound: binding.Binding | None) -> bool:
-    """A bound reply on a job's completion wake (2026-11-03: a delivered brief's
+    """A bound reply on a task's completion wake (2026-11-03: a delivered brief's
     reply told the attorney "The job searched his reports")."""
     return bound is not None and bound.as_request().get("kind") in _TASK_REPLY_KINDS
 
@@ -863,7 +863,7 @@ def on_post_tool_call(**kwargs: Any) -> None:
 
 
 def on_pre_tool_call(**kwargs: Any) -> dict[str, Any] | None:
-    """Block every send in a job's completion wake (binding.py). The bound reply
+    """Block every send in a task's completion wake (binding.py). The bound reply
     is that turn's only channel (for a scheduled litigation run, a bound NEW
     message the broker addresses). Exception-safe."""
     # Core drops session_id on this fire site (overlay #141); resolve it the
@@ -888,8 +888,8 @@ def on_pre_tool_call(**kwargs: Any) -> dict[str, Any] | None:
 
 
 def on_pre_llm_call(**kwargs: Any) -> dict | None:
-    """Note a job's completion wake (binding.py), so only such a turn, or a
-    scheduled one, may bind a reply, and a job's wake only to its own job.
+    """Note a task's completion wake (binding.py), so only such a turn, or a
+    scheduled one, may bind a reply, and a task's wake only to its own task.
 
     On a turn an email opened on a Graph seat, inject what this mailbox already
     sent in that email's thread (``shared.thread_recent``, 2026-11-23), so the
@@ -1249,11 +1249,11 @@ def _review_one(row: dict[str, Any]) -> None:
             session_id=session_id,
             to=str(row.get("to") or "") if row.get("redirect") else None,
             attachments=matter_file_reply.Prepared.descriptors(first) if first else None,
-            # The job this release IS the reply of (``approve --job``): the
-            # broker records it as that job's reply, atomically with the send,
+            # The task this release IS the reply of (``approve --job``): the
+            # broker records it as that task's reply, atomically with the send,
             # so a later rewake or a second row cannot send a second completion
             # (A&P, 2026-11-06).
-            for_job=matter_file_review.row_task(row),
+            for_task=matter_file_review.row_task(row),
             # A records reply goes to the person who asked alone, every part
             # (review item 3, 2026-12-09).
             asker_only=True,
@@ -1298,7 +1298,7 @@ def _relay_draft(**kwargs: Any) -> None:
 
     1. the call guard: a draft tool's call, its ids bound, the draft confirmed;
     2. the live config and the email this call answers;
-    3. a duplicate reply, or a drafting job's code-sent reply;
+    3. a duplicate reply, or a drafting task's code-sent reply;
     4. the roster, the device redirect and the recipient lock;
     5. the body, the facts of a records reply and the content floor;
     6. the spec checklist, the advertising gate and an empty body;
@@ -1689,10 +1689,10 @@ def _relay_transmit(
             **({"shared": True} if shared_people else {}),
         )
     except relay.FixedWordingRefused as exc:
-        # A job's reply in words other than its fixed wording, held or
+        # A task's reply in words other than its fixed wording, held or
         # delivered: the broker sent nothing and quotes the exact text. A
         # hold the model redrafts from, never a transport failure to
-        # escalate (2026-10-24). The REPLY_HELD row names the wake's job, so
+        # escalate (2026-10-24). The REPLY_HELD row names the wake's task, so
         # SMD is paged only if no reply follows within the reply watch's grace.
         _held(_FIXED_WORDING_REASON, origin, _detail=str(exc), _matter_ref=cited_matter_ref)
         return _RELAY_DECIDED
@@ -1707,7 +1707,7 @@ def _relay_transmit(
             _commit_reply(reply_key, origin)
             _ACT_BODIES.note(session_id, wire_text, wire_html)
             # Asked about later by its own nonce: if the broker sent it, it is counted as sent (reply_confirm).
-            # A send with no nonce of its own (a bound job reply, AgentMail) is never confirmed by a guess.
+            # A send with no nonce of its own (a bound task reply, AgentMail) is never confirmed by a guess.
             _UNCONFIRMED.mark(dispatch_ref)
         _send_failed(
             why,
@@ -1897,21 +1897,24 @@ def _start_held_release() -> None:
     and dropped) rather than failing registration — a broken release path must
     never take the reply channel down with it.
     """
-    global _HELD_STORE, _SWEEPER
+    global _HELD_STORE
 
-    # A second register keeps the sweeper already running (it reads this
-    # module's state): two sweeper threads passed over every row together, and
-    # one expiry wrote two REPLY_HELD rows 1 ms apart (2026-12-02).
-    running = _SWEEPER is not None and _SWEEPER.is_alive()
+    # A second register, a gateway start's forced reload included, starts no
+    # second sweeper (``shared.plugin_loops``): two passed over every row
+    # together, and one expiry wrote two REPLY_HELD rows 1 ms apart (2026-12-02).
+    running = plugin_loops.running(sweeper.THREAD_NAME)
     _HELD_STORE = None
     try:
         store = held_store.HeldReplyStore(
             os.environ.get("SMD_HELD_REPLY_DB_PATH") or held_store.DEFAULT_HELD_DB_PATH
         )
-        interrupted: list[int | str] = [*store.fail_interrupted_on_boot()]
-        # Before any sweeper runs no pass holds a claim, so a claimed review row
-        # is a death between its claim and its new status: failed, paged, unsent.
-        interrupted += [] if running else matter_file_review.fail_claimed_on_boot()
+        # Before any sweeper runs no pass is sending or holds a claim, so a row in
+        # that state is a death in the middle of it: failed, paged, unsent. While
+        # one runs it may be that pass's own.
+        interrupted: list[int | str] = []
+        if not running:
+            interrupted += store.fail_interrupted_on_boot()
+            interrupted += matter_file_review.fail_claimed_on_boot()
         _HELD_STORE = store
     except Exception as exc:  # noqa: BLE001
         logger.warning(
@@ -1930,10 +1933,8 @@ def _start_held_release() -> None:
         )
         _notify_hold(reason="hold_interrupted", pending=len(interrupted))
 
-    if running:
-        return
     try:
-        _SWEEPER = sweeper.start_sweeper_thread(sweep=_sweep_once)
+        sweeper.start_sweeper_thread(sweep=_sweep_once)
     except Exception as exc:  # noqa: BLE001
         logger.warning("hermes-smd-reply: held-reply sweeper failed to start (%s)", exc)
 
@@ -1947,7 +1948,7 @@ _ACT_BODIES = act_delivery.TransmittedBodies()
 _UNSET: Any = object()
 
 
-# A drafting job's reply, sent by the seat in the broker's words (task_reply).
+# A drafting task's reply, sent by the seat in the broker's words (task_reply).
 _JOB_REPLIES = task_reply.TaskReplies()
 
 
@@ -1968,7 +1969,7 @@ def _task_reply_sent(session_id: str, out: task_reply.Outcome, text: str, sent_i
             "in_reply_to": out.graph_message_id,
             "sent_message_id": sent_id,
             "body_digest": inbound.content_digest(text),
-            "seat_delivered_task": out.job_id,
+            "seat_delivered_task": out.task_id,
         },
         session_id=session_id,
     )
@@ -1982,24 +1983,24 @@ def _task_reply_failed(session_id: str, kind: str, out: task_reply.Outcome) -> N
             "adapter": _ADAPTER_MSGRAPH,
             "message_id": out.graph_message_id,
             "wake_kind": kind,
-            "wake_job_id": out.job_id,
+            "wake_task_id": out.task_id,
         },
         session_id=session_id,
     )
-    logger.error("hermes-smd-reply: %s %s reply was not sent: %s", kind, out.job_id, out.why)
+    logger.error("hermes-smd-reply: %s %s reply was not sent: %s", kind, out.task_id, out.why)
     try:
         import sentry_sdk
 
         with sentry_sdk.new_scope() as scope:
             scope.set_tag("reason", task_reply.UNDELIVERED)
-            scope.set_tag("job_id", out.job_id)
+            scope.set_tag("task_id", out.task_id)
             sentry_sdk.capture_message(task_reply.UNDELIVERED, level="error")
     except Exception as exc:  # noqa: BLE001 - monitoring must never break the hook
-        logger.debug("hermes-smd-reply: job reply page skipped (%s)", exc)
+        logger.debug("hermes-smd-reply: task reply page skipped (%s)", exc)
 
 
 def _deliver_job_reply(session_id: str) -> str:
-    """Send a code-sent job's reply in the broker's words, once per job, on a
+    """Send a code-sent task's reply in the broker's words, once per task, on a
     Graph seat (the only one with a bound reply). ``none`` when this turn owes
     none. Never raises."""
     sources = binding.TURN_SOURCES
@@ -2030,7 +2031,7 @@ def _deliver_job_reply(session_id: str) -> str:
         _JOB_REPLIES.settle(turn, out.word)
         return out.word
     except Exception as exc:  # noqa: BLE001 - never raises out of a hook
-        logger.error("hermes-smd-reply: job reply delivery failed", exc_info=True)
+        logger.error("hermes-smd-reply: task reply delivery failed", exc_info=True)
         _JOB_REPLIES.settle(turn, "failed")
         why = f"the seat's delivery raised {type(exc).__name__}"
         _task_reply_failed(session_id, wake[0], task_reply.Outcome("failed", wake[1], why=why))
@@ -2192,7 +2193,7 @@ def _text_reply_lost(session_id: str, origin: Any, attempted: bool, status: dict
 def _end_of_turn_text(
     session_id: str, response: Any, origin: Any, attempted: bool, pending: Any
 ) -> None:
-    """Worker: ``post_llm_call``'s work: a drafting job's reply, an owed act
+    """Worker: ``post_llm_call``'s work: a drafting task's reply, an owed act
     line, else the text reply."""
     if _deliver_job_reply(session_id) != "none":
         return
@@ -2265,7 +2266,7 @@ def _send_held_line(session_id: str, origin: Any) -> str:
 def _end_of_turn_settle(
     session_id: str, origin: Any, attempted: bool, pending: Any, status: dict
 ) -> None:
-    """Worker: ``on_session_end``'s work: a drafting job's reply; an owed act
+    """Worker: ``on_session_end``'s work: a drafting task's reply; an owed act
     line; with none owed, a rostered email whose text never arrived is made loud."""
     if _deliver_job_reply(session_id) != "none":
         return

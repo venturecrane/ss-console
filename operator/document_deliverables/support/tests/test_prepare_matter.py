@@ -7,6 +7,7 @@ dict of answers, the model a client answering in the SDK's shape with nonzero us
 from __future__ import annotations
 
 import hashlib
+import io
 import json
 from email.message import EmailMessage
 from pathlib import Path
@@ -149,7 +150,9 @@ def _eml(sender: str, to: str, *attachments: tuple[str, bytes]) -> bytes:
     return bytes(msg)
 
 
-def _row(tmp: Path, files: dict[str, bytes], row_id: str = "row1", lane: str = "drafting", cap: float = 10.0) -> Path:
+def _row(
+    tmp: Path, files: dict[str, bytes], row_id: str = "row1", work_kind: str = "drafting", cap: float = 10.0
+) -> Path:
     home = tmp / "workrunner" / row_id
     matter = home / "inputs" / "matter"
     matter.mkdir(parents=True, exist_ok=True)
@@ -160,9 +163,9 @@ def _row(tmp: Path, files: dict[str, bytes], row_id: str = "row1", lane: str = "
     return home
 
 
-def _go(home: Path, client: FakeClient, seat: Any = None, lane: str = "drafting", cap: float = 10.0,
+def _go(home: Path, client: FakeClient, seat: Any = None, work_kind: str = "drafting", cap: float = 10.0,
         deadline: float | None = None) -> dict[str, Any]:  # fmt: skip
-    row = {"id": home.name, "matter_id": "m-1", "envelope": {"lane": lane}}
+    row = {"id": home.name, "matter_id": "m-1", "envelope": {"work_kind": work_kind}}
     return PM.prepare(home, home / "inputs" / "matter", seat if seat is not None else Seat(RECORD, PRIVILEGE),
                       row, cap, client=client, tools=FakeTools(), render=lambda _p, _n, _name: B64,
                       deadline=deadline)  # fmt: skip
@@ -236,9 +239,9 @@ def test_over_the_ceiling_nothing_is_paid_and_every_unread_page_is_listed_for_th
 def test_a_chronology_over_its_ceiling_or_its_page_allowance_ends_before_any_spend(tmp_path: Path) -> None:
     over = _row(tmp_path, {"f1 Scan.pdf": fake_pdf(*[""] * 40)})
     client = FakeClient()
-    assert _go(over, client, lane="medchron", cap=0.02)["code"] == PM.OVER and client.calls == []
+    assert _go(over, client, work_kind="medchron", cap=0.02)["code"] == PM.OVER and client.calls == []
     short = _row(tmp_path, {"f1 Scan.pdf": fake_pdf("", "")}, "row2")
-    end = _go(short, client, Seat(RECORD, PRIVILEGE, pages_left=1), lane="medchron")
+    end = _go(short, client, Seat(RECORD, PRIVILEGE, pages_left=1), work_kind="medchron")
     assert end == {"state": "failed", "marker": "needs_smd:waiting_allowance", "spent_usd": 0, "code": PM.WAITING}
     assert client.calls == [] and not (short / "prepared" / "READY").exists()
 
@@ -296,6 +299,27 @@ def test_with_no_privilege_settings_every_saved_email_is_walled(tmp_path: Path) 
     assert json.loads((home / "prepared" / "record.json").read_text())["claim_number"] is None
 
 
+@pytest.mark.parametrize(
+    ("error", "said_as"), [("DemandConfigError", ["unread"]), ("missing", ["missing"]), (None, [])]
+)
+def test_smd_is_told_when_the_privilege_settings_are_missing_or_do_not_load(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, error: str | None, said_as: list[str]
+) -> None:
+    """Settings missing or unread hold out every saved email, so SMD is told which; settings that read say nothing."""
+
+    class Answered(Seat):
+        def __call__(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
+            got = super().__call__(op, args)
+            return {**got, "privilege_error": error} if op == "matter_record" else got
+
+    said: list[str] = []
+    monkeypatch.setattr(PM, "smd_page", said.append)
+    home = _row(tmp_path, {"e1 Records.eml": _eml("clinic@clinic.example", "intake@firm.example")})
+    _go(home, FakeClient(), Answered(RECORD, None if error else PRIVILEGE))
+    assert bool(_file(home, "Records.eml").get("walled")) is bool(error)
+    assert said == [f"monitor {home.name} privilege_settings_{word}" for word in said_as]
+
+
 def test_record_json_carries_the_seats_record(tmp_path: Path) -> None:
     home = _row(tmp_path, {"f1 Notes.pdf": fake_pdf(PAGE)})
     _go(home, FakeClient())
@@ -313,6 +337,16 @@ def test_a_renamed_word_file_in_a_subfolder_is_copied_byte_for_byte(tmp_path: Pa
     copied = home / "prepared" / got["word"]
     assert copied.parent.name == "word" and hashlib.sha256(copied.read_bytes()).hexdigest() == got["sha256"]
     assert got["sha256"] == hashlib.sha256(data).hexdigest() and got["modified"]
+
+
+def test_a_word_file_named_as_an_old_one_is_read(tmp_path: Path) -> None:
+    docx = pytest.importorskip("docx", reason="the Word reader's library is the tasks venv's")
+    doc, out = docx.Document(), io.BytesIO()
+    doc.add_paragraph("Invented draft words.")
+    doc.save(out)
+    home = _row(tmp_path, {"Drafts/w9 Final Brief.doc": out.getvalue()})
+    _go(home, FakeClient())
+    assert not _file(home, "Final Brief.doc").get("not_read")
 
 
 @pytest.mark.parametrize("changed", [True, False])
@@ -395,7 +429,7 @@ def test_a_prepare_again_ends_on_one_line_row_tools_reads(tmp_path: Path, monkey
             if op == "handover_row":
                 return {
                     "ok": True,
-                    "row": {"id": args["owed_id"], "matter_id": "m-1", "envelope": {"lane": "drafting"}},
+                    "row": {"id": args["owed_id"], "matter_id": "m-1", "envelope": {"work_kind": "drafting"}},
                 }
             return inner(op, args)
 
@@ -408,7 +442,7 @@ def test_a_prepare_again_ends_on_one_line_row_tools_reads(tmp_path: Path, monkey
     assert PM.again(home, "hermes-invented", tmp_path) == "failed:workrunner_no_client_key"
 
 
-def test_the_seat_op_reads_the_record_and_the_privilege_settings_in_the_jobs_venv() -> None:
+def test_the_seat_op_reads_the_record_and_the_privilege_settings_in_the_tasks_venv() -> None:
     from document_deliverables.support.seat_matter_record import MatterRecordOps
 
     class Ops(MatterRecordOps):
@@ -492,7 +526,7 @@ def test_a_chronology_the_size_of_the_largest_measured_one_fits_its_cap(tmp_path
     sizes = (96, 78, 131, 140, 64)
     home = _row(tmp_path, {f"f{k} Records {k}.pdf": fake_pdf(*[""] * n) for k, n in enumerate(sizes)}, cap=usd)
     client = FakeClient()
-    end = _go(home, client, lane="medchron", cap=usd)
+    end = _go(home, client, work_kind="medchron", cap=usd)
     assert end["state"] == "ready" and len(_vision(client)) == sum(sizes) == 509
 
 
@@ -588,12 +622,12 @@ def test_a_read_on_demand_holds_the_rows_read_lock(tmp_path: Path) -> None:
 
 
 def test_a_chronology_with_a_page_unread_is_asked_again_then_fails(tmp_path: Path) -> None:
-    home = _row(tmp_path, {"f1 Records.pdf": fake_pdf("", "")}, lane="medchron")
+    home = _row(tmp_path, {"f1 Records.pdf": fake_pdf("", "")}, work_kind="medchron")
     client = FakeClient()
     client.refused = {c for c in (f"{PR._rid({'sha256': hashlib.sha256(fake_pdf('', '')).hexdigest()})}-p2",)}
-    first = _go(home, client, lane="medchron")
+    first = _go(home, client, work_kind="medchron")
     assert first["state"] == "continue" and not (home / "prepared" / "READY").exists()
-    second = _go(home, client, lane="medchron")
+    second = _go(home, client, work_kind="medchron")
     assert second == {**second, "state": "failed", "code": "pages_unread"}
     assert not (home / "prepared" / "READY").exists()
 
@@ -640,7 +674,7 @@ def test_the_same_page_twice_is_one_request(tmp_path: Path) -> None:
 def test_the_page_picture_is_named_by_the_rows_own_id_never_the_file(tmp_path: Path) -> None:
     names: list[str] = []
     home = _row(tmp_path, {"f1 Robin Example Records.pdf": fake_pdf("")})
-    row = {"id": home.name, "matter_id": "m-1", "envelope": {"lane": "drafting"}}
+    row = {"id": home.name, "matter_id": "m-1", "envelope": {"work_kind": "drafting"}}
     PM.prepare(home, home / "inputs" / "matter", Seat(RECORD, PRIVILEGE), row, 10.0, client=FakeClient(),
                tools=FakeTools(), render=lambda _p, _n, name: (names.append(name), B64)[1])  # fmt: skip
     assert names and all(n.startswith("p") and "Robin" not in n for n in names)
@@ -655,11 +689,11 @@ def test_a_second_row_on_the_matter_resumes_the_first_rows_batch_unpaid(tmp_path
     batches = type(client.messages.batches)
     status = {"now": "in_progress"}
     batches.retrieve = lambda self, bid: SimpleNamespace(id=bid, processing_status=status["now"])
-    first = _row(tmp_path, {"f1 Records.pdf": fake_pdf("", "")}, lane="medchron")
-    assert _go(first, client, lane="medchron", deadline=time.monotonic() + 0.3)["state"] == "continue"
+    first = _row(tmp_path, {"f1 Records.pdf": fake_pdf("", "")}, work_kind="medchron")
+    assert _go(first, client, work_kind="medchron", deadline=time.monotonic() + 0.3)["state"] == "continue"
     status["now"] = "ended"
-    second = _row(tmp_path, {"f1 Records.pdf": fake_pdf("", "")}, "row2", lane="medchron")
-    assert _go(second, client, lane="medchron")["state"] == "ready"
+    second = _row(tmp_path, {"f1 Records.pdf": fake_pdf("", "")}, "row2", work_kind="medchron")
+    assert _go(second, client, work_kind="medchron")["state"] == "ready"
     assert len(client.messages.batches.held) == 1 and _file(second, "Records.pdf")["no_text"] == []
 
 
@@ -718,6 +752,39 @@ def test_the_seat_reads_the_timezone_with_the_connectors_one_reader() -> None:
     from document_deliverables.support import seat_matter_record as SMR
 
     assert "authored_timezone()" in SMR.RECORD_SCRIPT and '"timezone": timezone' in SMR.RECORD_SCRIPT
+
+
+@pytest.mark.parametrize(
+    ("text", "privilege", "error"),
+    [
+        (None, None, "missing"),
+        ("firm: [", None, "DemandConfigError"),
+        ("firm: {slug: example, display_name: Example}\nattorneys: {}\n"
+         "privilege: {firm_domains: [firm.example], consumer_domains: [mail.example]}\n",
+         {"firm_domains": ["firm.example"], "consumer_domains": ["mail.example"]}, None),
+    ],
+)  # fmt: skip
+def test_the_seat_tells_settings_that_fail_from_none_set_and_needs_no_papers(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str],
+    text: str | None, privilege: Any, error: str | None,
+) -> None:  # fmt: skip
+    """The seat's own program, run here with its case system read replaced."""
+    import sys
+
+    from document_deliverables.support.seat_matter_record import RECORD_SCRIPT
+    from tasks import seat, workspace_take
+    from tasks.demand import facts
+
+    if text is not None:
+        (tmp_path / "demand-firm.yaml").write_text(text)
+    monkeypatch.setenv("TASKS_DEMAND_INPUTS", str(tmp_path))
+    monkeypatch.setattr(workspace_take, "daemon_env", lambda _b: None)
+    monkeypatch.setattr(seat, "open_seat", lambda _s: None)
+    monkeypatch.setattr(facts, "read", lambda _s, _m: {})
+    monkeypatch.setattr(sys, "argv", ["-c", "m-1", "matter_number"])
+    exec(compile(RECORD_SCRIPT, "record_script", "exec"), {})  # noqa: S102 - runs the constant the seat runs, never outside text
+    got = json.loads(capsys.readouterr().out.split("@@SEAT@@", 1)[1])
+    assert (got["privilege"], got["privilege_error"]) == (privilege, error)
 
 
 class RowSeat(Seat):
@@ -787,7 +854,7 @@ def test_an_unreadable_seat_at_the_paid_gate_waits_pays_nothing_and_closes_nothi
 
 
 def _hold(home: Path, how: str) -> Path:
-    """A person takes the row over, as bin/ops-monitor ``held_by_person`` reads it: an ops-handoff task naming it,
+    """A person takes the row over, as bin/ops-supervisor ``held_by_person`` reads it: an ops-handoff task naming it,
     or a seat folder in the workspace's work tree. Returns what to remove to lift the hold."""
     ops = home.parent.parent
     if how == "task":
@@ -803,7 +870,7 @@ def _hold(home: Path, how: str) -> Path:
 @pytest.mark.parametrize("how", ["task", "seat_folder"])
 def test_a_row_held_then_released_waits_then_carries_on(tmp_path: Path, monkeypatch: Any, how: str) -> None:
     """(b) A person holds the row: no paid reading on the firm's key, the run ends ``continue`` and is not
-    closed; with the hold lifted, the same row prepares in full. The monitor's own task is no hold."""
+    closed; with the hold lifted, the same row prepares in full. The Supervisor's own task is no hold."""
     monkeypatch.setenv("OPS_WORKSPACE_SLUG", "invented-workspace")
     home, client = _row(tmp_path, {"f1 Scan.pdf": fake_pdf("", "")}), FakeClient()
     monitor = tmp_path / "inbox" / f"task-monitor-20261215T215900-{home.name}.md"

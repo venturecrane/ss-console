@@ -1,17 +1,17 @@
-"""The negotiation watch's pieces of a lane sitting (lane_sitting.py ``LaneJob``, row in sitting_lanes.py).
+"""The negotiation watch's pieces of a kind's sitting (work_kind_sitting.py ``LaneJob``, row in sitting_work_kinds.py).
 
-One slot is one runner job of the kind ``negotiation_offers`` (packs/law_ca/negotiation/job.py):
+One slot is one runner task of the kind ``negotiation_offers`` (packs/law_ca/negotiation/task.py):
 
-- ``before_take``: the job's cap, the lower of the kind's and the envelope's own (the firm's per-job cap);
-- ``lay_out``, once: the seat's plan read (seat_negotiation ``negotiation_plan``) and kept in the job's home
+- ``before_take``: the task's cap, the lower of the kind's and the envelope's own (the firm's per-task cap);
+- ``lay_out``, once: the seat's plan read (seat_negotiation ``negotiation_plan``) and kept in the task's home
   (``negotiation-plan.json``, so a later sitting of the same slot never re-plans), and each planned
   document, and each earlier one of its matter, split into its messages and numbered by the seat's own code
-  (tasks/negotiation/messages.py, the one place this lane imports the task runner), as the seat will number
+  (tasks/negotiation/messages.py, the one place this kind imports the task runner), as the seat will number
   them when it decides, beside each matter's tabs as they stand: the doorway's ``documents`` read. A document
   the seat could not read (``unreadable``) is not laid out: it goes back to the writer as failed, with its code;
 - the doorway answers ``model_route`` (each read one direct model call where the workspace can make one,
   lane_sitting ``LaneJob.direct``) and keeps the kind's one effect, the staged record (``negotiation-staged.json``): each
-  document's file id and the sha256 read, each matter's lists, reader by reader, and the look's answers. Nothing is decided here;
+  document's file id and the sha256 read, each matter's lists, reader by reader, and the look's answers and cost. Nothing is decided here;
 - ``deliver``: the staged record sent to the seat writer (``negotiation_enter``: dry run, then both its
   digests confirmed) with the plan's ``seen``, the slot's cost and every planned document the seat could
   not read as failed; the writer fetches each document again, checks its sha256, decides by
@@ -32,7 +32,7 @@ from typing import Any
 
 from document_deliverables.runs.ports.errors import ReceiverError
 from document_deliverables.support import sitting
-from document_deliverables.support.lane_sitting import LaneSitting
+from document_deliverables.support.work_kind_sitting import WorkKindSitting
 from document_deliverables.support.seat_home import count_not_read, write_whole
 from document_deliverables.support.sitting_end import read_ending
 
@@ -41,7 +41,7 @@ ENVELOPE = "negotiation-envelope.json"
 PLAN = "negotiation-plan.json"
 STAGED = "negotiation-staged.json"
 DOCUMENTS = Path("inputs") / "documents"
-#: The kind's one effect (packs/law_ca/negotiation/job.py ``STAGE``).
+#: The kind's one effect (packs/law_ca/negotiation/task.py ``STAGE``).
 STAGE = "stage_record"
 
 
@@ -49,8 +49,8 @@ def kind_of(env: dict[str, Any]) -> str:
     return KIND
 
 
-def before_take(s: LaneSitting, cap_micros: int) -> str | None:
-    """The job's cap: the lower of the kind's (as the driver set it) and the firm's own per-job cap."""
+def before_take(s: WorkKindSitting, cap_micros: int) -> str | None:
+    """The task's cap: the lower of the kind's (as the driver set it) and the firm's own per-task cap."""
     own = s.env.get("per_job_cap_usd")
     if isinstance(own, (int, float)) and not isinstance(own, bool) and own > 0:
         s.cap_micros = min(s.cap_micros, int(own * 1_000_000))
@@ -68,6 +68,7 @@ def split(document: dict[str, Any], earlier: bool = False) -> dict[str, Any]:
         "name": str(document.get("name") or ""),
         "matter": str(document.get("matter_id") or ""),
         "sha256": str(document.get("sha256") or ""),
+        "saved": str(document.get("saved") or ""),
         "messages": len(ms),
         "earlier": earlier,
         "text": messages.render(ms),
@@ -96,21 +97,28 @@ def about_of(plan: dict[str, Any]) -> dict[str, Any]:
 
 
 def laid_out(plan: dict[str, Any]) -> dict[str, Any]:
-    """What the kind reads (packs/law_ca/negotiation/job.py ``documents_step``) from the seat's plan: the
+    """What the kind reads (packs/law_ca/negotiation/task.py ``documents_step``) from the seat's plan: the
     instructions the seat decides on and how many readers it asks for, what it knows, the new documents, and
-    their matters' earlier ones, newest first; and the other new emails to look at, already cut (none on a seat whose
-    release has no such look)."""
+    their matters' earlier ones, newest first; the other new emails to look at, already cut (none on a seat whose
+    release has no such look); and the earlier emails nobody ever looked at with the papers saved beside them (``back``:
+    each as an earlier document, ``look`` what is asked of an email, ``when`` the emails whose yes puts it in front of
+    the readers), and what the day's looks may still cost (neither on a seat of an earlier release)."""
     new = [split(d) for d in plan.get("documents") or [] if not d.get("unreadable")]
     earlier = [split(d, earlier=True) for d in plan.get("earlier") or [] if not d.get("unreadable")]
-    asked = {"asks": plan.get("asks"), "readers": plan.get("readers")}
-    return {**asked, "about": about_of(plan), "documents": [*new, *earlier], "emails": plan.get("emails") or []}
+    back = [
+        {**split(d, earlier=True), "when": d["when"], **({"look": d["look"]} if "look" in d else {})}
+        for d in plan.get("back") or []
+    ]
+    asked = {k: plan[k] for k in ("asks", "readers", "look_left_micros") if k in plan}
+    emails = plan.get("emails") or []
+    return {**asked, "about": about_of(plan), "documents": [*new, *earlier], "emails": emails, "back": back}
 
 
-def lay_out(s: LaneSitting) -> str | None:
+def lay_out(s: WorkKindSitting) -> str | None:
     """The plan read once and kept, and the readers' documents written from it."""
     kept = s.home / PLAN
     if not kept.is_file():
-        got = s.seat("negotiation_plan", {"job": s.job_id})
+        got = s.seat("negotiation_plan", {"task": s.task_id})
         if not got.get("ok"):
             return read_ending("plan", got.get("error") or "refused")
         write_whole(kept, json.dumps(got))
@@ -122,24 +130,24 @@ def lay_out(s: LaneSitting) -> str | None:
     return None
 
 
-def inputs_of(s: LaneSitting) -> dict[str, Any]:
-    return {"job": s.job_id}
+def inputs_of(s: WorkKindSitting) -> dict[str, Any]:
+    return {"job": s.task_id}
 
 
 class NegotiationDoorway:
     """The slot's documents for the kind, and its one effect kept: the staged record. Nothing reaches the
-    seat from here; the lane's delivery sends the record."""
+    seat from here; the kind's delivery sends the record."""
 
-    def __init__(self, s: LaneSitting) -> None:
-        self.home, self.job_id = s.home, s.job_id
+    def __init__(self, s: WorkKindSitting) -> None:
+        self.home, self.task_id = s.home, s.task_id
         #: ``model_route``: whether the reads are direct model calls here (lane_sitting ``LaneJob.direct``).
         self.route = dict(s.route)
 
     def read(self, target: str, query: dict[str, Any]) -> Any:
         if target == "model_route":
-            return dict(self.route)  # about this workspace, not the job
-        if target != "documents" or query.get("job") != self.job_id:
-            raise KeyError(f"no read {target!r} for this job")
+            return dict(self.route)  # about this workspace, not the task
+        if target != "documents" or query.get("job") != self.task_id:
+            raise KeyError(f"no read {target!r} for this task")
         return {"path": str(self.home / DOCUMENTS)}
 
     def _held(self) -> dict[str, Any] | None:
@@ -147,7 +155,7 @@ class NegotiationDoorway:
         return json.loads(path.read_text(encoding="utf-8")) if path.is_file() else None
 
     def perform(self, idem_key: str, verb: str, target: str, payload: dict[str, Any]) -> dict[str, Any]:
-        if verb != STAGE or payload.get("job") != self.job_id:
+        if verb != STAGE or payload.get("job") != self.task_id:
             raise ReceiverError(f"the negotiation watch stages only its own record ({verb})")
         write_whole(self.home / STAGED, json.dumps({"idem_key": idem_key, "record": payload}))
         return {"staged": STAGED}
@@ -163,11 +171,11 @@ class NegotiationDoorway:
         return dict(held["record"])
 
 
-def doorway(s: LaneSitting) -> NegotiationDoorway:
+def doorway(s: WorkKindSitting) -> NegotiationDoorway:
     return NegotiationDoorway(s)
 
 
-def deliver(s: LaneSitting) -> str:
+def deliver(s: WorkKindSitting) -> str:
     """The staged record sent to the seat writer once: dry run, then the digest confirmed; a lost answer is
     asked again with the same digest, which the seat finds already entered."""
     held = NegotiationDoorway(s)._held()
@@ -181,7 +189,7 @@ def deliver(s: LaneSitting) -> str:
     ]
     record = {**held["record"], "seen": plan.get("seen"), "cents": s.cents()}
     record["documents"] = [*held["record"]["documents"], *failed]
-    ask = {"job": s.job_id, "record": record}
+    ask = {"task": s.task_id, "record": record}
     dry = s.seat("negotiation_enter", {**ask, "confirm": None})
     if dry.get("error") == "already_delivered":
         return "delivered"
@@ -198,13 +206,13 @@ def deliver(s: LaneSitting) -> str:
     return "delivered" if live.get("ok") else f"deliver_{live.get('error')}"
 
 
-def _changed(s: LaneSitting) -> str:
+def _changed(s: WorkKindSitting) -> str:
     """A document or a tab moved since the plan was read, before anything was written: the slot ends failed
     with its code (the cost recorded) and the next slot plans again from the matter as it is then."""
     return sitting.after(s, "could_not_tab_changed")
 
 
-def done(s: LaneSitting) -> None:
+def done(s: WorkKindSitting) -> None:
     """What the slot laid out leaves the workspace: the documents' text, the plan and the staged record."""
     shutil.rmtree(s.home / "inputs", ignore_errors=True)
     (s.home / PLAN).unlink(missing_ok=True)

@@ -1,7 +1,7 @@
-"""A job's open question answered through the runner's own signal, and this workspace's switches as read.
+"""A task's open question answered through the runner's own signal, and this workspace's switches as read.
 
-``signal`` records an answer to the question a waiting job has open (document_deliverables/runs/core/signals.py ``answer``), applied
-at the runner's next tick: the firm's library holding what was asked for (seat_job.py ``answer_wait``).
+``signal`` records an answer to the question a waiting task has open (document_deliverables/runs/core/signals.py ``answer``), applied
+at the runner's next tick: the firm's library holding what was asked for (seat_task.py ``answer_wait``).
 ``workrunner_settings`` and ``workrunner_switch`` read this workspace's own
 ``workrunner`` entry in ops-machine/workspaces.json.
 """
@@ -37,7 +37,7 @@ def workrunner_switch(repo: Path, seat_app: str, name: str) -> bool:
 
 def signal(
     home: Path,
-    job_id: str,
+    task_id: str,
     open_wait: tuple[int, int, str, float],
     value: str,
     *,
@@ -45,13 +45,13 @@ def signal(
     state_dir: Path | None = None,
 ) -> None:
     """The open question answered through the runner's own signal; applied at its next tick."""
-    runner_job, wait_id, code, _ = open_wait
+    runner_task, wait_id, code, _ = open_wait
     st = store.Store((state_dir or home / "state") / "state.db")
     try:
         signals.receive(
             st,
-            job_id=runner_job,
-            idem_key=f"seat:{job_id}:{source}:{wait_id}",  # a repeat is recorded a duplicate by the runner
+            task_id=runner_task,
+            idem_key=f"seat:{task_id}:{source}:{wait_id}",  # a repeat is recorded a duplicate by the runner
             payload={"type": "answer", "code": code, "value": value, "wait": wait_id},
             now=SystemClock().now(),
         )

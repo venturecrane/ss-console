@@ -14,7 +14,7 @@ from tasks.drafting.forms import read_stage
 from tasks.drafting.outcome import DraftingFailed
 
 
-def _job(tmp: Path, drafted_by: str, on_disk: bool = True) -> tuple[Path, Path]:
+def _task(tmp: Path, drafted_by: str, on_disk: bool = True) -> tuple[Path, Path]:
     data = tmp / "data"
     data.mkdir()
     pdf = tmp / "form.pdf"
@@ -36,34 +36,34 @@ def _spy(monkeypatch: pytest.MonkeyPatch) -> list[tuple[Any, ...]]:
 
 
 def test_off_reads_nothing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    data, _ = _job(tmp_path, "operator")
+    data, _ = _task(tmp_path, "operator")
     calls = _spy(monkeypatch)
     got = read_stage.read_found(data, tmp_path, None, "m", by_operator=False, log=print)
     assert got == [] and calls == []
 
 
 def test_on_reads_each_operator_form_set_by_its_source(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    data, pdf = _job(tmp_path, "operator")
+    data, pdf = _task(tmp_path, "operator")
     calls = _spy(monkeypatch)
     assert read_stage.read_found(data, tmp_path, None, "m", by_operator=True, log=print) == [1]
     assert calls == [(pdf, 1)]
 
 
 def test_on_leaves_an_smd_form_set_alone(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    data, _ = _job(tmp_path, "smd")
+    data, _ = _task(tmp_path, "smd")
     calls = _spy(monkeypatch)
     assert read_stage.read_found(data, tmp_path, None, "m", by_operator=True, log=print) == [] and calls == []
 
 
 def _alone(tmp: Path) -> None:
-    """The text set is SMD's: the form is the job's only Operator set."""
+    """The text set is SMD's: the form is the task's only Operator set."""
     raw = json.loads((tmp / "served.json").read_text())
     raw["sets"][0]["drafted_by"] = "smd"
     (tmp / "served.json").write_text(json.dumps(raw))
 
 
 def test_a_missing_form_file_beside_a_text_set_is_held_for_smd(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    data, _ = _job(tmp_path, "operator", on_disk=False)
+    data, _ = _task(tmp_path, "operator", on_disk=False)
     calls = _spy(monkeypatch)
     assert read_stage.read_found(data, tmp_path, None, "m", by_operator=True, log=print) == [] and calls == []
     assert [s["drafted_by"] for s in json.loads((tmp_path / "served.json").read_text())["sets"]] == ["operator", "smd"]
@@ -74,7 +74,7 @@ def test_a_missing_form_file_beside_a_text_set_is_held_for_smd(tmp_path: Path, m
 def test_a_missing_form_file_with_nothing_else_to_draft_stops_form_incomplete(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    data, _ = _job(tmp_path, "operator", on_disk=False)
+    data, _ = _task(tmp_path, "operator", on_disk=False)
     _alone(tmp_path)
     _spy(monkeypatch)
     with pytest.raises(DraftingFailed, match="^form_incomplete: "):
@@ -96,7 +96,7 @@ def _unconfirmed(monkeypatch: pytest.MonkeyPatch) -> list[int]:
 def test_a_form_no_read_confirms_is_held_for_smd_and_the_text_sets_still_draft(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    data, _ = _job(tmp_path, "operator")
+    data, _ = _task(tmp_path, "operator")
     calls = _unconfirmed(monkeypatch)
     assert read_stage.read_found(data, tmp_path, None, "m", by_operator=True, log=print) == [] and calls == [1]
     sets = json.loads((tmp_path / "served.json").read_text())["sets"]
@@ -106,8 +106,8 @@ def test_a_form_no_read_confirms_is_held_for_smd_and_the_text_sets_still_draft(
 def test_a_form_no_read_confirms_with_nothing_else_to_draft_still_stops(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """A guard, not a change: a job whose only Operator set is the form has nothing else to draft."""
-    data, _ = _job(tmp_path, "operator")
+    """A guard, not a change: a task whose only Operator set is the form has nothing else to draft."""
+    data, _ = _task(tmp_path, "operator")
     raw = json.loads((tmp_path / "served.json").read_text())
     raw["sets"][0]["drafted_by"] = "smd"
     (tmp_path / "served.json").write_text(json.dumps(raw))

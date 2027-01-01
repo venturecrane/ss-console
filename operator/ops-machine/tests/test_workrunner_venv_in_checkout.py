@@ -1,14 +1,14 @@
-"""A copy of ours in the jobs venv is found where the workspace keeps that venv: INSIDE the checkout.
+"""A copy of ours in the tasks venv is found where the workspace keeps that venv: INSIDE the checkout.
 
-On the firm's workspace (2026-12-08, after the copy check shipped) the jobs venv still held real
+On the firm's workspace (2026-12-08, after the copy check shipped) the tasks venv still held real
 `workrunner/` and `document_deliverables/support/` folders and an `smd_operator` dist-info, yet ops-tasks-venv said
-"jobs venv current" and the lane check passed. The venv is operator/runners/tasks/.venv, so everything
+"jobs venv current" and the kind check passed. The venv is operator/runners/tasks/.venv, so everything
 installed in it resolves inside the operator tree, and "inside the tree" was what the checks took for the
 checkout's own source. The earlier tests built their venv beside the checkout, never in it.
 
-A package's source is the folder its project builds it from (lane_python.our_sources), never merely a path
+A package's source is the folder its project builds it from (tasks_python.our_sources), never merely a path
 under the checkout. These build the real shape with real uv (a real wheel of a project that declares our packages, installed
-into a venv at runners/tasks/.venv), then run the real lane check and the real ops-tasks-venv on it."""
+into a venv at runners/tasks/.venv), then run the real kind check and the real ops-tasks-venv on it."""
 
 from __future__ import annotations
 
@@ -32,7 +32,7 @@ def _helpers():  # type: ignore[no-untyped-def]
 
 
 _h = _helpers()
-_check, _checkout, jobs_venv_run = _h._check, _h._checkout, _h.jobs_venv_run
+_check, _checkout, tasks_venv_run = _h._check, _h._checkout, _h.tasks_venv_run
 OURS = ("document_deliverables", "workrunner")  # its package by this name, and by one the workspace's venv held
 
 
@@ -44,7 +44,7 @@ def _uv(*args: str) -> None:
 
 
 def _venv_in_checkout(tmp: Path) -> tuple[Path, Path, Path]:
-    """The jobs venv where ops-tasks-venv makes it (operator/runners/tasks/.venv), made by real uv, and a
+    """The tasks venv where ops-tasks-venv makes it (operator/runners/tasks/.venv), made by real uv, and a
     checkout around it whose root project builds a real wheel of our packages."""
     op = tmp / "repo" / "operator"
     venv = op / "runners" / "tasks" / ".venv"
@@ -62,11 +62,11 @@ def _venv_in_checkout(tmp: Path) -> tuple[Path, Path, Path]:
 
 
 @pytest.mark.parametrize("shape", ["installed", "left-behind"])
-def test_a_copy_in_the_jobs_venv_inside_the_checkout_is_found_and_removed(tmp_path: Path, shape: str) -> None:
+def test_a_copy_in_the_tasks_venv_inside_the_checkout_is_found_and_removed(tmp_path: Path, shape: str) -> None:
     """``installed``: a plain (not editable) install of the operator project, its dist-info owning the folders.
     ``left-behind``: that install, then an editable one (the dist-info now says editable and lists no folder),
     with the old folders back in site-packages as the workspace has them, owned by nothing. Either way the
-    copies are listed, the lane check fails naming them, and ops-tasks-venv removes them; the checkout's own
+    copies are listed, the kind check fails naming them, and ops-tasks-venv removes them; the checkout's own
     source still passes."""
     op, venv, site = _venv_in_checkout(tmp_path)
     py = str(venv / "bin" / "python")
@@ -90,8 +90,8 @@ def test_a_copy_in_the_jobs_venv_inside_the_checkout_is_found_and_removed(tmp_pa
     assert check_all.returncode == 1
     assert all(f"{name} (a copy installed at {site / name}" in check_all.stderr for name in OURS)
 
-    done = jobs_venv_run(tmp_path, venv, op)
-    assert done.returncode == 0 and "jobs venv ready" in done.stdout, done.stdout + done.stderr
+    done = tasks_venv_run(tmp_path, venv, op)
+    assert done.returncode == 0 and "tasks venv ready" in done.stdout, done.stdout + done.stderr
     assert "removed installed copy" in done.stdout
     assert not any((site / name).exists() for name in OURS)
     assert _check(venv, op, "--copies").stdout.strip() == ""
@@ -141,7 +141,7 @@ def test_an_uninstall_that_would_delete_through_a_link_into_the_source_is_held(t
     assert listed and all(line.startswith("conflict ") for line in listed), listed
     assert all(line.endswith(" smd-operator (its files reach outside site-packages)") for line in listed), listed
 
-    done = jobs_venv_run(tmp_path, venv, op)
+    done = tasks_venv_run(tmp_path, venv, op)
     assert done.returncode == 1 and "installed copies remain" in done.stderr, done.stdout + done.stderr
     uv_log = tmp_path / "uv.log"
     assert not uv_log.exists() or "uninstall" not in uv_log.read_text()  # uv was asked nothing to remove

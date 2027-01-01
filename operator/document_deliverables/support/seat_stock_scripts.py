@@ -1,6 +1,6 @@
 """The scripts the library keeper's seat calls run on the seat (seat_stock.py, 2026-12-21).
 
-Each is a constant: the jobs python runs it with its arguments as base64 JSON (the hermes ones) or argv (the
+Each is a constant: the tasks python runs it with its arguments as base64 JSON (the hermes ones) or argv (the
 root one), and it prints one line after ``@@SEAT@@``. Ids, codes, digests and times come back; a file's bytes
 and words stay on the seat, and its name only in a listing.
 
@@ -16,9 +16,9 @@ and words stay on the seat, and its name only in a listing.
   the root submit is given (``--sha256``) and refuses any other bytes under.
 * :data:`RECORD_SCRIPT`: as root, the write record's rows that name a file the Operator filed: the connector's
   document writes (``SMOKEBALL_WRITE``), and the task runner's deliveries, which are exempt from those
-  (``smokeball_connector/write_record.py``): ``DELIVERY_PROVEN`` (``files[]``: file id and sha256, every lane)
-  and each lane's ``*_JOB_DELIVERED`` or ``*_TASK_DELIVERED`` row (``files[]``, a file id or sha256 where the lane keeps one). A
-  ``*_JOB_ADDED`` row (files SMD added by hand) and a delivery's cited sources are not read. ``first_ts`` is
+  (``smokeball_connector/write_record.py``): ``DELIVERY_PROVEN`` (``files[]``: file id and sha256, every kind of work)
+  and each kind's ``*_JOB_DELIVERED`` or ``*_TASK_DELIVERED`` row (``files[]``, a file id or sha256 where the kind keeps
+  one). A ``*_JOB_ADDED`` row (files SMD added by hand) and a delivery's cited sources are not read. ``first_ts`` is
   when the record began: the later of the first connector write and the first delivery proof, so the record
   speaks only for files created after every writer was recorded. ``seat_since`` is the earliest row of any
   kind (``uploader`` module doc, THE SEAT'S START): the Operator did nothing on the firm before it. A database file that does not exist answers
@@ -93,7 +93,7 @@ say({"ok": True, "listed": got})
 """
 )
 
-#: A kind the keeper asks about that the seat's own jobs package does not know (its rule or its example slot came
+#: A kind the keeper asks about that the seat's own tasks package does not know (its rule or its example slot came
 #: in a release the seat has not taken): the file is not judged and nothing is kept (``stock_keeper``).
 SEAT_BEHIND = "kind_not_on_seat"
 

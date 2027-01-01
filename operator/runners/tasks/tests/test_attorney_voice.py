@@ -1,5 +1,5 @@
 """Every drafted document is written in the firm's baseline voice, varied for the attorney it is for, and the
-seat's drafting lane and the client workspace's route choose that voice the same way (2026-12-10).
+seat's drafting kind and the client workspace's route choose that voice the same way (2026-12-10).
 
 The attorney is the matter's responsible attorney unless the request names another of the firm's
 attorneys; who sent the request never decides it. The voice is the SDK's one selection
@@ -111,7 +111,7 @@ def test_the_record_carries_the_voice_by_ids_and_codes() -> None:
     v = voice.select([], SROG, "ann field").to_json()
     base = {
         "schema_version": 1,
-        "path": "drafting_job",
+        "path": "drafting_task",
         "kind": RESPONSE,
         "resolution": {},
         "base": {},

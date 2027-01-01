@@ -346,7 +346,7 @@ def test_a_task_stop_the_survivor_would_not_keep_is_refused(seat, tmp_path: Path
     _install(intake, SURVIVOR)
     _install(intake, DUPLICATE, **({"replaces": replaces} if replaces else {}))
     out = _retire(broker, uncoded=_firm_file(tmp_path, listed))
-    assert out["accepted"] is False and "stops jobs" in out["reason"], out
+    assert out["accepted"] is False and "stops tasks" in out["reason"], out
     _nothing_spooled(broker)
 
 
@@ -358,7 +358,7 @@ def test_root_refuses_a_lost_stop_the_broker_was_not_told_of(seat, tmp_path: Pat
     out = _confirm(broker)  # told: no firm file
     _firm_file(tmp_path, [{"rule_id": DUPLICATE, "set_types": ["requests_for_production"]}])
     result = intake.process_run(broker.establishment.runs_dir / out["run_id"])
-    assert result["status"] == "rejected" and "stops jobs" in result["reasons"][0], result
+    assert result["status"] == "rejected" and "stops tasks" in result["reasons"][0], result
     assert _wording_ids() == [SURVIVOR, DUPLICATE]
     _sweep(broker)
     assert _rows(broker) == []

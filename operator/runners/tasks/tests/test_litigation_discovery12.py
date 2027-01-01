@@ -12,11 +12,11 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
-from litigation_testkit import JOB, M1, LitSeat, first_text, make_inputs, make_job, matter_docs
+from litigation_testkit import TASK, M1, LitSeat, first_text, make_inputs, make_task, matter_docs
 from jobs_testkit import make_pdf
 
 from tasks import work_kind_proof
-from tasks.litigation import job as task_mod, manifest, printout
+from tasks.litigation import task as task_mod, manifest, printout
 from tasks.litigation.discovery12 import batch, book, sections
 from tasks.litigation.discovery12.proof import Discovery12Proof
 from tasks.litigation.discovery12.run import PRINTOUT_ROLE, ROLE, Discovery12Run, plan_for
@@ -135,7 +135,7 @@ def _kw(tmp_path: Path, seat: LitSeat, client: Any) -> dict[str, Any]:
 
 def _run(tmp_path: Path, seat: LitSeat, client: Any, cents: int = 0, **kw: Any) -> Discovery12Run:
     return Discovery12Run(
-        make_job(tmp_path / "job", cents=cents, report="discovery12"), **_kw(tmp_path, seat, client), **kw
+        make_task(tmp_path / "job", cents=cents, report="discovery12"), **_kw(tmp_path, seat, client), **kw
     )
 
 
@@ -175,7 +175,7 @@ def test_a_batched_run_files_the_workbook_and_the_printout_billed_at_the_batch_r
     assert len(d12) == 3 and all(x["batch"] for x in d12)
     one = d12[0]
     assert r.pricing.price_row(one) == pytest.approx(0.5 * r.pricing.price_row({**one, "batch": False}))
-    assert manifest.load_prior(tmp_path / "state", M1) is None  # the lane's state untouched
+    assert manifest.load_prior(tmp_path / "state", M1) is None  # the kind's state untouched
 
 
 def test_the_interactive_path_gives_the_same_result(tmp_path):
@@ -281,7 +281,7 @@ def test_the_proof_reads_the_named_case_and_files_nothing(tmp_path):
     client = Scripted12()
     report = tmp_path / "proof.json"
     r = Discovery12Proof(
-        make_job(tmp_path / "job", report="discovery12"),
+        make_task(tmp_path / "job", report="discovery12"),
         report_path=report,
         only=["100001"],
         **_kw(tmp_path, seat, client),
@@ -328,7 +328,7 @@ def test_the_plan_takes_every_discovery_paper_uncapped(tmp_path):
 def test_the_envelope_and_the_proof_key():
     from litigation_testkit import envelope
 
-    env = {**envelope(JOB), "slug": "example", "month_cents_used": 0, "report": "discovery12"}
+    env = {**envelope(TASK), "slug": "example", "month_cents_used": 0, "report": "discovery12"}
     j = task_mod.parse(env, Path("/x"))
     assert j.report == "discovery12" and j.workbooks == ()
     with pytest.raises(task_mod.LitigationTaskError):
@@ -509,7 +509,7 @@ def test_a_refused_chunk_is_asked_once_on_opus_and_read_when_opus_answers(tmp_pa
 
 
 def test_a_resume_asks_only_the_refused_cases_missing_chunks_and_keeps_every_other_result(tmp_path):
-    """The job of 2026-10-30 held on refusal markers written by the code before
+    """The task of 2026-10-30 held on refusal markers written by the code before
     this one. Resumed with --redo gates, it asks again ONLY the refused case's
     missing chunks, in a fresh batch dir, and touches no other kept result."""
     from litigation_testkit import M2
@@ -605,7 +605,7 @@ def _seat2() -> LitSeat:
 
 
 def _run_task(tmp_path: Path, name: str, seat: LitSeat, client: Any, **kw: Any) -> Discovery12Run:
-    return Discovery12Run(make_job(tmp_path / name, report="discovery12"), **{**_kw(tmp_path, seat, client), **kw})
+    return Discovery12Run(make_task(tmp_path / name, report="discovery12"), **{**_kw(tmp_path, seat, client), **kw})
 
 
 def _asked(client: Scripted12) -> list[str]:
@@ -759,7 +759,7 @@ def test_a_proof_and_a_held_list_save_nothing(tmp_path):
     from tasks.litigation.discovery12 import carry
 
     Discovery12Proof(
-        make_job(tmp_path / "job", report="discovery12"),
+        make_task(tmp_path / "job", report="discovery12"),
         report_path=tmp_path / "p.json",
         only=["100001"],
         **_kw(tmp_path, LitSeat({M1: _docs()}), Scripted12()),
@@ -812,7 +812,7 @@ def test_the_reuse_check_rebuilds_reused_cases_and_spends_nothing(tmp_path):
     report = tmp_path / "check.json"
     c = Scripted12()
     v = Discovery12Proof(
-        make_job(tmp_path / "check", report="discovery12"),
+        make_task(tmp_path / "check", report="discovery12"),
         report_path=report,
         reuse_check=True,
         **_kw(tmp_path, seat, c),
@@ -871,7 +871,7 @@ def test_a_reuse_check_with_nothing_saved_reports_no_case_reused(tmp_path):
     report = tmp_path / "check.json"
     c = Scripted12()
     v = Discovery12Proof(
-        make_job(tmp_path / "check", report="discovery12"),
+        make_task(tmp_path / "check", report="discovery12"),
         report_path=report,
         reuse_check=True,
         **_kw(tmp_path, LitSeat({M1: _docs()}), c),

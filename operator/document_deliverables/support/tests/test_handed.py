@@ -1,4 +1,4 @@
-"""What a job is handed is laid out by one call (handed.py): the library, its rules and the signer's voice together,
+"""What a task is handed is laid out by one call (handed.py): the library, its rules and the signer's voice together,
 and the check refuses a new document drafted with no voice laid out for it. Every name and value here is invented."""
 
 from __future__ import annotations
@@ -152,14 +152,14 @@ def test_a_drafting_kind_is_laid_out_with_its_signers_voice_beside_the_examples(
 
 @pytest.mark.parametrize("error", ["seat_unreachable", "connection_refused_error"])
 def test_a_drafting_kinds_voice_that_did_not_reach_the_seat_is_a_wait(tmp_path: Path, error: str) -> None:
-    """FALSIFIER: treat the unread voice as laid out and the job drafts with none, as before this change."""
+    """FALSIFIER: treat the unread voice as laid out and the task drafts with none, as before this change."""
     base, examples = _dirs(tmp_path)
     got = handed.lay(_Seat(voice_error=error), "discovery_response", base, examples, handed.chosen(SIGNER))
     assert got["ok"] is False and got["error"] and handed.record(examples) is None
 
 
 @pytest.mark.parametrize("kind", ["medical_chronology", "memo"])
-def test_a_voice_the_seat_answered_but_could_not_give_never_stops_a_job_and_says_so(tmp_path: Path, kind: str) -> None:
+def test_a_voice_the_seat_answered_but_could_not_give_never_stops_a_task_and_says_so(tmp_path: Path, kind: str) -> None:
     """FALSIFIER: wait on it, and a row whose voice the seat can never give waits for ever (review, 2026-12-21)."""
     base, examples = _dirs(tmp_path)
     got = handed.lay(_Seat(voice_error="voice_not_read"), kind, base, examples, handed.chosen(SIGNER))
@@ -303,7 +303,7 @@ def test_a_row_laid_out_before_the_voice_was_kept_is_not_judged(tmp_path: Path) 
     "row",
     [
         {"id": "row-invented", "document_class": "medical_chronology"},
-        {"id": "row-invented", "document_class": "", "envelope": {"lane": "demand"}},
+        {"id": "row-invented", "document_class": "", "envelope": {"work_kind": "demand"}},
         {"id": "row-invented", "document_class": ""},
     ],
 )
@@ -348,9 +348,9 @@ def test_the_hourly_line_names_a_new_document_whose_drafting_voice_was_none_or_n
     assert handed.main(["unvoiced", str(tmp_path)]) == 0 and handed.main([]) == 2
 
 
-def test_the_drafting_kinds_are_the_drafting_jobs_one_list() -> None:
-    """FALSIFIER: a second hand-typed list of the drafting kinds drifts from seat_job.KIND_OF's (review, 2026-12-21)."""
-    from document_deliverables.support.seat_job import KIND_OF
+def test_the_drafting_kinds_are_the_drafting_tasks_one_list() -> None:
+    """FALSIFIER: a second hand-typed list of the drafting kinds drifts from seat_task.KIND_OF's (review, 2026-12-21)."""
+    from document_deliverables.support.seat_task import KIND_OF
 
     assert not hasattr(voice_inputs, "KINDS")
     assert all(handed.drafting(k) for k in KIND_OF) and not handed.drafting("medical_chronology")

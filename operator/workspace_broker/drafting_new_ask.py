@@ -4,7 +4,7 @@ An attorney's thread holds both kinds of email: a change to what was filed
 ("the interrogatories need follow-up questions") and a request for more ("Please
 also prepare sets of discovery to the middle school and school district"). The
 first revises the filed documents (or is SMD's, ``drafting_route``); the second
-is a new job, and must never be held for SMD or carried into a draft already
+is a new task, and must never be held for SMD or carried into a draft already
 running. Read by code from the request's own words, never by the model:
 
 * a CUE: also / additional / new / another / more, a few words before a kind of
@@ -12,7 +12,7 @@ running. Read by code from the request's own words, never by the model:
   sentence that does not ask for a change (need, should, revise, fix, ...);
 * or a PARTY named after a kind of document and "to", "directed to" or "for"
   ("sets of discovery to the school district") whose words appear neither in
-  the earlier job's request nor in its filed files' names. A "to" that names a
+  the earlier task's request nor in its filed files' names. A "to" that names a
   count or a rank ("cut the special interrogatories to the most important
   120125", "to 35", "to the top 20") names no party; a party named in a
   sentence that also asks for a change is still new.
@@ -72,9 +72,9 @@ def ensure(conn: sqlite3.Connection) -> None:
         conn.execute(COLUMN_SQL)
 
 
-def record(conn: sqlite3.Connection, job_id: str, text: str) -> None:
+def record(conn: sqlite3.Connection, task_id: str, text: str) -> None:
     """The request's words on its row, in the submit's own transaction."""
-    conn.execute("UPDATE drafting_tasks SET request_words=? WHERE id=?", (str(text)[:MAX_WORDS], job_id))
+    conn.execute("UPDATE drafting_tasks SET request_words=? WHERE id=?", (str(text)[:MAX_WORDS], task_id))
 
 
 def _words(text: str) -> set[str]:
@@ -82,7 +82,7 @@ def _words(text: str) -> set[str]:
 
 
 def known_words(row: dict[str, Any]) -> set[str]:
-    """The earlier job's request and its filed files' names."""
+    """The earlier task's request and its filed files' names."""
     out = _words(row.get("request_words") or "")
     try:
         files = (json.loads(row.get("delivery_json") or "{}") or {}).get("files") or []
@@ -95,7 +95,7 @@ def known_words(row: dict[str, Any]) -> set[str]:
 
 
 def asks_new(text: str, prior_rows: list[dict[str, Any]]) -> bool:
-    """True when ``text`` asks for documents the earlier jobs did not cover."""
+    """True when ``text`` asks for documents the earlier tasks did not cover."""
     known: set[str] = set()
     for row in prior_rows:
         known |= known_words(row)

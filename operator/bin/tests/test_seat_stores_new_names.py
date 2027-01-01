@@ -1,7 +1,7 @@
 """What a seat stores is said in the Product Definition's names (docs/plans/product-definition/code-names.md, slice E).
 
-A program holds a field by its known name and stores it through ``records_contract/both_names.py``; the names no
-program holds, a table, a column, a folder and a file, are the new ones wherever they are said. This holds the second
+A program holds a field by the name it is stored under, and hears what was stored under the name before through
+``records_contract/both_names.py``; a table, a column, a folder and a file are the new ones wherever they are said. This holds the second
 half over every program's own text, and the first by following what a program reads from a store, or puts in one
 (``stored_name_use.py``): code written before the names moved merges without a conflict and then finds nothing. What
 each writer stores is held where the writer is tested, and what every reader hears in ``test_seat_reads_both_names.py``.
@@ -46,14 +46,6 @@ ELSEWHERE = {
 #: Everywhere the seat's Python lives.
 IMAGE = ("workspace_broker", "runners", "hermes-smd-overlay", "connectors", "templates", "adapter", "safety_substrate",
          "skills")  # fmt: skip
-#: What is stored under a known name on purpose, by whose program and in what, each with why.
-KEPT = {
-    (
-        "runners",
-        "job.json",
-    ): "keeps its name and its keys (code-names.md): the release before reads it as it is written",
-    ("hermes-smd-overlay", "audit_log"): "goes to the broker, whose ledger alone stores a Record entry (stored_text)",
-}
 
 
 def said(source: str) -> set[str]:
@@ -90,8 +82,8 @@ def test_this_release_says_it_writes_the_new_names_and_both_lists_are_moved_to_t
 
 def test_every_owed_kind_a_program_holds_that_has_a_new_name_is_stored_under_it() -> None:
     kinds = {v for k, v in vars(smd_owed).items() if k.startswith("KIND_") and isinstance(v, str)}
-    renamed = {k for k in kinds if "job" in k}
-    assert renamed and all("job" not in both_names.stored_word(k) for k in renamed)
+    renamed = {k for k in kinds if both_names.heard(k.replace("task", "job")) == k != k.replace("task", "job")}
+    assert renamed and not [k for k in kinds if "job" in both_names.stored_word(k)]
     assert all(both_names.heard(both_names.stored_word(k)) == k for k in kinds)
 
 
@@ -120,13 +112,40 @@ def test_a_known_name_held_or_read_is_no_store(line: str) -> None:
 
 
 def test_no_seat_program_reads_or_stores_a_name_as_it_was() -> None:
-    """The boot's own move and ``both_names`` say the names before from their lists, so neither needs an excuse."""
+    """The boot's own move and ``both_names`` say the names before from their lists, so nothing needs an excuse.
+
+    ``job.json`` had one while a program held its keys by the names before and the file was written as it held them. A
+    program holds them by today's now, so the file says today's. No release reads another's: each writes it afresh
+    before every run and every resume (``test_seat_reads_both_names.test_every_kind_of_work_reads_its_saved_request``)."""
     sources = stored_name_use.seat_sources(OPERATOR, IMAGE)
     assert len(sources) > 1000  # the roots still hold the seat's programs
     found = stored_name_use.uses(sources)
-    kept = {u: (u.path.partition("/")[0], u.into) for u in found}
-    assert [u for u in found if kept[u] not in KEPT] == [], "go through records_contract/both_names.py"
-    assert sorted(set(KEPT) - set(kept.values())) == [], "an entry that excuses nothing goes"
+    assert found == [], "go through records_contract/both_names.py"
+
+
+def built(program: ast.Module) -> list[str]:
+    """Each stored word of before that a program makes out of what it holds (``f"handover_{form}"``)."""
+    out = []
+    for node in ast.walk(program):
+        if not isinstance(node, ast.JoinedStr):
+            continue
+        fixed = [n.value if isinstance(n, ast.Constant) else None for n in node.values]
+        shape = "".join(r"\w+" if text is None else re.escape(str(text)) for text in fixed).partition(":")[0]
+        if re.search("job|handover", shape) and any(re.fullmatch(shape, was) for was in both_names.WORDS.values()):
+            out.append(ast.unparse(node))
+    return out
+
+
+def test_no_program_makes_a_stored_word_of_before_from_its_parts() -> None:
+    """No list of whole words finds one: a request closed as one that asked for nothing was found by nobody."""
+    programs = [p for root in (*IMAGE, "document_deliverables") for p in (OPERATOR / root).rglob("*.py")]
+    ours = [p for p in programs if not {"tests", "build", ".venv"} & set(p.parts) and p.name != "both_names.py"]
+    assert len(ours) > 1000
+    said_by = {str(p.relative_to(OPERATOR)): built(ast.parse(p.read_text(encoding="utf-8"))) for p in ours}
+    assert {name: found for name, found in said_by.items() if found} == {}
+    for old in ('f"handover_{form}"', 'f"{kind}_job:{i}"'):
+        assert built(ast.parse(old))
+    assert not built(ast.parse('f"handed_{form}"'))
 
 
 ROWS = "rows = conn.execute('SELECT * FROM smd_owed').fetchall()\n"
@@ -172,10 +191,6 @@ for r in conn.execute("SELECT closed_why AS w FROM smd_owed"):
     "a key asked after": 'd = json.loads(p.read_text())\nif "lane" in d: pass',
     "a request saved": '(folder / "envelope.json").write_text(json.dumps({"lane": lane}))',
     "a field put in a row": 'conn.execute("INSERT INTO t (envelope_json) VALUES (?)", (json.dumps([{"job_id": i}]),))',
-    "a request heard and put back as it was heard": """
-env = both_names.read_text(row["envelope_json"])
-conn.execute("UPDATE smd_owed SET envelope_json = ?", (json.dumps({**env, "seat_notes": {}}),))
-""",
     "a file written through a handle": 'json.dump({"prior_job": i}, fh)',
 }
 
@@ -195,12 +210,16 @@ FREE = {
     "a word where none was renamed": ROWS + 'n = [r["document_class"] == "job_stopped" for r in rows]',
     "a column answered by its known name": 'for r in conn.execute("SELECT *, task_id AS job_id FROM t"):\n    n = r["job_id"]',
     "another's field of the new name": 'n = json.loads(p.read_text())["task_id"]',
-    "a file heard": 'n = both_names.read_json(p)["job_id"]',
-    "an envelope heard": ROWS + 'n = [both_names.read_text(r["envelope_json"])["lane"] for r in rows]',
-    "a word heard": ROWS + 'n = [both_names.heard(r["closed_why"] or "") == "handover_delivered" for r in rows]',
-    "a word given both ways": 'conn.execute("SELECT 1 FROM t WHERE kind IN (?, ?)", both_names.spellings("job_stopped"))',
-    "a field asked for both ways": "conn.execute(f\"SELECT {both_names.sql('job_id')} FROM audit_log\")",
-    "stored through both_names": 'p.write_text(both_names.stored_json({"lane": lane}))',
+    "a file heard": 'n = both_names.read_json(p)["task_id"]',
+    "an envelope heard": ROWS + 'n = [both_names.read_text(r["envelope_json"])["work_kind"] for r in rows]',
+    "a request heard and put back as it was heard": """
+env = both_names.read_text(row["envelope_json"])
+conn.execute("UPDATE smd_owed SET envelope_json = ?", (json.dumps({**env, "seat_notes": {}}),))
+""",
+    "a word heard": ROWS + 'n = [both_names.heard(r["closed_why"] or "") == "handed_delivered" for r in rows]',
+    "a word given both ways": 'conn.execute("SELECT 1 FROM t WHERE kind IN (?, ?)", both_names.spellings("task_stopped"))',
+    "a field asked for both ways": "conn.execute(f\"SELECT {both_names.sql('task_id')} FROM audit_log\")",
+    "stored through both_names": 'p.write_text(both_names.stored_json({"work_kind": kind}))',
     "said in words": '"""``json_extract(metadata, \'$.job_id\')`` WHERE kind = \'job_stopped\'"""',
 }
 

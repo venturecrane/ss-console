@@ -293,7 +293,7 @@ REDRAFT = (
 KEEP_BLOCKS = (
     " Keep every required sentence of this turn exactly as written, each as its own paragraph."
 )
-#: What the model reads past the cap: the email is handed over, unanswered.
+#: What the model reads past the cap: the email is handed, unanswered.
 AT_CAP = (
     "firm_question: nothing was sent. This reply has been held too many times for asking the firm a question. "
     "Do not draft it again: " + HAND_OVER

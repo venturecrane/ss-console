@@ -5,7 +5,7 @@ A wake is the ``{task}`` of the overlay's handoff prompt: a webhook turn with no
 loaded their skill and wrote a digest memo instead of the reply. These pin that
 the line exists, names the file and the tool, and that EVERY wake builder in the
 package writes it straight after its "Run the <skill> skill's ... mode" line, so a
-new lane cannot ship a wake without it.
+new kind of work cannot ship a wake without it.
 """
 
 from __future__ import annotations
@@ -20,7 +20,7 @@ from tasks.skill_load import load_line
 
 PKG = Path(tasks.__file__).parent
 _RUN_LINE = re.compile(r"Run the (?:\{[A-Za-z_]+\}|[a-z0-9-]+) skill's [A-Z]+ mode for ")
-JOB = "01J0000000000000000000000A"
+TASK = "01J0000000000000000000000A"
 
 
 def test_the_line_names_the_skill_file_and_the_tool() -> None:
@@ -47,9 +47,9 @@ def test_every_wake_builder_in_the_package_writes_the_load_line_next() -> None:
 
 
 def test_the_composed_wakes_carry_it_second() -> None:
-    assert negotiation_wake(JOB, "notice").splitlines()[1] == load_line("negotiation-watch")
+    assert negotiation_wake(TASK, "notice").splitlines()[1] == load_line("negotiation-watch")
     task = reassign_wake.compose(
-        job_id=JOB, skill="litigation-status", state="delivered", fields={}, env={}, trig="request",
+        task_id=TASK, skill="litigation-status", state="delivered", fields={}, env={}, trig="request",
         stage=None, detail={}, hold_line=None,
     )  # fmt: skip
     assert task.splitlines()[1] == load_line("litigation-status")

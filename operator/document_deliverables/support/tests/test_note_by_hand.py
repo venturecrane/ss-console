@@ -33,7 +33,7 @@ PREVIEW = {
     "received_at": "2026-12-08T17:00:00Z",
     "text": "The rep letter is filed.\n",
     "digest": "d" * 64,
-    "job_id": "",
+    "task_id": "",
     "sent": None,
     "hand_filing": None,
 }
@@ -67,23 +67,23 @@ def test_the_dry_run_prints_the_preview_and_records_nothing(tmp_path: Path, caps
 
 
 def test_a_thread_waiting_on_a_hand_filing_is_shown_not_refused_in_the_dry_run(tmp_path: Path, capsys) -> None:
-    wait = {"job_id": "01HAND", "why": "this thread's drafting job 01HAND was stopped by SMD"}
+    wait = {"task_id": "01HAND", "why": "this thread's drafting task 01HAND was stopped by SMD"}
     seat = FakeSeat(note_preview=[{"ok": True, "reply": {**PREVIEW, "hand_filing": wait}}])
     assert _run(tmp_path, seat, GRAPH, "--dry-run") == 0
     assert "FILING NOT RECORDED YET" in capsys.readouterr().out
 
 
 def test_the_live_run_sends_through_note_send_with_the_digest(tmp_path: Path, capsys) -> None:
-    sent = {"ok": True, "outcome": "sent", "job_id": "01NOTE", "located": True}
+    sent = {"ok": True, "outcome": "sent", "task_id": "01NOTE", "located": True}
     seat = FakeSeat(note_send=[{"ok": True, "reply": sent}])
     assert _run(tmp_path, seat, GRAPH, "--confirm", "d" * 64) == 0
     [(op, args)] = seat.calls
     assert op == "note_send" and args["request"]["confirm"] == "d" * 64 and args["request"]["graph_message_id"] == GRAPH
-    assert "note job 01NOTE: sent (found in Sent Items)" in capsys.readouterr().out
+    assert "note task 01NOTE: sent (found in Sent Items)" in capsys.readouterr().out
 
 
 def test_a_lost_answer_is_asked_again_and_converges(tmp_path: Path, capsys) -> None:
-    already = {"ok": True, "outcome": "already_sent", "job_id": "01NOTE"}
+    already = {"ok": True, "outcome": "already_sent", "task_id": "01NOTE"}
     seat = FakeSeat(note_send=[{"ok": False, "error": "no_answer"}, {"ok": True, "reply": already}])
     assert _run(tmp_path, seat, GRAPH, "--confirm", "d" * 64) == 1
     assert _run(tmp_path, seat, GRAPH, "--confirm", "d" * 64) == 0
@@ -107,7 +107,7 @@ def test_a_refusal_the_broker_returned_is_refused(tmp_path: Path) -> None:
 
 @pytest.mark.parametrize("outcome,code", [("refused", 2), ("unknown", 1), ("failed", 1)])
 def test_each_other_ending_has_its_exit(tmp_path: Path, outcome: str, code: int) -> None:
-    seat = FakeSeat(note_send=[{"ok": True, "reply": {"ok": True, "outcome": outcome, "job_id": "", "why": "x"}}])
+    seat = FakeSeat(note_send=[{"ok": True, "reply": {"ok": True, "outcome": outcome, "task_id": "", "why": "x"}}])
     assert _run(tmp_path, seat, GRAPH, "--confirm", "d" * 64) == code
 
 
@@ -192,8 +192,8 @@ def _broker(answer: dict[str, Any] | None):
         shutil.rmtree(folder, ignore_errors=True)
 
 
-#: The task runner from this checkout, which the seat's jobs python has installed.
-JOBS_ROOT = Path(__file__).resolve().parents[3] / "runners" / "tasks"
+#: The task runner from this checkout, which the seat's tasks python has installed.
+TASKS_ROOT = Path(__file__).resolve().parents[3] / "runners" / "tasks"
 TASKS_PYTHON = "seat-jobs-python"  # stands for the seat layout's TASKS_PYTHON
 
 
@@ -202,7 +202,7 @@ def _here(argv: list[str]) -> subprocess.CompletedProcess[bytes]:
     on its path (so ``-I`` is dropped: it would ignore that path)."""
     if argv[0] in ("python3", TASKS_PYTHON):
         argv = [sys.executable, *[a for a in argv[1:] if a != "-I"]]
-    env = {**os.environ, "PYTHONPATH": str(JOBS_ROOT)}
+    env = {**os.environ, "PYTHONPATH": str(TASKS_ROOT)}
     return subprocess.run(argv, capture_output=True, timeout=30, check=False, env=env)  # noqa: S603 - the test's own python and fixed script
 
 
@@ -228,7 +228,7 @@ class LocalSeat(seat_notes.NoteOps):
 
 
 def test_the_send_op_speaks_one_line_to_the_broker_and_returns_its_reply() -> None:
-    reply = {"ok": True, "outcome": "sent", "job_id": "01NOTE"}
+    reply = {"ok": True, "outcome": "sent", "task_id": "01NOTE"}
     with _broker(reply) as (path, got):
         seat = LocalSeat(path)
         seat._placed = _placed_here(seat)  # type: ignore[method-assign]
@@ -336,7 +336,7 @@ def _placed_here(seat: LocalSeat):
     return placed
 
 
-def test_the_send_op_runs_on_the_jobs_python_at_the_runners_socket() -> None:
+def test_the_send_op_runs_on_the_tasks_python_at_the_runners_socket() -> None:
     """The seat command is the task runner's python (its broker client) at the socket the runner names."""
     from tasks import seat_layout  # pyright: ignore[reportMissingImports] - the task runner, from this checkout
 

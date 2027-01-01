@@ -714,7 +714,7 @@ def test_the_motion_surface_day_reaches_the_handoff(handoff_home) -> None:
 
 
 def test_a_skill_whose_facts_are_ids_writes_no_handoff(handoff_home) -> None:
-    """The service watcher hands over fileIds. Nothing there is rendered as a
+    """The service watcher hands fileIds. Nothing there is rendered as a
     date, so nothing needs certifying, and an empty handoff would consume
     itself for nothing."""
     gate = _load_gate()

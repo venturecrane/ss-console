@@ -1,8 +1,8 @@
 """Every way of filing work into a firm's Smokeball, recorded from today's code.
 
-``goldens/filing/cells.json`` is the committed matrix: two lanes (the filing
-call each lane makes, ``filing_scenes.py``) by the endings below, each cell
-either recorded in ``goldens/filing/<lane>/<ending>.json`` or declared not
+``goldens/filing/cells.json`` is the committed matrix: two kinds of work (the filing
+call each kind of work makes, ``filing_scenes.py``) by the endings below, each cell
+either recorded in ``goldens/filing/<kind>/<ending>.json`` or declared not
 applicable there with its reason. A cell missing from either side fails
 ``test_every_golden_cell_is_declared_and_recorded``.
 
@@ -49,7 +49,7 @@ ENDINGS: tuple[str, ...] = tuple(MATRIX["endings"])
 NOT_APPLICABLE: dict[str, str] = dict(MATRIX["not_applicable"])
 FROZEN: dict[str, dict[str, str]] = dict(MATRIX["frozen"])
 CELLS: tuple[tuple[str, str], ...] = tuple(
-    (lane, e) for lane in MATRIX["lanes"] for e in ENDINGS if f"{lane}/{e}" not in NOT_APPLICABLE
+    (work_kind, e) for work_kind in MATRIX["work_kinds"] for e in ENDINGS if f"{work_kind}/{e}" not in NOT_APPLICABLE
 )
 CAPTURE_ENV = "TASKS_WRITE_FILING_FROZEN"
 
@@ -91,13 +91,13 @@ def _calls(events: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return [e for e in events if "call" in e]
 
 
-def crash_cell(lane: str, root: Path, mp: Any) -> dict[str, Any]:
+def crash_cell(work_kind: str, root: Path, mp: Any) -> dict[str, Any]:
     """The clean run killed after each of its calls in turn, then resumed."""
-    probe = WORK_KINDS[lane](root / "probe", "clean", mp)
+    probe = WORK_KINDS[work_kind](root / "probe", "clean", mp)
     _run(probe)
     runs = []
     for k in range(1, probe.seat.calls + 1):
-        sc = WORK_KINDS[lane](root / f"k{k:02d}", "clean", mp)
+        sc = WORK_KINDS[work_kind](root / f"k{k:02d}", "clean", mp)
         sc.seat.kill_after = k
         first = _run(sc)
         split = len(sc.seat.events)
@@ -111,11 +111,11 @@ def _after_the_first_send(calls: list[dict[str, Any]], i: int) -> bool:
     return i > 0 and calls[i - 1]["call"] == "add_file" and not any(c["call"] == "add_file" for c in calls[: i - 1])
 
 
-def rebuilt_cell(lane: str, root: Path, mp: Any) -> dict[str, Any]:
+def rebuilt_cell(work_kind: str, root: Path, mp: Any) -> dict[str, Any]:
     """The run killed once its first send is recorded sent, the first file
-    rebuilt with other bytes (a lane re-run between attempts), then resumed."""
-    sc = WORK_KINDS[lane](root / "run", "clean", mp)
-    sc.seat.kill_after = _kill_index(lane, root / "probe", mp, _after_the_first_send, "clean")
+    rebuilt with other bytes (a kind of work re-run between attempts), then resumed."""
+    sc = WORK_KINDS[work_kind](root / "run", "clean", mp)
+    sc.seat.kill_after = _kill_index(work_kind, root / "probe", mp, _after_the_first_send, "clean")
     first = _run(sc)
     split = len(sc.seat.events)
     assert sc.rebuild is not None
@@ -125,11 +125,11 @@ def rebuilt_cell(lane: str, root: Path, mp: Any) -> dict[str, Any]:
     return {"first_file": sc.first, "killed": first, **_doc(sc, end, sc.seat.events[split:])}
 
 
-def resume_cell(lane: str, ending: str, root: Path, mp: Any) -> dict[str, Any]:
+def resume_cell(work_kind: str, ending: str, root: Path, mp: Any) -> dict[str, Any]:
     """A firm's file of the first name already in the folder; the first attempt
     ends on a placeholder send or a short read-back; the resume runs once the
     vendor has caught up. Both runs are recorded."""
-    sc = WORK_KINDS[lane](root, "name_taken", mp)
+    sc = WORK_KINDS[work_kind](root, "name_taken", mp)
     seat = sc.seat
     if ending.endswith("placeholder"):
         seat.write_fault = "placeholder"
@@ -148,11 +148,11 @@ def resume_cell(lane: str, ending: str, root: Path, mp: Any) -> dict[str, Any]:
     }
 
 
-def review_retry_cell(lane: str, ending: str, root: Path, mp: Any) -> dict[str, Any]:
+def review_retry_cell(work_kind: str, ending: str, root: Path, mp: Any) -> dict[str, Any]:
     """The records review's first attempt reads back short; the driver renders
     it again (the same name with other bytes, or on a later day another name)
     and the retry runs once the vendor has caught up. Both runs recorded."""
-    sc = WORK_KINDS[lane](root, "clean", mp)
+    sc = WORK_KINDS[work_kind](root, "clean", mp)
     seat = sc.seat
     seat.lag = 10**6
     first = _run(sc)
@@ -180,16 +180,16 @@ def _copies(doc: dict[str, Any]) -> list[str]:
     return [n for n in sent if n == doc["first_file"] or (n.startswith(stem + " (") and n.endswith(ext))]
 
 
-def cell(lane: str, ending: str, root: Path, mp: Any) -> dict[str, Any]:
+def cell(work_kind: str, ending: str, root: Path, mp: Any) -> dict[str, Any]:
     if ending == "crash":
-        return crash_cell(lane, root, mp)
+        return crash_cell(work_kind, root, mp)
     if ending == "rebuilt_after_send":
-        return rebuilt_cell(lane, root, mp)
+        return rebuilt_cell(work_kind, root, mp)
     if ending.startswith("resume_name_taken_after_"):
-        return resume_cell(lane, ending, root, mp)
+        return resume_cell(work_kind, ending, root, mp)
     if ending.startswith("review_retry_"):
-        return review_retry_cell(lane, ending, root, mp)
-    sc = WORK_KINDS[lane](root, ending, mp)
+        return review_retry_cell(work_kind, ending, root, mp)
+    sc = WORK_KINDS[work_kind](root, ending, mp)
     _fault(sc, ending)
     end = _run(sc)
     return _doc(sc, end, sc.seat.events)
@@ -202,17 +202,17 @@ def _land(seat: RecordingSeat, fid: str, name: str, folder: str, data: bytes) ->
 
 
 def _frozen_scene(state: str, root: Path, mp: Any) -> Scene:
-    """The lane's clean scene with the frozen record on disk, and the vendor
+    """The kind's clean scene with the frozen record on disk, and the vendor
     holding what that record says was sent (``vendor``: ``landed``, or
     ``absent-first`` for a send whose POST never landed)."""
     spec = FROZEN[state]
-    sc = WORK_KINDS[spec["lane"]](root, "clean", mp)
+    sc = WORK_KINDS[spec["work_kind"]](root, "clean", mp)
     record = json.loads((ROOT / f"frozen-{spec['record']}.json").read_text(encoding="utf-8"))
     target = sc.seat.watch[0]
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(json.dumps(record, indent=1), encoding="utf-8")
     seat = sc.seat
-    local = _local_bytes(spec["lane"], target.parent)
+    local = _local_bytes(spec["work_kind"], target.parent)
     rows = record.get("files") if "files" in record else [record]
     for i, row in enumerate(rows):
         if spec["vendor"] == "absent-first" and i == 0:
@@ -238,18 +238,18 @@ def _named(record: str) -> set[str]:
     return {str(doc["name"])}
 
 
-def _local_bytes(lane: str, record_dir: Path) -> dict[str, bytes]:
+def _local_bytes(work_kind: str, record_dir: Path) -> dict[str, bytes]:
     return {p.name: p.read_bytes() for p in (record_dir / "out").iterdir()}
 
 
 # ---- the tests -----------------------------------------------------------------------------
 def test_every_golden_cell_is_declared_and_recorded():
-    """MUTATION: drop a golden, a lane, an ending or a not-applicable reason and this fails."""
-    assert set(MATRIX["lanes"]) == set(WORK_KINDS)
+    """MUTATION: drop a golden, a kind, an ending or a not-applicable reason and this fails."""
+    assert set(MATRIX["work_kinds"]) == set(WORK_KINDS)
     assert all(k.split("/")[0] in WORK_KINDS and k.split("/")[1] in ENDINGS for k in NOT_APPLICABLE)
     assert all(len(why) > 20 for why in NOT_APPLICABLE.values()), "each not-applicable cell says why"
     recorded = {p.relative_to(ROOT).with_suffix("").as_posix() for p in ROOT.glob("*/*.json")}
-    want = {f"{lane}/{e}" for lane, e in CELLS} | {f"resume/{s}" for s in FROZEN}
+    want = {f"{work_kind}/{e}" for work_kind, e in CELLS} | {f"resume/{s}" for s in FROZEN}
     assert recorded == want
     assert {p.name for p in ROOT.glob("frozen-*.json")} == {f"frozen-{s['record']}.json" for s in FROZEN.values()}
     gone = gk.removed("filing")
@@ -258,12 +258,12 @@ def test_every_golden_cell_is_declared_and_recorded():
     assert set(ALLOWED) - {"_why", "cells"} - gone <= want, "an allowed list names no cell"
 
 
-@pytest.mark.parametrize("lane,ending", CELLS, ids=[f"{lane}/{e}" for lane, e in CELLS])
-def test_a_filing_cell_records_what_its_golden_holds(tmp_path, monkeypatch, lane, ending):
-    """MUTATION: change how any lane sends, records, reads back or names a file and its cells fail."""
-    doc = cell(lane, ending, tmp_path, monkeypatch)
+@pytest.mark.parametrize("work_kind,ending", CELLS, ids=[f"{work_kind}/{e}" for work_kind, e in CELLS])
+def test_a_filing_cell_records_what_its_golden_holds(tmp_path, monkeypatch, work_kind, ending):
+    """MUTATION: change how any kind sends, records, reads back or names a file and its cells fail."""
+    doc = cell(work_kind, ending, tmp_path, monkeypatch)
     got = normal(doc, tmp_path)
-    name = f"{lane}/{ending}"
+    name = f"{work_kind}/{ending}"
     assert gk.write_or_compare(ROOT / f"{name}.json", got, ALLOWED.get(name, [])) == []
     if ending == "rebuilt_after_send":
         again = [e for e in doc["events"] if e.get("call") == "add_file" and e.get("name") == doc["first_file"]]
@@ -289,8 +289,8 @@ def test_a_frozen_record_loads_and_sends_nothing_again(tmp_path, monkeypatch, st
 
 
 # ---- recapturing the frozen records (never run by the integrity job) -------------------------
-def _kill_index(lane: str, root: Path, mp: Any, pick: Any, ending: str) -> int:
-    probe = WORK_KINDS[lane](root, ending, mp)
+def _kill_index(work_kind: str, root: Path, mp: Any, pick: Any, ending: str) -> int:
+    probe = WORK_KINDS[work_kind](root, ending, mp)
     _fault(probe, ending)
     _run(probe)
     calls = _calls(probe.seat.events)
@@ -309,7 +309,7 @@ def _first_list_after_last(method: str) -> Any:
     return pick
 
 
-#: record -> (lane, where the run is killed, the ending it runs under).
+#: record -> (kind of work, where the run is killed, the ending it runs under).
 CAPTURE: dict[str, tuple[str, Any, str]] = {
     "standing-pending": ("litigation", _after_nth("add_file"), "clean"),
     "standing-sent": ("litigation", lambda calls, i: i > 0 and calls[i - 1]["call"] == "add_file", "clean"),
@@ -327,13 +327,13 @@ def test_planted_frozen_records_are_recaptured_from_this_code(tmp_path, monkeypa
     went with the seat's own chronology, demand, drafting and revision filings,
     2026-12-14.)"""
     new = os.environ.get(CAPTURE_ENV) == "new"
-    for record, (lane, pick, ending) in CAPTURE.items():
-        sc = WORK_KINDS[lane](tmp_path / record, ending, monkeypatch)
+    for record, (work_kind, pick, ending) in CAPTURE.items():
+        sc = WORK_KINDS[work_kind](tmp_path / record, ending, monkeypatch)
         _fault(sc, ending)
         if isinstance(pick, str):
             sc.seat.kill_before = pick
         elif pick is not None:
-            sc.seat.kill_after = _kill_index(lane, tmp_path / f"{record}-probe", monkeypatch, pick, ending)
+            sc.seat.kill_after = _kill_index(work_kind, tmp_path / f"{record}-probe", monkeypatch, pick, ending)
         _run(sc)
         doc = json.loads(sc.seat.watch[0].read_text(encoding="utf-8"))
         (ROOT / f"frozen-{'new-' if new else ''}{record}.json").write_text(gk.dump(doc), encoding="utf-8")

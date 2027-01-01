@@ -1,7 +1,7 @@
 """What was kept of how a person wants their email reaches the turn that writes it, and changes nothing else.
 
 The Knowledge Base's own choosing (``workspace_broker.knowledge_for``) answers here, over invented rules and notes; the
-lane is the real one. Every person, sentence and number is invented."""
+kind of work is the real one. Every person, sentence and number is invented."""
 
 from __future__ import annotations
 
@@ -21,7 +21,7 @@ from workspace_broker import knowledge_for
 
 from tasks import knowledge, seat_layout
 from tasks.wording_rules_store import LEARNED_HEADING
-from test_litigation_lane import HELD, JOB, _submit, _work_kind
+from test_litigation_work_kind import HELD, TASK, _submit, _work_kind
 
 ME, OTHER = "admin@firm.example", "blake@firm.example"
 PEOPLE = {"Avery Quill": [ME], "Blake Orr": [OTHER]}
@@ -50,7 +50,7 @@ def wake(tmp_path: Path, **submitted: Any) -> str:
     _submit(work_kind, client, **submitted)
     assert work_kind.tick() == "delivered"
     assert client.records[-1][2]["matters_total"] == 12, "the record is the program's, whatever was kept"
-    return work_kind._daemon_state(JOB)["wake"]["task"]
+    return work_kind._daemon_state(TASK)["wake"]["task"]
 
 
 @pytest.fixture
@@ -133,7 +133,7 @@ def test_a_held_list_asks_nothing_since_nobody_is_written_to(tmp_path, monkeypat
     work_kind, client = _work_kind(tmp_path, script=HELD)
     _submit(work_kind, client)
     assert work_kind.tick() == "held" and asked == []
-    assert SHORT not in work_kind._daemon_state(JOB)["wake"]["task"]
+    assert SHORT not in work_kind._daemon_state(TASK)["wake"]["task"]
 
 
 # -- the one command, on a seat ------------------------------------------------------------------------------------------
@@ -148,7 +148,7 @@ def _ran(monkeypatch, answer: Any) -> list[tuple[list[str], dict[str, Any]]]:
             raise answer
         return subprocess.CompletedProcess(argv, *answer)
 
-    # This module's own, so the lane's child still runs.
+    # This module's own, so the kind's child still runs.
     monkeypatch.setattr(knowledge, "subprocess", SimpleNamespace(run=run, SubprocessError=subprocess.SubprocessError))
     return calls
 

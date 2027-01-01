@@ -4,20 +4,20 @@ The falsifiers, each from the 2026-11-19 requests (every value invented):
 
 1. "Draft discovery to send to the defense" ran 32 minutes, paid, then failed
    ``party_unknown``. Now "the defense" is every defendant on the caption, the
-   plan is made just after preflight, and its stops end the job before the
+   plan is made just after preflight, and its stops end the task before the
    estimate and the transcription.
 2. "The defense's expert" and "defense counsel" never mean every defendant.
 3. A request naming no kind of set takes the firm's default sets (a firm
    input, never a constant), else fails ``request_incomplete`` before spend.
-4. A response job reads only SMD's ``served.json``: none yet is
+4. A response task reads only SMD's ``served.json``: none yet is
    ``served_unknown`` before spend, with the frozen rules for SMD's page; a set
    type outside the closed list is ``served_other_set``; anything malformed is
    ``served_invalid``.
 5. One document per set the Operator drafts, each composed with that set's
-   verbatim requests; the delivered job lists every served set as filed or
+   verbatim requests; the delivered task lists every served set as filed or
    being prepared by us.
 6. The responses' numbering is checked in code before filing: a gap, a double
-   response or a count off the served set's holds the job.
+   response or a count off the served set's holds the task.
 7. What worked still works: a set request naming its parties and sets plans as
    before, and a frozen plan resumes without planning again.
 """
@@ -30,7 +30,7 @@ from pathlib import Path
 import pytest
 from drafting_testkit import CAPTION, make_inputs, seat_with, standard_docs
 from tasks.drafting import outcome, parties, served, sets
-from tasks.drafting import review as review_mod
+from tasks.drafting import asked
 from test_drafting_review import Client
 
 DELTA, CITY = "DELTA EXAMPLE CORPORATION", "CITY OF EXAMPLETOWN"
@@ -224,7 +224,7 @@ def test_a_request_text_path_is_read_from_inside_the_task_dir_only(tmp_path):
     _write_served(tmp_path, [{**one, "request_text_path": "srog.txt"}])
     assert "IDENTIFY the driver" in served.read(tmp_path)[0].request_text
     _write_served(tmp_path, [{**one, "request_text_path": "../srog.txt"}])
-    with pytest.raises(outcome.DraftingFailed, match="^served_invalid: .*inside the job directory"):
+    with pytest.raises(outcome.DraftingFailed, match="^served_invalid: .*inside the task directory"):
         served.read(tmp_path)
 
 
@@ -240,87 +240,40 @@ def _responses(label: str, numbers: list[int], restate: bool = True) -> str:
     return "\n\n".join(parts)
 
 
-SERVED_MAP = {"set-1": {"set_type": "special_interrogatories", "count": 22}}
-
-
-def _paper(text: str, key: str = "set-1") -> review_mod.Paper:
-    return review_mod.Paper(key, "Responses to Special Interrogatories, Set One", text, "plain")
-
-
-def test_a_clean_response_set_has_no_numbering_finding():
-    text = _responses("SPECIAL INTERROGATORY", list(range(1, 23)))
-    assert review_mod.response_findings([_paper(text)], SERVED_MAP) == []
+SERVED_SET = {"set_type": "special_interrogatories", "count": 22}
+NO_GAPS = asked.Gaps((), ())
 
 
 @pytest.mark.parametrize(
-    "numbers, said",
+    "numbers, gaps",
     [
-        ([n for n in range(1, 23) if n != 14], "no response to number 14"),
-        ([*range(1, 10), 9, *range(10, 23)], "two or more responses to number 9"),
-        ([*range(1, 23), 23], "past the served set's 22"),
-        ([2, 1, *range(3, 23)], "out of order"),
+        (list(range(1, 23)), NO_GAPS),
+        ([n for n in range(1, 23) if n != 14], asked.Gaps(("14",), ())),
+        ([*range(1, 24)], asked.Gaps((), ("23",))),
     ],
 )
-def test_a_gap_a_double_response_an_extra_or_the_wrong_order_holds_the_task(numbers, said):
-    found = review_mod.response_findings([_paper(_responses("SPECIAL INTERROGATORY", numbers))], SERVED_MAP)
-    assert any(said in f.finding for f in found), [f.finding for f in found]
-    assert all(f.grade == review_mod.MUST for f in found)
+def test_a_gap_or_an_extra_response_is_found(numbers, gaps):
+    assert asked.gaps(_responses("SPECIAL INTERROGATORY", numbers), SERVED_SET) == gaps
 
 
 @pytest.mark.parametrize(
     "prose",
     ["Response to this interrogatory will be supplemented.", "RESPONSE TO ALL REQUESTS: responding party objects."],
 )
-def test_a_prose_line_starting_response_is_not_a_second_response(prose):
-    """FALSIFIER (review, 11-19): a body line counted as a second response."""
-    text = _responses("SPECIAL INTERROGATORY", list(range(1, 23))).replace(
-        "RESPONSE TO SPECIAL INTERROGATORY NO. 3:\nResponding party responds as follows.",
-        f"RESPONSE TO SPECIAL INTERROGATORY NO. 3:\nResponding party responds as follows.\n{prose}",
-    )
-    assert review_mod.response_findings([_paper(text)], SERVED_MAP) == []
+def test_a_prose_line_starting_response_is_not_a_response_heading(prose):
+    """FALSIFIER (review, 11-19): a body line read as a heading takes the text from the response above it."""
+    text = _responses("SPECIAL INTERROGATORY", list(range(1, 23)))
+    answer = "RESPONSE TO SPECIAL INTERROGATORY NO. 3:\n"
+    said = text.replace(f"{answer}Responding party responds as follows.", f"{answer}{prose}")
+    assert said != text and asked.gaps(said, SERVED_SET) == NO_GAPS
 
 
-def test_a_lettered_subpart_belongs_to_its_number_and_is_no_duplicate():
-    """FALSIFIER: "NO. 12(a)" read as a second response to 12."""
+def test_a_lettered_subpart_belongs_to_its_number():
     text = _responses("SPECIAL INTERROGATORY", list(range(1, 23))).replace(
         "RESPONSE TO SPECIAL INTERROGATORY NO. 12:\nResponding party responds as follows.",
         "RESPONSE TO SPECIAL INTERROGATORY NO. 12(a):\nPart a.\n\nRESPONSE TO SPECIAL INTERROGATORY NO. 12(b):\nB.",
     )
-    assert review_mod.response_findings([_paper(text)], SERVED_MAP) == []
-
-
-def test_a_restated_request_must_be_the_served_text_word_for_word():
-    """The served text is what is answered: a reworded restatement holds."""
-    served_text = {i: f"Example request {i}." for i in range(1, 23)}
-    m = {"set-1": {**SERVED_MAP["set-1"], "requests": served_text}}
-    clean = _responses("SPECIAL INTERROGATORY", list(range(1, 23)))
-    assert review_mod.response_findings([_paper(clean)], m) == []
-    reworded = clean.replace("NO. 7:\nExample request 7.", "NO. 7:\nA reworded request 7.")
-    found = review_mod.response_findings([_paper(reworded)], m)
-    assert [f.finding for f in found] == [
-        "Responses to Special Interrogatories, Set One: request 7 is not restated as served"
-    ]
-    spaced = clean.replace("NO. 7:\nExample request 7.", "NO. 7:\nExample   request\n7.")
-    assert review_mod.response_findings([_paper(spaced)], m) == []  # whitespace aside
-
-
-def test_the_code_check_runs_for_a_response_task_through_code_findings():
-    text = _responses("SPECIAL INTERROGATORY", [n for n in range(1, 23) if n != 14])
-    found = review_mod.code_findings("discovery_response", [_paper(text)], "", "", {}, False, served=SERVED_MAP)
-    assert any("number 14" in f.finding and f.grade == review_mod.MUST for f in found)
-    assert not any(
-        "number 14" in f.finding
-        for f in review_mod.code_findings("discovery_response", [_paper(text)], "", "", {}, False)
-    )
-
-
-def test_a_form_set_is_counted_by_its_dotted_numbers():
-    nums = ["1.1", "2.1", "2.2", "4.1"]
-    text = "\n\n".join(f"RESPONSE TO FORM INTERROGATORY NO. {n}:\nAnswer." for n in nums)
-    form = {"set-1": {"set_type": "form_interrogatories", "count": 4}}
-    assert review_mod.response_findings([_paper(text)], form) == []
-    form["set-1"]["count"] = 5
-    assert review_mod.response_findings([_paper(text)], form)
+    assert asked.gaps(text, SERVED_SET) == NO_GAPS
 
 
 # ---- 5b. end to end: two documents filed, one set with SMD ------------------------------------
@@ -398,7 +351,7 @@ print(json.dumps(out))
 
 
 def test_the_work_kind_records_the_served_sets_in_the_delivery(tmp_path):
-    import test_drafting_lane as dl
+    import test_drafting_work_kind as dl
 
     work_kind, client = dl._work_kind(tmp_path, script=SERVED_RUNNER)
     dl._submit(work_kind, client)
@@ -410,7 +363,7 @@ def test_the_work_kind_records_the_served_sets_in_the_delivery(tmp_path):
     assert [a["detail"] for a in owed] == ["1 owed by SMD: Responses to Form Interrogatories, Set One"]
 
 
-# ---- 4b. SMD records a set it owed on a delivered response job ---------------------------------
+# ---- 4b. SMD records a set it owed on a delivered response task ---------------------------------
 
 from test_drafting_deliver_by_smd import _ended, _rec, _row, seat  # noqa: E402,F401 - the real broker fixture
 
@@ -419,7 +372,7 @@ SROG_SET = "Responses to Special Interrogatories, Set One"
 
 
 def _delivered_with_owed(seat, owed: list[str]) -> str:
-    """A response job delivered by its runner with two files and ``owed`` sets SMD still owes."""
+    """A response task delivered by its runner with two files and ``owed`` sets SMD still owes."""
     from tasks.drafting import deliver_by_smd as dbs
 
     _broker, _client, work_kind, _db, _q = seat
@@ -502,12 +455,12 @@ def test_a_file_id_already_on_the_task_is_refused(seat):
     jid = _delivered_with_owed(seat, [FORM])
     dup = json.loads(json.dumps(HAND))
     dup["files"][0]["file_id"] = _rec()["files"][0]["file_id"]
-    with pytest.raises(dbs.Refused, match="is already filed on job"):
+    with pytest.raises(dbs.Refused, match="is already filed on task"):
         dbs.plan_set(work_kind, jid, dup, FORM, quiet=True)
 
 
 def test_a_rerun_finishes_a_set_whose_local_copy_did_not_land(seat, monkeypatch):
-    """FALSIFIER: the ledger took the set and the job's own copy failed; a
+    """FALSIFIER: the ledger took the set and the task's own copy failed; a
     rerun refused "already filed" and the local outcomes stayed wrong."""
     from tasks.drafting import deliver_by_smd as dbs
     from tasks.drafting import served_deliver
@@ -537,7 +490,7 @@ def test_a_set_on_a_task_not_delivered_or_not_owed_is_refused(seat):
 
     _broker, _client, work_kind, _db, _q = seat
     jid = _ended(seat, "failed")
-    with pytest.raises(dbs.Refused, match="records a set owed on a delivered job"):
+    with pytest.raises(dbs.Refused, match="records a set owed on a delivered task"):
         dbs.plan_set(work_kind, jid, json.loads(json.dumps(HAND)), FORM, quiet=True)
     jid2 = _delivered_with_owed(seat, [FORM])
     with pytest.raises(dbs.Refused, match="has no served set"):
@@ -545,15 +498,17 @@ def test_a_set_on_a_task_not_delivered_or_not_owed_is_refused(seat):
 
 
 def test_smds_page_for_a_stop_before_spend_says_what_to_do_and_counts_the_frozen_rules(tmp_path):
-    import test_job_notes as tjn
+    import test_task_notes as tjn
     from tasks import task_notes
 
     work_kind, client = tjn._work_kind(tmp_path)
-    jid = tjn.JOB
+    jid = tjn.TASK
     tjn.dl._submit(work_kind, client, jid)
-    (work_kind.jobs / jid).mkdir(parents=True, exist_ok=True)
+    (work_kind.tasks / jid).mkdir(parents=True, exist_ok=True)
     rules = {"rules": [{"id": "a"}, {"id": "b"}]}
-    (work_kind.jobs / jid / served.STOP_NOTE).write_text(json.dumps({"code": "served_unknown", "wording_rules": rules}))
+    (work_kind.tasks / jid / served.STOP_NOTE).write_text(
+        json.dumps({"code": "served_unknown", "wording_rules": rules})
+    )
     client.rows[jid] = {"state": "failed", "reason": "served_unknown: SMD has not named the served sets", "attempt": 1}
     task_notes.tell(work_kind, jid, why="t")
     (alert,) = tjn._alerts(client)
@@ -612,13 +567,13 @@ def test_the_cli_writes_a_validated_served_file_and_names_the_resume(tmp_path, m
     said = capsys.readouterr().out
     assert "Responses to Special Interrogatories, Set One: 1 requests, the Operator drafts it" in said
     assert f"python -m tasks.drafting.served resume {JID}" in said
-    assert "IDENTIFY the driver" in served.read(jd)[0].request_text  # inlined: the job dir needs nothing else
+    assert "IDENTIFY the driver" in served.read(jd)[0].request_text  # inlined: the task dir needs nothing else
     assert oct((jd / served.FILE).stat().st_mode & 0o777) == "0o644"
     (src / "bad.json").write_text(json.dumps({"sets": [{**one, "set_type": "requests_for_inspection_of_land"}]}))
     with pytest.raises(SystemExit, match="served_other_set"):
         served.main(["write", JID, "--from", str(src / "bad.json")], client=_Broker())
     assert served.main(["show", JID]) == 0 and "1 requests" in capsys.readouterr().out
-    with pytest.raises(SystemExit, match="not a job id"):
+    with pytest.raises(SystemExit, match="not a task id"):
         served.main(["show", "../../etc"])
 
 
@@ -709,7 +664,7 @@ def test_the_cli_replan_refuses_a_data_dir_that_is_a_link(tmp_path, monkeypatch)
     (jd / "data").rename(real)
     (jd / "data").symlink_to(real)
     args = ["replan", JID, "--from", str(src / "served.json"), "--by", "smd", "--why", "x"]
-    with pytest.raises(SystemExit, match="not the job's own data directory"):
+    with pytest.raises(SystemExit, match="not the task's own data directory"):
         served.main(args, client=_Broker())
 
 
@@ -719,7 +674,7 @@ def test_the_cli_resume_asks_the_broker_with_a_reason(tmp_path, monkeypatch):
     with pytest.raises(SystemExit):  # a resume names who took it (2026-12-02)
         served.main(["resume", JID, "--why", "named the sets"], client=b)
     assert served.main(["resume", JID, "--why", "named the sets", "--by", "pat"], client=b) == 0
-    assert b.asked[-1] == {"action": "drafting_task_resume", "job_id": JID, "reason": "named the sets", "by": "pat"}
+    assert b.asked[-1] == {"action": "drafting_task_resume", "task_id": JID, "reason": "named the sets", "by": "pat"}
 
 
 @pytest.mark.parametrize(
@@ -737,6 +692,6 @@ def test_the_numbering_check_is_tolerant_of_the_label_and_strict_on_the_numbers(
             f"SPECIAL INTERROGATORY NO. {n}:\nExample.\n\n{label_text.format(n=n)}\nAnswer." for n in numbers
         )
 
-    m = {"set-1": {"set_type": "special_interrogatories", "count": 5}}
-    assert review_mod.response_findings([_paper(doc([1, 2, 3, 4, 5]))], m) == []
-    assert review_mod.response_findings([_paper(doc([1, 2, 4, 5]))], m)  # a gap still holds
+    unit = {"set_type": "special_interrogatories", "count": 5}
+    assert asked.gaps(doc([1, 2, 3, 4, 5]), unit) == NO_GAPS
+    assert asked.gaps(doc([1, 2, 4, 5]), unit) == asked.Gaps(("3",), ())

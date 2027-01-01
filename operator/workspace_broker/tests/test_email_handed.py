@@ -1,4 +1,4 @@
-"""An email the Operator's turn handed over has one holder in the broker, whatever else it owes for that email
+"""An email the Operator's turn handed has one holder in the broker, whatever else it owes for that email
 (``email_handed.hand_over_email``, 2026-12-30). The real broker on a fake mailbox. Every value is invented."""
 
 from __future__ import annotations
@@ -8,7 +8,7 @@ import sqlite3
 
 import pytest
 
-from workspace_broker import handover, ops_owed, seat_note, smd_owed
+from workspace_broker import handed, ops_owed, seat_note, smd_owed
 from workspace_broker.email_ref import email_ref
 from workspace_broker.msgraph_ops import MsGraphRefused
 from workspace_broker.tests.test_promise_owed import PLAIN, PROMISE, _reply
@@ -19,7 +19,7 @@ NOTE = "She also asks which depositions are left, and that is not answered."
 
 @pytest.fixture
 def desk(tmp_path, monkeypatch):
-    monkeypatch.setattr(handover, "switched_on", lambda: frozenset({handover.COULD_NOT_REPLY, handover.NO_REPLY}))
+    monkeypatch.setattr(handed, "switched_on", lambda: frozenset({handed.COULD_NOT_REPLY, handed.NO_REPLY}))
     box = FakeMailbox()
     return _broker(tmp_path, box), box
 
@@ -101,10 +101,10 @@ def test_a_row_smd_already_has_back_keeps_the_note_and_nobody_is_told_twice(desk
     broker, _box = desk
     assert _hand(broker, text="The first part.") is True
     (row,) = _rows(broker)
-    assert handover.end_could_not(broker.audit_db_path, broker.ledger.append, row["id"], "needs_firm_input") is True
+    assert handed.end_could_not(broker.audit_db_path, broker.ledger.append, row["id"], "needs_firm_input") is True
     assert _hand(broker) is True
     (row,) = _rows(broker)
-    assert row["taker"] == handover.TAKER_SMD and NOTE in row["envelope_json"]
+    assert row["taker"] == handed.TAKER_SMD and NOTE in row["envelope_json"]
 
 
 def test_the_lines_naming_smds_parts_outlive_the_cut_and_are_said_once(desk) -> None:
@@ -116,17 +116,17 @@ def test_the_lines_naming_smds_parts_outlive_the_cut_and_are_said_once(desk) -> 
     row = _rows(broker)[-1]
     (note,) = json.loads(row["envelope_json"])[seat_note.KEY]
     assert note["text"].splitlines()[-1] == line and note["text"].count(line) == 1
-    assert "word" not in row["detail"], "the hand-over row's line, which its deadline pages with, quotes no note"
+    assert "word" not in row["detail"], "the handed request row's line, which its deadline pages with, quotes no note"
 
 
-def test_a_part_a_later_release_named_is_said_in_this_ones_word_once(desk) -> None:
+def test_a_part_the_release_before_named_is_said_in_this_ones_word_once(desk) -> None:
     broker, _box = desk
-    smd_owed.record(broker.audit_db_path, broker.ledger.append, "drafting_job_stopped", IMID, "one")
-    _end(broker, "kind", "drafting_task_stopped")
-    smd_owed.record(broker.audit_db_path, broker.ledger.append, "drafting_job_stopped", IMID, "two")
+    smd_owed.record(broker.audit_db_path, broker.ledger.append, "drafting_task_stopped", IMID, "one")
+    _end(broker, "kind", "drafting_job_stopped")
+    smd_owed.record(broker.audit_db_path, broker.ledger.append, "drafting_task_stopped", IMID, "two")
     assert _hand(broker) is True
     (note,) = json.loads(_rows(broker)[-1]["envelope_json"])[seat_note.KEY]
-    assert note["text"].splitlines()[2:] == ["SMD answers: drafting_job_stopped"]
+    assert note["text"].splitlines()[2:] == ["SMD answers: drafting_task_stopped"]
 
 
 @pytest.mark.parametrize("kind", sorted(smd_owed.RULE_KINDS))

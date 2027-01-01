@@ -1,9 +1,9 @@
-"""The hourly unrecorded-spend sweep (``tasks/spend.py``), through the real lane,
+"""The hourly unrecorded-spend sweep (``tasks/spend.py``), through the real kind of work,
 the real broker and its real audit ledger, at $0.
 
-A litigation job ends failed having spent $5.00 (one priced usage row) and its
+A litigation task ends failed having spent $5.00 (one priced usage row) and its
 row records it. The plant is the one way a row can still read $0 after the
-lanes record their usage: a later record of the same state carrying 0 (the
+kinds of work record their usage: a later record of the same state carrying 0 (the
 litigation ledger SETS the row's cents to the value sent). Each test then reads
 the broker's audit ledger for ``spend_unrecorded`` rows, which is what the
 hourly work-health triage lists.
@@ -83,7 +83,7 @@ class Seat:
         )
         runner = tmp_path / "runner.py"
         runner.write_text(CHILD)
-        self.lane = LitigationWorkKind(
+        self.work_kind = LitigationWorkKind(
             run_dir=tmp_path / "run",
             broker=LitigationBroker(RootSocket(broker)),
             runner_cmd=[sys.executable, str(runner)],
@@ -113,8 +113,8 @@ class Seat:
 
     def run_one(self, n: int) -> str:
         jid = self.submit(n)
-        assert self.lane.tick() == "failed"
-        assert self.ledger.read(jid)["cents"] == 500  # the lane records its usage (0.1)
+        assert self.work_kind.tick() == "failed"
+        assert self.ledger.read(jid)["cents"] == 500  # the kind records its usage (0.1)
         return jid
 
     def plant_zero(self, jid: str) -> None:
@@ -123,7 +123,7 @@ class Seat:
 
     def hour(self) -> None:
         self.now += spend.SWEEP_SECONDS
-        self.lane.tick()
+        self.work_kind.tick()
 
     def alerts(self) -> list[dict[str, Any]]:
         conn = sqlite3.connect(self.db)
@@ -148,7 +148,7 @@ def test_a_task_whose_row_reads_zero_under_spent_usage_is_flagged_once(tmp_path)
             "task_id": jid,
             "attempt": 1,
             "code": "spend_unrecorded",
-            "detail": f"litigation job {jid}: usage 500 cents, recorded 0 cents",
+            "detail": f"litigation task {jid}: usage 500 cents, recorded 0 cents",
         }
     ]
     for _ in range(30):  # past the proof alert's own 23-hour re-alert window
@@ -165,9 +165,9 @@ def test_a_task_whose_row_records_its_spend_is_not_flagged(tmp_path):
 
 
 def test_a_task_that_ended_before_the_sweep_was_installed_is_not_flagged(tmp_path):
-    """History is not flagged: only jobs that end after the watermark."""
+    """History is not flagged: only tasks that end after the watermark."""
     seat = Seat(tmp_path)
-    (seat.lane.run_dir / spend.WATERMARK).write_text(json.dumps({"since": T0 + 10}), encoding="utf-8")
+    (seat.work_kind.run_dir / spend.WATERMARK).write_text(json.dumps({"since": T0 + 10}), encoding="utf-8")
     jid = seat.run_one(1)
     seat.plant_zero(jid)
     seat.hour()
@@ -176,14 +176,14 @@ def test_a_task_that_ended_before_the_sweep_was_installed_is_not_flagged(tmp_pat
 
 def test_the_sweep_runs_at_most_hourly_and_the_watermark_is_written_once(tmp_path):
     seat = Seat(tmp_path)
-    jid = seat.run_one(1)  # the first tick swept before the job ran: the watermark is T0
-    assert spend.watermark(seat.lane.run_dir, T0 + 999) == T0
+    jid = seat.run_one(1)  # the first tick swept before the task ran: the watermark is T0
+    assert spend.watermark(seat.work_kind.run_dir, T0 + 999) == T0
     seat.plant_zero(jid)
     seat.now += spend.SWEEP_SECONDS - 1
-    seat.lane.tick()
+    seat.work_kind.tick()
     assert seat.alerts() == []  # not yet an hour since the last sweep
     seat.now += 1
-    seat.lane.tick()
+    seat.work_kind.tick()
     assert len(seat.alerts()) == 1
 
 
@@ -198,8 +198,8 @@ def test_a_broker_older_than_the_bundle_refuses_the_code_and_the_task_is_untouch
     whose image's broker predates the code. The fleet's ordering rule keeps that
     pairing from happening (a bundle reaches a seat only once its image descends
     from base(S), operator/bin/lib/fleet/ordering.py); this is the failure mode
-    if it ever did. The broker refuses the alert, the lane keeps running and the
-    job's row is unchanged, the ending stays unchecked, and the next hourly sweep
+    if it ever did. The broker refuses the alert, the kind of work keeps running and the
+    task's row is unchanged, the ending stays unchecked, and the next hourly sweep
     on the newer broker raises the one alert.
 
     MUTATION: write ``spend_checked`` when the alert is refused and the alert
@@ -216,7 +216,7 @@ def test_a_broker_older_than_the_bundle_refuses_the_code_and_the_task_is_untouch
     assert seat.alerts() == []
     assert seat.ledger.read(jid)["state"] == "failed"
     assert seat.ledger.read(jid)["cents"] == 0
-    assert "spend_checked" not in seat.lane._daemon_state(jid)
+    assert "spend_checked" not in seat.work_kind._daemon_state(jid)
     monkeypatch.setattr(delivery_proof, "CODES", delivery_proof.CODES | {spend.ALERT_CODE})
     seat.hour()
     assert [a["task_id"] for a in seat.alerts()] == [jid]

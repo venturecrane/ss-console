@@ -1,9 +1,9 @@
-"""A Machine stop is not a job failure, on every lane.
+"""A Machine stop is not a task failure, on every kind of work.
 
 A deploy stops the Machine; the stop signal reaches the child and the daemon
 together and the child dies without a verdict. Recorded as ``failed``, that
 was final: the requester held a reply saying the work was underway and nothing
-would ever follow it short of a root resume. Each lane must leave such a job
+would ever follow it short of a root resume. Each kind of work must leave such a task
 claimed so the next boot resumes it, while a real failure (an OOM kill, a
 signal with the daemon still running, a verdict reached before the stop) is
 recorded exactly as before.
@@ -20,15 +20,15 @@ from typing import Any, Callable
 
 import pytest
 
-import test_demand_lane as demand_t
-import test_drafting_lane as drafting_t
-import test_litigation_lane as litigation_t
-import test_negotiation_lane as negotiation_t
+import test_demand_work_kind as demand_t
+import test_drafting_work_kind as drafting_t
+import test_litigation_work_kind as litigation_t
+import test_negotiation_work_kind as negotiation_t
 import test_upload_daemon as chron_t
 from tasks import daemon as daemon_mod, resume as resume_mod
 
 # The child under test: what it does is read from a file beside it, so one
-# script serves every lane and every scenario.
+# script serves every kind of work and every scenario.
 CHILD = """
 import json, os, pathlib, signal, sys
 mode = (pathlib.Path(__file__).parent / 'child-mode').read_text().strip()
@@ -85,7 +85,7 @@ def _negotiation(tmp_path: Path) -> tuple[Any, Any, Callable[[], str], str]:
     recorded failed and paged SMD for a lost wake)."""
     work_kind, client = negotiation_t._work_kind(tmp_path, [])
     work_kind._stop_test_dict = {"caught": "caught_dict", "real_end": ("delivered_dict", "delivered")}
-    return work_kind, client, lambda: negotiation_t.JOB, "negotiation-watch"
+    return work_kind, client, lambda: negotiation_t.TASK, "negotiation-watch"
 
 
 def _litigation(tmp_path: Path) -> tuple[Any, Any, Callable[[], str], str]:
@@ -101,24 +101,24 @@ WORK_KINDS = pytest.mark.parametrize(
 )
 
 
-def _mode(lane: Any, mode: str) -> str:
-    """The child mode in this lane's verdict shape."""
-    return (getattr(lane, "_stop_test_dict", None) or {}).get(mode, mode)
+def _mode(work_kind: Any, mode: str) -> str:
+    """The child mode in this kind's verdict shape."""
+    return (getattr(work_kind, "_stop_test_dict", None) or {}).get(mode, mode)
 
 
-def _real_end(lane: Any) -> tuple[str, str]:
-    return (getattr(lane, "_stop_test_dict", None) or {}).get("real_end", ("held", "held"))
+def _real_end(work_kind: Any) -> tuple[str, str]:
+    return (getattr(work_kind, "_stop_test_dict", None) or {}).get("real_end", ("held", "held"))
 
 
-def _with_child(lane: Any, tmp_path: Path, mode: str) -> list[str]:
-    """Point the lane at the test child for one attempt; returns the lane's own
+def _with_child(work_kind: Any, tmp_path: Path, mode: str) -> list[str]:
+    """Point the kind of work at the test child for one attempt; returns the kind's own
     runner command so the next boot can run the real (fake) runner."""
     script = tmp_path / "stop-child" / "child.py"
     script.parent.mkdir(exist_ok=True)
     script.write_text(CHILD)
     (script.parent / "child-mode").write_text(mode)
-    own = lane.runner_cmd
-    lane.runner_cmd = [os.environ.get("PYTHON", sys.executable), str(script)]
+    own = work_kind.runner_cmd
+    work_kind.runner_cmd = [os.environ.get("PYTHON", sys.executable), str(script)]
     return own
 
 
@@ -137,7 +137,7 @@ def test_a_child_killed_by_the_machine_stop_is_left_claimed_and_resumed_on_the_n
     st = work_kind._daemon_state(jid)
     assert st.get("claimed") and st.get("state") not in daemon_mod.TERMINAL
     assert not st.get("wake") and not st.get("finished_at")  # no DELIVER turn, no wipe clock
-    # The next boot: same job dir, the daemon running, the real runner.
+    # The next boot: same task dir, the daemon running, the real runner.
     work_kind.runner_cmd = own
     work_kind.stopping = lambda: False
     assert work_kind.tick() == "delivered"
@@ -208,10 +208,10 @@ def test_an_oom_kill_with_the_daemon_running_is_a_failure_recorded_at_once(tmp_p
 
     work_kind.stopping = stopping
     if work_kind.WORK_KIND in ("medchron", "drafting"):
-        # Stop audit row 20 (2026-10-24): on the chronology lane a runner
+        # Stop audit row 20 (2026-10-24): on the chronology kind of work a runner
         # killed by a signal is an infrastructure ending, retried after a
         # delay a bounded number of times (requeue.py), not terminal at once.
-        # The drafting lane too since 2026-12-03 (two briefs ended no_verdict).
+        # The drafting kind of work too since 2026-12-03 (two briefs ended no_verdict).
         assert work_kind.tick() == "requeued"
         assert asked["n"] == 1  # SIGKILL is not a stop signal: no grace wait
         assert (
@@ -252,7 +252,7 @@ def test_run_forever_binds_the_loop_stop_flag_the_work_kinds_read(tmp_path):
 # ---- the stop is final for the daemon process (2026-10-15) --------------------------
 def _main_with(monkeypatch, run_forever) -> int:
     """``daemon.main`` with the seat parts stubbed: no broker socket, and one
-    lane whose loop is ``run_forever`` (each lane runs on its own thread; the
+    kind of work whose loop is ``run_forever`` (each kind of work runs on its own thread; the
     main thread only supervises, so the stop signal still lands there)."""
     monkeypatch.setattr(
         daemon_mod,
@@ -262,14 +262,14 @@ def _main_with(monkeypatch, run_forever) -> int:
     monkeypatch.setattr(daemon_mod, "memory_cap_mode", lambda _root: "v2")
     import threading
 
-    import tasks.lanes as lanes
+    import tasks.work_kind_modules as work_kind_modules
 
     def start_work_kinds(d, *, stop, poll_seconds):
         t = threading.Thread(target=run_forever, args=(d, stop, poll_seconds), name="medchron-kind", daemon=True)
         t.start()
         return [t]
 
-    monkeypatch.setattr(lanes, "start_work_kinds", start_work_kinds)
+    monkeypatch.setattr(work_kind_modules, "start_work_kinds", start_work_kinds)
     old = {s: signal.getsignal(s) for s in (signal.SIGTERM, signal.SIGINT)}
     try:
         return daemon_mod.main([])

@@ -9,7 +9,7 @@ a minimum, a maximum or both, whole numbers. Absent, nothing here runs and
 every set is drafted, numbered and filed as before. The statutory 35 stays a
 constant in code, never config.
 
-With targets authored, code owns the count, in four places a job calls:
+With targets authored, code owns the count, in four places a task calls:
 
 1. ``instruction``: the unit's THIS DOCUMENT line carries the number, written
    here; the firm's compose prompt states none. A request that states its own
@@ -234,14 +234,14 @@ def keep(answer: str, request: str) -> dict[str, Asked]:
 
 
 def asked(run: Any) -> dict[str, Asked]:
-    """The numbers the request states, per set: asked once per job and kept
+    """The numbers the request states, per set: asked once per task and kept
     (``counts-asked.json``); {} with no targets authored or no number near a
     set's name in the email."""
     p = Path(run.data) / ASKED
     if p.is_file():
         got = json.loads(p.read_text(encoding="utf-8"))
         return {k: Asked(int(v["number"]), str(v["quote"])) for k, v in got.items()}
-    request = str(run.job.request_text or "")
+    request = str(run.task.request_text or "")
     if not enabled(run.firm.data) or not might_state(request):
         return {}
     r = run.doorway.call(

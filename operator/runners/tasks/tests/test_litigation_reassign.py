@@ -1,5 +1,5 @@
 """The staff reassignment (``tasks/litigation/reassign/``): a $0 litigation
-job kind that moves matters' Person Assisting from one or more people to one
+task kind that moves matters' Person Assisting from one or more people to one
 person, then the open tasks the practice system did not move itself, reading
 every write back.
 
@@ -14,12 +14,12 @@ from typing import Any
 import pytest
 
 import goldens_kit as gk
-from litigation_testkit import make_job
+from litigation_testkit import make_task
 from reassign_testkit import (
     CASE, CHR, DANA, ED1, ED2, FUTURE, OTHER, PAT, SPEC, STAFF, WEN, Vendor, again, assignees, attendees, eid,
     make_first, make_run, mid, tid, verdict, world,
 )  # fmt: skip
-from tasks.litigation import job as task_mod
+from tasks.litigation import task as task_mod
 from tasks.litigation.reassign import run as run_mod, spec as spec_mod, wake as wake_mod
 from tasks.litigation.reassign.write import converge
 
@@ -115,7 +115,7 @@ def test_falsifier_no_case_taking_the_change_is_never_delivered(tmp_path: Path) 
 
 def test_a_held_move_resumes_and_delivers_once_the_change_takes(tmp_path: Path) -> None:
     """The hold reopens the stage it stuck in, so the next run retries what is
-    left and reports every case the job moved, the earlier ones included."""
+    left and reports every case the task moved, the earlier ones included."""
     v = Vendor(world(), stuck=(mid(2),))
     r = make_run(tmp_path, v)
     assert verdict(r)["verdict"] == "held"
@@ -211,14 +211,14 @@ def test_every_write_is_journaled_and_rides_the_verdict(tmp_path: Path) -> None:
 
 def test_the_runner_refuses_a_malformed_reassignment(tmp_path: Path) -> None:
     with pytest.raises(task_mod.LitigationTaskError):
-        task_mod.load(make_job(tmp_path / "a", report="reassign", reassign={**SPEC, "statuses": []}))
+        task_mod.load(make_task(tmp_path / "a", report="reassign", reassign={**SPEC, "statuses": []}))
     with pytest.raises(task_mod.LitigationTaskError):
-        task_mod.load(make_job(tmp_path / "b", reassign=SPEC))  # a status list carrying a reassignment
+        task_mod.load(make_task(tmp_path / "b", reassign=SPEC))  # a status list carrying a reassignment
 
 
 def test_the_wake_carries_names_numbers_and_counts_only() -> None:
     text = wake_mod.compose(
-        job_id="01KTJ0BX0000000000000000AA", skill="litigation-status", state="delivered",
+        task_id="01KTJ0BX0000000000000000AA", skill="litigation-status", state="delivered",
         fields={"counts": {"cases_moved": 2, "tasks_not_moved": 1}}, env={"requester": "admin@firm.example"},
         trig="request", stage=None, hold_line=None,
         detail={"from": ["Pat Example", "<script>"], "to": "Dana Newhire", "attorneys": [],
@@ -407,7 +407,7 @@ def test_a_task_without_the_new_key_is_refused_never_read_as_every_case(tmp_path
 
 def test_the_wake_names_the_calendar_scope_and_fixed_reasons_only() -> None:
     text = wake_mod.compose(
-        job_id="01KTJ0BX0000000000000000AA", skill="litigation-status", state="delivered",
+        task_id="01KTJ0BX0000000000000000AA", skill="litigation-status", state="delivered",
         fields={"counts": {"events_moved": 3}}, env={"requester": "admin@firm.example"},
         trig="request", stage=None, hold_line=None,
         detail={"from": ["Pat Example"], "to": "Dana Newhire", "statuses": ["Open"], "events_scope": "all",

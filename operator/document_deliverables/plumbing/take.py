@@ -1,11 +1,11 @@
-"""A request handed over by the Operator, or a scheduled run, made into a record here, before any agent sees it.
+"""A request handed by the Operator, or a scheduled run, made into a record here, before any agent sees it.
 
     python -m document_deliverables.plumbing.take <row> --seat-app A --repo R --home ~/workrunner [--routine <entry>]
 
 It writes the request's matter, its cost limit, its conversation and, last, its ROUTE, the mark that it was taken here.
 With ``--routine`` the seat is asked nothing: the route alone is written, with the entry of ready_made.py it starts.
-Prints ``WORKRUNNER_END <row> <code>``, which bin/ops-workrunner-run waits for; at ``to_monitor`` it leaves the task
-bin/ops-monitor finds the request by.
+Prints ``WORKRUNNER_END <row> <code>``, which bin/ops-coordinator-run waits for; at ``to_monitor`` it leaves the task
+bin/ops-supervisor finds the request by.
 """
 
 from __future__ import annotations
@@ -48,7 +48,7 @@ def take(seat: Seat, home: Path, settings: dict[str, Any]) -> str:
     could not name the first time is written once it can."""
     if (home / "delivered.json").exists():
         return DELIVERED
-    got = ops.handover_row(seat, owed_id=home.name)
+    got = ops.handed_row(seat, owed_id=home.name)
     if not got["ok"]:
         return CLOSED.get(got["error"], f"handover_row_{got['error']}")
     row = got["row"]
@@ -68,15 +68,14 @@ def conversation(home: Path) -> str:
 
 def related(home: Path, say: Say) -> bool:
     """This sender's other requests on this workspace and anyone's still open, newest first, and how each ended."""
-    who = parseaddr(str(thread._after(home).get("requester") or ""))[1].lower()
-    if not who:
+    asked = [h for h in home.parent.iterdir() if ROW_ID.fullmatch(h.name) and (h / AFTER_CLAIM).is_file()]
+    by = {h.name: parseaddr(str(thread._after(h).get("requester") or ""))[1].lower() for h in asked}
+    if not (who := by.pop(home.name, "")):
         say("Run `thread` first: it finds who is asking.")
         return False
     root = home.parent.parent
     going = {h.name for h in home.parent.iterdir() if any((root / "inbox").glob(f"task-monitor-*-{h.name}.md"))}
-    same = [h for h in home.parent.iterdir() if h != home and ROW_ID.fullmatch(h.name) and (h / AFTER_CLAIM).is_file()]
-    by = {h: parseaddr(str(thread._after(h).get("requester") or ""))[1].lower() for h in same}
-    same = [h for h in same if h.name in going or by[h] == who]
+    same = [home.parent / h for h in by if h in going or by[h] == who]
     same.sort(key=lambda h: (h.name in going, (h / AFTER_CLAIM).stat().st_mtime), reverse=True)
     for h in same[:20]:
         outs = (root / "outbox").glob(f"task-monitor-*-{h.name}.md")

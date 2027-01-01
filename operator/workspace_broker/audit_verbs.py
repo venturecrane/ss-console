@@ -37,9 +37,9 @@ Row provenance, per verb:
     Locked to SMOKEBALL_WRITE, rebuilt from bounded fields, and an "operator"
     attribution is accepted only when the peer's parent is the gateway.
 ``hand_filing_none_append`` (2026-12-02)
-    Root only: SMD records that a drafting job it stopped gets no hand filing,
+    Root only: SMD records that a drafting task it stopped gets no hand filing,
     with a reason from a closed list. Locked to HAND_FILING_NONE and rebuilt
-    from the job id and the reason only.
+    from the task id and the reason only.
 ``audit_append`` (OP-P1-4)
     The generic append, gateway-PID-gated: only the gateway may write;
     execute_code/terminal children get a different peer PID. The broker
@@ -112,7 +112,7 @@ def config_write_append(
     return _append_pinned(broker, action, request, "CONFIG_WRITE")
 
 
-#: Why a stopped drafting job gets no hand filing (``hand_filing_none_append``).
+#: Why a stopped drafting task gets no hand filing (``hand_filing_none_append``).
 HAND_FILING_NONE_REASONS = ("withdrawn", "answered_by_email", "redone_by_operator")
 _TASK_ID = re.compile(r"^[0-9A-Za-z_-]{1,64}$")
 
@@ -120,18 +120,18 @@ _TASK_ID = re.compile(r"^[0-9A-Za-z_-]{1,64}$")
 def hand_filing_none_append(
     broker: BrokerContext, _action: str, request: dict[str, Any], _pid: int, _uid: int | None
 ) -> dict[str, Any]:
-    """HAND_FILING_NONE (2026-12-02): SMD records that a drafting job it stopped
+    """HAND_FILING_NONE (2026-12-02): SMD records that a drafting task it stopped
     gets no hand filing, and why, from the closed list. Root only (a person on
     the seat, ``tasks.drafting.deliver_by_smd --no-hand-filing``). THE ROW IS
-    REBUILT: only the job id and the reason are read off the request, so the
+    REBUILT: only the task id and the reason are read off the request, so the
     note gate (``note_hand_filing.py``) reads exactly these fields."""
-    task_id = str(request.get("job_id") or "")
+    task_id = str(request.get("task_id") or "")
     reason = str(request.get("reason") or "")
     if not _TASK_ID.match(task_id):
-        raise ValueError("hand_filing_none_append requires a job_id")
+        raise ValueError("hand_filing_none_append requires a task_id")
     if reason not in HAND_FILING_NONE_REASONS:
         raise ValueError(f"hand_filing_none_append: reason must be one of {list(HAND_FILING_NONE_REASONS)}")
-    meta = {"lane": "drafting", "job_id": task_id, "reason": reason}
+    meta = {"work_kind": "drafting", "task_id": task_id, "reason": reason}
     row = {
         "action_type": "HAND_FILING_NONE",
         "actor": "smd",

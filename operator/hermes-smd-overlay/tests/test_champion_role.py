@@ -177,7 +177,7 @@ def _on_new_thread(fn, *args):
 
 PITCH = "/app/skills/pitch-practice/SKILL.md"
 GUIDE_SKILL = "/app/skills/product-guide/SKILL.md"
-JOBS = "/app/skills/product-guide/references/jobs.md"
+TASKS = "/app/skills/product-guide/references/jobs.md"
 DEMO = "/app/skills/product-guide/references/demo-meetings.md"
 
 
@@ -192,7 +192,7 @@ def test_with_no_champion_in_flight_nothing_changes(library) -> None:
     ("tool_name", "args", "allowed"),
     [
         ("read_file", {"path": GUIDE_SKILL}, True),
-        ("read_file", {"path": JOBS}, True),
+        ("read_file", {"path": TASKS}, True),
         ("read_file", {"path": "/app/skills/product-guide/references/INDEX.md"}, True),
         ("skill_view", {"name": "product-guide", "file_path": "references/INDEX.md"}, True),
         ("read_file", {"path": "/opt/data/skills/product-guide/references/jobs.md"}, True),
@@ -221,7 +221,7 @@ def test_with_no_champion_in_flight_nothing_changes(library) -> None:
             False,
         ),
         ("search_files", {"pattern": "x", "path": "/opt/data/profiles/guide/skills"}, False),
-        ("terminal", {"command": f"cat {JOBS}"}, False),
+        ("terminal", {"command": f"cat {TASKS}"}, False),
         (
             "execute_code",
             {"code": "open('/opt/data/skills/pitch-practice/SKILL.md').read()"},
@@ -267,7 +267,7 @@ def test_a_fence_that_cannot_decide_refuses(library, monkeypatch) -> None:
         raise OSError("index gone")
 
     monkeypatch.setattr(champion, "allowlist", boom)
-    assert _fence("read_file", {"path": JOBS})["action"] == "block"
+    assert _fence("read_file", {"path": TASKS})["action"] == "block"
 
 
 # ---------------------------------------------------------------------------

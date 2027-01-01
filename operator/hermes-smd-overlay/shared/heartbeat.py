@@ -748,7 +748,7 @@ REPLY_TRACE_INCOMPLETE_CODE = "reply_sent:trace_incomplete"
 DELIVERY_PROOF_CODES = frozenset(
     """proof_missing readback_unproven readback_mismatch review_missing review_held dry_run_reported wake_lost
     reply_unproven reply_not_in_sent_items gate_held update_held upload_held stage_refused redo_held
-    limit_held identity_held repair_unconverged job_stopped library_edit_refused layout_rule_unplaced
+    limit_held identity_held repair_unconverged task_stopped library_edit_refused layout_rule_unplaced
     spend_unrecorded ending_unrecorded served_owed smd_owed drafting_limit_unread
     drafting_email_failed""".split()
 )
@@ -761,12 +761,12 @@ DELIVERY_PROOF_CODES = frozenset(
 #: ``INTERNAL_KINDS``.
 SMD_TASK_KINDS = frozenset(("rule_stated", "rule_needs_person"))
 
-#: The job lanes that write a delivery-proof row (``delivery_proof.WORK_KINDS``):
-#: every lane in operator/contracts/work-kinds.yaml. An event's tool is
-#: ``<lane>_job``, the lane's own status tool's prefix.
+#: The kinds of work that write a delivery-proof row (``delivery_proof.WORK_KINDS``):
+#: every kind of work in operator/contracts/work-kinds.yaml. An event's tool is
+#: ``<kind>_job``, the kind's own status tool's prefix.
 DELIVERY_PROOF_WORK_KINDS = frozenset(work_kinds.WORK_KINDS)
 
-#: The ``tool`` a delivery-proof event carries when its lane is not one above.
+#: The ``tool`` a delivery-proof event carries when its kind of work is not one above.
 PROOF_TOOL = "delivery_proof"
 
 _CODE_SAFE_RE = re.compile(r"[^A-Za-z0-9_:. -]")
@@ -884,7 +884,10 @@ def count_shortfalls(
       the same session. A refusal the model then retried successfully left the
       person with what they asked for, and is not an event. ``limit`` when the
       code is in ``SHORTFALL_LIMIT_CODES``; ``failed`` otherwise, including a
-      pre-call callback that timed out.
+      pre-call check that stalled (code ``callback_timeout``: Hermes gave up on
+      the hook, or the trust hook gave up waiting, ``shared.check_stalled``).
+      A stall stays an event even after a later ``ok``: the row holds no digest
+      of all the arguments, so a retry cannot be told from a different call.
     * ``failed`` (reply channel) — a ``REPLY_HELD`` or ``REPLY_FAILED`` row:
       the person wrote in and the reply did not reach them. Not an event when
       the hold queued the reply for automatic release (``held_for_release``),
@@ -912,8 +915,8 @@ def count_shortfalls(
       fault stopped its record before it finished. Code:
       ``reply_sent:trace_incomplete``, never ``reply_failed``: the person has the
       reply, and SMD must not send it again.
-    * ``failed`` (job delivery) — a ``DELIVERY_PROOF_FAILED`` row, written by
-      the broker when a job lane (chronology, demand, drafting, litigation,
+    * ``failed`` (task delivery) — a ``DELIVERY_PROOF_FAILED`` row, written by
+      the broker when a kind of work (chronology, demand, drafting, litigation,
       negotiation, an SMD note) could not prove its delivery reached the firm: the review
       held it, the far-end read-back failed, a dry run reached the ledger, the
       DELIVER wake was lost, or the requester's reply was not in Sent Items.
@@ -921,7 +924,7 @@ def count_shortfalls(
       delivery could not be proven is SMD's to read even if a later attempt
       proves. Code:
       ``proof:<code>`` from the closed ``DELIVERY_PROOF_CODES`` (else
-      ``proof:other``). Tool: ``<lane>_job`` for a known lane, else
+      ``proof:other``). Tool: ``<kind>_job`` for a known kind of work, else
       ``delivery_proof``. Routine: none. The row's ``detail`` and ``job_id``
       are never read, so neither reaches the wire.
     * ``partial`` — a mail-routine session (``MAIL_ROUTINE_SKILL``) that has
@@ -1032,6 +1035,10 @@ def _classify_call(call: _CallRow, calls: list[_CallRow], index: int) -> tuple[s
     """``(class, code)`` for one call row, or ``None`` when it is not an event."""
     if call.action_type == "INVARIANT_VIOLATION":
         return ("not_allowed", "banned_tool") if call.banned_tool else None
+    # A stall is never cleared by a later call: a send carries no object_digest, so
+    # nothing on the row says a later one was the same send and not another.
+    if call.callback_timeout:
+        return ("failed", "callback_timeout")
     if call.trust_decision == "refuse":
         reason = call.trust_reason if isinstance(call.trust_reason, str) else ""
         prefix = _GATE_PREFIX_RE.match(reason)
@@ -1042,8 +1049,6 @@ def _classify_call(call: _CallRow, calls: list[_CallRow], index: int) -> tuple[s
         return ("not_allowed", prefix.group(1) if prefix else "trust_refuse")
     if call.plugin_block:
         return ("not_allowed", "plugin_block")
-    if call.callback_timeout:
-        return None if _retried_ok(call, calls, index) else ("failed", "callback_timeout")
     if call.outcome not in ("shortfall", "error"):
         return None
     if _retried_ok(call, calls, index):
@@ -1204,7 +1209,7 @@ def _proof_events(conn: sqlite3.Connection, horizon: str, cutoff: str) -> list[d
     """One ``failed`` event per ``DELIVERY_PROOF_FAILED`` row in the window.
 
     The broker writes the row (ss-console ``workspace_broker/delivery_proof.py``)
-    when a job lane's delivery could not be proven: its pre-delivery review held
+    when a kind's delivery could not be proven: its pre-delivery review held
     it, the far-end read-back failed or disagreed, a dry run reached the ledger,
     the DELIVER wake was lost, or the requester's reply was never seen in Sent
     Items. It is the only alert path a root process can feed without the agent:
@@ -1216,8 +1221,8 @@ def _proof_events(conn: sqlite3.Connection, horizon: str, cutoff: str) -> list[d
     ``job_id`` is read only to join to the request, and never rides either.
     """
     rows = conn.execute(
-        f"SELECT id, ts, {both_names.sql('lane')} AS lane,"  # noqa: S608 - the names are the contract's own
-        f" json_extract(metadata,'$.code') AS code, {both_names.sql('job_id')} AS job_id"
+        f"SELECT id, ts, {both_names.sql('work_kind')} AS work_kind,"  # noqa: S608 - the names are the contract's own
+        f" json_extract(metadata,'$.code') AS code, {both_names.sql('task_id')} AS task_id"
         " FROM audit_log WHERE action_type = 'DELIVERY_PROOF_FAILED'"
         " AND substr(ts,1,19) >= ? AND substr(ts,1,19) <= ?"
         # SMD's own task to record a rule (an smd_owed row of SMD_TASK_KINDS): nobody waits on it.
@@ -1227,12 +1232,12 @@ def _proof_events(conn: sqlite3.Connection, horizon: str, cutoff: str) -> list[d
     ).fetchall()
     out: list[dict] = []
     for row_id, ts, work_kind, code, task_id in rows:
-        kind_text = work_kind.strip() if isinstance(work_kind, str) else ""
+        kind = work_kind.strip() if isinstance(work_kind, str) else ""
         out.append(
             _shortfall_event(
                 ts=ts,
                 cls="failed",
-                tool=(f"{kind_text}_job" if kind_text in DELIVERY_PROOF_WORK_KINDS else PROOF_TOOL),
+                tool=f"{kind}_task" if kind in DELIVERY_PROOF_WORK_KINDS else PROOF_TOOL,
                 routine=None,
                 code=_proof_code(code),
                 key=_event_key("failed", row_id),
@@ -1255,7 +1260,7 @@ _ERROR_PHRASES: tuple[tuple[str, str], ...] = (
     ("connection refused", "connection_refused"),
     # 2026-10-27: an A&P page read "job_status ... error" for "no such job",
     # and SMD could not tell a lookup miss from a broken tool.
-    ("no such job", "no_such_job"),
+    ("no such task", "no_such_job"),
     ("not found", "not_found"),
     ("permission denied", "permission_denied"),
     ("forbidden", "forbidden"),
@@ -1332,13 +1337,13 @@ def _request_by_session(conn: sqlite3.Connection, horizon: str) -> dict[str, str
     return out
 
 
-def _request_by_task(conn: sqlite3.Connection, job_ids: set[str]) -> dict[str, str]:
-    """job id -> its ``request_ref``, across every job lane this seat runs. A
-    lane table the seat does not have is not an error."""
+def _request_by_task(conn: sqlite3.Connection, task_ids: set[str]) -> dict[str, str]:
+    """task id -> its ``request_ref``, across every kind of work this seat runs. A
+    kind table the seat does not have is not an error."""
     from shared import request_cards
 
     out: dict[str, str] = {}
-    if not job_ids:
+    if not task_ids:
         return out
     for work_kind in request_cards.WORK_KINDS:
         try:
@@ -1349,7 +1354,7 @@ def _request_by_task(conn: sqlite3.Connection, job_ids: set[str]) -> dict[str, s
             raise
         for row in rows:
             ref, task_id = row[0], row[-1]
-            if task_id in job_ids and isinstance(ref, str) and ref:
+            if task_id in task_ids and isinstance(ref, str) and ref:
                 out[str(task_id)] = ref
     return out
 
@@ -1518,7 +1523,7 @@ def _partial_events(conn: sqlite3.Connection, calls: list[_CallRow], cutoff: str
 
 def _shortfall_requests() -> list[dict] | None:
     """The indexed requests a shortfall can name (the window plus a day, so a
-    failure late in a long job still finds the request that started it). None
+    failure late in a long task still finds the request that started it). None
     when the index cannot be read: the events still go, without names."""
     try:
         from shared import request_index
@@ -1924,7 +1929,7 @@ def build_payload(
     if shortfalls_json is not None:
         payload["shortfalls_json"] = shortfalls_json
     # Seat fleet scaling: what the seat runs and how busy it is
-    # (shared/fleet_facts.py). Null is unknown, 0 is none: the job counts use
+    # (shared/fleet_facts.py). Null is unknown, 0 is none: the task counts use
     # is-not-None so an idle seat's 0 reaches the wire (it is what lets a
     # rollout restart the seat), and an unknown count stays absent so the
     # receiver stores NULL and the busy gate refuses rather than assuming idle.
@@ -1941,10 +1946,10 @@ def build_payload(
     if wakes_pending is not None:
         payload["wakes_pending"] = wakes_pending
     # ADR 0100 W3: which copy of each capability bundle runs ("image" or a
-    # version). Absent on a seat that authors no job lane.
+    # version). Absent on a seat that authors no kind of work.
     if bundles:
         payload["bundles"] = bundles
-    # Which version of each lane's firm inputs the seat runs, and any version
+    # Which version of each kind's firm inputs the seat runs, and any version
     # the validator refused (firm_inputs_applier). Absent on a seat with none.
     if firm_inputs:
         payload["firm_inputs"] = firm_inputs
@@ -2195,7 +2200,7 @@ class HeartbeatEmitter:
         """Run the work-liveness self-check with a consecutive-failure
         debounce. A transient crash (< debounce ticks) keeps reporting the
         last-known-good verdict; a persistent crash reports ``ok=False``
-        with the last-good job count — REPORTED, never omitted, because an
+        with the last-good task count — REPORTED, never omitted, because an
         omitted field on a crashed checker would recreate the exact
         "monitoring green while broken" class this exists to close. Returns
         None only before the first-ever success (console holds on absence)."""

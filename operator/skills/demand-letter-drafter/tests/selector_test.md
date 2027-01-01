@@ -43,7 +43,7 @@ pass the same delivery gate).
 
 The distinguisher against the tracker is **who writes the advocacy**: the tracker
 collates inputs and explicitly refuses to author the brief, while this skill is a
-work-product drafting lane that writes the letter. The distinguisher against the sibling
+work-product skill that writes the letter. The distinguisher against the sibling
 drafters is **the artifact and its recipient**: a demand is a settlement offer prepared
 for transmission to a carrier, which is why settlement authority is this skill's bright
 line and why its send posture is stricter than any sibling's (no external send at all,
@@ -57,5 +57,5 @@ surface it to the attorney.
 
 Pending. To be run as a blind cross-skill selector simulation once the four drafting
 skills are on a seat together, since the sibling drafters are the real near-neighbor
-population and simulating against an incomplete lane would not prove the boundary. The
+population and simulating against an incomplete set of skills would not prove the boundary. The
 tracker and connective-letter boundaries above are the cases to exercise first.

@@ -1,6 +1,6 @@
 """Agent-facing tool for "set up the document library" (or "refresh" it), and for
-"set up our discovery responses" (any one kind the drafting job makes): the
-drafting lane's second kind of job (ss-console library_setup_verbs.py).
+"set up our discovery responses" (any one kind the drafting task makes): the
+drafting kind's second kind of task (ss-console library_setup_verbs.py).
 
 WHO ASKED IS NEVER THE MODEL'S TO SAY. ``requested_by``, ``request_ref`` and
 ``request_text`` are filled HERE from the turn's verified inbound origin, as the
@@ -8,9 +8,9 @@ drafting tool fills them. The model gives only which kind and, for an attorney's
 own file, the attorney's name as the request gives it: values code acts on. It gives
 nothing of a choice: the email is read here, and the broker checks the reading.
 
-THE ANSWER. ``live`` false: the seat's switch is off; the job only counts, and
+THE ANSWER. ``live`` false: the seat's switch is off; the task only counts, and
 the turn answers the request exactly as it does today. ``live`` true: ``say``
-is the sentence to relay, as given; the job's own reply comes later, in code. A
+is the sentence to relay, as given; the task's own reply comes later, in code. A
 refusal's ``reason`` is the broker's sentence, relayed as given. Every sentence
 the firm reads comes from the broker (``library_setup_wording``), never this file.
 """
@@ -64,13 +64,13 @@ def library_setup_submit(args: dict[str, Any], session_id: str = "", **_: Any) -
         return _refuse(f"the request could not be queued: {exc}")
     if not resp.get("accepted"):
         out = {"accepted": False, "reason": resp.get("reason")}
-        if resp.get("job_id"):
-            out["job_id"] = resp["job_id"]
+        if resp.get("task_id"):
+            out["task_id"] = resp["task_id"]
         return json.dumps(out, ensure_ascii=False)
     logger.info(
-        "library_setup_submit: queued %s (live=%s)", resp.get("job_id"), bool(resp.get("live"))
+        "library_setup_submit: queued %s (live=%s)", resp.get("task_id"), bool(resp.get("live"))
     )
-    out = {"accepted": True, "job_id": resp.get("job_id"), "live": bool(resp.get("live"))}
+    out = {"accepted": True, "task_id": resp.get("task_id"), "live": bool(resp.get("live"))}
     if resp.get("live") and resp.get("say"):
         out["say"] = resp["say"]
     return json.dumps(out, ensure_ascii=False)
@@ -112,7 +112,7 @@ def library_setup_choose(_args: dict[str, Any], session_id: str = "", **_: Any) 
     logger.info("library_setup_choose: queued %s (%s)", resp.get("job_ids"), resp.get("reason_key"))
     out = {"accepted": bool(resp.get("accepted")), "live": resp.get("live", True)}
     if out["accepted"]:
-        out["job_id"] = resp.get("job_id")
+        out["task_id"] = resp.get("task_id")
     relayed = ("say", "reason", "point") if out["live"] else ()
     return json.dumps({**out, **{k: resp[k] for k in relayed if resp.get(k)}}, ensure_ascii=False)
 
@@ -122,7 +122,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Any]] = {
         "A Named Administrator asked to set up or refresh the firm's document library (kind `library`, "
         'every kind at once; also part of "initialize yourself and set up for our firm"), or one kind '
         "of it (discovery sets, discovery responses, mediation briefs, memos, deposition outlines), for "
-        "the firm or one attorney. This queues a job that reads the firm's own files across its matters "
+        "the firm or one attorney. This queues a task that reads the firm's own files across its matters "
         "and lists the best by file for each kind; it never runs in the turn. Who asked and the "
         "request's words are taken from the email itself, never from you. When `live` is false, answer "
         "the request exactly as you would have without this tool. When `live` is true, relay `say` as "

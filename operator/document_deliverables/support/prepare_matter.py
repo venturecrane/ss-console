@@ -1,6 +1,6 @@
-"""A matter prepared once for the job runner's agent: every file's text by page, and a summary of each.
+"""A matter prepared once for the runner's agent: every file's text by page, and a summary of each.
 
-WHY (the Captain, 2026-12-15: quality and affordability are both required). The job runner's agent was handed
+WHY (the Captain, 2026-12-15: quality and affordability are both required). The runner's agent was handed
 the raw matter folder and read it again in every session, PDF by PDF and scan by scan, at full price. Code now
 reads the matter once, at the batch's half price, and the agent works from what it wrote. No page-bearing bytes
 are under the row's home when the worker starts:
@@ -30,7 +30,7 @@ long file's summary is one batched call under document_deliverables/support/prep
 on the page it cites, at $0, and a line that fails is dropped.
 
 THE PRIVILEGE WALL, every kind. A saved email between the firm and its client, or inside the firm, is held out
-by records_contract.wall ``wall_reason`` on its addresses (the demand lane's rule, tasks/demand/pull.py), and a
+by records_contract.wall ``wall_reason`` on its addresses (the demand kind's rule, tasks/demand/pull.py), and a
 printed one by ``printed_email_wall``: no text, no summary, no page read, no Word copy, ``"walled": true``. A seat
 that answers without the firm's privilege settings, or without the client's contacts, walls every saved email
 and every page shaped like a printed email (fail closed). A seat that cannot be reached is no answer at all:
@@ -82,6 +82,7 @@ from typing import Any
 
 from packs.law_ca.documents import models
 from records_contract import first_copy
+from document_deliverables.record import page as smd_page
 from document_deliverables.support import chron_records as CR
 from document_deliverables.support import order_pages
 from document_deliverables.support.lead_spend import by_model
@@ -94,6 +95,7 @@ from document_deliverables.support.prepare_layout import (
     write_index,
     write_texts,
 )
+from document_deliverables.support.seat_matter_record import MISSING
 from document_deliverables.support.prepare_reads import (
     PAGES_UNREAD,
     UNREAD_SITTINGS,
@@ -238,7 +240,7 @@ def _store_pages(entries: list[dict[str, Any]], stores: Any, skip: set[str]) -> 
 def chronology_gate(seat: Any, row: dict[str, Any], records: Path, entries: list[dict[str, Any]], cap_usd: float) -> tuple[str | None, set[str]]:  # fmt: skip
     """A chronology's pages against the seat's page allowance, read as the chronology reads it (chron_facts):
     (the failing code or None, the file ids a delivery already covers)."""
-    args = {"job": str(row.get("id") or ""), "matter_id": str(row["matter_id"]), "request_ref": "", "cap_usd": cap_usd}
+    args = {"task": str(row.get("id") or ""), "matter_id": str(row["matter_id"]), "request_ref": "", "cap_usd": cap_usd}
     facts = asked(seat, "chron_facts", args, "chron_facts")  # an outage raises Unreachable: nothing is paid
     if not facts.get("ok"):
         return WAITING, set()
@@ -253,9 +255,12 @@ def chronology_gate(seat: Any, row: dict[str, Any], records: Path, entries: list
 
 def _prepare(reader: Reader, matter_dir: Path, out: Path, records: Path, seat: Any, row: dict[str, Any],
              tools: CR.PdfTools, deadline: float | None, cap_usd: float) -> Outcome:  # fmt: skip
-    chronology = str((row.get("envelope") or {}).get("lane") or "") == "medchron"
+    chronology = str((row.get("envelope") or {}).get("work_kind") or "") == "medchron"
     entries = lay_out(matter_dir, records, tools, own_records=not chronology)
     record = read_record(seat, reader.matter, reader.work)
+    if record["_privilege_error"]:  # every saved email is walled for a fault of ours: SMD's
+        why = "missing" if record["_privilege_error"] == MISSING else "unread"
+        smd_page(f"monitor {out.parent.name} privilege_settings_{why}")
     (reader.work / WALL).write_text(json.dumps(wall_inputs(record)), encoding="utf-8")  # the worker's reads wall too
     wall(entries, record)
     covered: set[str] = set()
@@ -351,7 +356,7 @@ def probe(home: Path, matter: str) -> list[str]:
     return sorted(str(p) for p in folder.rglob("*") if p.is_file() and p.name != ".lock") if folder.is_dir() else []
 
 
-#: How long one ``prepare`` call from bin/ops-monitor may wait on its batches before it ends ``continue``.
+#: How long one ``prepare`` call from bin/ops-supervisor may wait on its batches before it ends ``continue``.
 SITTING_S = 3000.0
 
 
@@ -365,7 +370,7 @@ def again(row_home: Path, seat_app: str, repo: Path, given: Path | None = None) 
         got = asked(seat, "handover_row", {"owed_id": row_home.name}, "handover_row")
     except Unreachable:  # the row is prepared on the next call
         return "continue:prepare.unreachable.handover_row"
-    if not got.get("ok"):  # a closed row in the spelling every closed code reaches ops-monitor in
+    if not got.get("ok"):  # a closed row in the spelling every closed code reaches ops-supervisor in
         return f"failed:{still_ours.refused(str(got.get('error') or ''))}"
     try:
         cap = float((row_home / "cap_usd").read_text().strip())
@@ -374,7 +379,7 @@ def again(row_home: Path, seat_app: str, repo: Path, given: Path | None = None) 
     try:
         end = prepare(row_home, row_home / "inputs" / "matter", seat, got["row"], cap,
                       deadline=time.monotonic() + SITTING_S, given=given)  # fmt: skip
-    except Exception as exc:  # noqa: BLE001 - one line, always: ops-monitor reads only the last
+    except Exception as exc:  # noqa: BLE001 - one line, always: ops-supervisor reads only the last
         _log(f"prepare: {type(exc).__name__}")
         return "failed:prepare_error"
     if end["state"] == "failed":

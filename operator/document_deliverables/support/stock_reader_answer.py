@@ -270,19 +270,19 @@ def apply(keeper: Path, seat_stock: Any, got: dict[str, dict[str, Any]], run_out
     seat, real = PassSeat(seat_stock), getattr(seat_stock, "seat", None)
     told: Any = real if hasattr(real, "stopping") else _Told()  # what a stop is told to (library_find._side_by_side)
 
-    def run(lane: list[dict[str, Any]]) -> dict[str, Any]:
+    def run(work_kind: list[dict[str, Any]]) -> dict[str, Any]:
         said = []
-        for item in lane:
+        for item in work_kind:
             if told.stopping():  # a stop starts no further item; the item under way ends with its own checks
                 break
             said.append(act(keeper, seat, got[ids[item["id"]]], item))
         return {"ok": True, "said": said}
 
-    F._side_by_side(run, lanes(keeper, items), KEEP_AT_ONCE, told)
+    F._side_by_side(run, work_kinds(keeper, items), KEEP_AT_ONCE, told)
     return "", len(items), dropped, sum(1 for i in items if i["verdict"] == "keep")
 
 
-def lanes(keeper: Path, items: list[dict[str, Any]]) -> list[list[dict[str, Any]]]:
+def work_kinds(keeper: Path, items: list[dict[str, Any]]) -> list[list[dict[str, Any]]]:
     """The items in lanes, each in the answer's order: one lane per kind there is that a keep names, and one for
     the rest (every ``not``, and a keep naming a new or unknown kind). What a keep's checks decide from what came
     before it (the slot's room, the kind's bytes, the open-kind cap) is so decided within one lane, as when every
@@ -338,5 +338,5 @@ def the_firm(seat_stock: Any) -> tuple[list[str], list[str]] | None:
 
 
 __all__ = ["FILE_REFUSALS", "KEEP_AT_ONCE", "KIND_REFUSALS", "NO_EXAMPLE_FILES", "PASS_FILES_MAX", "PROMPT_MAX_BYTES",
-           "PassSeat", "mark_of", "act", "apply", "cacheable", "excluded", "lanes", "not_kind", "opaque", "parse",
+           "PassSeat", "mark_of", "act", "apply", "cacheable", "excluded", "work_kinds", "not_kind", "opaque", "parse",
            "prompt", "reopen", "the_firm", "verdict"]  # fmt: skip

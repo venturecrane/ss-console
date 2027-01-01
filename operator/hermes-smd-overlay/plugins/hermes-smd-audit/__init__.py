@@ -28,7 +28,7 @@ import os
 from pathlib import Path
 from typing import Any
 
-from shared import seat_config
+from shared import check_stalled, seat_config
 from shared.audit_client import (
     SOCKET_ENV,
     BrokerAuditClient,
@@ -40,6 +40,7 @@ from shared.audit_status import NoAuditWarner, write_audit_status
 from shared.d1_client import D1Client
 from shared.gateway_identity import _env_says_gateway
 from shared.secrets import require
+from shared.trust_decision import TRUST_DECISIONS
 
 from . import (  # noqa: F401 — surface for tests
     emit,
@@ -95,19 +96,11 @@ def _writer() -> AuditLogWriter | None:
     return _WRITER
 
 
-#: The host's own words when a pre-call plugin callback does not return in time
-#: (hermes_cli model_tools). Matched as a phrase, not parsed: if upstream rewords
-#: it, the arm simply goes back to counting the block as a refusal, which is the
-#: behaviour that existed before this function -- never a new way to stay unbraked.
-_CALLBACK_TIMEOUT_MARKERS = ("callback timed out", "is still running")
-
-
-def _is_callback_timeout(result: object) -> bool:
-    """Did this block come from a callback that never answered?"""
-    if not isinstance(result, str) or not result:
-        return False
-    text = result.lower()
-    return all(marker in text for marker in _CALLBACK_TIMEOUT_MARKERS)
+def _check_stalled(kwargs: dict) -> bool:
+    """Did this block come from a check that never finished (``shared.check_stalled``)?
+    ``peek`` leaves the trust decision for the row that is written after this."""
+    call = (str(kwargs.get("tool_call_id") or ""), str(kwargs.get("tool_name") or ""))
+    return check_stalled.stalled(kwargs.get("result"), TRUST_DECISIONS.peek(*call))
 
 
 def _meter_loop_arms(kwargs: dict, breaker: Any = None) -> None:
@@ -163,18 +156,19 @@ def _meter_loop_arms(kwargs: dict, breaker: Any = None) -> None:
             # folded into either ladder.
             if kwargs.get("error_type") != "plugin_block":
                 return
-            if _is_callback_timeout(kwargs.get("result")):
+            if _check_stalled(kwargs):
                 # A GATE THAT NEVER ANSWERED IS NOT A GATE THAT SAID NO.
                 # 2026-09-18: four emails arrived within a minute on a 1-vCPU
                 # seat, the pre-call check timed out under the load, and twenty
                 # of those timeouts read as twenty policy refusals -- HARD_STOP
                 # mid-rehearsal, reported as a refusal cascade on a tool that
-                # had refused nothing. A slow seat and a misbehaving one need
-                # opposite responses, so a timeout feeds the FAILURE arm (which
-                # is what a stuck seat looks like) and never the refusal one.
-                state = breaker.record_tool_failure(tool_name)
-            else:
-                state = breaker.record_refusal(tool_name)
+                # had refused nothing. It feeds neither arm (2026-12-31): the
+                # failure arm stops the seat at a count too, and Hermes answers
+                # one slow check with a minute of refusals, so a slow moment
+                # would stop an Operator that did nothing wrong. The stall is
+                # still filed on the row (``emit.hook_stamps``).
+                return
+            state = breaker.record_refusal(tool_name)
 
         if state is not None and getattr(state, "level", None) is not None:
             level = getattr(state.level, "value", state.level)

@@ -1,4 +1,4 @@
-"""``cut_pages`` and ``pdf_facts`` on the document jobs' Doorways (the seat's and the rehearsal's): one cut."""
+"""``cut_pages`` and ``pdf_facts`` on the document tasks' Doorways (the seat's and the rehearsal's): one cut."""
 
 from __future__ import annotations
 
@@ -14,7 +14,7 @@ import pytest
 
 from document_deliverables.runs.ports.errors import WorkDeferred
 from document_deliverables.support import chron_pages, chron_records, doc_pages
-from document_deliverables.support.rehearse_job import FolderDoorway
+from document_deliverables.support.rehearse_task import FolderDoorway
 from document_deliverables.support.seat_doorway import SeatDoorway
 from document_deliverables.support.tests.chron_fakes import FakeTools, fake_pdf
 from document_deliverables.support.tests.test_chron_records import _pdf
@@ -61,7 +61,7 @@ def test_a_delivered_exhibit_and_new_pages_are_joined_in_one_cut(tmp_path: Path)
         {"matter": "M-1", "file": "Nobody.pdf", "pages": [1]},
     ],
 )
-def test_anything_but_a_page_of_the_jobs_own_files_is_refused(tmp_path: Path, query: dict) -> None:
+def test_anything_but_a_page_of_the_tasks_own_files_is_refused(tmp_path: Path, query: dict) -> None:
     with pytest.raises(KeyError):
         _seat(tmp_path).read("cut_pages", query)
 
@@ -112,8 +112,8 @@ def test_a_cover_for_anything_but_an_exhibits_letter_is_refused(tmp_path: Path) 
         _seat(tmp_path).read("exhibit_cover", {"matter": "M-1", "exhibit": "../x", "title": ""})
 
 
-def test_the_cover_is_the_drafting_lanes_own(tmp_path: Path) -> None:
-    pytest.importorskip("pymupdf", reason="the cover maker's library is the jobs venv's")
+def test_the_cover_is_the_drafting_work_kinds_own(tmp_path: Path) -> None:
+    pytest.importorskip("pymupdf", reason="the cover maker's library is the tasks venv's")
     first = doc_pages.exhibit_cover("B", tmp_path)
     assert first.read_bytes().startswith(b"%PDF") and doc_pages.exhibit_cover("B", tmp_path) == first  # made once
 
@@ -125,7 +125,7 @@ def test_a_drafting_read_is_answered_as_before(tmp_path: Path) -> None:
 
 @pytest.mark.skipif(not shutil.which("pdfinfo"), reason="poppler")
 def test_the_real_cut_copies_pages_and_never_renders_them(tmp_path: Path) -> None:
-    pytest.importorskip("pymupdf", reason="the cut's library is the jobs venv's")
+    pytest.importorskip("pymupdf", reason="the cut's library is the tasks venv's")
     source = tmp_path / "source.pdf"
     source.write_bytes(_pdf(["first page text"] * 40))
     other = tmp_path / "other.pdf"
@@ -169,7 +169,7 @@ def test_the_same_pages_are_cut_once_and_a_full_volume_defers_the_step(
 
 
 def stored(root: Path, data: bytes, page: int, text: str, method: str = "0123456789ab") -> None:
-    """A page reading where a lane's transcription keeps it (jobs/matter/store: pages/<sha>/<method>/<page>.json)."""
+    """A page reading where a kind's transcription keeps it (tasks/matter/store: pages/<sha>/<method>/<page>.json)."""
     where = root / "pages" / hashlib.sha256(data).hexdigest() / method
     where.mkdir(parents=True, exist_ok=True)
     (where / f"{page}.json").write_text(json.dumps({"text": text, "matter_ids": ["m-1"]}))
@@ -193,10 +193,10 @@ def test_a_scanned_page_is_served_as_the_page_store_already_read_it(tmp_path: Pa
     stored(root, data, 1, f"HANDWRITING: no\n{caption}")
     stored(root, data, 2, "a reading never asked for: the layer stands")
     stored(root, data, 3, "[page transcription failed]")  # a failure is never text
-    held = page_store.PageStore(root, lane="drafting", read_only=True, log=lambda _m: None)
+    held = page_store.PageStore(root, work_kind="drafting", read_only=True, log=lambda _m: None)
     got = Path(doc_pages.file_text(pdf, tmp_path / "text", FakeTools(), held)).read_text().split("\f")
     assert got == [caption, LAYER, ""]
-    off = page_store.PageStore(None, lane="drafting", read_only=True)
+    off = page_store.PageStore(None, work_kind="drafting", read_only=True)
     assert Path(doc_pages.file_text(pdf, tmp_path / "off", FakeTools(), off)).read_text().split("\f") == ["", LAYER, ""]
 
 
@@ -213,7 +213,7 @@ def test_a_value_cited_to_a_scanned_page_is_found_in_its_stored_transcription(tm
     stored(tmp_path / "store", data, 1, "ORDER TO SHOW CAUSE\nA hearing is set for January 14, 2027 in Department 12.")
 
     def found(store_root: Path | None, dest: str) -> bool:
-        held = page_store.PageStore(store_root, lane="drafting", read_only=True, log=lambda _m: None)
+        held = page_store.PageStore(store_root, work_kind="drafting", read_only=True, log=lambda _m: None)
         path = doc_pages.file_text(pdf, tmp_path / dest, FakeTools(), held)
         return cited.holds("01/14/2027", Path(path).read_text().split("\f")[0])
 
@@ -236,7 +236,7 @@ def test_on_a_workspace_a_scanned_page_is_read_from_the_seats_page_store(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """The page store is on the seat's volume (seat layout ``tasks_textcache``); a workspace has no page store
-    setting (jobs/matter/store ENV) and no copy of it. FALSIFIER: read the workspace's own environment and the
+    setting (tasks/matter/store ENV) and no copy of it. FALSIFIER: read the workspace's own environment and the
     scanned complaint is blank, so the request planner quotes no defendant from it."""
     import os
     import sys
@@ -279,3 +279,13 @@ def test_on_a_workspace_a_scanned_page_is_read_from_the_seats_page_store(
     deaf.tools = FakeTools()  # type: ignore[attr-defined]
     blank = Path(deaf.read("file_text", {"matter": "M-1", "file": "c-1"})["path"]).read_text().split("\f")
     assert blank == ["", LAYER]  # a seat that does not answer leaves the page its blank layer, never a guess
+
+
+def test_a_word_file_is_read_whatever_it_is_named(tmp_path: Path) -> None:
+    docx = pytest.importorskip("docx", reason="the Word reader's library is the tasks venv's")
+    doc = docx.Document()
+    doc.add_paragraph("Invented letter words.")
+    for name in ("f1 Letter.doc", "f1 Letter", "f1 Letter.docx"):
+        doc.save(str(tmp_path / name))
+        text = Path(doc_pages.file_text(tmp_path / name, tmp_path / "t", FakeTools())).read_text()
+        assert "Invented letter words." in text

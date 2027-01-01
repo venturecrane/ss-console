@@ -12,8 +12,8 @@ A sitting reaches a model three ways, and the stub answers all three:
 
 EACH ANSWER, in order:
 
-* SAVED: the answer the job's own past run recorded for the same call (its home's ``state/**/state.db``
-  calls and their kept files: ``--answers-from <job home>``, default ``~/workrunner/<job>`` when it exists),
+* SAVED: the answer the task's own past run recorded for the same call (its home's ``state/**/state.db``
+  calls and their kept files: ``--answers-from <task home>``, default ``~/workrunner/<task>`` when it exists),
   the old run of the same request hash first (``served_exact``), else the newest of the call's key
   (``served_changed``: today's code asks it in other words);
 * else MINIMAL: a reply of the valid shape that says nothing (a session that left no file, a model reply with
@@ -62,7 +62,7 @@ class PaidPathRefused(RuntimeError):
 
 
 def state_dbs(home: Path) -> list[Path]:
-    """Every runner state a job home keeps (a document job's ``state/state.db``, a chronology's per client)."""
+    """Every runner state a task home keeps (a document task's ``state/state.db``, a chronology's per client)."""
     root = home / "state"
     return sorted(p for p in root.rglob("state.db") if "work" not in p.relative_to(root).parts) if root.is_dir() else []
 
@@ -86,7 +86,7 @@ KEPT_ASKED, NONE_ASKED = _RUNS.format("request_json"), _RUNS.format("NULL")
 
 
 class Answers:
-    """The old run's settled calls (none when no job home is given), read only, by call key; and what was
+    """The old run's settled calls (none when no task home is given), read only, by call key; and what was
     served or stubbed, by stage (a call key's first part, never its rest, which may name a file)."""
 
     def __init__(self, home: Path | None, *, batch_window_elapsed: str | None = None) -> None:
@@ -113,7 +113,7 @@ class Answers:
         return False
 
     def runs(self, key: str, *, work: bool) -> list[tuple[Path, int, str, dict[str, Any], Any]]:
-        """(state dir, old job id, request hash, reply wire, request as saved or None) of each settled old run of
+        """(state dir, old task id, request hash, reply wire, request as saved or None) of each settled old run of
         ``key``, newest first."""
         out = []
         for db in self.dbs:
@@ -124,10 +124,10 @@ class Answers:
                 rows = conn.execute(KEPT_ASKED if "request_json" in cols else NONE_ASKED, (key,)).fetchall()
             finally:
                 conn.close()
-            for job_id, request_hash, reply, request in rows:
+            for task_id, request_hash, reply, request in rows:
                 wire = json.loads(reply)
                 if bool((wire.get("usage") or {}).get(WORK_RUN)) == work:
-                    out.append((db.parent, int(job_id), str(request_hash), wire, _loaded(request)))
+                    out.append((db.parent, int(task_id), str(request_hash), wire, _loaded(request)))
         return out
 
     def pick(self, idem_key: str, *, work: bool, model: str | None = None) -> tuple[Path, int, dict[str, Any]] | None:
@@ -148,8 +148,8 @@ class Answers:
                 self.successor[parts[2] if len(parts) > 4 else "?"] += 1
         if exact or found:
             self.counts["served_exact" if exact else "served_changed"] += 1
-            state, job_id, _hash, wire, _asked = (exact or found)[0]
-            return state, job_id, wire
+            state, task_id, _hash, wire, _asked = (exact or found)[0]
+            return state, task_id, wire
         stage = key.split(":")[0] or "?"
         self.missing[stage] += 1
         self.counts["stubbed"] += 1
@@ -217,11 +217,11 @@ class StubWorker:
         picked = self.answers.pick(idem_key, work=True, model=task.get("model"))
         if picked is None:
             return WorkerReply(True, [], {}, 0, None)
-        state, job_id, wire = picked
+        state, task_id, wire = picked
         content = wire.get("content") or {}
         out, files = Path(task["out_dir"]), []
         for ref in content.get("files") or []:
-            data = kept.read_kept(state, job_id, ref)
+            data = kept.read_kept(state, task_id, ref)
             target = out / str(ref["name"])
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(data)
@@ -308,7 +308,7 @@ def _replacements(answers: Answers) -> list[tuple[Any, str, Any]]:
 @contextlib.contextmanager
 def stub_paths(answers: Answers) -> Iterator[None]:
     """Every paid path replaced by the stub for the length of the block; each restored after."""
-    from document_deliverables.support import sitting_lanes  # noqa: F401 - every lane's driver loaded, so its names are replaced too
+    from document_deliverables.support import sitting_work_kinds  # noqa: F401 - every kind's driver loaded, so its names are replaced too
 
     saved: list[tuple[Any, str, Any]] = []
     try:

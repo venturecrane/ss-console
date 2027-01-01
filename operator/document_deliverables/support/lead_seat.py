@@ -1,5 +1,5 @@
 """The seat's side of a lead's endings, in one place: the shapes the Operator takes them in (plan step 1, the seat's
-``workspace_broker/handover_settle.py`` and ``runners/tasks/tasks/handover_seat.py``; change them here only).
+``workspace_broker/handed_settle.py`` and ``runners/tasks/tasks/handover_seat.py``; change them here only).
 
 * ``SUPPORTS``: the key on every ``handover_row`` answer listing what the seat takes. A missing key means none:
   an older seat. :func:`supports` reads it; the finish files nothing until the seat takes ``message``.
@@ -20,7 +20,7 @@
 
     python -m document_deliverables.support.lead_seat nothing-asked <row> --seat-app A --repo R [--home ~/workrunner]
 
-print ``QUIET <row> ok`` or ``QUIET <row> <the seat's refusal>``. Run by bin/ops-monitor only; the lead's
+print ``QUIET <row> ok`` or ``QUIET <row> <the seat's refusal>``. Run by bin/ops-supervisor only; the lead's
 settings refuse it.
 """
 
@@ -59,7 +59,7 @@ def supports(answer: dict[str, Any]) -> frozenset[str]:
 def filed_any(home: Path) -> bool:
     """Whether this row's finish has filed (or begun to file) anything: its receipts (finish_from FINISH_FILED)."""
     from document_deliverables.support.finish_from import FINISH_FILED
-    from document_deliverables.support.handover_staged import FINISH_HOME
+    from document_deliverables.support.handed_staged import FINISH_HOME
 
     path = home / FINISH_HOME / FINISH_FILED
     try:

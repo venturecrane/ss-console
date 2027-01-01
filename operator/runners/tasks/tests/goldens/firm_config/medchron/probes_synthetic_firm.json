@@ -113,7 +113,7 @@
     "path": {
       "__path": "<TMP>/inputs/firm.yaml"
     },
-    "per_job_cap_usd": 150.0,
+    "per_task_cap_usd": 150.0,
     "slug": "example-firm",
     "usd_per_audit_claim": 0.06,
     "usd_per_scanned_page": 0.03,
@@ -175,7 +175,7 @@
     "budget.monthly_budget_usd :: blank": {
       "problems": [
         "budget.monthly_budget_usd: expected float",
-        "budget.monthly_budget_usd: must be > 0 (a zero budget refuses every job)"
+        "budget.monthly_budget_usd: must be > 0 (a zero budget refuses every task)"
       ]
     },
     "budget.monthly_budget_usd :: missing": {

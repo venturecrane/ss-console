@@ -1,7 +1,7 @@
-"""The fixed words a job's reply says, held or delivered, and the check that
+"""The fixed words a task's reply says, held or delivered, and the check that
 refuses any other words at the bound send (mechanism 4, ADR 0104).
 
-WHY (2026-10-24 01:19Z, the first client seat). Litigation job 01M5MWGB was
+WHY (2026-10-24 01:19Z, the first client seat). Litigation task 01M5MWGB was
 held; its DELIVER wake carried ``Hold class: smd_finishing.`` and the
 litigation-status skill held the one sentence for that class. The model bound
 the reply and sent its own words: "The litigation status list was not produced
@@ -10,9 +10,9 @@ why it stopped." The broker sent them, because the wording lived only in a
 skill and nothing checked it.
 
 So the held wording moved HERE, and on 2026-11-04 the delivered wording joined
-it (``delivered_wording``, ``delivered_matter``): every job kind's reply, held
+it (``delivered_wording``, ``delivered_matter``): every task kind's reply, held
 or delivered, is rendered by code when the model binds (``render``), from the
-job's ledger row and the broker's own reads, and the send refuses any other
+task's ledger row and the broker's own reads, and the send refuses any other
 words (``check``). The refusal quotes the exact text, so the model's retry
 succeeds in one step and the one reply is still unspent. A delivered reply
 used to be the model's composition from counts under exact-label rules in skill
@@ -30,25 +30,25 @@ delivered reply is rendered like every other.
 
 THE HELD REGISTRY. ``WORDING[lane][hold class]`` is one entry per class:
 
-* a string: that class's wording for every report of the lane, or
+* a string: that class's wording for every report of the kind of work, or
 * a dict ``{report: wording or (wording, ...)}``: per report (litigation's
   ``status``, ``deadlines``, ``reassign``). A tuple lists every wording the
   class may take.
 
 Adding a class is one entry here plus its sentence in the skill's held step. A
-staff reassignment's list and its unsettled case are written from the job's own
+staff reassignment's list and its unsettled case are written from the task's own
 list instead (``litigation_asks.words``), and the broker sends them itself.
 A class with no entry for a report falls back to that report's
 ``smd_finishing``, as the skills say. Demand and drafting holds are worded by
 ``delivered_matter`` from the hold's reason (``hold_class`` names no class for
-those lanes).
+those kinds).
 
 SLOTS. Only a held wording may carry a slot: ``<number>`` (a matter number,
-from the job row), ``<name>`` and ``<why>`` (a staff reassignment's unresolved
+from the task row), ``<name>`` and ``<why>`` (a staff reassignment's unresolved
 name and its kind, from the request's own names on the row and the hold's
-reason), and ``<file name>``. The first three are filled from the job and so
+reason), and ``<file name>``. The first three are filled from the task and so
 are verified, not accepted. ``<file name>`` is carried by no wording today and the
-matcher keeps it for a lane that may. A delivered wording has no slot at all:
+matcher keeps it for a kind of work that may. A delivered wording has no slot at all:
 a value code cannot fill omits its sentence.
 
 MATCHING. HTML tags become spaces and entities are decoded, curly quotes become
@@ -126,25 +126,25 @@ _ROLE_NAMES = {"from": "from_names", "to": "to_name", "attorney": "attorney_name
 _UNRESOLVED = re.compile(r"^staff_unresolved:\s*(from|to|attorney)\s+(unknown|ambiguous|inactive|same)\b(?: (\d+))?")
 #: What a ``<name>`` slot would accept: the wake's own name alphabet.
 _NAME = re.compile(r"[A-Za-z][A-Za-z .'-]{0,79}")
-#: Every job kind whose reply this module words, and its lane. The
+#: Every task kind whose reply this module words, and its kind of work. The
 #: chronology's reply is worded only when delivered (a held chronology is
-#: refused its reply in reply_binding); a negotiation JOB never binds (only its
+#: refused its reply in reply_binding); a negotiation TASK never binds (only its
 #: notices are announced, and a notice reads as a delivered negotiation_job).
 KIND_WORK_KIND = {
-    "litigation_job": "litigation",
-    "medchron_job": "medchron",
-    "demand_job": "demand",
-    "drafting_job": "drafting",
-    "negotiation_job": "negotiation",
-    "note_job": "note",
-    # The firm's workspace finished a hand-over: its recorded words, composed by code (handover_reply.py).
-    "handover_job": "handover",
+    "litigation_task": "litigation",
+    "medchron_task": "medchron",
+    "demand_task": "demand",
+    "drafting_task": "drafting",
+    "negotiation_task": "negotiation",
+    "note_task": "note",
+    # The firm's workspace finished a handed request: its recorded words, composed by code (handed_reply.py).
+    "handed_task": "handover",
 }
-#: The lanes whose HELD reply is a hold class's wording (WORDING).
+#: The kinds of work whose HELD reply is a hold class's wording (WORDING).
 HELD_CLASS_WORK_KINDS = frozenset(WORDING)
 _FILE_MAX = 200
 
-# A drafting job that held, failed or waited on its lane's proof run has no
+# A drafting task that held, failed or waited on its kind's proof run has no
 # wording here: its requester is told nothing and SMD is paged (Captain,
 # 2026-11-06; ``stop_note``, which ``reply_binding`` refuses those binds by).
 # The fixed "we are checking it" notes #3816 added the same morning are gone
@@ -152,7 +152,7 @@ _FILE_MAX = 200
 
 
 class FixedWordingRefused(BindingRefused):
-    """A job's reply carried words other than its fixed wording. The message
+    """A task's reply carried words other than its fixed wording. The message
     quotes the text to send; the overlay hands it to the model."""
 
 
@@ -162,19 +162,19 @@ class FixedWordingRefused(BindingRefused):
 HeldWordingRefused = FixedWordingRefused
 
 
-def _report(lane: str, row: dict[str, Any]) -> str:
+def _report(work_kind: str, row: dict[str, Any]) -> str:
     report = str(row.get("report") or "status")
     return report if report in ("status", "deadlines", "reassign") else "status"
 
 
-def _wordings(lane: str, cls: str, report: str) -> tuple[str, ...]:
-    entry = WORDING[lane].get(cls)
+def _wordings(work_kind: str, cls: str, report: str) -> tuple[str, ...]:
+    entry = WORDING[work_kind].get(cls)
     if isinstance(entry, dict):
         entry = entry.get(report)
     if entry is None:
         if cls == hold_class.SMD_FINISHING:
-            raise KeyError(f"{lane}/{report} has no smd_finishing wording")
-        return _wordings(lane, hold_class.SMD_FINISHING, report)
+            raise KeyError(f"{work_kind}/{report} has no smd_finishing wording")
+        return _wordings(work_kind, hold_class.SMD_FINISHING, report)
     return (entry,) if isinstance(entry, str) else tuple(entry)
 
 
@@ -191,7 +191,7 @@ def _staff_fill(row: dict[str, Any]) -> tuple[str, str] | None:
 
 
 def allowed(kind: str, row: dict[str, Any], reads: dict[str, Any] | None = None) -> list[str]:
-    """The texts a HELD job's reply may be on a lane with hold classes, every
+    """The texts a HELD task's reply may be on a kind of work with hold classes, every
     verifiable slot filled. ``<file name>`` stays a slot."""
     work_kind = KIND_WORK_KIND[kind]
     cls = hold_class.classify(work_kind, row.get("reason"))[0]
@@ -211,27 +211,27 @@ def allowed(kind: str, row: dict[str, Any], reads: dict[str, Any] | None = None)
     return list(dict.fromkeys(out))
 
 
-def _rendered(lane: str, row: dict[str, Any], reads: dict[str, Any]) -> str:
+def _rendered(work_kind: str, row: dict[str, Any], reads: dict[str, Any]) -> str:
     """One text for a row whose wording is not a hold class's, or "" when its
-    lane words nothing in its state."""
+    kind of work words nothing in its state."""
     state = row.get("state")
-    if lane == "negotiation":
+    if work_kind == "negotiation":
         return delivered_matter.stored(row) if row.get("notice") is True else ""
-    if lane == "note":
+    if work_kind == "note":
         return delivered_matter.stored(row)
-    if lane == "handover":
+    if work_kind == "handover":
         return delivered_matter.stored(row) if state == "delivered" else ""
-    if lane in ("demand", "drafting") and state in ("delivered", "held"):
-        return (delivered_matter.demand if lane == "demand" else delivered_matter.drafting)(row)
+    if work_kind in ("demand", "drafting") and state in ("delivered", "held"):
+        return (delivered_matter.demand if work_kind == "demand" else delivered_matter.drafting)(row)
     if state != "delivered":
         return ""
-    if lane == "medchron":
+    if work_kind == "medchron":
         return delivered_matter.medchron(row, reads)
     return litigation_asks.nothing_words(row) or delivered_wording.litigation(row)
 
 
 def render(kind: str, row: dict[str, Any], reads: dict[str, Any] | None = None) -> list[str]:
-    """Every text this job's reply may be, held or delivered: one text for a
+    """Every text this task's reply may be, held or delivered: one text for a
     delivered reply, the hold class's wordings for a held one. ``[]`` when the
     kind has no fixed wording in this state (the binding refuses those states
     before any wording could matter). ``reads`` is what the broker read at bind
@@ -323,7 +323,7 @@ def _matches(text: str, wording: str) -> bool:
 
 
 def check(kind: str, row: dict[str, Any], comment: str, html: str, texts: list[str] | None = None) -> None:
-    """Refuse a job's reply unless every part it carries is one of ``texts``
+    """Refuse a task's reply unless every part it carries is one of ``texts``
     (``render``'s, by default). A no-op for a kind this module does not word.
     A worded kind whose row renders nothing is refused too: the model never
     composes the words a code renderer could not."""

@@ -1,4 +1,4 @@
-"""The demand job's agent tools (hermes-smd-tasks/demand.py).
+"""The demand task's agent tools (hermes-smd-tasks/demand.py).
 
 Who asked is never the model's to say: requested_by, request_ref and the
 request text come from the turn's verified inbound email, and a turn no email
@@ -30,7 +30,7 @@ class _Client:
         return {
             "ok": True,
             "accepted": True,
-            "job_id": "01J0000000000000000000000Z",
+            "task_id": "01J0000000000000000000000Z",
             "state": "submitted",
         }
 
@@ -131,7 +131,7 @@ def test_a_wake_in_the_emails_session_submits_nothing(demand) -> None:
     wake) must not speak for it. FALSIFIER: use get() instead of bound_this_turn."""
     mod, client = demand
     _email()
-    _turn("Run the demand-letter-drafter skill's DELIVER mode for demand job X.")
+    _turn("Run the demand-letter-drafter skill's DELIVER mode for demand task X.")
     assert json.loads(mod.demand_task_submit(MATTER))["accepted"] is False
     assert client.envelopes == []
 
@@ -204,19 +204,19 @@ class _Status:
     def __init__(self, state: str) -> None:
         self.state = state
 
-    def demand_status(self, job_id=None):
-        return {"ok": True, "job": {"id": job_id, "state": self.state}}
+    def demand_status(self, task_id=None):
+        return {"ok": True, "job": {"id": task_id, "state": self.state}}
 
 
 def test_a_failed_task_status_is_a_shortfall_for_smd(demand, monkeypatch) -> None:
-    """A failed demand job raises SMD's shortfall alert through the audit
-    plugin's shortfall shape. FALSIFIER: return the bare job and the failure is
+    """A failed demand task raises SMD's shortfall alert through the audit
+    plugin's shortfall shape. FALSIFIER: return the bare task and the failure is
     recorded as an ordinary ok read, so nobody at SMD hears."""
     from tests.conftest import load_plugin
 
     mod, _client = demand
     monkeypatch.setattr(mod, "TasksBrokerClient", lambda: _Status("failed"))
-    result = mod.demand_task_status({"job_id": "01J0000000000000000000000Z"})
+    result = mod.demand_task_status({"task_id": "01J0000000000000000000000Z"})
     emit = load_plugin("hermes-smd-audit").emit
     assert emit._outcome_from_result(result) == ("shortfall", "demand_job_failed")
 
@@ -226,7 +226,7 @@ def test_a_delivered_task_status_is_an_ordinary_read(demand, monkeypatch) -> Non
 
     mod, _client = demand
     monkeypatch.setattr(mod, "TasksBrokerClient", lambda: _Status("delivered"))
-    result = mod.demand_task_status({"job_id": "01J0000000000000000000000Z"})
+    result = mod.demand_task_status({"task_id": "01J0000000000000000000000Z"})
     emit = load_plugin("hermes-smd-audit").emit
     assert emit._outcome_from_result(result) == ("ok", None)
 
@@ -240,7 +240,7 @@ class _ChronologyClient:
 
     def submit(self, envelope):
         self.envelopes.append(envelope)
-        return {"accepted": True, "job_id": "01J0000000000000000000000Z", "state": "submitted"}
+        return {"accepted": True, "task_id": "01J0000000000000000000000Z", "state": "submitted"}
 
 
 _CHRONOLOGY = {
@@ -293,7 +293,7 @@ def test_an_unbound_email_chronology_submits_nothing_and_never_the_model_values(
     """An email opened the turn but its verified origin did not bind (the router
     never recorded it). FALSIFIER: the old code forwarded the model's
     requested_by/request_ref to the broker here, so the completion reply bound
-    to a recipient and thread the model chose. The sibling lanes refuse."""
+    to a recipient and thread the model chose. The sibling kinds of work refuse."""
     from tests.conftest import load_plugin
 
     plugin = load_plugin("hermes-smd-tasks")
@@ -312,9 +312,7 @@ def test_the_submit_says_the_workspace_takes_it_only_on_a_switched_seat(
     """The routing page skips the demand page's read only where this sentence is on the tool; a seat that does not
     hand requests over is offered the tool exactly as before."""
     mod, _client = demand
-    body = "schema: 1\nlanes: {}\nrevoked: []\n" + (
-        "handover_reasons:\n  - request\n" if on else ""
-    )
+    body = "schema: 1\nlanes: {}\nrevoked: []\n" + ("handed_reasons:\n  - request\n" if on else "")
     (tmp_path / "kind-proofs.yaml").write_text(body, encoding="utf-8")
     monkeypatch.setenv("SMD_KIND_PROOFS_DIR", str(tmp_path))
     offered = mod.for_seat(mod.TOOLS)
@@ -324,4 +322,4 @@ def test_the_submit_says_the_workspace_takes_it_only_on_a_switched_seat(
     description, schema, handler = offered["demand_task_submit"]
     base = mod.TOOLS["demand_task_submit"]
     assert description == base[0] + mod.HANDED_NOTE and (schema, handler) == base[1:]
-    assert mod.for_seat({}) == {}  # a seat without the demand lane gets nothing added
+    assert mod.for_seat({}) == {}  # a seat without the demand kind gets nothing added

@@ -16,7 +16,7 @@ from pathlib import Path
 import pytest
 from openpyxl import load_workbook
 
-from litigation_testkit import JOB, M1, LitSeat, ScriptedLit, make_inputs, make_job, matter_docs
+from litigation_testkit import TASK, M1, LitSeat, ScriptedLit, make_inputs, make_task, matter_docs
 from tasks.litigation import book, gates, percase, printout, review, vocab
 from tasks.litigation.run import PER_CASE_ROLE, PRINTOUT_ROLE, LitigationRun
 from jobs_testkit import doc_row
@@ -243,9 +243,9 @@ def test_the_check_catches_a_dropped_or_changed_row(tmp_path):
 
 
 # ---- the run: built, scanned, reviewed, filed after the list and never without it -----------
-def _run(tmp_path: Path, seat: LitSeat, job: str = "job", **kw) -> LitigationRun:
+def _run(tmp_path: Path, seat: LitSeat, task: str = "job", **kw) -> LitigationRun:
     return LitigationRun(
-        make_job(tmp_path / job, **kw),
+        make_task(tmp_path / task, **kw),
         inputs_dir=str(make_inputs(tmp_path / "inputs")),
         pricing=str(tmp_path / "pricing.json"),
         state_dir=tmp_path / "state",
@@ -315,7 +315,7 @@ def test_a_held_main_list_files_no_per_case_copy(tmp_path, monkeypatch):
 def test_a_refused_main_filing_files_no_per_case_copy(tmp_path):
     seat = LitSeat({M1: matter_docs()})
     seat.folders.append({"id": "fold-x", "name": "Litigation Status", "parentId": None, "path": "Litigation Status"})
-    name = f"Litigation status {TODAY.isoformat()} (Operator {JOB[-6:]}).xlsx"
+    name = f"Litigation status {TODAY.isoformat()} (Operator {TASK[-6:]}).xlsx"
     seat.docs.append(doc_row("someone-elses", name, "fold-x", 10))
     v = _run(tmp_path, seat).run()
     assert v.verdict == "held" and v.reason.startswith("filing_refused:"), v.reason
@@ -324,7 +324,7 @@ def test_a_refused_main_filing_files_no_per_case_copy(tmp_path):
 
 @pytest.mark.parametrize("last", ["book", "review"])
 def test_a_task_built_before_the_copy_existed_gets_it_on_resume(tmp_path, last):
-    """A job in flight across the release: its book (or review) stage ran on
+    """A task in flight across the release: its book (or review) stage ran on
     the old code, so the copy is not on disk when it resumes."""
     seat = LitSeat({M1: matter_docs()})
     r = _run(tmp_path, seat)

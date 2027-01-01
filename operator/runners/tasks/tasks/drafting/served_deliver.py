@@ -1,12 +1,12 @@
-"""``deliver_by_smd --set``: a served set SMD owed on a delivered response job.
+"""``deliver_by_smd --set``: a served set SMD owed on a delivered response task.
 
-A response job delivers the sets the Operator drafted and tells the attorney
+A response task delivers the sets the Operator drafted and tells the attorney
 the others are "being prepared by us" (``served.py``). SMD drafts and files
-each by hand and records it here, on the same job:
+each by hand and records it here, on the same task:
 
-* ``plan_set`` / ``apply_set``: the proof row first (every file of the job,
+* ``plan_set`` / ``apply_set``: the proof row first (every file of the task,
   this set's added), then the delivered record (its files and its served sets,
-  this one filed, ``told: false``, ``recorded_at``), then the job's own copies,
+  this one filed, ``told: false``, ``recorded_at``), then the task's own copies,
   then a page for whatever is still owed. A rerun after a write that stopped
   part way finishes it: when the ledger already says the set is filed by these
   very files, only the local writes are done again.
@@ -33,7 +33,7 @@ from . import served as served_mod
 #: A set record emails nobody: SMD sends the reply line as an SMD note, then records --told.
 NO_EMAIL = "no email will be sent: send the reply line to the attorney as an SMD note, then run --told"
 
-#: The cumulative read-back of a response job's filed files, each set SMD
+#: The cumulative read-back of a response task's filed files, each set SMD
 #: recorded included: what the next record's proof row extends.
 PROOF_FILES = "served-proof.json"
 
@@ -46,7 +46,7 @@ def _stored(row: dict[str, Any]) -> dict[str, Any]:
 
 
 def filed_proof(jd: Any) -> list[dict[str, Any]] | None:
-    """The delivered job's files as last proven, {file_id, size, sha256} in
+    """The delivered task's files as last proven, {file_id, size, sha256} in
     manifest order: this tool's own record of them, else the runner's verdict."""
 
     def verdict_files(doc: Any) -> Any:
@@ -66,31 +66,31 @@ def filed_proof(jd: Any) -> list[dict[str, Any]] | None:
     return None
 
 
-def _delivered(d: Any, job_id: str) -> tuple[dict[str, Any], list[dict[str, Any]]]:
-    """The delivered row and its served sets, the ledger's own (else the job's copy)."""
-    row = d.broker.status(job_id)
+def _delivered(d: Any, task_id: str) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+    """The delivered row and its served sets, the ledger's own (else the task's copy)."""
+    row = d.broker.status(task_id)
     if row is None or row.get("state") != "delivered":
-        raise Refused(f"job {job_id} is {(row or {}).get('state')}; --set records a set owed on a delivered job")
-    if (d.queue / f"{job_id}.json").exists():
-        raise Refused(f"job {job_id} is queued; nothing was written")
+        raise Refused(f"task {task_id} is {(row or {}).get('state')}; --set records a set owed on a delivered task")
+    if (d.queue / f"{task_id}.json").exists():
+        raise Refused(f"task {task_id} is queued; nothing was written")
     rows = _stored(row).get("served_sets")
     if not isinstance(rows, list) or not rows:
         try:
-            rows = json.loads((d.task_dir(job_id) / "data" / served_mod.OUTCOMES).read_text(encoding="utf-8"))["sets"]
+            rows = json.loads((d.task_dir(task_id) / "data" / served_mod.OUTCOMES).read_text(encoding="utf-8"))["sets"]
         except (OSError, ValueError, KeyError) as exc:
-            raise Refused(f"job {job_id} has no served sets on record ({exc}); nothing was written") from exc
+            raise Refused(f"task {task_id} has no served sets on record ({exc}); nothing was written") from exc
     return row, rows
 
 
-def _hit(job_id: str, rows: list[dict[str, Any]], set_label: str) -> dict[str, Any]:
+def _hit(task_id: str, rows: list[dict[str, Any]], set_label: str) -> dict[str, Any]:
     hit = [r for r in rows if str(r.get("set") or "") == set_label]
     if not hit:
-        raise Refused(f"job {job_id} has no served set {set_label!r}; its sets: {[r.get('set') for r in rows]}")
+        raise Refused(f"task {task_id} has no served set {set_label!r}; its sets: {[r.get('set') for r in rows]}")
     return hit[0]
 
 
 def plan_set(
-    d: Any, job_id: str, rec: dict[str, Any], set_label: str, *, quiet: bool, unchecked_reason: str | None = None
+    d: Any, task_id: str, rec: dict[str, Any], set_label: str, *, quiet: bool, unchecked_reason: str | None = None
 ) -> dict[str, Any]:
     """Every check first; nothing is written here. Raises Refused."""
     from .deliver_by_smd import parse_record
@@ -98,16 +98,16 @@ def plan_set(
 
     facts = parse_record(rec)
     # the numbers answered are the numbers the served set asks
-    answers = check_answers(d.task_dir(job_id), rec, unchecked_reason=unchecked_reason, whole_task=False)
-    row, rows = _delivered(d, job_id)
-    hit = _hit(job_id, rows, set_label)
+    answers = check_answers(d.task_dir(task_id), rec, unchecked_reason=unchecked_reason, whole_task=False)
+    row, rows = _delivered(d, task_id)
+    hit = _hit(task_id, rows, set_label)
     if any(f["role"] != "draft" for f in facts["files"]):
         raise Refused("--set records the set's own drafted documents only (role draft)")
-    jd = d.task_dir(job_id)
+    jd = d.task_dir(task_id)
     names = [f["name"] for f in facts["files"]]
     document = " and ".join(names)
     base = {
-        "job_id": job_id,
+        "task_id": task_id,
         "set": set_label,
         "email": NO_EMAIL,
         "reply": None if quiet else served_mod.added_line(set_label, names),
@@ -115,23 +115,23 @@ def plan_set(
     }
     if hit.get("status") == served_mod.FILED:
         local = _local_rows(jd)
-        if hit.get("document") == document and _hit(job_id, local, set_label).get("status") != served_mod.FILED:
-            # The ledger took this record and the job's own copy did not: finish it.
+        if hit.get("document") == document and _hit(task_id, local, set_label).get("status") != served_mod.FILED:
+            # The ledger took this record and the task's own copy did not: finish it.
             return {**base, "finish": True, "served_sets": rows, "still_owed": owed(rows)}
-        raise Refused(f"{set_label} is already filed on job {job_id}; nothing was written")
+        raise Refused(f"{set_label} is already filed on task {task_id}; nothing was written")
     stored = list(_stored(row).get("files") or [])
     proven = filed_proof(jd)
     if proven is None or len(proven) != len(stored):
-        raise Refused(f"job {job_id}'s filed files cannot be paired with their proof; nothing was written")
+        raise Refused(f"task {task_id}'s filed files cannot be paired with their proof; nothing was written")
     taken = {f["file_id"] for f in proven}
     again = [f["file_id"] for f in facts["files"] if f["file_id"] in taken]
     if again:
-        raise Refused(f"file id {again[0]} is already filed on job {job_id}; nothing was written")
+        raise Refused(f"file id {again[0]} is already filed on task {task_id}; nothing was written")
     at = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
     filed = {**hit, "status": served_mod.FILED, "document": document, "told": False, "recorded_at": at}
     new_rows = [filed if r is hit else r for r in rows]
     files = [*stored, *({"name": f["name"], "size": f["bytes"], "role": f["role"]} for f in facts["files"])]
-    proof = hand_delivery.proof_request(d, job_id, [], review="released", attempt=watch._attempt(d, job_id))
+    proof = hand_delivery.proof_request(d, task_id, [], review="released", attempt=watch._attempt(d, task_id))
     proof["files"] = [*proven, *({"file_id": f["file_id"], "size": f["bytes"], "sha256": f["sha256"]} for f in facts["files"])]  # fmt: skip
     cents = spend.recorded_cents(jd, d.WORK_KIND, int(row.get("cents") or 0))
     return {
@@ -164,26 +164,26 @@ def apply_set(d: Any, p: dict[str, Any]) -> None:
     """``plan_set``'s writes, in order; a page for whatever is still owed last."""
     from .. import task_notes
 
-    data = Path(d.task_dir(p["job_id"])) / "data"
+    data = Path(d.task_dir(p["task_id"])) / "data"
     if not p.get("finish"):
         hand_delivery.apply(d, p)
         (data / PROOF_FILES).write_text(json.dumps({"files": p["proof"]["files"]}, indent=1), encoding="utf-8")
     served_mod.write_outcomes(data, p["served_sets"])
-    task_notes.tell_owed(d, p["job_id"], p["served_sets"])
+    task_notes.tell_owed(d, p["task_id"], p["served_sets"])
 
 
-def plan_told(d: Any, job_id: str, set_label: str) -> dict[str, Any]:
+def plan_told(d: Any, task_id: str, set_label: str) -> dict[str, Any]:
     """``--told``: the attorney was told an SMD-filed set is filed."""
-    row, rows = _delivered(d, job_id)
-    hit = _hit(job_id, rows, set_label)
+    row, rows = _delivered(d, task_id)
+    hit = _hit(task_id, rows, set_label)
     if hit.get("status") != served_mod.FILED:
-        raise Refused(f"{set_label} is not filed yet on job {job_id}; record it with --set first")
+        raise Refused(f"{set_label} is not filed yet on task {task_id}; record it with --set first")
     if hit.get("told") is True:
-        raise Refused(f"{set_label} on job {job_id} is already marked told; nothing was written")
+        raise Refused(f"{set_label} on task {task_id} is already marked told; nothing was written")
     new_rows = [{**r, "told": True} if r is hit else r for r in rows]
-    cents = spend.recorded_cents(d.task_dir(job_id), d.WORK_KIND, int(row.get("cents") or 0))
+    cents = spend.recorded_cents(d.task_dir(task_id), d.WORK_KIND, int(row.get("cents") or 0))
     return {
-        "job_id": job_id,
+        "task_id": task_id,
         "set": set_label,
         "records": [("delivered", {"cents": cents, "delivery": {"served_sets": new_rows}})],
         "served_sets": new_rows,
@@ -193,8 +193,8 @@ def plan_told(d: Any, job_id: str, set_label: str) -> dict[str, Any]:
 
 def apply_told(d: Any, p: dict[str, Any]) -> None:
     for state, fields in p["records"]:
-        d.broker.record(p["job_id"], state, fields)
-    served_mod.write_outcomes(Path(d.task_dir(p["job_id"])) / "data", p["served_sets"])
+        d.broker.record(p["task_id"], state, fields)
+    served_mod.write_outcomes(Path(d.task_dir(p["task_id"])) / "data", p["served_sets"])
 
 
 __all__ = ["PROOF_FILES", "apply_set", "apply_told", "filed_proof", "owed", "plan_set", "plan_told"]

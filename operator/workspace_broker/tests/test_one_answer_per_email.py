@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from workspace_broker import hand_reply, handover, handover_return, smd_owed, thread_answered
+from workspace_broker import hand_reply, handed, handed_return, smd_owed, thread_answered
 from workspace_broker.tests import test_reply_binding as T
 from workspace_broker.tests.test_reply_binding import GRAPH_ID, IMID, LIT_YAML, NOW, FakeMailbox
 
@@ -28,7 +28,7 @@ class _Seat:
         conn = sqlite3.connect(self.db)
         self.row = conn.execute("SELECT id FROM smd_owed").fetchone()[0]
         conn.close()
-        handover_return.deliver(self.db, None, self.row, "answer", [], [], message="An invented answer.")
+        handed_return.deliver(self.db, None, self.row, "answer", [], [], message="An invented answer.")
 
     def sent(self, sent_id: str, *, answered: str | None, outcome: str = "sent") -> None:
         """A message this mailbox sent in the conversation; ``answered``: the email the broker's own
@@ -47,7 +47,7 @@ class _Seat:
         conn.close()
 
     def workspace_replies(self) -> str:
-        request = {"action": "task_note_send", "kind": "handover_job", "job_id": self.row}
+        request = {"action": "task_note_send", "kind": "handed_task", "task_id": self.row}
         try:
             return str(self.broker.handle(request, peer_pid=1, peer_uid=0))
         except Exception as exc:  # noqa: BLE001 - the refusal's words are what is read
@@ -56,7 +56,7 @@ class _Seat:
 
 @pytest.fixture
 def seat(tmp_path, monkeypatch) -> _Seat:
-    monkeypatch.setattr(handover, "switched_on", lambda: frozenset({handover.NO_REPLY}))
+    monkeypatch.setattr(handed, "switched_on", lambda: frozenset({handed.NO_REPLY}))
     return _Seat(tmp_path)
 
 
@@ -100,45 +100,45 @@ def test_this_emails_answer_or_one_nobody_can_place_stops_it(seat, case) -> None
 
 
 def test_a_task_that_ends_after_the_workspace_answered_sends_no_second_answer(tmp_path, monkeypatch) -> None:
-    """The Operator's turn queued a litigation status job, the request was handed over meanwhile, and the
-    workspace's reply went out before the job ended."""
-    monkeypatch.setattr(handover, "switched_on", lambda: frozenset({handover.NO_REPLY}))
+    """The Operator's turn queued a litigation status task, the request was handed meanwhile, and the
+    workspace's reply went out before the task ended."""
+    monkeypatch.setattr(handed, "switched_on", lambda: frozenset({handed.NO_REPLY}))
     seat = _Seat(tmp_path, LIT_YAML)
     seat.workspace_replies()
     assert len(seat.box.replies()) == 1
-    seat.box.sent.clear()  # the job ends later: nothing in the thread is newer than its finish
+    seat.box.sent.clear()  # the task ends later: nothing in the thread is newer than its finish
     task = T._litigation_task(tmp_path, ["running", "delivered"])
     with pytest.raises(Exception, match="already answered by the workspace"):
-        T._send(seat.broker, {"kind": "litigation_job", "job_id": task})
+        T._send(seat.broker, {"kind": "litigation_task", "task_id": task})
     assert len(seat.box.replies()) == 1
-    # Not quietly: the job's wake is not closed as answered, so its refused reply pages SMD
+    # Not quietly: the task's wake is not closed as answered, so its refused reply pages SMD
     # (``job_reply_undelivered``, or the reply watch), and what it filed stays on its ledger.
-    assert hand_reply.thread_status(seat.broker, "litigation_job", task) == {"checked": True, "answered": ""}
-    asked = {"action": "delivery_reply_status", "kind": "litigation_job", "job_id": task}
+    assert hand_reply.thread_status(seat.broker, "litigation_task", task) == {"checked": True, "answered": ""}
+    asked = {"action": "delivery_reply_status", "kind": "litigation_task", "task_id": task}
     assert seat.broker.handle(asked, peer_pid=1, peer_uid=0)["workspace_answered"] is True
 
 
 @pytest.mark.parametrize("why", ["request", "could_not_reply"])
 def test_an_email_that_asked_for_two_things_gets_both_answers(tmp_path, monkeypatch, why) -> None:
-    """The memo it asked for went to the workspace; the litigation list it asked for ran as its own job."""
-    monkeypatch.setattr(handover, "switched_on", lambda: frozenset({handover.REQUEST, handover.COULD_NOT_REPLY}))
+    """The memo it asked for went to the workspace; the litigation list it asked for ran as its own task."""
+    monkeypatch.setattr(handed, "switched_on", lambda: frozenset({handed.REQUEST, handed.COULD_NOT_REPLY}))
     box = FakeMailbox()
     broker = T._broker(tmp_path, box, LIT_YAML)
     db = str(broker.audit_db_path)
     if why == "request":
-        env = {"lane": "drafting"}
-        kind = handover.KIND_JOB_REQUEST
+        env = {"work_kind": "drafting"}
+        kind = handed.KIND_JOB_REQUEST
         assert smd_owed.record(db, None, kind, IMID, "a memo", page=False, document_class="memo", envelope=env)
     else:
         assert smd_owed.owe_not_fulfilled(db, lambda _row: "r", IMID, "looking_into")
     conn = sqlite3.connect(db)
     row = conn.execute("SELECT id FROM smd_owed").fetchone()[0]
     conn.close()
-    handover_return.deliver(db, None, row, "answer", [], [], message="The memo part.")
-    broker.handle({"action": "task_note_send", "kind": "handover_job", "job_id": row}, peer_pid=1, peer_uid=0)
-    box.sent.clear()  # the job ends later: nothing in the thread is newer than its finish
+    handed_return.deliver(db, None, row, "answer", [], [], message="The memo part.")
+    broker.handle({"action": "task_note_send", "kind": "handed_task", "task_id": row}, peer_pid=1, peer_uid=0)
+    box.sent.clear()  # the task ends later: nothing in the thread is newer than its finish
     task = T._litigation_task(tmp_path, ["running", "delivered"])
-    T._send(broker, {"kind": "litigation_job", "job_id": task})
+    T._send(broker, {"kind": "litigation_task", "task_id": task})
     assert len(box.replies()) == 2
 
 

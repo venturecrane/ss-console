@@ -252,7 +252,7 @@ DECLARED_ACTION_TYPES = frozenset(
         "REPLY_HELD",
         "REPLY_FAILED",
         # MATTER_UNRESOLVED (ss#2167): kept so a historical row still reads. The
-        # reply lane wrote it, holding nothing, until 2026-12-30.
+        # reply route wrote it, holding nothing, until 2026-12-30.
         "MATTER_UNRESOLVED",
         # ------------------------------------------------------------------
         # 2026-08-02 vocabulary reconciliation (#2122). Every type below has a
@@ -318,7 +318,7 @@ DECLARED_ACTION_TYPES = frozenset(
         "ACT_COMMITTED",
         "ACT_DECLINED",
         "ACT_NOT_DONE",
-        # ss#2614 routine 11: a chronology-package job's life on the seat, one
+        # ss#2614 routine 11: a chronology-package task's life on the seat, one
         # row per transition, written by the broker under its own uid on the
         # runner daemon's report (operator/workspace_broker/medchron_verbs.py).
         # Counts, cents, ids and the delivery folder; never the envelope.
@@ -330,15 +330,15 @@ DECLARED_ACTION_TYPES = frozenset(
         # 2026-10-29: SMD waived pages from the cycle page allowance (root-only
         # medchron_allowance_credit; operator/workspace_broker/medchron_credits.py).
         "MEDCHRON_ALLOWANCE_CREDITED",
-        # The firm's workspace handed a chronology back to its lane gate's wait
+        # The firm's workspace handed a chronology back to its kind gate's wait
         # (operator/workspace_broker/medchron_take.py RELEASED_AUDIT_TYPE).
         "MEDCHRON_TASK_RELEASED",
         # A note on a chronology the workspace runs: its cost so far, a wait on
         # SMD's approval of pages past the allowance, that approval
         # (operator/workspace_broker/medchron_take.py PROGRESS_AUDIT_TYPE).
         "MEDCHRON_TASK_PROGRESS",
-        # The lane gate's same-state note on a waiting chronology, or its clearing
-        # (operator/workspace_broker/medchron_take.py LANE_HELD_AUDIT_TYPE).
+        # The kind gate's same-state note on a waiting chronology, or its clearing
+        # (operator/workspace_broker/medchron_take.py WORK_KIND_HELD_AUDIT_TYPE).
         "MEDCHRON_TASK_KIND_HELD",
         # Files SMD added by hand to a delivered chronology (its missing exhibits, 2026-12-10), kept as an
         # addition to the delivery (operator/workspace_broker/medchron_addition.py ADDED_AUDIT_TYPE).
@@ -351,11 +351,11 @@ DECLARED_ACTION_TYPES = frozenset(
         "MEDCHRON_COVERAGE_RECOMPUTED",
         # The verified reply binding's verdicts (operator/workspace_broker/reply_binding.py).
         "REPLY_BINDING",
-        # Proven delivery (operator/workspace_broker/delivery_proof.py): a job whose
+        # Proven delivery (operator/workspace_broker/delivery_proof.py): a task whose
         # delivery could not be proven (paged), and the evidence a delivered one rests on.
         "DELIVERY_PROOF_FAILED",
         "DELIVERY_PROVEN",
-        # SMD's record that a stopped drafting job gets no hand filing, and why
+        # SMD's record that a stopped drafting task gets no hand filing, and why
         # (operator/workspace_broker/audit_verbs.py hand_filing_none_append).
         "HAND_FILING_NONE",
         # A request handed to the firm's workspace: the first claim, and its documents filed
@@ -363,9 +363,9 @@ DECLARED_ACTION_TYPES = frozenset(
         "TASK_STARTED",
         "TASK_FILED",
         # SMD's record that a file a handed-over request delivered was corrected on the
-        # matter (operator/workspace_broker/handover_correct.py).
+        # matter (operator/workspace_broker/handed_correct.py).
         "DELIVERY_CORRECTED",
-        # The demand job (gap audit + draft demand), same shape as the chronology's:
+        # The demand task (gap audit + draft demand), same shape as the chronology's:
         # one broker-written row per transition (operator/workspace_broker/demand_verbs.py).
         "DEMAND_TASK_SUBMITTED",
         "DEMAND_TASK_RUNNING",
@@ -373,13 +373,12 @@ DECLARED_ACTION_TYPES = frozenset(
         "DEMAND_TASK_DELIVERED",
         "DEMAND_TASK_FAILED",
         "DEMAND_TASK_RESUME_REQUESTED",
-        # 2026-12-11: the firm's workspace handed a demand back to its lane gate's wait
-        # (workspace_broker/demand_ledger.RELEASE_EDGE), and the same-state notes of the lane gate's
-        # wait and of progress while the workspace runs it (workspace_broker/demand_take.py).
+        # The note that a demand waits, and two rows more. Nothing writes those two, or the resume request above,
+        # since 2026-12-31; they stay so past entries read (workspace_broker/demand_ledger.py RETIRED_AUDIT_TYPES).
         "DEMAND_TASK_RELEASED",
         "DEMAND_TASK_KIND_HELD",
         "DEMAND_TASK_PROGRESS",
-        # The drafting job (litigation documents in house style), the demand job's
+        # The drafting task (litigation documents in house style), the demand task's
         # shape exactly (operator/workspace_broker/drafting_verbs.py).
         "DRAFTING_TASK_SUBMITTED",
         "DRAFTING_TASK_RUNNING",
@@ -390,7 +389,7 @@ DECLARED_ACTION_TYPES = frozenset(
         "DRAFTING_TASK_REQUEST_ADDED",
         "DRAFTING_TASK_PROGRESS",
         "DRAFTING_TASK_KIND_HELD",
-        # "Set up our ...": the drafting lane's second kind of job, on a
+        # "Set up our ...": the drafting kind's second kind of task, on a
         # switched-on seat only (operator/workspace_broker/library_setup_verbs.py).
         "LIBRARY_SETUP_SUBMITTED",
         "LIBRARY_SETUP_DELIVERED",
@@ -402,16 +401,16 @@ DECLARED_ACTION_TYPES = frozenset(
         # (operator/workspace_broker/enrollment_verbs.py). Never the code.
         "SENDER_ENROLLMENT_ATTEMPT",
         "SENDER_ENROLLMENT_CODE_ISSUED",
-        # The litigation status job (the firm's open-matter status workbook),
-        # the drafting job's shape (operator/workspace_broker/litigation_verbs.py).
+        # The litigation status task (the firm's open-matter status workbook),
+        # the drafting task's shape (operator/workspace_broker/litigation_verbs.py).
         "LITIGATION_TASK_SUBMITTED",
         "LITIGATION_TASK_RUNNING",
         "LITIGATION_TASK_HELD",
         "LITIGATION_TASK_DELIVERED",
         "LITIGATION_TASK_FAILED",
         "LITIGATION_TASK_RESUME_REQUESTED",
-        # 2026-12-12: the firm's workspace handed a litigation job back to its lane gate's wait
-        # (workspace_broker/litigation_ledger.RELEASE_EDGE), and the same-state notes of the lane gate's
+        # 2026-12-12: the firm's workspace handed a litigation task back to its kind gate's wait
+        # (workspace_broker/litigation_ledger.RELEASE_EDGE), and the same-state notes of the kind gate's
         # wait and of progress while the workspace runs it (workspace_broker/litigation_take.py).
         "LITIGATION_TASK_RELEASED",
         "LITIGATION_TASK_KIND_HELD",
@@ -421,10 +420,10 @@ DECLARED_ACTION_TYPES = frozenset(
         "NEGOTIATION_TASK_DELIVERED",
         "NEGOTIATION_TASK_FAILED",
         "NEGOTIATION_TASK_RESUME_REQUESTED",
-        # 2026-12-08: the firm's workspace handed a negotiation watch run back to its lane gate's wait
+        # 2026-12-08: the firm's workspace handed a negotiation watch run back to its kind gate's wait
         # (workspace_broker/negotiation_ledger.RELEASE_EDGE); its own row, never a second submission.
         "NEGOTIATION_TASK_RELEASED",
-        # 2026-12-08: same-state notes of their own: the lane gate's wait, and progress while the
+        # 2026-12-08: same-state notes of their own: the kind gate's wait, and progress while the
         # firm's workspace runs it (workspace_broker/negotiation_verbs.note_audit_type).
         "NEGOTIATION_TASK_KIND_HELD",
         "NEGOTIATION_TASK_PROGRESS",

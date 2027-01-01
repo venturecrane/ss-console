@@ -127,7 +127,7 @@ def _record(tmp_path) -> None:
         json.dumps(
             {
                 "schema_version": 1,
-                "path": "drafting_job",
+                "path": "drafting_task",
                 "kind": "discovery_response",
                 "resolution": {"kind": "discovery_response"},
                 "base": {"source": "starter", "sha256": None, "name": "", "contract": ""},

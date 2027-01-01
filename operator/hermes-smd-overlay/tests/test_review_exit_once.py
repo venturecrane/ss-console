@@ -68,7 +68,7 @@ def test_a_rejected_row_two_passes_read_writes_one_reply_held(lane, monkeypatch)
 
 def test_a_rejected_row_keeps_the_cause_smd_named(lane, monkeypatch) -> None:  # noqa: F811
     """FALSIFIER: the sweeper finished a rejected row with no cause, so the
-    records job it answered could not say which miss it was."""
+    records task it answered could not say which miss it was."""
     mod, d1, sent, _spool, _b = lane
     _held()
     monkeypatch.setattr(rev, "decision", lambda r, **k: "reject")
@@ -162,12 +162,7 @@ def _boot(mod, monkeypatch, tmp_path, *, alive: bool = False) -> list[dict]:
     monkeypatch.setenv("SMD_HELD_REPLY_DB_PATH", str(tmp_path / "held-boot.db"))
     monkeypatch.setattr(mod, "_notify_hold", lambda **kw: pages.append(kw))
     monkeypatch.setattr(mod.sweeper, "start_sweeper_thread", lambda **_kw: object())
-
-    class _Thread:
-        def is_alive(self) -> bool:
-            return alive
-
-    monkeypatch.setattr(mod, "_SWEEPER", _Thread() if alive else None, raising=False)
+    monkeypatch.setattr(mod.plugin_loops, "running", lambda _name: alive)
     mod._start_held_release()
     return pages
 
@@ -199,26 +194,3 @@ def test_a_second_register_leaves_a_live_sweepers_claim_alone(lane, monkeypatch,
     assert rev.claim_exit(row)
     assert _boot(mod, monkeypatch, tmp_path, alive=True) == []
     assert rev.rows()[0]["status"] == rev.STATUS_REVIEW
-
-
-def test_a_second_register_keeps_the_one_sweeper(lane, monkeypatch, tmp_path) -> None:  # noqa: F811
-    """Two sweeper threads pass over every row together; a second register
-    must not start another while the first runs."""
-    mod, _d1, _sent, _spool, _b = lane
-    monkeypatch.setenv("SMD_HELD_REPLY_DB_PATH", str(tmp_path / "held-register.db"))
-    started: list[object] = []
-
-    class _Alive:
-        def is_alive(self) -> bool:
-            return True
-
-    def start(**_kw):
-        t = _Alive()
-        started.append(t)
-        return t
-
-    monkeypatch.setattr(mod.sweeper, "start_sweeper_thread", start)
-    monkeypatch.setattr(mod, "_SWEEPER", None, raising=False)
-    mod._start_held_release()
-    mod._start_held_release()
-    assert len(started) == 1 and mod._SWEEPER is started[0]

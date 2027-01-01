@@ -1,4 +1,4 @@
-"""Synthetic fixtures for the drafting job: a firm-inputs directory written to
+"""Synthetic fixtures for the drafting task: a firm-inputs directory written to
 ``drafting-firm.yaml``'s schema, an envelope, a seat with matter fields and a
 caption record, and a scripted model.
 
@@ -191,10 +191,10 @@ def make_inputs(root: Path, own_files: bool = True, **over: Any) -> Path:
     return root
 
 
-def envelope(job_id: str = "01DRAFTJ0B000000000000000A", cls: str = "mediation_brief", file_to: bool = False) -> dict:
+def envelope(task_id: str = "01DRAFTJ0B000000000000000A", cls: str = "mediation_brief", file_to: bool = False) -> dict:
     return {
         "kind": "drafting",
-        "job_id": job_id,
+        "task_id": task_id,
         "matter_id": MATTER,
         "matter_number": "100001",
         "document_class": cls,
@@ -206,7 +206,7 @@ def envelope(job_id: str = "01DRAFTJ0B000000000000000A", cls: str = "mediation_b
     }
 
 
-def make_job(task_dir: Path, cents: int = 0, **kw: Any) -> Path:
+def make_task(task_dir: Path, cents: int = 0, **kw: Any) -> Path:
     task_dir.mkdir(parents=True, exist_ok=True)
     doc = {**envelope(**kw), "slug": "example", "month_cents_used": cents, "allowance_remaining": 5}
     (task_dir / "job.json").write_text(json.dumps(doc), encoding="utf-8")
@@ -321,7 +321,7 @@ class ScriptedClient(_DemandClient):
         """``caption``: the successive answers to the caption read (the last
         one repeats); by default the complaint's caption as JSON. ``review``:
         the pre-delivery review's answer. ``drafts``: per-set composes, keyed
-        by the set label the job's instruction names ("draft ONLY the <label>
+        by the set label the task's instruction names ("draft ONLY the <label>
         set"); a compose naming none gets ``draft``."""
         super().__init__(draft=draft, **kw)
         self.caption = list(caption or [CAPTION_JSON])

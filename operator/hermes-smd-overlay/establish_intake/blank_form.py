@@ -45,7 +45,7 @@ WHAT IT CANNOT PROVE:
   page number and not, say, a phone number;
 * the application properties' company name, which is kept (it is the firm);
 * that the marked places are the right ones for the kind, or that the layout is
-  the firm's: that is the firm-base proof's job, not this one.
+  the firm's: that is the firm-base proof's work, not this one.
 
 STANDARD LIBRARY ONLY: the intake runs as root in the overlay's environment.
 The package is opened through ``safe_package.py``: a zip bounded on its

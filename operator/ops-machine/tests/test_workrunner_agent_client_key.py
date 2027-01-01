@@ -60,9 +60,9 @@ def wall(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
     # A variation the change was not built from: the Machine still holds the subscription tokens.
     (home / ".claude-oauth").write_text("".join(f"export CLAUDE_OAUTH_TOKEN_{a}={t}\n" for a, t in TOKENS.items()))
     work = tmp / "workrunner"
-    (work / "job" / "inputs").mkdir(parents=True)
-    (work / "job" / "inputs" / "matter.pdf").write_bytes(b"%PDF")
-    (work / "job" / "out").mkdir()
+    (work / "task" / "inputs").mkdir(parents=True)
+    (work / "task" / "inputs" / "matter.pdf").write_bytes(b"%PDF")
+    (work / "task" / "out").mkdir()
     (tmp / "jobs").mkdir()
     monkeypatch.setattr(agent, "OPS_USER", me.pw_name)
     monkeypatch.setattr(agent, "SECRETS", str(home / ".ops-secrets"))
@@ -95,15 +95,15 @@ def _main(wall: dict[str, Any], monkeypatch: Any, capsys: Any, *argv: str) -> tu
     return rc, capsys.readouterr().out
 
 
-def _run_job(wall: dict[str, Any], monkeypatch: Any, capsys: Any, budget: str = "12.50") -> tuple[int, str]:
-    job = wall["work"] / "job"
-    return _main(wall, monkeypatch, capsys, str(job / "inputs"), str(job / "out"), budget, "600")
+def _run_task(wall: dict[str, Any], monkeypatch: Any, capsys: Any, budget: str = "12.50") -> tuple[int, str]:
+    task = wall["work"] / "task"
+    return _main(wall, monkeypatch, capsys, str(task / "inputs"), str(task / "out"), budget, "600")
 
 
 def test_the_agent_runs_on_the_client_key_under_the_budget_and_never_a_token(
     wall: dict[str, Any], monkeypatch: Any, capsys: Any
 ) -> None:
-    rc, out = _run_job(wall, monkeypatch, capsys)
+    rc, out = _run_task(wall, monkeypatch, capsys)
     assert rc == 0, out
     ((argv, kw),) = wall["ran"]
     env = kw["env"]
@@ -133,10 +133,10 @@ def test_it_answers_accounts_with_the_metered_usage_line_the_runner_reads_as_met
 def test_an_account_or_a_budget_out_of_bounds_is_refused_and_nothing_runs(
     wall: dict[str, Any], monkeypatch: Any, capsys: Any
 ) -> None:
-    rc, out = _run_job(wall, monkeypatch, capsys, "B")
+    rc, out = _run_task(wall, monkeypatch, capsys, "B")
     assert rc == 2 and out.startswith("CLIENT_KEY_ONLY "), out
     for budget in ("0", "-1", "50.01", "dollars"):
-        rc, out = _run_job(wall, monkeypatch, capsys, budget)
+        rc, out = _run_task(wall, monkeypatch, capsys, budget)
         assert rc == 2 and out.startswith("REFUSED_HERE "), (budget, out)
     assert wall["ran"] == [] and list(wall["jobs"].iterdir()) == []
 
@@ -145,9 +145,9 @@ def test_the_key_in_what_the_run_made_stops_it_and_nothing_comes_back(
     wall: dict[str, Any], monkeypatch: Any, capsys: Any
 ) -> None:
     wall["act"]["files"] = {"draft.docx": b"PK..." + KEY.encode()}
-    rc, out = _run_job(wall, monkeypatch, capsys)
+    rc, out = _run_task(wall, monkeypatch, capsys)
     assert rc == 4 and out.startswith("CREDENTIAL_IN_OUTPUT ") and KEY not in out
-    assert list((wall["work"] / "job" / "out").iterdir()) == []
+    assert list((wall["work"] / "task" / "out").iterdir()) == []
 
 
 def test_a_linked_secrets_file_is_never_read_so_no_key_is_taken_from_it(
@@ -234,7 +234,7 @@ def test_a_client_workspace_that_lost_its_key_refuses_everything_and_never_runs_
     assert rc == agent.NO_CLIENT_KEY_EXIT == 5 and out.startswith("NO_CLIENT_KEY ")
     assert not any(t in out for t in TOKENS.values())
     for account in ("A", "B", "12.50"):
-        rc, out = _run_job(wall, monkeypatch, capsys, account)
+        rc, out = _run_task(wall, monkeypatch, capsys, account)
         assert rc == 5 and out.startswith("NO_CLIENT_KEY "), (account, out)
     assert _main(wall, monkeypatch, capsys, "--canary-passed")[0] == 1
     rc, out = _main(wall, monkeypatch, capsys, "--canary")
@@ -253,8 +253,8 @@ def test_the_model_the_runner_names_reaches_the_agent_and_a_bad_name_is_refused(
     A wrapper that takes it says so (``--takes-model``), so a runner ahead of the image never breaks a run."""
     rc, out = _main(wall, monkeypatch, capsys, "--takes-model")
     assert rc == 0 and wall["agent"].TAKES_MODEL in out
-    job = wall["work"] / "job"
-    folders = (str(job / "inputs"), str(job / "out"), "12.50", "600")
+    task = wall["work"] / "task"
+    folders = (str(task / "inputs"), str(task / "out"), "12.50", "600")
     rc, out = _main(wall, monkeypatch, capsys, *folders, "claude-opus-5-5")
     assert rc == 0, out
     ((argv, _kw),) = wall["ran"]
@@ -268,7 +268,7 @@ def test_the_model_the_runner_names_reaches_the_agent_and_a_bad_name_is_refused(
 def test_with_no_model_named_the_agent_runs_on_its_own_choice_as_before(
     wall: dict[str, Any], monkeypatch: Any, capsys: Any
 ) -> None:
-    rc, out = _run_job(wall, monkeypatch, capsys)
+    rc, out = _run_task(wall, monkeypatch, capsys)
     assert rc == 0, out
     ((argv, _kw),) = wall["ran"]
     assert "--model" not in argv

@@ -1,13 +1,13 @@
-"""Cross-version job folders: a job one version of the job host started, the
+"""Cross-version task folders: a task one version of the task host started, the
 other version carries on, in both directions, over the real broker socket,
 each host in its own interpreter.
 
-A release restarts the jobs daemon between two ticks of any job: an old
-host's job folder (its ``daemon.json``, envelope, job file, pending wake,
+A release restarts the tasks daemon between two ticks of any task: an old
+host's task folder (its ``daemon.json``, envelope, task file, pending wake,
 queue markers, ledger row) is resumed by the new host, and on a roll back a
 new host's folder is read by the old one. Each case runs one host matrix cell
 (``host_matrix_cells.STEPS``, the same seat, broker, gateway and children) with
-the lane ticked by a worker interpreter (``host_cross_version_worker.py``),
+the kind of work ticked by a worker interpreter (``host_cross_version_worker.py``),
 restarted after tick ``k``:
 
 * ``same``: the old version on both sides of the restart (what the fleet did
@@ -16,11 +16,11 @@ restarted after tick ``k``:
 * ``new_old``: the new version, then the old one (a roll back).
 
 Both mixed runs must record exactly what ``same`` records at every step: the
-wire, the audit rows, every ``daemon.json``, the job files, the child
+wire, the audit rows, every ``daemon.json``, the task files, the child
 launches, the wakes, the log lines, the run dir's files and what the busy
-probe and the lane counts read of it.
+probe and the kind of work counts read of it.
 
-The old version is the operator tree ``$TASKS_CROSS_VERSION_OLD`` names
+The old version is the operator tree ``$TASKS_CROSS_VERSION_AS_RELEASED`` names
 (``bin/goldens/cross-version-hosts.py --base <sha>`` extracts the merge-base's
 and runs this file); unset, both sides are this tree, and the file checks the
 instrument itself (a restart at any tick changes nothing a cell records).
@@ -28,9 +28,11 @@ instrument itself (a restart at any tick changes nothing a cell records).
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import re
+import shlex
 import subprocess
 import sys
 from collections.abc import Iterable
@@ -38,6 +40,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from host_cross_version_wording import WORDING, load, only_words, real_ids, reworded
 from host_cross_version_worker import REPLY
 from host_matrix_cells import CELLS, STEPS, Run
 from host_matrix_kit import (
@@ -49,15 +52,18 @@ from host_matrix_kit import (
     seed_random,
     serve,
 )
-from host_matrix_lanes import remove
+from host_matrix_work_kinds import remove
+from records_contract import both_names
 
-OLD_ENV = "TASKS_CROSS_VERSION_OLD"
-#: The lanes checked (comma-separated); unset, every lane in ``WORK_KINDS``.
+OLD_ENV = "TASKS_CROSS_VERSION_AS_RELEASED"
+#: The kinds of work checked (comma-separated); unset, every kind of work in ``WORK_KINDS``.
 WORK_KINDS_ENV = "TASKS_CROSS_VERSION_KINDS"
 TESTS = Path(__file__).resolve().parent
 NEW = TESTS.parents[2]
+#: A worker: the python its task is started with, then its own version's program.
+BOOT = "import runpy, sys; sys.executable = sys.argv[1]; del sys.argv[:2]; runpy.run_path(sys.argv[0], run_name='__main__')"
 WORKER = TESTS / "host_cross_version_worker.py"
-#: The lanes whose host this check holds (the families moved onto the one host).
+#: The kinds of work whose host this check holds (the families moved onto the one host).
 WORK_KINDS = ("medchron", "demand", "drafting", "library_setup", "litigation", "negotiation")
 
 #: Ticks per cell's steps (``host_matrix_cells.STEPS``); a run that ticks a
@@ -82,8 +88,12 @@ TICKS = {
     "orphan_envelope": 1,
     "queued_behind_same_lane": 3,
 }
-#: The note lane's cells have no run tick (``host_matrix_cells._note_job``).
+#: The note kind's cells have no run tick (``host_matrix_cells._note_job``).
 NOTE_TICKS = {"delivered": 1, "wake_paused": 2, "wake_lost": 6}
+
+
+#: The parts of a cell's record that are read back from a store.
+STORES = ("audit", "daemon")
 
 
 def _old() -> Path:
@@ -101,7 +111,7 @@ def _ticks(cell: str) -> int:
 
 
 #: Without an old tree both sides are this one: the suite then runs one
-#: restart per checked lane, enough to keep the instrument honest at a fraction
+#: restart per checked kind of work, enough to keep the instrument honest at a fraction
 #: of the cost (the full set runs against the merge-base in the goldens job).
 SAMPLE = {
     "litigation/delivered": 1,
@@ -117,8 +127,13 @@ def _cases() -> list[tuple[str, int]]:
 
 
 def _pythonpath(tree: Path) -> str:
-    """One version's runner ahead of everything, then this tree's test kit."""
-    roots = [tree / "runners/tasks", *(tree / "connectors" / c for c in ("_sdk", "_contract", "smokeball")), TESTS]
+    """One version's runner ahead of everything, then its own test kit: each calls the code
+    by the names that version has."""
+    roots = [
+        tree / "runners/tasks",
+        *(tree / "connectors" / c for c in ("_sdk", "_contract", "smokeball")),
+        tree / TESTS.relative_to(NEW),
+    ]
     return os.pathsep.join(str(r) for r in roots)
 
 
@@ -152,7 +167,7 @@ def _boot(tree: Path, run_dir: Path) -> None:
 
 
 class CrossRun(Run):
-    """A host matrix cell whose lane ticks in a worker interpreter, one worker
+    """A host matrix cell whose kind of work ticks in a worker interpreter, one worker
     per entry of ``plan`` (a fresh worker is a restart)."""
 
     def __init__(self, tmp_path: Path, mp: Any, cell: str, plan: list[tuple[str, Path]]) -> None:
@@ -166,12 +181,31 @@ class CrossRun(Run):
     def _start(self, worker: tuple[str, Path]) -> None:
         env = {**os.environ, "PYTHONPATH": _pythonpath(worker[1]), "PYTHONDONTWRITEBYTECODE": "1"}
         self.proc = subprocess.Popen(  # noqa: S603 - this tree's own worker, over a fixed argv
-            [sys.executable, str(WORKER)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, env=env
+            # -P: never the folder it is started from, whose ``tasks`` would come before the version it is asked to run.
+            [sys.executable, "-P", "-c", BOOT, str(self._python(worker[1])), str(worker[1] / WORKER.relative_to(NEW))],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            text=True,
+            env=env,
         )
-        init = {"root": str(self.seat.root), "sock_dir": str(self.seat.sock_dir), "lane": self.lane_name,
-                "slug": SLUG, "now": self.seat.clock()}  # fmt: skip
-        self._send(init)
+        self._send(self._worker_init())
         self.worker = worker
+
+    def _worker_init(self) -> dict[str, Any]:
+        """What a worker of either version is told: the kind of work goes by the name each one asks for."""
+        kind = self.work_kind_name
+        return {"root": str(self.seat.root), "sock_dir": str(self.seat.sock_dir), "work_kind": kind, "lane": kind,
+                "slug": SLUG, "now": self.seat.clock()}  # fmt: skip
+
+    def _python(self, tree: Path) -> Path:
+        """The python a worker starts its task with, on the worker's own version. The task's environment is an allowed
+        list without ``PYTHONPATH``, so the kit's plain interpreter would run every version's task on this tree."""
+        at = self.seat.root.parent / f"python-{'new' if tree == NEW else 'old'}"
+        at.write_text(
+            f'#!/bin/sh\nPYTHONPATH={shlex.quote(_pythonpath(tree))} exec {shlex.quote(sys.executable)} "$@"\n'
+        )
+        at.chmod(0o755)
+        return at
 
     def stop(self) -> None:
         if self.proc is not None:
@@ -211,7 +245,7 @@ class CrossRun(Run):
             self._start(worker)
         # The Machine-stop cell sets ``stopping`` to its child-under-way test
         # (a function of the run dir), then back to a constant False.
-        names = getattr(getattr(self.lane.stopping, "__code__", None), "co_names", ())
+        names = getattr(getattr(self.work_kind.stopping, "__code__", None), "co_names", ())
         self._send({"now": self.seat.clock(), "ending": self.launches.ending, "stopping": "glob" in names})
         reply = self._reply()
         self.launches.rows.extend(reply["launches"])
@@ -220,7 +254,7 @@ class CrossRun(Run):
 
 
 def _run(tmp_path: Path, mp: Any, cell: str, plan: list[tuple[str, Path]]) -> list[dict[str, Any]]:
-    """``host_matrix_cells.run_cell`` with the lane in workers."""
+    """``host_matrix_cells.run_cell`` with the kind of work in workers."""
     import logging
 
     r = CrossRun(tmp_path, mp, cell, plan)
@@ -240,6 +274,50 @@ def _run(tmp_path: Path, mp: Any, cell: str, plan: list[tuple[str, Path]]) -> li
         remove(r.sock_dir)
     assert r.n == _ticks(cell), f"{cell} ticked {r.n} times; TICKS says {_ticks(cell)}"
     return json.loads(json.dumps(r.steps, sort_keys=True))
+
+
+def _texts() -> dict[str, str]:
+    """The texts this PR words anew, less those the merge-base tree already listed."""
+    if not os.environ.get(OLD_ENV):
+        return {}
+    theirs = load(_old() / "runners/tasks/tests" / WORDING)
+    return {was: now for was, now in load(TESTS / WORDING).items() if theirs.get(was) != now}
+
+
+def _recorded(steps: Any, texts: dict[str, str] | None = None) -> Any:
+    """A run's record by today's names. Its ids are put back in their real form first: only a real one is ours."""
+    return reworded(_said_today(real_ids(steps)), texts or {})
+
+
+def _said_today(x: Any) -> Any:
+    """What was recorded, with the names a rename changed as they are said today, so only another difference shows."""
+    if isinstance(x, dict):
+        asked = {was: now for now, was in both_names.ASKED.items()}
+        return {
+            ":".join(map(both_names.heard, asked.get(k, k).split(":"))): _said_today(v)
+            for k, v in both_names.fields(x).items()
+        }
+    if isinstance(x, list):
+        return [_said_today(v) for v in x]
+    if not isinstance(x, str):
+        return x
+    if x.startswith("{") and x.rstrip().endswith("}"):  # a task's file, recorded as its text
+        with contextlib.suppress(ValueError):
+            return _said_today(json.loads(x))
+    return re.sub(r"\w+", lambda m: both_names.heard(m[0]), x)
+
+
+#: What this release does store in another spelling, by the end of its key path: the kind a reply is watched for, which
+#: every release hears by either name (``both_names.heard`` in ``proof/watch.check_reply_watches``). This list alone
+#: excuses a spelling: the goldens' own list also holds entries that would hide an alert's kept key said anew.
+SPELLED_ANEW = (".reply_watch.kind",)
+
+
+def _stored(steps: Any, texts: dict[str, str] | None = None) -> Any:
+    """What a run left in a store, spelled as it is there: the Record and each task's state. The next release, and the
+    one put back over it, read it as it is spelled. (A task's ``job.json`` is each release's own: it writes the file
+    afresh before every run.)"""
+    return reworded(real_ids([{part: step[part] for part in STORES} for step in steps]), texts or {})
 
 
 def _diffs(a: Any, b: Any, path: str = "") -> list[str]:
@@ -314,7 +392,7 @@ def _judge(found: list[str], allowed: list[str], inherited: list[str], exact: li
 
 
 def test_every_cell_of_the_checked_work_kinds_has_its_cases():
-    """MUTATION: a cell of a checked lane with no restart point between its ticks is not checked."""
+    """MUTATION: a cell of a checked kind with no restart point between its ticks is not checked."""
     cells = [c for c in CELLS if c.split("/")[0] in _work_kinds()]
     assert cells and all(_ticks(c) >= 1 for c in cells)
     assert set(TICKS) == set(STEPS)
@@ -326,7 +404,7 @@ def test_every_cell_of_the_checked_work_kinds_has_its_cases():
 
 @pytest.mark.parametrize(("cell", "k"), _cases())
 def test_a_task_folder_carries_across_versions(tmp_path, monkeypatch, real_work_kind_gate, cell, k):
-    """MUTATION: a host that reads an older or newer job folder differently
+    """MUTATION: a host that reads an older or newer task folder differently
     (a state word, a wake, a deferral count, a pending marker) fails here."""
     old, new = ("old", _old()), ("new", NEW)
     plans = {
@@ -334,14 +412,45 @@ def test_a_task_folder_carries_across_versions(tmp_path, monkeypatch, real_work_
         "old_new": [old] * k + [new],
         "new_old": [new] * k + [("old after", _old())],
     }
-    got = {}
+    got, texts = {}, _texts()
     for name, plan in plans.items():
         with monkeypatch.context() as mp:  # each run patches the broker's clock and ids afresh
             got[name] = _run(tmp_path, mp, cell, plan)
     for name in ("old_new", "new_old"):
         allowed, inherited, exact = _reviewed(cell, k, name)
-        found = _judge(_diffs(got["same"], got[name]), allowed, inherited, exact)
+        found = _judge(_diffs(_recorded(got["same"], texts), _recorded(got[name], texts)), allowed, inherited, exact)
         assert found == [], f"{name}: {cell} restarted after tick {k}"
+        spelled = _diffs(_stored(got["same"], texts), _stored(got[name], texts))
+        assert [d for d in spelled if not d.endswith(SPELLED_ANEW)] == [], f"{name}: {cell} stores another spelling"
+
+
+def test_a_stored_name_said_the_other_way_is_a_difference():
+    """MUTATION: judge both runs by today's names alone, and an alert's kept key turned to a word the release before
+    does not look for passes."""
+
+    def step(code: str) -> list[dict[str, Any]]:
+        return [{"audit": [], "daemon": {"tasks/01A": {"proof_alerts": {f"{code}:1": 1}}}, "wire": []}]
+
+    assert _recorded(step("job_stopped")) == _recorded(step("task_stopped"))
+    assert _diffs(_stored(step("job_stopped")), _stored(step("task_stopped"))) != []
+
+
+def test_a_listed_wording_excuses_that_text_and_nothing_more():
+    """MUTATION: match a listed text by its beginning, or pass a field over, and the planted difference passes."""
+    texts = load(TESTS / WORDING)
+    assert [was for was, now in texts.items() if was == now or not only_words(was, now)] == []
+    assert not only_words("task 1 stopped", "task 2 stopped")
+
+    def step(text: str) -> list[dict[str, Any]]:
+        return [{"audit": [{"metadata": {"detail": text}}], "daemon": {"t": {"wake": {"task": text}}}, "log": [text]}]
+
+    for was, now in {**texts, "drafting job 1: stopped": "drafting task 1: stopped"}.items():
+        said = {**texts, was: now}
+        for read in (_recorded, _stored):
+            assert _diffs(read(step(was)), read(step(now))) != []
+            assert _diffs(read(step(was), said), read(step(now), said)) == []
+            for planted in (now + " ", now[1:], now + " (state: failed)"):
+                assert _diffs(read(step(was), said), read(step(planted), said)) != []
 
 
 def test_a_host_that_reads_a_folder_differently_fails(tmp_path, monkeypatch, real_work_kind_gate):
@@ -355,6 +464,7 @@ def test_a_host_that_reads_a_folder_differently_fails(tmp_path, monkeypatch, rea
         NEW / "runners/tasks/tasks", mutant / "runners/tasks/tasks", ignore=shutil.ignore_patterns("__pycache__")
     )
     (mutant / "connectors").symlink_to(NEW / "connectors")
+    (mutant / TESTS.relative_to(NEW)).symlink_to(TESTS)
     host = mutant / "runners/tasks/tasks/daemon.py"
     text = host.read_text(encoding="utf-8")
     assert text.count('"task": wake["task"]}') == 1

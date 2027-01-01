@@ -46,7 +46,7 @@ PACKAGE = ("tasks", "jobs")
 #: In a text the workspace sends: a module by its whole name, or a line of Python that imports from one.
 SAID = re.compile(r"(?:^|(?<=[\s\"'`]))(?:tasks|jobs)(?:\.[a-z_]\w*)+(?=$|[\s\"'`;,)])")
 FROM = re.compile(r"from ((?:tasks|jobs)(?:\.\w+)*) import ([\w, ]+)")
-#: Columns of the work runner's own table, and the pins file.
+#: Columns of the workspace's own table, and the pins file.
 NO_MODULE = {"jobs.state", "jobs.attempt", "jobs.cursor_step", "jobs.pending_rerun_json", "jobs.txt"}
 
 

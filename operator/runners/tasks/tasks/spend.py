@@ -1,28 +1,28 @@
-"""What a job spent, and what its ledger row records: one rule for every lane.
+"""What a task spent, and what its ledger row records: one rule for every kind of work.
 
-A job's paid calls each write a row to a usage ledger under the job's dir
+A task's paid calls each write a row to a usage ledger under the task's dir
 (``llm.Doorway``). The verdict a runner writes at its end carries the same
 figure, priced from those rows (``budget.Budget``). A runner killed partway (a
-release's -15, a memory kill) writes no verdict, and a lane that recorded the
-verdict's figure alone recorded 0: two drafting jobs on a client seat read $0
-after $2.22 and $7.07 (2026-11-06), and six of the seven paid lanes still did
-until 2026-11-10. So every lane records :func:`recorded_cents`: the larger of
-what the runner reported and what its usage ledgers price to. An ordinary job's
+release's -15, a memory kill) writes no verdict, and a kind of work that recorded the
+verdict's figure alone recorded 0: two drafting tasks on a client seat read $0
+after $2.22 and $7.07 (2026-11-06), and six of the seven paid kinds of work still did
+until 2026-11-10. So every kind records :func:`recorded_cents`: the larger of
+what the runner reported and what its usage ledgers price to. An ordinary task's
 two figures are equal, so its row is unchanged.
 
-WHICH LEDGERS (:func:`ledgers`). Exactly the ones the lane's own runner
-budgets, named per lane, never a glob of the job dir: ``jobs rehearse`` copies
-a medchron job's ledgers into ``<task_dir>/rehearsal/<stamp>/data/``, and a glob
-counted every copy as the job's spend, debited to the firm's month.
+WHICH LEDGERS (:func:`ledgers`). Exactly the ones the kind's own runner
+budgets, named per kind of work, never a glob of the task dir: ``tasks rehearse`` copies
+a medchron task's ledgers into ``<task_dir>/rehearsal/<stamp>/data/``, and a glob
+counted every copy as the task's spend, debited to the firm's month.
 
 THE SWEEP (:func:`sweep`). The money is watched by code, not by a session: at
-most once an hour each lane compares every job that ENDED since the sweep was
+most once an hour each kind of work compares every task that ENDED since the sweep was
 first installed on the seat (the watermark file, ``seat_layout.TASKS_SPEND_WATCH``)
 with its row: usage that prices above $0 under a row that records $0 raises ONE
 ``spend_unrecorded`` proof alert (an audit row the hourly work-health triage
-lists), carrying the lane, the job id and the two amounts only. Each ending is
+lists), carrying the kind of work, the task id and the two amounts only. Each ending is
 checked once (``spend_checked`` in its ``daemon.json``), so the alert never
-repeats for the same job and ending. It reads and alerts; it never corrects a
+repeats for the same task and ending. It reads and alerts; it never corrects a
 row: a figure SMD bills on is changed by a person.
 """
 
@@ -40,30 +40,30 @@ logger = logging.getLogger("tasks.daemon")
 
 LEDGER_NAME = "usage-ledger.jsonl"
 
-#: The named causes a job's spend reads "unknown" for (:func:`priced`): the
+#: The named causes a task's spend reads "unknown" for (:func:`priced`): the
 #: seat's rate card would not load, or a usage row would not price.
 UNKNOWN_PRICE_TABLE = "price table unreadable"
 UNKNOWN_USAGE = "usage ledger unpriceable"
 
 
-def ledgers(task_dir: Path | str, lane: str) -> list[Path]:
-    """The usage ledgers lane ``lane``'s runner budgets for this job, named,
-    never globbed. Two lanes differ from the rest: the chronology, whose seat
+def ledgers(task_dir: Path | str, work_kind: str) -> list[Path]:
+    """The usage ledgers the kind ``lane``'s runner budgets for this task, named,
+    never globbed. Two kinds of work differ from the rest: the chronology, whose seat
     run was removed 2026-12-12 (the firm's workspace makes every chronology, and
-    its paid calls are not on the seat), and the note lane, whose runner makes
-    no paid calls. Every other lane's runner budgets the one
-    ledger under its job's ``data/`` (``<lane>/run.py``: ``self.job.data /
+    its paid calls are not on the seat), and the note kind of work, whose runner makes
+    no paid calls. Every other kind's runner budgets the one
+    ledger under its task's ``data/`` (``<kind>/run.py``: ``self.job.data /
     "usage-ledger.jsonl"``)."""
     jd = Path(task_dir)
-    if not lane:
-        raise ValueError("a lane name is required to say which ledgers a job's runner budgets")
-    if lane in ("medchron", "note"):
+    if not work_kind:
+        raise ValueError("a kind name is required to say which ledgers a task's runner budgets")
+    if work_kind in ("medchron", "note"):
         return []
     return [jd / "data" / LEDGER_NAME]
 
 
-def priced(task_dir: Path | str, lane: str) -> tuple[int | None, str | None]:
-    """What the job's paid calls cost, from the ledgers its lane's runner
+def priced(task_dir: Path | str, work_kind: str) -> tuple[int | None, str | None]:
+    """What the task's paid calls cost, from the ledgers its kind's runner
     budgets (:func:`ledgers`), priced the way the cap prices them
     (``budget.Pricing``): ``(cents, None)``, or ``(None, why)`` when the figure
     cannot be read, ``why`` naming the cause (the rate card's path and error),
@@ -73,10 +73,10 @@ def priced(task_dir: Path | str, lane: str) -> tuple[int | None, str | None]:
     from .ledger import read_rows
 
     try:
-        paths = [p for p in ledgers(task_dir, lane) if p.is_file()]
+        paths = [p for p in ledgers(task_dir, work_kind) if p.is_file()]
     except Exception as exc:  # noqa: BLE001 - a missing figure is said, never fatal
         why = f"{UNKNOWN_USAGE}: {exc}"[:300]
-        logger.error("could not price the spend of %s job %s: %s", lane, task_dir, why)
+        logger.error("could not price the spend of %s task %s: %s", work_kind, task_dir, why)
         return None, why
     if not paths:
         return 0, None  # no paid call was made: nothing to price, whatever the card
@@ -85,7 +85,7 @@ def priced(task_dir: Path | str, lane: str) -> tuple[int | None, str | None]:
         pricing = Pricing.load(card)
     except Exception as exc:  # noqa: BLE001 - a missing figure is said, never fatal
         why = f"{UNKNOWN_PRICE_TABLE}: {card}: {exc}"[:300]
-        logger.error("could not price the spend of %s job %s: %s", lane, task_dir, why)
+        logger.error("could not price the spend of %s task %s: %s", work_kind, task_dir, why)
         return None, why
     try:
         dollars = 0.0
@@ -94,35 +94,35 @@ def priced(task_dir: Path | str, lane: str) -> tuple[int | None, str | None]:
                 dollars += float(pricing.price_row(row))
     except Exception as exc:  # noqa: BLE001 - a missing figure is said, never fatal
         why = f"{UNKNOWN_USAGE}: {exc}"[:300]
-        logger.error("could not price the spend of %s job %s: %s", lane, task_dir, why)
+        logger.error("could not price the spend of %s task %s: %s", work_kind, task_dir, why)
         return None, why
     return int(round(dollars * 100)), None
 
 
-def priced_cents(task_dir: Path | str, lane: str) -> int | None:
+def priced_cents(task_dir: Path | str, work_kind: str) -> int | None:
     """:func:`priced`'s figure alone: None when it cannot be read (the cause is
     logged; a caller that records the ending reads :func:`priced`)."""
-    return priced(task_dir, lane)[0]
+    return priced(task_dir, work_kind)[0]
 
 
-def recorded_cents(task_dir: Path | str, lane: str, reported: int | None) -> int:
-    """The cents a job's row records: the runner's reported figure, or its
+def recorded_cents(task_dir: Path | str, work_kind: str, reported: int | None) -> int:
+    """The cents a task's row records: the runner's reported figure, or its
     budgeted usage ledgers priced by the seat's rate card when they show more.
     An unreadable figure keeps the reported one."""
-    return max(int(reported or 0), priced_cents(task_dir, lane) or 0)
+    return max(int(reported or 0), priced_cents(task_dir, work_kind) or 0)
 
 
-#: The watermark's file name, under the lane's run dir (the generated seat path's).
+#: The watermark's file name, under the kind's run dir (the generated seat path's).
 WATERMARK = Path(seat_layout.TASKS_SPEND_WATCH).name
-#: How often each lane sweeps.
+#: How often each kind of work sweeps.
 SWEEP_SECONDS = 3600.0
-#: The proof code a job whose usage shows spend while its row shows $0 raises.
+#: The proof code a task whose usage shows spend while its row shows $0 raises.
 ALERT_CODE = "spend_unrecorded"
 
 
 def watermark(run_dir: Path | str, now: float) -> float:
     """The instant the sweep was first installed on this seat. Written once,
-    atomically, by whichever lane gets there first (a link never replaces);
+    atomically, by whichever kind of work gets there first (a link never replaces);
     an unreadable file is written again from ``now``, so history is never
     flagged by a reset."""
     p = Path(run_dir) / WATERMARK
@@ -145,32 +145,32 @@ def watermark(run_dir: Path | str, now: float) -> float:
     return now
 
 
-def _check(d: Any, job_id: str, ending: str) -> bool:
-    """One ended job: True once it has been judged (flagged or clean), False
+def _check(d: Any, task_id: str, ending: str) -> bool:
+    """One ended task: True once it has been judged (flagged or clean), False
     when a figure could not be read and the next sweep should try again."""
     from .proof import watch
 
-    priced = priced_cents(d.task_dir(job_id), d.WORK_KIND)
+    priced = priced_cents(d.task_dir(task_id), d.WORK_KIND)
     if priced is None:
         return False
     if priced == 0:
         return True
     try:
-        row = d.broker.status(job_id)
+        row = d.broker.status(task_id)
     except Exception as exc:  # noqa: BLE001 - a broker error is retried next sweep, never fatal
-        logger.warning("%s job %s: could not read its row for the spend sweep: %s", d.WORK_KIND, job_id, exc)
+        logger.warning("%s task %s: could not read its row for the spend sweep: %s", d.WORK_KIND, task_id, exc)
         return False
     if not isinstance(row, dict):
-        logger.warning("%s job %s: no row to compare its spend with", d.WORK_KIND, job_id)
+        logger.warning("%s task %s: no row to compare its spend with", d.WORK_KIND, task_id)
         return True
     if int(row.get("cents") or 0) > 0:
         return True
-    detail = f"{d.WORK_KIND} job {job_id}: usage {priced} cents, recorded 0 cents"
-    return watch.alert(d, job_id, ALERT_CODE, detail, unit=f"spend:{ending}")
+    detail = f"{d.WORK_KIND} task {task_id}: usage {priced} cents, recorded 0 cents"
+    return watch.alert(d, task_id, ALERT_CODE, detail, unit=f"spend:{ending}")
 
 
 def sweep(d: Any) -> list[str]:
-    """The ended jobs of lane ``d`` whose usage shows spend while their row
+    """The ended tasks of kind of work ``d`` whose usage shows spend while their row
     shows $0, alerted once per ending. At most once per ``SWEEP_SECONDS``;
     never raises. Returns the ids alerted this sweep."""
     from .proof import watch
@@ -182,14 +182,14 @@ def sweep(d: Any) -> list[str]:
     if watch.in_proof_run(d):
         return []
     try:
-        since = watermark(d.run_dir, now)  # first, so a seat's first sweep sets it before any job ends
+        since = watermark(d.run_dir, now)  # first, so a seat's first sweep sets it before any task ends
     except OSError as exc:
         logger.error("could not read or write the spend watermark: %s", exc)
         return []
-    if not d.jobs.is_dir():
+    if not d.tasks.is_dir():
         return []
     flagged: list[str] = []
-    for path in sorted(p for p in d.jobs.iterdir() if p.is_dir()):
+    for path in sorted(p for p in d.tasks.iterdir() if p.is_dir()):
         st = d._daemon_state(path.name)
         done = st.get("finished_at")
         if not isinstance(done, (int, float)) or float(done) < since:

@@ -1,4 +1,4 @@
-"""The Supervisor's look (README.md, component 6), run by bin/ops-monitor on its timer where the switch is on.
+"""The Supervisor's look (README.md, component 6), run by bin/ops-supervisor on its timer where the switch is on.
 
     python -m document_deliverables.supervisor --seat-app A --repo R --model M
 
@@ -22,7 +22,7 @@ from document_deliverables.plumbing import AWAITING, PAUSED, ready_made, take, t
 from document_deliverables.record import Place, Record, place_from
 
 LOOK_EVERY_S, LOOK_USD = 3600.0, 1.00
-LOOK_S = 600.0  # it runs inside bin/ops-monitor's tick, which nothing else may wait on
+LOOK_S = 600.0  # it runs inside bin/ops-supervisor's tick, which nothing else may wait on
 STARTS, UNFINISHED = 3, "routine_unfinished"  # the code SMD is told a scheduled run under
 ORDER = re.compile(r"^(RESTART|SMD) ([0-9A-HJKMNP-TV-Z]{26})\b:? ?(.*)$", re.M)
 ASK = """
@@ -35,7 +35,7 @@ SMD <request> <the one plain line for SMD>"""
 
 def start(place: Place, row: str) -> None:
     """The request's Coordinator, on its own, under ops-job so the workspace is not stopped beneath it."""
-    cmd = [agents.OPS_JOB, sys.executable, "-m", "document_deliverables.coordinator", row,
+    cmd = [agents.OPS_TASK, sys.executable, "-m", "document_deliverables.coordinator", row,
            "--seat-app", place.seat_app, "--repo", str(place.repo), "--model", place.model]  # fmt: skip
     with (place.home / "logs" / "monitor.log").open("a", encoding="utf-8") as log:
         subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True)  # noqa: S603 - no shell: fixed program paths, and a row id matched as one
@@ -79,8 +79,7 @@ def begin(rec: Record, rows: list[str]) -> None:
 
 def carry_out(rec: Record, moving: bool, verb: str, line: str) -> None:
     if moving:
-        slow = rec.dir / "slow"  # told once, beside the state its Coordinator is writing; the request goes on
-        if verb == "SMD" and not slow.exists():
+        if verb == "SMD" and not (slow := rec.dir / "slow").exists():  # told once, and the request goes on
             rec.tell_smd("supervisor", line)
             slow.touch()
     elif verb != "SMD" and not rec.state["restarts"]:
@@ -116,7 +115,7 @@ def resume(rec: Record, why: str, rows: list[str]) -> None:
 
 
 def look(place: Place) -> bool:
-    """False when a request could not be looked at: the others were, and bin/ops-monitor tells SMD."""
+    """False when a request could not be looked at: the others were, and bin/ops-supervisor tells SMD."""
     recs, well, rows = list[tuple[Record, bool]](), True, place.open_rows()
     for row in rows:
         try:

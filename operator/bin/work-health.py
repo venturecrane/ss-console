@@ -2,8 +2,8 @@
 """Email team@smd.services about the state of the WORK on every live seat.
 
 WHY (Captain, 2026-10-13). Machine health is paged within minutes; the work was
-not watched at all. A job stuck in "running" looked like progress forever, the
-seat's NO REPLY card switched off once any job existed and had never fired in
+not watched at all. A task stuck in "running" looked like progress forever, the
+seat's NO REPLY card switched off once any task existed and had never fired in
 production, the daily reconcilers wrote to GitHub issues nobody read, and an
 idle dead Smokeball token stayed silent for 42 hours. This run reads every live
 seat and emails the work that needs a person, in plain language.
@@ -162,7 +162,7 @@ class Console:
         self.sentry: dict[str, list[dict]] = {}
         self.personas: dict[str, Optional[str]] = {}
         self.schedule_changed_at: dict[str, Optional[str]] = {}
-        self.lane_holds: dict[str, list[dict]] = {}
+        self.work_kind_holds: dict[str, list[dict]] = {}
         try:
             self._load(d1)
         except Exception as exc:  # noqa: BLE001 - reported as an item on every seat
@@ -176,7 +176,7 @@ class Console:
             "SELECT customer_slug, work_kind, task_kind, event_at FROM operator_request_cards "  # noqa: S608 - since is a strftime date, not input
             f"WHERE kind IN ('lane_unproven', 'task_for_workspace') AND work_kind IS NOT NULL AND event_at >= '{week}'"
         ):
-            self.lane_holds.setdefault(str(row["customer_slug"]), []).append(row)
+            self.work_kind_holds.setdefault(str(row["customer_slug"]), []).append(row)
         for row in d1.execute(
             "SELECT customer_slug, personas_json, synced_at, schedule_changed_at FROM customer_configs"
         ):
@@ -257,7 +257,7 @@ def _unreadable(slug: str, now: datetime, detail: str) -> wh.Item:
         "ledger",
         now,
         f"Could not read this seat's work ledger ({detail}).",
-        "Nothing about this seat's requests or jobs is known until the read works; check the Machine and the seam.",
+        "Nothing about this seat's requests or tasks is known until the read works; check the Machine and the seam.",
     )
 
 
@@ -325,14 +325,14 @@ def _operator_items(
     finished = (open_owed or {}).get("finished")
     items += could_not.could_not_items(slug, rows, cfg, now, closed, owed_wh.owed_refs(open_owed), finished)
     paused = slug in paused_wh.seats(console.status)
-    tasks = wh.job_items(slug, rows, cfg, now, closed, console.lane_holds.get(slug))
-    items += paused_wh.jobs(tasks, console.status.get(slug) or {}, cfg, now)
+    tasks = wh.task_items(slug, rows, cfg, now, closed, console.work_kind_holds.get(slug))
+    items += paused_wh.tasks(tasks, console.status.get(slug) or {}, cfg, now)
     owed_tasks = owed_wh.owed_tasks_kwargs(open_owed, proof_wh.delivery_proof_items)
     items += proof_wh.delivery_proof_items(slug, rows, cfg, now, closed, **owed_tasks)
     items += owed_wh.smd_owed_items(slug, rows, cfg, now, closed, open_owed, paused)
-    # One job, one line: a hold that is about a job already listed is said on
-    # that job's line, not again as a silent run (triage, 2026-11-04).
-    listed_tasks = frozenset(it.job for it in items if it.job)
+    # One task, one line: a hold that is about a task already listed is said on
+    # that task's line, not again as a silent run (triage, 2026-11-04).
+    listed_tasks = frozenset(it.task for it in items if it.task)
     items += keeper_wh.keeper_items(slug, rows, now, config)
     items += page_store_wh.page_store_items(slug, rows, cfg, now)
     if has_smokeball:

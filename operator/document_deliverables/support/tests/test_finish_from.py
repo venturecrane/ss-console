@@ -8,8 +8,8 @@ from typing import Any
 
 import pytest
 
-from document_deliverables.support import dry_sitting, finish_from, seat_chron_job, seat_job
-from document_deliverables.support.tests.chron_fakes import JOB, TEXT, ChronSeat, FakeTools, FakeWorker, fake_pdf
+from document_deliverables.support import dry_sitting, finish_from, seat_chron_task, seat_task
+from document_deliverables.support.tests.chron_fakes import TASK, TEXT, ChronSeat, FakeTools, FakeWorker, fake_pdf
 from document_deliverables.support.tests.test_dry_sitting import _args
 
 STAND_IN = Path(__file__).parent / "chron_kind"
@@ -19,16 +19,16 @@ WRITES = {"chron_take", "file", "file_version", "chron_deliver:dry", "chron_deli
 
 @pytest.fixture
 def dry(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    """A dry sitting of the waiting job JOB on the stand-in kind, reaching its delivery."""
-    monkeypatch.setattr(seat_job, "PACK_KINDS", STAND_IN)
-    monkeypatch.setattr(seat_chron_job.chron_records, "Poppler", FakeTools)
+    """A dry sitting of the waiting task TASK on the stand-in kind, reaching its delivery."""
+    monkeypatch.setattr(seat_task, "PACK_KINDS", STAND_IN)
+    monkeypatch.setattr(seat_chron_task.chron_records, "Poppler", FakeTools)
     out = tmp_path / "dry"
     assert dry_sitting.run(_args(out), ChronSeat(), FakeWorker)["ending"] == "delivered"
     return out
 
 
-def _finish(tmp: Path, seat: ChronSeat, out: Path, job: str = JOB) -> str:
-    return finish_from.finish(job, out=out, home_root=tmp / "workrunner", seat=seat)
+def _finish(tmp: Path, seat: ChronSeat, out: Path, task: str = TASK) -> str:
+    return finish_from.finish(task, out=out, home_root=tmp / "workrunner", seat=seat)
 
 
 def test_a_finish_files_and_records_exactly_what_the_dry_run_produced_once(tmp_path: Path, dry: Path) -> None:
@@ -42,9 +42,9 @@ def test_a_finish_files_and_records_exactly_what_the_dry_run_produced_once(tmp_p
         assert recorded[key] == produced[key], key
     assert all(f["file_id"].startswith("new-") for f in recorded["files"])  # the real ids, never the dry run's
     assert (
-        tmp_path / "workrunner" / JOB / "finish-filed.json"
+        tmp_path / "workrunner" / TASK / "finish-filed.json"
     ).is_file()  # every filing written down before it was sent
-    assert not (tmp_path / "workrunner" / JOB / "filed.json").exists()  # never in a sitting's receipts
+    assert not (tmp_path / "workrunner" / TASK / "filed.json").exists()  # never in a sitting's receipts
 
 
 def test_a_second_finish_does_nothing(tmp_path: Path, dry: Path) -> None:
@@ -55,11 +55,11 @@ def test_a_second_finish_does_nothing(tmp_path: Path, dry: Path) -> None:
 
 def test_a_finish_cut_short_after_filing_files_nothing_twice(tmp_path: Path, dry: Path) -> None:
     class LostAnswer(ChronSeat):
-        def op_chron_deliver(self, job: str, record: dict, update: bool, confirm: str | None) -> dict:
+        def op_chron_deliver(self, task: str, record: dict, update: bool, confirm: str | None) -> dict:
             return (
                 {"ok": False, "error": "deliver_exit_255"}
                 if confirm
-                else super().op_chron_deliver(job, record, update, confirm)
+                else super().op_chron_deliver(task, record, update, confirm)
             )
 
     first = LostAnswer()
@@ -90,11 +90,11 @@ def test_a_files_last_change_counts_once_the_dry_runs_listing_has_dates() -> Non
     assert listing_key(now, dated=False) == listing_key(undated, dated=False)
 
 
-def test_a_dry_run_of_another_job_or_matter_or_one_made_by_matter_is_refused(
+def test_a_dry_run_of_another_task_or_matter_or_one_made_by_matter_is_refused(
     tmp_path: Path, dry: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     other = ChronSeat()
-    assert _finish(tmp_path, other, dry, job="01HZZZZZZZZZZZZZZZZZZZZOTH") == "finish_other_job"
+    assert _finish(tmp_path, other, dry, task="01HZZZZZZZZZZZZZZZZZZZZOTH") == "finish_other_job"
     assert other.ops == []
 
     class OtherMatter(ChronSeat):
@@ -109,7 +109,7 @@ def test_a_dry_run_of_another_job_or_matter_or_one_made_by_matter_is_refused(
     ask = tmp_path / "ask.txt"
     ask.write_text("Please prepare a medical chronology.")
     made = dry_sitting.run(
-        _args(by_matter, job_id=None, matter="m-1", matter_number="FX-0412", client="Dana Whitcombe",
+        _args(by_matter, task_id=None, matter="m-1", matter_number="FX-0412", client="Dana Whitcombe",
               birth_date="1984-03-17", ask_file=str(ask)),
         ChronSeat(), FakeWorker,
     )  # fmt: skip
@@ -134,7 +134,7 @@ def test_pages_past_what_the_seat_now_allows_wait_and_nothing_is_filed(tmp_path:
     standing.overage = "proceed"
     assert _finish(tmp_path, standing, dry) == "delivered"
     assert [a for op, a in standing.calls if op == "chron_approve_standing"] == [
-        {"job": JOB, "need": 3, "pages": 5, "left": 2}
+        {"task": TASK, "need": 3, "pages": 5, "left": 2}
     ]
     assert "chron_hold_allowance" not in standing.ops
 
@@ -142,7 +142,7 @@ def test_pages_past_what_the_seat_now_allows_wait_and_nothing_is_filed(tmp_path:
 def test_a_finish_past_the_cost_limits_files_under_the_setting_and_records_what_it_passed(
     tmp_path: Path, dry: Path
 ) -> None:
-    """Without the seat's ``limits.mode: proceed`` a finish over the job's cap is held (``cost_limit:``); with it the
+    """Without the seat's ``limits.mode: proceed`` a finish over the task's cap is held (``cost_limit:``); with it the
     finish files, and its limits as they stood go on its row (the Captain, 2026-12-08)."""
     held = ChronSeat(cap_usd=0.0)
     assert _finish(tmp_path, held, dry) == "cost_limit:per_job_cap"
@@ -150,23 +150,23 @@ def test_a_finish_past_the_cost_limits_files_under_the_setting_and_records_what_
     lifted.overage = "proceed"
     assert _finish(tmp_path, lifted, dry) == "delivered"
     (got,) = [a for op, a in lifted.calls if op == "measures"]
-    assert (got["lane"], got["job"], got["measures"]) == ("medchron", JOB, {"pages": 5})
+    assert (got["work_kind"], got["task"], got["measures"]) == ("medchron", TASK, {"pages": 5})
     assert got["limits"]["cap_cents"] == 0 and got["limits"]["budget_cents"] == 0
 
 
 def test_the_command_line_hands_a_finish_to_finish_from(monkeypatch: pytest.MonkeyPatch) -> None:
     seen: dict[str, Any] = {}
     monkeypatch.setattr(finish_from, "main", lambda argv: seen.setdefault("argv", argv) and 0)
-    argv = [JOB, "--finish-from", "/out", "--seat-app", "hermes-firm", "--repo", "/repo"]
-    seat_job.main(argv)
+    argv = [TASK, "--finish-from", "/out", "--seat-app", "hermes-firm", "--repo", "/repo"]
+    seat_task.main(argv)
     assert seen["argv"] == argv
 
 
 def test_an_update_is_filed_as_a_new_version_of_the_chronology_as_it_stands(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(seat_job, "PACK_KINDS", STAND_IN)
-    monkeypatch.setattr(seat_chron_job.chron_records, "Poppler", FakeTools)
+    monkeypatch.setattr(seat_task, "PACK_KINDS", STAND_IN)
+    monkeypatch.setattr(seat_chron_task.chron_records, "Poppler", FakeTools)
     out = tmp_path / "dry"
     assert dry_sitting.run(_args(out), ChronSeat(update=True, covered=["f1"]), FakeWorker)["ending"] == "delivered"
     seat = ChronSeat(update=True, covered=["f1"])
@@ -176,7 +176,7 @@ def test_an_update_is_filed_as_a_new_version_of_the_chronology_as_it_stands(
 
 
 class _HeldChronSeat(ChronSeat):
-    """The job the workspace itself took and paused (a ``continue:`` sitting): its queue file moved into its dir
+    """The task the workspace itself took and paused (a ``continue:`` sitting): its queue file moved into its dir
     at the take; the take now answers that the workspace already holds it, unless ``ours`` is False (the seat's
     daemon claimed it)."""
 
@@ -184,20 +184,20 @@ class _HeldChronSeat(ChronSeat):
         super().__init__()
         self.ours = ours
 
-    def op_chron_envelope(self, job: str) -> dict[str, Any]:
+    def op_chron_envelope(self, task: str) -> dict[str, Any]:
         return {"ok": False, "error": "not_queued"}
 
-    def op_kept_envelope(self, job: str, envelope_op: str = "envelope") -> dict[str, Any]:
-        return {"ok": True, "job": self.envelope()}
+    def op_kept_envelope(self, task: str, envelope_op: str = "envelope") -> dict[str, Any]:
+        return {"ok": True, "task": self.envelope()}
 
-    def op_chron_take(self, job: str) -> dict[str, Any]:
+    def op_chron_take(self, task: str) -> dict[str, Any]:
         return {"ok": True, "already": True} if self.ours else {"ok": False, "error": "take_refused"}
 
 
-def test_a_waiting_jobs_dry_run_still_finishes_once_the_workspace_itself_holds_the_job(
+def test_a_waiting_tasks_dry_run_still_finishes_once_the_workspace_itself_holds_the_task(
     tmp_path: Path, dry: Path
 ) -> None:
-    """Review of #4608: the queue no longer holds a job the workspace took; its finish goes on only on the take's
+    """Review of #4608: the queue no longer holds a task the workspace took; its finish goes on only on the take's
     own answer that the workspace holds it (never the dir copy's existence), and is refused for one the seat's
     daemon claimed, with nothing filed."""
     assert _finish(tmp_path, _HeldChronSeat(ours=True), dry) == "delivered"
@@ -206,9 +206,9 @@ def test_a_waiting_jobs_dry_run_still_finishes_once_the_workspace_itself_holds_t
     assert not {"file", "file_version", "chron_deliver:confirm"} & set(claimed.ops)
 
 
-def test_finish_from_refuses_a_replays_manifest_and_a_job_the_seat_no_longer_queues(tmp_path: Path) -> None:
+def test_finish_from_refuses_a_replays_manifest_and_a_task_the_seat_no_longer_queues(tmp_path: Path) -> None:
     """Defense in depth: a manifest marked a replay is never filed for real; and a finish whose
-    job is not in the drafting queue now (claimed or ended on the seat) files nothing."""
+    task is not in the drafting queue now (claimed or ended on the seat) files nothing."""
     out = tmp_path / "dry"
     out.mkdir()
     (out / "record.json").write_text("{}")

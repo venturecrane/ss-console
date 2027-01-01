@@ -1,7 +1,7 @@
 """Runs one scenario row against a temp state directory with the stand-ins.
 
 Two halves. ``Driver`` lives in a child process (``python -m
-document_deliverables.runs.reference.harness drive``): it sets the world up, submits the jobs,
+document_deliverables.runs.reference.harness drive``): it sets the world up, submits the tasks,
 ticks the runner and performs each script action at its moment (D19). A kill
 (``os._exit(137)`` at a crash point) ends that process; ``run_scenario`` in the
 calling process then starts it again on the same directory, and the driver
@@ -31,7 +31,7 @@ from document_deliverables.runs.core import crashpoint, effects, intake, signals
 from document_deliverables.runs.core.registry import Registry
 from document_deliverables.runs.core.runner import Runner
 from document_deliverables.runs.core.runtime import Hooks, Runtime, StepRun
-from document_deliverables.runs.core.store import Store, job
+from document_deliverables.runs.core.store import Store, task
 from document_deliverables.runs.reference import (
     actions_a,
     actions_b,
@@ -234,7 +234,7 @@ class Driver:
     def _on_ctx(self, run: StepRun, op: str) -> None:
         self._last_run = run
         nxt = self._next()
-        if nxt is None or run.job_id != self.progress.primary:
+        if nxt is None or run.task_id != self.progress.primary:
             self._turns.count(run, op)
             return
         if self._turns.at_moment(run, op, nxt.when):
@@ -247,7 +247,7 @@ class Driver:
     def _on_work_run(self) -> None:
         """D42: a DrainInCall acts while the step's N-th paid call of an attempt is with the worker."""
         nxt, run = self._next(), self._last_run
-        if not isinstance(nxt, schema_batch.DrainInCall) or run is None or run.job_id != self.progress.primary:
+        if not isinstance(nxt, schema_batch.DrainInCall) or run is None or run.task_id != self.progress.primary:
             return
         # As D33's moments do, it fires on the first attempt that reaches that call: the step's first, or the
         # one resumed after a kill before it. The driver saves its progress first, so it never fires twice.
@@ -287,10 +287,10 @@ class Driver:
                 raise DriverStuck(f"{self.row.id}: not done after {DRIVE_TIMEOUT_S}s")
 
     def _done(self) -> bool:
-        """Every action done, the primary job ended, and nothing of its left to send or apply."""
+        """Every action done, the primary task ended, and nothing of its left to send or apply."""
         if self._next() is not None:
             return False
-        if job(self.store.conn, self.primary)["state"] not in states.TERMINAL:
+        if task(self.store.conn, self.primary)["state"] not in states.TERMINAL:
             return False
         return not effects.sendable_ids(self.store.conn, self.primary) and not signals.pending_count(self.rt)
 

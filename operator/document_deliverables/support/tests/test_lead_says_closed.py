@@ -21,7 +21,7 @@ from typing import Any
 import pytest
 
 from document_deliverables.support import lead_says, library_choice, library_find, library_who, seat_calls, seat_errors
-from document_deliverables.support import finish_from, library_signed, matter_copies, seat_handover
+from document_deliverables.support import finish_from, library_signed, matter_copies, seat_handed
 from document_deliverables.support.tests.test_lead_says import RESOLVED
 
 OPERATOR = Path(__file__).resolve().parents[3]
@@ -65,7 +65,7 @@ def holds() -> set[str]:
 
 
 #: The keep's refusals: what ``keep`` returns after ``refused`` and the checks it runs return (library_find,
-#: library_signed), and the seat's own set rule read before it (jobs/library_setup/stock ``set_type_refusal``).
+#: library_signed), and the seat's own set rule read before it (tasks/library_setup/stock ``set_type_refusal``).
 #: Not ``firm_checks``: only the reader pass keeps a paper no attorney signs, so its refusals never reach the lead.
 KEEP_CHECKS = [
     (library_find, ("keep", "resolve", "checks", "_the_file", "_room", "_held", "kind_problem")),
@@ -94,13 +94,13 @@ SEAT_OP = {"cases": "op_cases", "matter": "op_handover_matter"}
 def seat_op(verb: str) -> set[str]:
     """Every literal ``"error"`` the verb's seat op returns before it asks anything (seat_handover)."""
     out: set[str] = set()
-    for fn in ast.walk(_tree(Path(seat_handover.__file__))):
+    for fn in ast.walk(_tree(Path(seat_handed.__file__))):
         if isinstance(fn, ast.FunctionDef) and fn.name == SEAT_OP[verb]:
             for d in ast.walk(fn):
                 if isinstance(d, ast.Dict):
                     for k, v in zip(d.keys, d.values, strict=True):
                         if isinstance(k, ast.Constant) and k.value == "error":
-                            out |= _named(v, seat_handover)
+                            out |= _named(v, seat_handed)
     return out
 
 

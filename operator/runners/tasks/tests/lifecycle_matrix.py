@@ -1,10 +1,10 @@
-"""The chronology lane's seat for the workspace-route tests: the REAL chronology
-lane (built by its own ``build_work_kind``) against the REAL broker over its socket
+"""The chronology kind's seat for the workspace-route tests: the REAL chronology
+kind of work (built by its own ``build_work_kind``) against the REAL broker over its socket
 (the host matrix's seat, ``host_matrix_kit.py``), and the verbs a test drives on
 it (submit, resume, SMD's hand delivery, a resubmit).
 
 Until 2026-12-12 this module was also the chronology LIFECYCLE MATRIX: every
-job state x every event, graded on where the job ended, built around the
+task state x every event, graded on where the task ended, built around the
 seat's own chronology child. That child and its run are removed (the firm's
 workspace makes every chronology), so the matrix, its cells and its golden went
 with them; what stays is the seat the workspace-route tests stand on.
@@ -22,7 +22,7 @@ from typing import Any, Callable
 
 from host_matrix_cells import Run
 from host_matrix_kit import build_broker, freeze_broker_clock, seed_random, serve
-from host_matrix_lanes import remove
+from host_matrix_work_kinds import remove
 
 PROOF = {
     "readback": "confirmed",
@@ -38,7 +38,7 @@ ALLOWANCE = 100_000
 
 @dataclass
 class Life:
-    """One seat, one chronology lane, and the cell's record."""
+    """One seat, one chronology kind of work, and the cell's record."""
 
     run: Run
     children: list[Callable[[Path], tuple[int, str]]] = field(default_factory=list)
@@ -46,7 +46,7 @@ class Life:
     acts: list[tuple[str, str]] = field(default_factory=list)
     #: Delivered messages the firm had before the broker came back (``broker_away_past_bound``).
     told_while_away: int = 0
-    #: Whether the job's ending came while the broker was away.
+    #: Whether the task's ending came while the broker was away.
     ended_while_away: bool = False
     #: Indexes of the gateway's posts it answered with an error (never delivered).
     refused_posts: set[int] = field(default_factory=set)
@@ -54,8 +54,8 @@ class Life:
     heal: Callable[[], Any] | None = None
 
     @property
-    def lane(self) -> Any:
-        return self.run.lane
+    def work_kind(self) -> Any:
+        return self.run.work_kind
 
     @property
     def seat(self) -> Any:
@@ -66,9 +66,9 @@ class Life:
 
         return BrokerClient(str(self.seat.socket_path))
 
-    def child(self, lane: Any, job_id: str, argv: list[str], **_kw: Any) -> tuple[int, str]:
-        jd = lane.task_dir(job_id)
-        self.run.launches.rows.append({"job_id": job_id, "argv": list(argv)})
+    def child(self, work_kind: Any, task_id: str, argv: list[str], **_kw: Any) -> tuple[int, str]:
+        jd = work_kind.task_dir(task_id)
+        self.run.launches.rows.append({"task_id": task_id, "argv": list(argv)})
         while self.during:
             self.during.pop(0)()
         make = self.children.pop(0) if self.children else delivered()
@@ -79,7 +79,7 @@ class Life:
         return self.run.broker.medchron._db.submit(env, remaining=40)
 
     def tick(self) -> Any:
-        return self.lane.tick()
+        return self.work_kind.tick()
 
     def settle(self) -> None:
         for _ in range(SETTLE_TICKS):
@@ -137,14 +137,14 @@ def stopped(life: Life, code: int) -> Callable[[Path], tuple[int, str]]:
     """A child cut short by the Machine's stop: no verdict, the stop flag set."""
 
     def make(jd: Path) -> tuple[int, str]:
-        life.lane.stopping = lambda: True
+        life.work_kind.stopping = lambda: True
         return code, ""
 
     return make
 
 
 def build(tmp_path: Path, mp: Any) -> tuple[Life, Any]:
-    """The seat, the broker on its socket (a context to enter) and the lane."""
+    """The seat, the broker on its socket (a context to enter) and the kind of work."""
     r = Run(tmp_path, mp, "medchron", "delivered")
     r.setup()
     r.broker = build_broker(r.seat)
@@ -153,7 +153,7 @@ def build(tmp_path: Path, mp: Any) -> tuple[Life, Any]:
     _author_allowance(r.seat.root / "customer.yaml")
     life = Life(run=r)
     from tasks import child as child_mod
-    from tasks.medchron import lane as medchron_work_kind
+    from tasks.medchron import work_kind as medchron_work_kind
 
     mp.setattr(child_mod, "run_child", life.child)
     from tasks import work_kind_fingerprint
@@ -195,7 +195,7 @@ AUDIT_HOLD = "audit coverage: entry N2 was not read against its pages"
 
 
 def reach(life: Life, state: str) -> str:
-    """Submit one job and tick it into ``state``; returns its id. ``running``
+    """Submit one task and tick it into ``state``; returns its id. ``running``
     is reached by the event's own tick (the event runs during the child)."""
     jid = life.submit()
     if state in ("submitted", "running"):
@@ -236,7 +236,7 @@ def _resume(life: Life, jid: str, **extra: Any) -> None:
     from tasks.broker_client import BrokerError
 
     try:
-        life.client()._request({"action": "medchron_task_resume", "job_id": jid, "reason": "the matrix fixed it",
+        life.client()._request({"action": "medchron_task_resume", "task_id": jid, "reason": "the matrix fixed it",
                                 "redo": [], **extra})  # fmt: skip
         life.acts.append(("medchron_task_resume", "accepted"))
     except BrokerError:
@@ -248,9 +248,9 @@ def _marker(life: Life, jid: str, intervention: str, redo: list[str]) -> None:
     in its own shape (``medchron/<tool>.py``), at the daemon's own path."""
     from tasks.resume import MARKER_PREFIX
 
-    life.lane.queue.mkdir(parents=True, exist_ok=True)
-    body = {"job_id": jid, "intervention": intervention, "reason": f"{intervention} recorded by SMD", "redo": redo}
-    (life.lane.queue / f"{MARKER_PREFIX}{jid}.json").write_text(json.dumps(body), encoding="utf-8")
+    life.work_kind.queue.mkdir(parents=True, exist_ok=True)
+    body = {"task_id": jid, "intervention": intervention, "reason": f"{intervention} recorded by SMD", "redo": redo}
+    (life.work_kind.queue / f"{MARKER_PREFIX}{jid}.json").write_text(json.dumps(body), encoding="utf-8")
     life.acts.append((intervention, "written"))
 
 
@@ -268,11 +268,11 @@ def _hand(life: Life, jid: str) -> None:
 
     try:
         # The runbook's path: the requester is told (--notify), files proven on the matter.
-        p = deliver_by_smd.plan(life.lane, jid, rec, update=False, notify=True, seat_factory=_Filed)
+        p = deliver_by_smd.plan(life.work_kind, jid, rec, update=False, notify=True, seat_factory=_Filed)
     except deliver_by_smd.Refused:
         life.acts.append(("deliver_by_smd", "refused"))
         return
-    deliver_by_smd.apply(life.lane, p)
+    deliver_by_smd.apply(life.work_kind, p)
     life.acts.append(("deliver_by_smd", "accepted"))
 
 

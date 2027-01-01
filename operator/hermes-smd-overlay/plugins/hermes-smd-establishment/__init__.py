@@ -862,7 +862,7 @@ _OPS_UNLISTED_ANSWERER_NOTE = (
     + silence.HAND_OVER
     + " Do NOT name SMD or anyone else as who answers "
     "it, do not give an address, do NOT say the request is closed, done or in "
-    "effect, and say nothing about any document's or job's status: none was read."
+    "effect, and say nothing about any document's or task's status: none was read."
 )
 
 _OPS_CLOSURE_UNPROVEN_MESSAGE = (
@@ -1365,7 +1365,7 @@ def _customer_slug() -> str:
 def _origin_field(session_id: Any) -> dict[str, Any]:
     """``{"origin": <this turn's message anchor>}``, or ``{}`` (shared.send_anchor).
 
-    A job wake's anchor is not an origin: a rule is stated in an email."""
+    A task wake's anchor is not an origin: a rule is stated in an email."""
     anchor = send_anchor.message_origin(
         session_id if isinstance(session_id, str) and session_id else None
     )
@@ -1772,7 +1772,7 @@ def _sweep_lapses_once() -> lapse_sweeper.SweepResult:
     )
 
 
-#: One per process, like the sweeper thread it spaces (see ``sweeper.Backoff``).
+#: One per load of this plugin, like the pass it spaces (see ``sweeper.Backoff``).
 _SWEEP_BACKOFF = lapse_sweeper.Backoff(time.monotonic)
 
 
@@ -2357,16 +2357,16 @@ def _readback_gate(session_id: Any, tool_name: str, args: Any) -> dict[str, Any]
     return {"action": "block", "message": _READBACK_MISSING_MESSAGE.format(readback=owed[0])}
 
 
-#: Reads the seat's live jobs for :func:`_work_underway_gate`. A module
+#: Reads the seat's live tasks for :func:`_work_underway_gate`. A module
 #: attribute so a test can stand in for the broker.
 _LIVE_WORK_READER = work_claims.default_live_reader
 
 _WORK_UNDERWAY_UNPROVEN_MESSAGE = (
     'Blocked: this message says work is in progress ("{claim}"), and the '
-    "seat's job records show no job running or queued{matter}. Do not say "
-    "anything is being prepared unless a job for it is live. Rewrite that "
+    "seat's task records show no task running or queued{matter}. Do not say "
+    "anything is being prepared unless a task for it is live. Rewrite that "
     "sentence to say what is true now: if the work should be running, start "
-    "it with the job tool first, or say plainly that it is not running and "
+    "it with the task tool first, or say plainly that it is not running and "
     "what happens next."
 )
 
@@ -2382,10 +2382,10 @@ def _strings_of(value: Any) -> list[str]:
 
 
 def _work_underway_gate(session_id: Any, tool_name: str, args: Any) -> dict[str, Any] | None:
-    """A reply may say work is underway only when a job for it is live.
+    """A reply may say work is underway only when a task for it is live.
 
     The claim is read from the outgoing text; whether it is true is read from
-    the lane ledgers (:mod:`shared.work_claims`), never from the model.
+    the kind ledgers (:mod:`shared.work_claims`), never from the model.
     An act block the seat itself asks for word for word is never read as a claim.
     """
     body = "\n".join(_strings_of(args))
@@ -2395,7 +2395,7 @@ def _work_underway_gate(session_id: Any, tool_name: str, args: Any) -> dict[str,
         return None
     matters = work_claims.named_matters([claim])
     logger.info(
-        "hermes-smd-establishment: %s blocked; in-progress claim with no live job", tool_name
+        "hermes-smd-establishment: %s blocked; in-progress claim with no live task", tool_name
     )
     return {
         "action": "block",
@@ -3567,7 +3567,7 @@ def on_pre_tool_call(**kwargs: Any) -> dict[str, Any] | None:
         if withheld is not None:
             return withheld
         if isinstance(tool_name, str) and tool_name and _is_send_shaped(tool_name):
-            # 2026-11-04: "still being prepared" with no job running.
+            # 2026-11-04: "still being prepared" with no task running.
             withheld = _work_underway_gate(kwargs.get("session_id"), tool_name, kwargs.get("args"))
             if withheld is not None:
                 return withheld

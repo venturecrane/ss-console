@@ -79,7 +79,7 @@ function forbidden(): RegExp[] {
     // a folder of theirs by its path, or a module as python is told it
     new RegExp(`operator/(?:${all})\\b`),
     new RegExp(`(?:-m|import|from)\\s+["']?(?:${all})\\b(?!\\s*:)`),
-    // a child of one of them: eight/pages, workrunner_adapters.seat_job
+    // a child of one of them: eight/pages, workrunner_adapters.seat_task
     ...Object.entries(PACKAGES).map(([pkg, at]) => {
       const names = new Set(children(join(OP, at)).flatMap((n) => [n, n.replace(/\.\w+$/, '')]))
       return new RegExp(`(?<![\\w-])${pkg}[./](?:${[...names].map(esc).join('|')})\\b`)
@@ -161,8 +161,8 @@ describe('the launcher', () => {
   it.each([
     ['supervisor', 'document_deliverables.supervisor'],
     ['take', 'document_deliverables.plumbing.take'],
-    ['task', 'document_deliverables.support.seat_job'],
-    ['hand-over', 'document_deliverables.support.handover_stops'],
+    ['task', 'document_deliverables.support.seat_task'],
+    ['hand-over', 'document_deliverables.support.handed_stops'],
     ['library-keeper', 'document_deliverables.support.stock_keeper'],
     ['case-class', 'document_deliverables.support.case_class'],
   ])('%s runs its module, which is there, with its words as given', (name, module) => {
@@ -170,9 +170,9 @@ describe('the launcher', () => {
     expect(existsSync(join(OP, `${module.replaceAll('.', '/')}.py`))).toBe(true)
   })
 
-  it('the lane check sees the operator tree alone, as a step does', () => {
+  it('the kind check sees the operator tree alone, as a step does', () => {
     expect(run(['lane-check', 'memo']).out).toBe(
-      `${OP}|${OP}|-m document_deliverables.support.lane_python --check-kind memo`
+      `${OP}|${OP}|-m document_deliverables.support.tasks_python --check-kind memo`
     )
   })
 
@@ -191,6 +191,30 @@ describe('the launcher', () => {
     chmodSync(join(d, 'python'), 0o755)
     const r = run(['supervisor'], { OPS_PY: join(d, 'python') })
     expect([r.rc, r.out]).toEqual([7, 'ENDED'])
+  })
+
+  it('no program under it writes one file without end: it fails by itself, and its caller carries on', () => {
+    const d = mkdtempSync(join(tmpdir(), 'ops-run-limit-'))
+    dirs.push(d)
+    const py = join(d, 'python')
+    // The program starts a shell of its own, as an agent does, and that shell starts the one that never stops.
+    const inner = `sh -c 'dd if=/dev/zero of="$OUT" bs=1024 count=64' 2>/dev/null; echo "child $?"`
+    writeFileSync(
+      py,
+      `#!/bin/bash\nulimit -f\nbash -c '${inner.replaceAll("'", `'\\''`)}'\necho CARRIED ON\n`
+    )
+    chmodSync(py, 0o755)
+    const out = join(d, 'big')
+    const go = (env: Record<string, string>) =>
+      run(['supervisor'], { OPS_PY: py, OUT: out, ...env })
+
+    const [limit, child, last] = go({ OPS_FILE_LIMIT_KB: '8' }).out.split('\n')
+    expect([limit, last]).toEqual(['8', 'CARRIED ON'])
+    expect(child).toMatch(/^child [1-9]/)
+    expect(statSync(out).size).toBeLessThanOrEqual(8 * 1024)
+    // As it is set for real: over every file our own code makes, and an ordinary one is untouched.
+    expect(go({}).out.split('\n')).toEqual([String(1024 * 1024), 'child 0', 'CARRIED ON'])
+    expect(statSync(out).size).toBe(64 * 1024)
   })
 
   it('says where the venv is, in the checkout it is asked about', () => {
@@ -270,7 +294,7 @@ describe('the launcher', () => {
     expect(run(['ready'])).toMatchObject({ rc: 0, out: '' })
     expect(run(['ready'], { OPS_REPO: d })).toMatchObject({
       rc: 1,
-      out: 'checkout has no lane check (older than it)',
+      out: 'checkout has no kind check (older than it)',
     })
   })
 
@@ -474,7 +498,7 @@ describe('the walled user', () => {
     expect(oldAccount()).toEqual([])
   })
 
-  it("its job folder is the volume's, bound once", () => {
+  it("its task folder is the volume's, bound once", () => {
     // The entrypoint's own lines, with stand-ins for the programs only root can run.
     const entry = readFileSync(join(OPS, 'entrypoint.sh'), 'utf8')
     const from = entry.indexOf('  if id walled')

@@ -4,7 +4,7 @@ differs from it by name, and whether every row of its tables is on the rendered 
 WHY (2026-12-16, 1 rehearsed demand measured). The check passed a letter that differed from its attorney's own
 signed demand in 12 ways and had lost all but one row of a table when rendered. The examples of a kind held in more
 than one library slot (a demand's) lie in a folder each, and the check read only the folder above them; the kind
-came only from a document class, which a row handed over by its lane has none of; the finding said no more than
+came only from a document class, which a row handed by its kind has none of; the finding said no more than
 "format"; and nothing read the pages. So: the examples are the slots' own folders, no example compared is said
 in a note, each finding names what differs (packs/law_ca/documents/format_named.py), and the pages are read.
 
@@ -123,7 +123,7 @@ def laid_dirs(home: Path, row: dict[str, Any]) -> list[Path]:
     ``library`` was never asked for, the ones laid out with the row, which hold every attorney's. Never ``others/``
     (library_lead.py). Not the nearest of all it ever pulled: a plain document of another kind has the fewest parts,
     so it differs least from a draft whose own parts are missing."""
-    from document_deliverables.support.handover_job import library_slots
+    from document_deliverables.support.handed_task import library_slots
 
     slots = library_slots(row)
     for wanted in (_asked(home), slots):
@@ -198,7 +198,7 @@ def voice_findings(home: Path, row: dict[str, Any], new: list[tuple[str, Path]])
     from records_contract import exhibits
 
     from document_deliverables.support import handed
-    from document_deliverables.support.handover_job import library_slots
+    from document_deliverables.support.handed_task import library_slots
 
     slots = [(kind, sub) for kind, sub in _asked(home) or library_slots(row) if handed.drafting(kind)]
     if not slots or not _voice_kept(home):
@@ -403,7 +403,7 @@ _PDFS: dict[str, bytes | None] = {}
 
 
 def pdf_of(data: bytes, within: float | None = None) -> bytes | None:
-    """The document as a PDF, by the drafting lane's own converter (tasks/drafting/page_limits.py ``convert``), in
+    """The document as a PDF, by the drafting kind's own converter (tasks/drafting/page_limits.py ``convert``), in
     ``within`` seconds when given; None when this machine has none or it failed."""
     if _sha(data) not in _PDFS:
         _PDFS[_sha(data)] = _converted(data, within)

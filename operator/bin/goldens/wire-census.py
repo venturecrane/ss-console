@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Every broker verb the jobs runner names is in the frozen wire snapshot.
+"""Every broker verb the task runner names is in the frozen wire snapshot.
 
 ``runners/tasks/tests/test_wire_snapshot.py`` freezes the request and reply
 shapes of the runner-to-broker verbs it can drive. This census closes the

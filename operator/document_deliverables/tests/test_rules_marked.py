@@ -221,6 +221,26 @@ def test_a_stated_rule_not_followed_in_one_of_three_papers_is_wrong(own: Stand, 
     assert own.go() == "filed" and went_back(own) == [] and own.steps() == [*ORDINARY, "fix", "confirm"]
 
 
+def test_a_paper_owed_under_a_rule_kept_for_another_kind_sends_the_work_back(own: Stand) -> None:
+    """Such a rule is laid for no paper here, so it has no line and no mark of its own: the Checker's WRONG line is
+    what code acts on, whatever its last line says, with every laid rule followed."""
+    hands_back(own, FIRMS)
+    followed = [line(STATED, "FOLLOWED", n) for n in (1, 2, 3)]
+    own.does["checker"] = marks(*followed, "WRONG: the cover note rule r9 calls for is neither made nor on the matter")
+    own.does["confirm"] = marks(*followed)
+    assert own.go() == "filed" and went_back(own) == [] and own.steps() == [*ORDINARY, "fix", "confirm"]
+
+
+@pytest.mark.parametrize("bad", [1, 3])
+def test_a_rule_kept_where_it_applies_and_short_of_the_paper_it_calls_for_is_wrong(own: Stand, bad: int) -> None:
+    """A stated rule can be kept in the one paper it limits and still be broken: the paper it says goes with the set
+    was not made. The Checker marks that on one line; the lines saying it does not apply elsewhere do not outweigh it."""
+    hands_back(own, FIRMS)
+    own.does["checker"] = marks(*(line(STATED, "NOT FOLLOWED" if n == bad else "DOES NOT APPLY", n) for n in (1, 2, 3)))
+    own.does["confirm"] = marks(line(STATED, "FOLLOWED", bad))
+    assert own.go() == "filed" and went_back(own) == [] and own.steps() == [*ORDINARY, "fix", "confirm"]
+
+
 def test_what_the_look_asked_for_again_finds_in_another_paper_is_wrong(own: Stand) -> None:
     hands_back(own, FIRMS)
     own.does = Again(own.does)
@@ -395,7 +415,7 @@ def test_a_route_that_takes_nothing_never_stops_or_changes_the_reply(own: Stand,
     makes(own, rules=[TAUGHT[how]])
     taken = route(own, answer)
     assert own.go() == "filed" and own.replies() == ["It is there."] and len(own.seat.files()) == 1
-    assert taken, "it was handed over"
+    assert taken, "it was handed to the seat"
 
 
 # -- example 9: nothing said, nothing kept ----------------------------------------------------------------------------------

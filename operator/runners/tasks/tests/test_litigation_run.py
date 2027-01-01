@@ -1,4 +1,4 @@
-"""The litigation job end to end on a fake seat and a scripted model: the
+"""The litigation task end to end on a fake seat and a scripted model: the
 staged walk, the read-back, the state commit, resume, holds and failures."""
 
 from __future__ import annotations
@@ -18,7 +18,7 @@ from litigation_testkit import (
     first_text,
     good_result,
     make_inputs,
-    make_job,
+    make_task,
     matter_docs,
     read_as,
 )
@@ -31,10 +31,10 @@ TODAY = dt.date(2026, 10, 7)
 
 
 def _run(
-    tmp_path: Path, client: ScriptedLit, seat: LitSeat | None = None, job: str = "job", **kw
+    tmp_path: Path, client: ScriptedLit, seat: LitSeat | None = None, task: str = "job", **kw
 ) -> tuple[LitigationRun, LitSeat]:
     seat = seat or LitSeat({M1: matter_docs()})
-    jd = make_job(tmp_path / job, **kw)
+    jd = make_task(tmp_path / task, **kw)
     r = LitigationRun(
         jd,
         inputs_dir=str(make_inputs(tmp_path / "inputs")),
@@ -88,7 +88,7 @@ def test_an_unchanged_matter_is_not_read_again(tmp_path):
     r, seat = _run(tmp_path, ScriptedLit())
     assert r.run().verdict == "delivered"
     client2 = ScriptedLit()
-    r2, _ = _run(tmp_path, client2, seat=seat, job="second", job_id="01KTJ0BX0000000000000000BB")
+    r2, _ = _run(tmp_path, client2, seat=seat, task="second", task_id="01KTJ0BX0000000000000000BB")
     v = r2.run()
     assert v.verdict == "delivered", v.reason
     assert v.matters_reread == 0 and client2.calls == []
@@ -234,7 +234,7 @@ def test_a_resume_skips_finished_stages_and_matters(tmp_path):
     # same file land by hand, the way a lost response would leave it
     seat.add_file(LIBRARY, seat.created[0]["id"], r._out().name, r._out().read_bytes())
     r2 = LitigationRun(
-        r.job.task_dir,
+        r.task.task_dir,
         inputs_dir=str(tmp_path / "inputs"),
         pricing=str(tmp_path / "pricing.json"),
         state_dir=tmp_path / "state",

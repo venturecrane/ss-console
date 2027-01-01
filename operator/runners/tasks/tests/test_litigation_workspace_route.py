@@ -1,9 +1,9 @@
-"""The litigation job on the firm's workspace, end to end at $0 (document_deliverables/support/litigation_sitting.py with
-the seat's side, tasks/litigation/workspace_task.py, against the REAL broker and the REAL lane report).
+"""The litigation task on the firm's workspace, end to end at $0 (document_deliverables/support/litigation_sitting.py with
+the seat's side, tasks/litigation/workspace_task.py, against the REAL broker and the REAL kind report).
 
-The rehearsal: a list waiting on the seat under its lane-hold note is taken, its inputs read, its job run by the
-jobs runner's own ``jobs litigate`` command (its stages, gates, filing and read-back), and its verdict recorded
-by the lane's own report, which writes the DELIVER wake. Only two doors are stood in for, each in-process: the
+The rehearsal: a list waiting on the seat under its kind-hold note is taken, its inputs read, its task run by the
+task runner's own ``tasks litigate`` command (its stages, gates, filing and read-back), and its verdict recorded
+by the kind's own report, which writes the DELIVER wake. Only two doors are stood in for, each in-process: the
 firm's Smokeball (``LitSeat``, the litigation testkit's tenant) and the model (``ScriptedLit``). The workspace
 seat's own transport is proven below on its own (a fake seat-probe and a fake ``fly``).
 
@@ -39,37 +39,38 @@ from tasks.litigation import workspace_task as wj
 from tasks.paid import session as paid_session
 from tasks.workspace_seat import RemoteApiError, WorkspaceSeat
 from document_deliverables.support import litigation_sitting as ls
+from document_deliverables.support.seat_litigation import inputs_known
 
 
 class _SeatOps:
     """The workspace's seat calls, answered by the seat's own commands in-process (seat_litigation.py runs the
     same functions as root on the seat)."""
 
-    def __init__(self, lane: Any) -> None:
-        self.lane, self.calls = lane, []
+    def __init__(self, work_kind: Any) -> None:
+        self.work_kind, self.calls = work_kind, []
         self.probe = "/nonexistent/seat-probe.sh"
 
     def __call__(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
         self.calls.append(op)
-        task, by = args.get("job", ""), "workrunner"
+        task, by = args.get("task", ""), "workrunner"
         try:
             if op == "litigation_take":
-                return {**wj.take(self.lane, task, by=by), "ok": True}
+                return {**wj.take(self.work_kind, task, by=by), "ok": True}
             if op == "litigation_inputs":
-                return wj.inputs(self.lane, task, by=by, with_state=bool(args.get("with_state")))
+                return inputs_known(wj.inputs(self.work_kind, task, by=by, with_state=bool(args.get("with_state"))))
             if op == "litigation_allowance":
-                return wj.allowance(self.lane, task, by=by)
+                return wj.allowance(self.work_kind, task, by=by)
             if op == "litigation_progress":
-                return wj.progress(self.lane, task, by=by, marker=args["marker"])
+                return wj.progress(self.work_kind, task, by=by, marker=args["marker"])
             if op == "litigation_deliver":
-                path = Path(self.lane.run_dir) / f"verdict-{task}.json"
+                path = Path(self.work_kind.run_dir) / f"verdict-{task}.json"
                 path.write_text(json.dumps(args["verdict"]))
-                return wj.deliver(self.lane, task, str(path), by=by)
+                return wj.deliver(self.work_kind, task, str(path), by=by)
             if op == "litigation_state":
-                return wj.state(self.lane, task, by=by)
+                return wj.state(self.work_kind, task, by=by)
             if op == "litigation_textcache":
                 with open(args["dest"], "wb") as out:
-                    return {"ok": True, "files": wj.textcache(self.lane, task, by=by, out=out)}
+                    return {"ok": True, "files": wj.textcache(self.work_kind, task, by=by, out=out)}
             if op == "measures":
                 return {"ok": True}
         except wj.Already as exc:
@@ -80,7 +81,7 @@ class _SeatOps:
 
 
 def _tenant() -> LitSeat:
-    """The testkit's tenant, whose library matter answers to the broker test's library id (the job files there)."""
+    """The testkit's tenant, whose library matter answers to the broker test's library id (the task files there)."""
     t = LitSeat({M1: matter_docs()})
     real = t.list_files
     t.list_files = lambda mid: real(LIBRARY if mid == lv.LIBRARY else mid)  # type: ignore[method-assign]
@@ -88,7 +89,7 @@ def _tenant() -> LitSeat:
 
 
 def _in_process(tenant: LitSeat, model: ScriptedLit, pricing: Path, monkeypatch) -> Any:
-    """``run`` for the driver: ``jobs litigate`` run in this process under the child's environment, its
+    """``run`` for the driver: ``tasks litigate`` run in this process under the child's environment, its
     Smokeball and its model the two stand-ins."""
     from tasks import __main__ as tasks_main
 
@@ -145,7 +146,7 @@ def test_an_unsupported_value_prints_not_in_file_and_the_list_is_delivered_by_th
     broker, work_kind, db = seat
     jid, home, ops, end = _sit(seat, tmp_path, monkeypatch, pricing_path, result_fn=future)
     assert end == "delivered", end
-    data = home / ls.JOB / "data"
+    data = home / ls.TASK / "data"
     [m] = json.loads((data / "final.json").read_text())
     assert m["complaint_filed"]["date"] is None  # prints "Not in file"
     g = json.loads((data / "gates.json").read_text())
@@ -156,7 +157,7 @@ def test_an_unsupported_value_prints_not_in_file_and_the_list_is_delivered_by_th
     assert st["wake"]["pending"] is True and "Outcome: delivered." in st["wake"]["task"]  # the reply to the firm
     assert ops.calls[:4] == ["litigation_take", "litigation_inputs", "litigation_textcache", "litigation_progress"]
     assert (home / ls.DELIVERED).is_file()
-    # A second sitting of the same job delivers nothing twice.
+    # A second sitting of the same task delivers nothing twice.
     assert ls.run_litigation(jid, home=home, seat=ops, make_worker=lambda: None, cap_usd=30.0) == "already_delivered"
 
 
@@ -186,7 +187,7 @@ def test_the_work_kinds_state_comes_from_the_seat_once_and_is_kept_here_after(
     assert (sd / ls.SEEDED).is_file() and (sd / "m" / "prior.json").read_text() == '{"number": "EX-1"}'
     tc = ls.textcache_dir(home)  # the seat's paid text came too, once, into the one store the child reads
     assert (tc / ls.SEEDED).is_file() and (tc / "pages" / "ab" / "1.json").read_text() == '{"text": "invented page"}'
-    # The next job on this workspace does not ask for it again.
+    # The next task on this workspace does not ask for it again.
     got = {}
     ops2 = _SeatOps(work_kind)
     real = ops2.__call__
@@ -369,8 +370,8 @@ class _BrokenInputs(_SeatOps):
     way while the seat still counts them all; ``missing``, no state at all; ``empty``, an empty state with no
     count (a seat a release behind, or a reply cut short); ``empty_counted``, an empty state the seat counts."""
 
-    def __init__(self, lane: Any, how: str) -> None:
-        super().__init__(lane)
+    def __init__(self, work_kind: Any, how: str) -> None:
+        super().__init__(work_kind)
         self.how = how
 
     def __call__(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
@@ -386,10 +387,10 @@ class _BrokenInputs(_SeatOps):
         return {**got, "state": {}}
 
 
-def _seat_with_state(lane: Any, n: int) -> None:
+def _seat_with_state(work_kind: Any, n: int) -> None:
     for i in range(n):
-        (Path(lane.state_dir) / f"m{i}").mkdir(parents=True, exist_ok=True)
-        (Path(lane.state_dir) / f"m{i}" / "prior.json").write_text('{"number": "EX-%d"}' % i)
+        (Path(work_kind.state_dir) / f"m{i}").mkdir(parents=True, exist_ok=True)
+        (Path(work_kind.state_dir) / f"m{i}" / "prior.json").write_text('{"number": "EX-%d"}' % i)
 
 
 @pytest.mark.parametrize("how", ["failed", "partial", "missing", "empty", "empty_counted"])
@@ -421,7 +422,7 @@ def test_a_list_whose_state_did_not_come_over_whole_is_held_and_never_run_from_e
     st = work_kind._daemon_state(jid)
     assert st["wake"]["pending"] is True and "Outcome: held." in st["wake"]["task"]  # the reply wakes held
     assert "Hold class: smd_finishing." in st["wake"]["task"]  # SMD's to finish, and paged
-    assert not (ls.state_dir(home) / ls.SEEDED).exists()  # never taken for the lane's state
+    assert not (ls.state_dir(home) / ls.SEEDED).exists()  # never taken for the kind's state
     assert "litigation_textcache" not in ops.calls  # nothing else fetched for a list that does not run
 
 
@@ -465,7 +466,7 @@ def test_the_seats_no_task_reads_are_the_workspaces_only(seat) -> None:
 
 
 def test_every_seat_call_the_workspace_makes_is_a_verb_the_seat_answers(tmp_path, monkeypatch) -> None:
-    """The class #4581 missed: a seat call the workspace built with a verb its lane binding did not list raised
+    """The class #4581 missed: a seat call the workspace built with a verb its kind binding did not list raised
     inside the real seat (seat_calls ``RealSeat``) and was swallowed, while the tests' stand-in seat called the
     seat's functions directly. Each op here builds its command line through the binding itself."""
     import contextlib

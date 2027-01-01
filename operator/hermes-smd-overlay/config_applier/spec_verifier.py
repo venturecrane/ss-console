@@ -13,13 +13,13 @@ process is running in:
 * every requirement it records holds on this image: each ``skill:``/``pin:``/
   ``pre_run:`` in ``/app/image-manifest.json`` or the skills release the spec
   names, each capability need on this filesystem or in
-  ``/app/image-capabilities.json``, and each lane schema module present at the
+  ``/app/image-capabilities.json``, and each kind of work schema module present at the
   path named with the digest named.
 
-The spec pins a lane's SCHEMA, never its firm inputs (2026-11-05, ADR 0094
+The spec pins a kind's SCHEMA, never its firm inputs (2026-11-05, ADR 0094
 amendment): those publish on an engagements merge and the seat adopts them
 live, so this verifier never reads the spec's ``lanes`` map. A spec signed
-before that change still carries a sha256 per lane there; it is ignored, so a
+before that change still carries a sha256 per kind there; it is ignored, so a
 seat on an older spec does not page ``spec_unverified`` when its inputs move.
 
 The verdict is written to ``/run/smd-spec/state.json`` (0644, tmp + rename) for
@@ -74,7 +74,7 @@ MAX_SPEC_BYTES = 1024 * 1024
 MAX_SKILLS_MANIFEST_BYTES = 4 * 1024 * 1024
 MAX_UNMET = 32
 #: Re-judge an unchanged pointer this often, so the state file stays fresh and
-#: a requirement that stops holding (a lane module replaced) is noticed.
+#: a requirement that stops holding (a kind module replaced) is noticed.
 REVERIFY_SECONDS = 300
 
 _SHA256 = re.compile(r"\A[0-9a-f]{64}\Z")
@@ -230,9 +230,11 @@ def _unmet_capabilities(needs: Any, image: ImageView) -> list[str]:
     return out
 
 
-def _unmet_work_kinds(lanes: Any, image: ImageView) -> list[str]:
+def _unmet_work_kinds(work_kinds: Any, image: ImageView) -> list[str]:
     out: list[str] = []
-    for work_kind, ref in sorted((lanes or {}).items()) if isinstance(lanes, dict) else []:
+    for work_kind, ref in (
+        sorted((work_kinds or {}).items()) if isinstance(work_kinds, dict) else []
+    ):
         path = ref.get("path") if isinstance(ref, dict) else None
         want = ref.get("sha256") if isinstance(ref, dict) else None
         if not isinstance(path, str) or not _WORK_KIND_PATH.match(path) or ".." in path:

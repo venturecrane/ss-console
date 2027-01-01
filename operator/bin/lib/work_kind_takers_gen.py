@@ -1,15 +1,14 @@
-"""What still takes a job queued on a seat, by its lane key, computed from the two places that decide it.
+"""What still takes a task queued on a seat, by its kind key, computed from the two places that decide it.
 
-* The firm's workspace takes a waiting job of a kind in a workspace's ``workrunner.enabled_kinds``
+* The firm's workspace takes a waiting task of a kind in a workspace's ``workrunner.enabled_kinds``
   (``ops-machine/workspaces.json``), read off the seat by ``document_deliverables/pickup/candidates.py``: its
-  ``LANE_KINDS`` maps a lane's keys to its kind, and a drafting key's kind is its class.
-* The seat runs a job itself when the ``jobs`` command its lane's child starts is one the build still has
+  ``LANE_KINDS`` maps a kind's keys to its kind, and a drafting key's kind is its class.
+* The seat runs a task itself when the ``jobs`` command its kind's child starts is one the build still has
   (``tasks/seat_verbs.VERBS``; on a seat, ``tasks/work_kind_proof.runs_on_seat``).
 
-A key neither covers is taken by nothing: a job of it waits for good and needs a hand finish. What SMD reads
-about a waiting job (the seat's page, the request card, the hourly reading) says which, and none of the three
-can read these files where it runs, so ``operator/bin/gen-work-kinds.py`` writes each a copy, with the job
-lanes' own, and the same check holds them in sync. Switching a kind on or off changes the words with it.
+A key neither covers is taken by nothing: a task of it waits for good and needs a hand finish. What SMD reads
+about a waiting task (the seat's page, the request card, the hourly reading) says which, and none of the three
+can read these files where it runs, so ``operator/bin/gen-work-kinds.py`` writes each a copy, with the kinds' own, and the same check holds them in sync. Switching a kind on or off changes the words with it.
 """
 
 from __future__ import annotations
@@ -27,8 +26,8 @@ OPERATOR = Path(__file__).resolve().parents[2]
 SOURCES = "operator/ops-machine/workspaces.json and the seat's own commands (operator/bin/lib/work_kind_takers_gen.py)"
 PYTHON_RELS = ("operator/runners/tasks/tasks/work_kind_takers.py", "operator/bin/lib/work_kind_takers.py")
 TS_REL = "src/lib/operator/work-kind-takers.generated.ts"
-_WORKSPACE = ("WORKSPACE_KEYS", "Lane keys whose waiting job a firm's workspace takes off the seat.")
-_SEAT = ("SEAT_RUN_KEYS", "Lane keys whose job the seat still runs itself, each with every class under it.")
+_WORKSPACE = ("WORKSPACE_KEYS", "Kind of work keys whose waiting task a firm's workspace takes off the seat.")
+_SEAT = ("SEAT_RUN_KEYS", "Kind of work keys whose tasks the seat still runs itself, each with every class under it.")
 
 
 def _module(name: str, path: Path) -> ModuleType:
@@ -41,14 +40,14 @@ def _module(name: str, path: Path) -> ModuleType:
 
 
 def workspace_keys(enabled: set[str], task_kinds: dict[str, str]) -> tuple[str, ...]:
-    """The lane keys of the enabled kinds: a lane's own by ``LANE_KINDS``, any other a drafting class."""
+    """The kind keys of the enabled kinds: a kind's own by ``LANE_KINDS``, any other a drafting class."""
     keys = {key for key, kind in task_kinds.items() if kind in enabled}
     drafting = enabled - set(task_kinds.values())
     return tuple(sorted(keys | {f"{work_kinds.KIND_SKILL['drafting']}.{kind}" for kind in drafting}))
 
 
 def _setup_command(pkg: Path) -> str:
-    """The command a library setup job runs on the drafting lane (``library_setup_work_kind.CHILD``), read without
+    """The command a library setup task runs on the drafting kind (``library_setup_work_kind.CHILD``), read without
     importing it: its module needs the runner's own libraries."""
     for node in ast.parse((pkg / "library_setup_work_kind.py").read_text(encoding="utf-8")).body:
         if isinstance(node, ast.Assign) and [getattr(t, "id", "") for t in node.targets] == ["CHILD"]:
@@ -57,7 +56,7 @@ def _setup_command(pkg: Path) -> str:
 
 
 def seat_run_keys() -> tuple[str, ...]:
-    """The lane keys the seat's build still has a run for."""
+    """The kind keys the seat's build still has a run for."""
     runner = OPERATOR / "runners" / "tasks"
     sys.path.insert(0, str(runner))
     try:
@@ -83,20 +82,20 @@ def constants() -> list[tuple[str, str, tuple[str, ...]]]:
     enabled = {k for ws in spaces for k in ((ws.get("workrunner") or {}).get("enabled_kinds") or [])}
     kinds = _module(
         "_candidates_for_work_kind_takers", OPERATOR / "document_deliverables" / "pickup" / "candidates.py"
-    ).LANE_KINDS
+    ).TASK_KINDS
     return [(*_WORKSPACE, workspace_keys(enabled, dict(kinds))), (*_SEAT, seat_run_keys())]
 
 
 _PY_RULE = '''
 
 def nothing_takes(key: str) -> bool:
-    """Whether a job of this lane key, queued on a seat, is taken by nothing: no workspace takes it off the
+    """Whether a task of this kind key, queued on a seat, is taken by nothing: no workspace takes it off the
     seat and the seat has no run for it. It never starts, whatever is repaired, and needs a hand finish."""
     return key not in WORKSPACE_KEYS and not any(key == k or key.startswith(f"{k}.") for k in SEAT_RUN_KEYS)
 '''
 _TS_RULE = """
 /**
- * Whether a job of this lane key, queued on a seat, is taken by nothing: no workspace takes it off the seat
+ * Whether a task of this kind key, queued on a seat, is taken by nothing: no workspace takes it off the seat
  * and the seat has no run for it. It never starts, whatever is repaired, and needs a hand finish.
  */
 export function nothingTakes(key: string): boolean {
@@ -111,9 +110,9 @@ export function nothingTakes(key: string): boolean {
 def outputs(root: Path) -> dict[Path, str]:
     """Every generated copy and the text it must hold."""
     found = constants()
-    py = [work_kinds_gen.header("#", SOURCES), '"""What still takes a job queued on a seat. Stdlib only."""', ""]
+    py = [work_kinds_gen.header("#", SOURCES), '"""What still takes a task queued on a seat. Stdlib only."""', ""]
     py += ["from __future__ import annotations", ""]
-    ts = [work_kinds_gen.header("//", SOURCES), "/** What still takes a job queued on a seat. */\n"]
+    ts = [work_kinds_gen.header("//", SOURCES), "/** What still takes a task queued on a seat. */\n"]
     for name, comment, value in found:
         py += [f"#: {comment}", f"{name}: tuple[str, ...] = {work_kinds_gen._py_value(value)}", ""]
         ts.append(f"\n/** {comment} */\nconst {name}: readonly string[] = {work_kinds_gen._ts_value(value)}\n")

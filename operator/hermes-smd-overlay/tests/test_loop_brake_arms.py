@@ -1,7 +1,7 @@
 """Runaway-loop arms of the sticky-stop ladder (ADR 0062).
 
 WHAT WAS BROKEN. The ladder has three arms. Only the cost arm was ever fed:
-``record_cost_cents`` from the interactive meter and the job segment loop.
+``record_cost_cents`` from the interactive meter and the task segment loop.
 ``record_tool_failure`` and ``record_refusal`` were fully implemented,
 thresholded, audited and unit-tested, and had no caller in either repo. An
 Operator that overspent stopped; an Operator stuck in a loop failing the same
@@ -174,7 +174,7 @@ def audit_plugin():
         # A block that is NOT ours belongs to neither ladder.
         ({"status": "blocked", "error_type": "tool_error"}, []),
         # A GATE THAT NEVER ANSWERED IS NOT A GATE THAT SAID NO (2026-09-18):
-        # a timed-out pre-call callback feeds the failure arm, never refusal.
+        # a timed-out pre-call callback feeds neither arm (2026-12-31).
         (
             {
                 "status": "blocked",
@@ -182,7 +182,7 @@ def audit_plugin():
                 "tool_name": "mail_list_attachments",
                 "result": '{"error": "pre_tool_call plugin callback timed out or is still running"}',
             },
-            [("failure", "mail_list_attachments")],
+            [],
         ),
         # A real refusal still counts, with a message or without one.
         (

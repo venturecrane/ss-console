@@ -1,7 +1,7 @@
-"""A firm's confirmed wording rules, rendered for the job lanes and judged for the letter.
+"""A firm's confirmed wording rules, rendered for the kinds of work and judged for the letter.
 
 WHY (2026-11-06). Only chat turns read a firm's ``work_product`` rules, and every
-document a firm receives is made by a queued job, so a confirmed wording rule
+document a firm receives is made by a queued task, so a confirmed wording rule
 bound to nothing the firm got. Three halves, all code:
 
 * the RECORD: an adjustment may carry the document kinds and the attorney it
@@ -10,18 +10,18 @@ bound to nothing the firm got. Three halves, all code:
 * the FILE: the root spec applier renders every ``work_product`` adjustment that
   carries a recorded reach into ``classes/work_product/wording.json``
   (:func:`compile_adjustments`), committed by the root-computed manifest exactly
-  as ``layout.json`` is; the jobs runner reads it through its twin of
+  as ``layout.json`` is; the runner reads it through its twin of
   :mod:`shared.wording_rules_store`.
 
 A RULE WITH NO RECORDED REACH IS NOT READ BY A WORK_KIND. Rules confirmed before the
-reach was recorded say nothing a job could select on except their words, and
+reach was recorded say nothing a task could select on except their words, and
 reading a reach out of words is how a tone rule for briefs reached memos
 (2026-11-05). Those rules keep the letter they were sent ("recorded") until the
 firm restates them.
 
 THE SWITCH is the seat's ``logic_in_code.wording_rules`` (ADR 0104). In
 ``observe``, the default and every seat's value until it is switched on, the file
-is still written but no lane reads it and no letter calls a rule in effect.
+is still written but no kind reads it and no letter calls a rule in effect.
 """
 
 from __future__ import annotations
@@ -34,7 +34,7 @@ from zoneinfo import ZoneInfo
 
 from shared import layout_reach, layout_rules, logic_in_code, seat_config, wording_rules_store
 
-#: The output class whose rules a job lane reads for wording.
+#: The output class whose rules a kind reads for wording.
 RULE_CLASS = wording_rules_store.RULE_CLASS
 #: The two spec properties a wording rule may be installed under.
 PROPERTIES = ("voice", "format")
@@ -58,7 +58,7 @@ def reach_fields(
     is for, ``attorney`` the same one as first kept; ``reader`` is one of ``readers``, the seat's list (none: :data:`READERS`), or with None any
     well-formed name (what is stored already: its reader leaves out what the seat does not list). A person
     or a reader with no kinds is refused: which documents, whose and for whom is
-    one reach, and part of it is not a rule a job could select on. ``set_types``
+    one reach, and part of it is not a rule a task could select on. ``set_types``
     is :func:`_set_types`; ``replaces``, the rules a restatement replaces, is
     :func:`_replaces`, and ``refers_to`` :func:`_refers_to` (not reach, but
     checked here so the intake and the applier check them the same way).
@@ -110,7 +110,9 @@ def reach_fields(
 
 #: The most learned items one property holds, of its whole ceiling.
 LEARNED_CAP = 20
-#: What an ``evidence`` entry says: something a person said, or a change they made to our work.
+#: What an ``evidence`` entry says: something a person said of our work, or a change they made to it. Something they
+#: asked for is given here as an ``edit`` with its email and no file: an earlier release refuses every rule there is
+#: over one kind it does not know, so none is added while a seat can be put back to one.
 EVIDENCE_KINDS = ("said", "edit")
 _EVIDENCE_KEYS = ("kind", "file", "email", "request", "at")
 #: The most entries one record keeps; a later one adds nothing it does not already show.
@@ -185,10 +187,25 @@ def _evidence_problem(entry: Any) -> bool:
     )
 
 
-def _instance(entry: dict[str, Any]) -> tuple[Any, ...]:
-    """One instance: the same file changed, or the same email, whatever it says and of how many files, is one."""
-    by = ("email", "file") if entry.get("kind") == "said" else ("file", "email")
-    return entry.get("kind"), next((entry[k] for k in by if entry.get(k)), None)
+def _marks(entry: dict[str, Any]) -> set[tuple[str, Any]]:
+    """What one thing seen is known by. Said: its email, whatever it says and of how many files. Changed or asked for:
+    its request, its file and its email, any one of which makes two of them one instance."""
+    if entry.get("kind") == "said":
+        return {("said", entry.get("email") or entry.get("file"))}
+    return {(k, entry[k]) for k in ("request", "file", "email") if entry.get(k)}
+
+
+def instances(
+    evidence: list[dict[str, Any]], had: list[dict[str, Any]] | None = None
+) -> list[dict[str, Any]]:
+    """The first of each instance in ``evidence`` that ``had`` does not show (the broker's ``rule_kept.instances``)."""
+    seen: set[tuple[str, Any]] = set().union(*map(_marks, had or []))
+    out = []
+    for entry in evidence:
+        if not (marks := _marks(entry)) & seen:
+            out.append(entry)
+        seen |= marks
+    return out
 
 
 def visible(adjustment: dict[str, Any]) -> bool:
@@ -197,7 +214,7 @@ def visible(adjustment: dict[str, Any]) -> bool:
     if not wording_rules_store.learned(adjustment):
         return True
     evidence = adjustment.get("evidence") or []
-    return any(e["kind"] == "said" for e in evidence) or len({_instance(e) for e in evidence}) > 1
+    return any(e["kind"] == "said" for e in evidence) or len(instances(evidence)) > 1
 
 
 def add_evidence(
@@ -212,8 +229,7 @@ def add_evidence(
     if held is None:
         return None, False
     had = list(held.get("evidence") or [])
-    seen = {_instance(e) for e in had}
-    new = [e for e in adjustment.get("evidence") or [] if _instance(e) not in seen]
+    new = instances(adjustment.get("evidence") or [], had)
     room = new[: max(0, MAX_EVIDENCE - len(had))]
     if not room:
         return list(adjustments), False
@@ -551,7 +567,7 @@ def render(doc: dict[str, Any]) -> bytes:
 
 
 def switched_on(path: str | None = None) -> bool:
-    """True iff this seat's switch says the lanes read wording rules."""
+    """True iff this seat's switch says the kinds read wording rules."""
     return logic_in_code.load_switch(SWITCH, path).enforcing
 
 

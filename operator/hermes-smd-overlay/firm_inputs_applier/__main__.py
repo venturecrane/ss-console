@@ -3,8 +3,8 @@
 * ``python -m firm_inputs_applier`` — the poll loop, run inside the one root
   poller process (root_pollers). Every ``SMD_FIRM_INPUTS_POLL_SECONDS``
   (default 15) it HEADs each authored lane's marker and adopts a changed one.
-* ``python -m firm_inputs_applier --once`` — one tick at boot, after the lane
-  fragments ran (entrypoint-supervisor.sh ``smd_firm_inputs_applier``). The
+* ``python -m firm_inputs_applier --once`` — one tick at boot, after the
+  kind fragments ran (entrypoint-supervisor.sh ``smd_firm_inputs_applier``). The
   fragments already fetched; this writes the state file the heartbeat reads and
   catches a publish that landed during the boot. Always exits 0: a boot must
   never fail on it.
@@ -32,7 +32,7 @@ from firm_inputs_applier.applier import (
     DEFAULT_STATE_DIR,
     DEFAULT_VALIDATOR_PYTHON,
     FirmInputsApplier,
-    authored_lanes,
+    authored_work_kinds,
 )
 
 logger = logging.getLogger("firm_inputs_applier")
@@ -53,7 +53,7 @@ class FirmInputsPollLoop:
         logger.info(
             "firm_inputs_applier: poll loop started (slug=%s lanes=%s interval=%ss)",
             self.applier.slug,
-            ",".join(work_kind.name for work_kind in self.applier.lanes) or "none",
+            ",".join(lane.name for lane in self.applier.lanes) or "none",
             self.poll_seconds,
         )
         while not stop():
@@ -103,7 +103,7 @@ def build_loop(*, with_audit: bool = True) -> FirmInputsPollLoop:
         s3_client=s3,
         bucket=bucket,
         slug=slug,
-        lanes=authored_lanes(os.environ.get("SMD_AUTHORED_KINDS")),
+        lanes=authored_work_kinds(os.environ.get("SMD_AUTHORED_KINDS")),
         config_dir=Path(os.environ.get("SMD_FIRM_INPUTS_CONFIG_DIR") or DEFAULT_CONFIG_DIR),
         state_dir=Path(os.environ.get("SMD_FIRM_INPUTS_STATE_DIR") or DEFAULT_STATE_DIR),
         lane_state_dir=Path(os.environ.get("SMD_KIND_INPUTS_STATE_DIR") or DEFAULT_LANE_STATE_DIR),
@@ -142,7 +142,7 @@ def main(argv: list[str] | None = None, *, loop_factory=build_loop) -> int:
             return 0
         logger.info(
             "firm_inputs_applier: boot tick %s",
-            ", ".join(f"{k}={v.value}" for k, v in outcomes.items()) or "no authored lane",
+            ", ".join(f"{k}={v.value}" for k, v in outcomes.items()) or "no authored kind of work",
         )
         return 0
     loop.run_forever(stop=lambda: stopped["flag"])

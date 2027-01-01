@@ -967,12 +967,12 @@ _RAW_TOOL_ACTION_CLASS_MAP: dict[str, ActionClass] = {
     # Connector lifecycle — read-only here.
     "connector_get_status": ActionClass.READ,
     "connector_list_bindings": ActionClass.READ,
-    # The drafting lane's declared exit (ss ADR 0083). READ by blast radius, and
+    # The drafting kind's declared exit (ss ADR 0083). READ by blast radius, and
     # the classification is the point rather than an afterthought: this tool
     # writes nothing, sends nothing, and touches no provider. It DECIDES whether
-    # a draft the lane already composed may be delivered, and the skill performs
+    # a draft the kind of work already composed may be delivered, and the skill performs
     # the write afterwards through its own already-classified connector call.
-    # Classing it anything heavier would put a ceiling between the lane and its
+    # Classing it anything heavier would put a ceiling between the kind of work and its
     # own safety check — a seat could then be configured such that the gate
     # cannot run, which is the inverse of what it is for. Unmapped would be
     # worse still: an unmapped tool resolves to REFUSED, so the gate would fail
@@ -1121,8 +1121,8 @@ _RAW_TOOL_ACTION_CLASS_MAP: dict[str, ActionClass] = {
     "operator_help_guide_update": ActionClass.INTERNAL_WRITE,
     "operator_help_guide_undo": ActionClass.INTERNAL_WRITE,
     # Chronology-package tools (hermes-smd-tasks, ss-console #2614). Submit
-    # queues a job on the Machine's own runner through the broker: the agent
-    # hands over a resolved matter and its clients, and the work that follows
+    # queues a task on the Machine's own runner through the broker: the agent
+    # hands a resolved matter and its clients, and the work that follows
     # (reading the matter, calling the model, filing the folder) happens in a
     # root-supervised process under the firm's cents cap and monthly allowance,
     # with its own registered gates. INTERNAL_WRITE, not COMMITMENT: the act
@@ -1143,8 +1143,8 @@ _RAW_TOOL_ACTION_CLASS_MAP: dict[str, ActionClass] = {
     # Leaves this turn's email to someone else (hermes-smd-reply/turn_over.py): one owed
     # row in the broker and a note on it. It reaches no person and no tenant surface.
     "hand_over_email": ActionClass.INTERNAL_WRITE,
-    # The demand job (hermes-smd-tasks/demand.py, ss-console demand_verbs.py):
-    # the same shape as the chronology. Submit queues a job on the Machine's own
+    # The demand task (hermes-smd-tasks/demand.py, ss-console demand_verbs.py):
+    # the same shape as the chronology. Submit queues a task on the Machine's own
     # runner, which files the gap audit and draft demand on the firm's matter:
     # INTERNAL_WRITE, never sent outside the firm. The requester and request are
     # the turn's verified inbound, not tool arguments. The reads return
@@ -1152,25 +1152,25 @@ _RAW_TOOL_ACTION_CLASS_MAP: dict[str, ActionClass] = {
     "demand_task_submit": ActionClass.INTERNAL_WRITE,
     "demand_task_status": ActionClass.READ,
     "demand_allowance": ActionClass.READ,
-    # The drafting job (hermes-smd-tasks/drafting.py, ss-console
-    # drafting_verbs.py): the demand job's shape for five litigation document
-    # classes. Submit queues a job on the Machine's own runner, which files the
+    # The drafting task (hermes-smd-tasks/drafting.py, ss-console
+    # drafting_verbs.py): the demand task's shape for five litigation document
+    # classes. Submit queues a task on the Machine's own runner, which files the
     # draft on the firm's matter: INTERNAL_WRITE. The requester and request are
     # the turn's verified inbound, not tool arguments. The reads return
     # broker-authored states, counts and file roles only.
     "drafting_task_submit": ActionClass.INTERNAL_WRITE,
-    # A requester's later words for his running job. The words are the seat's
+    # A requester's later words for his running task. The words are the seat's
     # index row for the turn's verified email, never a tool argument.
     "drafting_task_add_to_request": ActionClass.INTERNAL_WRITE,
     "drafting_task_status": ActionClass.READ,
     "drafting_allowance": ActionClass.READ,
     # "Set up our ..." (hermes-smd-tasks/library_setup.py, ss-console
-    # library_setup_verbs.py): queues a read-only job on the drafting lane's
+    # library_setup_verbs.py): queues a read-only task on the drafting kind's
     # runner. It files nothing in 3a, but it queues work on the Machine:
     # INTERNAL_WRITE, as the other submits. The requester and request are the
     # turn's verified inbound, not tool arguments.
     "library_setup_submit": ActionClass.INTERNAL_WRITE,
-    # The administrator's choice from that list: it queues the job that makes and
+    # The administrator's choice from that list: it queues the task that makes and
     # files the firm's library file (an internal write on the firm's own record).
     "library_setup_choose": ActionClass.INTERNAL_WRITE,
     # A firm's drafting cost limit (hermes-smd-tasks/drafting_usage.py, ss-console
@@ -1179,15 +1179,15 @@ _RAW_TOOL_ACTION_CLASS_MAP: dict[str, ActionClass] = {
     # administrator allows, checked by the broker against the email itself: INTERNAL_WRITE.
     "drafting_usage": ActionClass.READ,
     "drafting_cost_approve": ActionClass.INTERNAL_WRITE,
-    # The litigation status job (hermes-smd-tasks/litigation.py, ss-console
-    # litigation_verbs.py). Submit queues a job on the Machine's own runner,
+    # The litigation status task (hermes-smd-tasks/litigation.py, ss-console
+    # litigation_verbs.py). Submit queues a task on the Machine's own runner,
     # which files the status workbook on the firm's filing matter:
     # INTERNAL_WRITE. The requester and request are the turn's verified
     # inbound, not tool arguments. Status returns states and counts only.
     "litigation_task_submit": ActionClass.INTERNAL_WRITE,
     "litigation_task_status": ActionClass.READ,
     # Moving a colleague's cases (hermes-smd-tasks/staff_reassign.py, ss-console
-    # litigation_moves.py). The ask queues a job that only makes the list:
+    # litigation_moves.py). The ask queues a task that only makes the list:
     # INTERNAL_WRITE. The move writes to the firm's cases, tasks and calendar:
     # COMMITMENT, with a call-payload act shape (shared/act_broker.py) the
     # broker proposes itself, so only a confirmed yes ever runs it.
@@ -1201,11 +1201,11 @@ _RAW_TOOL_ACTION_CLASS_MAP: dict[str, ActionClass] = {
     # The negotiation watch (hermes-smd-tasks/negotiation.py, ss-console
     # negotiation_verbs.py). Scheduled only: no submit tool exists (the cron's
     # pre_run submits to the broker directly). Status returns a notice's
-    # broker-held message (composed in code on the runner) or a job's counts.
+    # broker-held message (composed in code on the runner) or a task's counts.
     "negotiation_task_status": ActionClass.READ,
     # An SMD note (hermes-smd-tasks/note.py, ss-console note_verbs.py). No
     # submit tool exists: root records the note on SMD's command. Status
-    # returns the job's state and the recorded text the wake sends verbatim.
+    # returns the task's state and the recorded text the wake sends verbatim.
 }
 
 

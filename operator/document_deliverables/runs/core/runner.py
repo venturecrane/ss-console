@@ -4,7 +4,7 @@ Each tick: apply signals in arrival order, expire due waits and help, send the
 outbox in staging order, then service the running steps and claim into free
 slots. The loop never runs step code; each attempt is a child process (see
 executor.py). A handful of slots (default 2) means a quick request is answered
-while another job's long step is still running.
+while another task's long step is still running.
 
 A store that stays busy or a full disk at any commit rolls that transaction
 back and ends the tick; nothing is half-written, and the next tick does the
@@ -50,7 +50,7 @@ DEFAULT_SLOTS = 2
 class Claimed:
     """A claim committed but not yet checked against the kind's declaration (see _claim_one)."""
 
-    job_id: int
+    task_id: int
     epoch: int
     generation: int
     kind: str
@@ -77,7 +77,7 @@ class Runner:
     # -- life ------------------------------------------------------------------------------------
 
     def start(self) -> list[int]:
-        """Take the process lock, then return every job left running to queued. Returns those jobs."""
+        """Take the process lock, then return every task left running to queued. Returns those tasks."""
         self._lock = store.RunnerLock(self.rt.state_dir / "runner.lock")
         self._lock.acquire()
         self._log = (self.rt.state_dir / "steps.log").open("ab")
@@ -88,7 +88,7 @@ class Runner:
         return recovered
 
     def close(self) -> None:
-        """Kill every step child and let go of the lock. Running jobs stay running until the next start."""
+        """Kill every step child and let go of the lock. Running tasks stay running until the next start."""
         for session in self.sessions:
             session.child.kill()
         self.sessions.clear()
@@ -123,7 +123,7 @@ class Runner:
             self._phase(help.expire_due)
             self._phase(effects.send_outbox)
             for session in list(self.sessions):
-                with self._guard(session.run.job_id):
+                with self._guard(session.run.task_id):
                     self._service(session)
             self._advance_pending()
             self._claim_free_slots()
@@ -134,63 +134,63 @@ class Runner:
     # -- the runner's own defects ------------------------------------------------------------------
     #
     # An SQLite error that is not a store fault (an IntegrityError, say) or a RunnerDefect
-    # means the runner is wrong about one job. It must not escape tick(): the process would
-    # die, restart, meet the same job and die again, and every other job would stop with it.
-    # So the job is set aside for the life of this process: not claimed, not sent for, its
+    # means the runner is wrong about one task. It must not escape tick(): the process would
+    # die, restart, meet the same task and die again, and every other task would stop with it.
+    # So the task is set aside for the life of this process: not claimed, not sent for, its
     # step child killed, one line in defects.log. The transaction that raised rolled back,
     # so nothing half-written stays. The next start returns it to queued and tries again.
     # It is not help with kind_defect: the kind did nothing wrong. A person is told with the
     # runner's own stop code, runner_defect, in a fresh transaction after the failed one rolled
-    # back; once that help is open the job is in a person's hands, so it leaves set_aside and is
+    # back; once that help is open the task is in a person's hands, so it leaves set_aside and is
     # claimed again only when the help is cleared (or the helper steps in).
 
     #
-    # An OSError while serving one job (a full disk laying out a run's inputs, a file that cannot be
-    # opened) is the same kind of failure: the machine, not the kind, failed on that job. It sets the
-    # job aside with help (runner_defect, tried "io_failed:<errno name>") and the other jobs go on.
+    # An OSError while serving one task (a full disk laying out a run's inputs, a file that cannot be
+    # opened) is the same kind of failure: the machine, not the kind, failed on that task. It sets the
+    # task aside with help (runner_defect, tried "io_failed:<errno name>") and the other tasks go on.
 
     @contextmanager
-    def _guard(self, job_id: int) -> Iterator[None]:
+    def _guard(self, task_id: int) -> Iterator[None]:
         try:
             yield
         except (sqlite3.Error, RunnerDefect, OSError) as exc:
-            self._set_aside(exc.job_id if isinstance(exc, RunnerDefect) and exc.job_id else job_id, exc)
+            self._set_aside(exc.task_id if isinstance(exc, RunnerDefect) and exc.task_id else task_id, exc)
 
     def _phase(self, phase: Callable[[Runtime], None]) -> None:
-        """A whole-runner phase. A defect it can name a job for sets that job aside and runs the phase again."""
+        """A whole-runner phase. A defect it can name a task for sets that task aside and runs the phase again."""
         for _ in range(len(self.rt.set_aside) + 64):
             try:
                 phase(self.rt)
                 return
             except RunnerDefect as exc:
-                if exc.job_id is None or exc.job_id in self.rt.set_aside:
+                if exc.task_id is None or exc.task_id in self.rt.set_aside:
                     self._log_defect(None, exc)
                     return
-                self._set_aside(exc.job_id, exc)
+                self._set_aside(exc.task_id, exc)
             except (sqlite3.Error, OSError) as exc:
-                self._log_defect(None, exc)  # no job to blame: skip the phase this tick, never crash
+                self._log_defect(None, exc)  # no task to blame: skip the phase this tick, never crash
                 return
 
-    def _set_aside(self, job_id: int, exc: BaseException) -> None:
-        self.rt.set_aside.add(job_id)
-        for session in [s for s in self.sessions if s.run.job_id == job_id]:
+    def _set_aside(self, task_id: int, exc: BaseException) -> None:
+        self.rt.set_aside.add(task_id)
+        for session in [s for s in self.sessions if s.run.task_id == task_id]:
             self._drop(session)
-        self.to_advance = [c for c in self.to_advance if c.job_id != job_id]
-        self._log_defect(job_id, exc)
+        self.to_advance = [c for c in self.to_advance if c.task_id != task_id]
+        self._log_defect(task_id, exc)
         try:
-            asked = help.open_for_runner_defect(self.rt, job_id, defect_detail(exc))
+            asked = help.open_for_runner_defect(self.rt, task_id, defect_detail(exc))
         except (sqlite3.Error, store.StoreFault) as again:
-            self._log_defect(job_id, again)  # help could not be opened either: the job stays aside
+            self._log_defect(task_id, again)  # help could not be opened either: the task stays aside
             return
         if asked:
-            self.rt.set_aside.discard(job_id)
+            self.rt.set_aside.discard(task_id)
 
-    def _log_defect(self, job_id: int | None, exc: BaseException) -> None:
+    def _log_defect(self, task_id: int | None, exc: BaseException) -> None:
         try:
             with (self.rt.state_dir / "defects.log").open("a", encoding="utf-8") as fh:
-                fh.write(f"{self.rt.now():.0f} job {job_id}: {type(exc).__name__}: {exc}\n")
+                fh.write(f"{self.rt.now():.0f} task {task_id}: {type(exc).__name__}: {exc}\n")
         except OSError:
-            pass  # the disk that failed the job may be the one this line goes to: help is opened anyway
+            pass  # the disk that failed the task may be the one this line goes to: help is opened anyway
 
     def idle(self) -> bool:
         """Nothing to do until the world moves: no step running, nothing to apply, send, expire or claim."""
@@ -210,7 +210,7 @@ class Runner:
     # -- claiming --------------------------------------------------------------------------------
 
     def _claimable(self) -> int | None:
-        # While draining nothing new starts: a paused job would otherwise be claimed again at once.
+        # While draining nothing new starts: a paused task would otherwise be claimed again at once.
         if drain.is_draining(self.rt.store):
             return None
         rows = self.rt.store.conn.execute(
@@ -219,12 +219,12 @@ class Runner:
         )
         conn = self.rt.store.conn
         for row in rows:
-            job_id = int(row[0])
-            # A requeued job with something still to send is not claimed in the same tick:
-            # the outbox goes first (D2), or the job would be claimed and requeued in a loop.
-            if job_id in self.rt.set_aside or job_id in self.rt.out_of_time or effects.sendable_ids(conn, job_id):
+            task_id = int(row[0])
+            # A requeued task with something still to send is not claimed in the same tick:
+            # the outbox goes first (D2), or the task would be claimed and requeued in a loop.
+            if task_id in self.rt.set_aside or task_id in self.rt.out_of_time or effects.sendable_ids(conn, task_id):
                 continue
-            return job_id
+            return task_id
         return None
 
     def _claim_free_slots(self) -> None:
@@ -235,40 +235,40 @@ class Runner:
     def _claim_one(self) -> bool:
         """Commit the claim and nothing else. The kind and version checks run in _advance, so a store
         fault after this commit leaves the claim in to_advance for the next tick, never stranded."""
-        job_id = self._claimable()
-        if job_id is None:
+        task_id = self._claimable()
+        if task_id is None:
             return False
         now = self.rt.now()
-        with self._guard(job_id), self.rt.store.tx() as conn:
-            epoch = store.transition(conn, job_id, "running", "claimed", now=now, bump_epoch=True)
-            row = store.job(conn, job_id)
-            self.to_advance.append(Claimed(job_id, epoch, int(row["generation"]), str(row["kind"])))
-        crashpoint.hit("after_claim", job_id)
+        with self._guard(task_id), self.rt.store.tx() as conn:
+            epoch = store.transition(conn, task_id, "running", "claimed", now=now, bump_epoch=True)
+            row = store.task(conn, task_id)
+            self.to_advance.append(Claimed(task_id, epoch, int(row["generation"]), str(row["kind"])))
+        crashpoint.hit("after_claim", task_id)
         return True
 
     def _resolve(self, claimed: Claimed) -> Claim | None:
-        """The kind and version checks at claim. None when the job left running (help, or not ours)."""
-        row = store.job(self.rt.store.conn, claimed.job_id)
+        """The kind and version checks at claim. None when the task left running (help, or not ours)."""
+        row = store.task(self.rt.store.conn, claimed.task_id)
         if row["state"] != "running" or int(row["lease_epoch"]) != claimed.epoch:
             return None
         kind = self.rt.registry.get(claimed.kind)
         if kind is None:
-            versions.on_kind_missing(self.rt, claimed.job_id, claimed.epoch)
+            versions.on_kind_missing(self.rt, claimed.task_id, claimed.epoch)
             return None
-        claim = Claim(claimed.job_id, claimed.epoch, claimed.generation, kind.decl, kind.dir)
+        claim = Claim(claimed.task_id, claimed.epoch, claimed.generation, kind.decl, kind.dir)
         return claim if versions.check_at_claim(self.rt, claim) else None
 
     # -- moving a claim from step to step --------------------------------------------------------
 
     def _still_mine(self, claim: Claim) -> bool:
-        row = store.job(self.rt.store.conn, claim.job_id)
+        row = store.task(self.rt.store.conn, claim.task_id)
         return row["state"] == "running" and int(row["lease_epoch"]) == claim.epoch
 
     def _advance_pending(self) -> None:
         """Each claim waiting to move, in order. A store fault leaves the claim at the head for next tick."""
         while self.to_advance:
             item = self.to_advance[0]
-            with self._guard(item.job_id):
+            with self._guard(item.task_id):
                 if isinstance(item, Claimed):
                     resolved = self._resolve(item)
                     if resolved is not None:
@@ -276,8 +276,8 @@ class Runner:
                         self._advance(resolved)
                 else:
                     self._advance(item)
-            # Done with this claim (a job has one entry at most; one set aside is already gone).
-            if self.to_advance and self.to_advance[0].job_id == item.job_id:
+            # Done with this claim (a task has one entry at most; one set aside is already gone).
+            if self.to_advance and self.to_advance[0].task_id == item.task_id:
                 self.to_advance.pop(0)
 
     def _advance(self, claim: Claim) -> None:
@@ -340,7 +340,7 @@ class Runner:
 
     def _conclude(self, session: Session) -> None:
         session.child.kill()
-        kept.drop_scratch(self.rt.state_dir, session.run.job_id)  # the attempt's own folder goes with it
+        kept.drop_scratch(self.rt.state_dir, session.run.task_id)  # the attempt's own folder goes with it
         try:
             nxt = self._dispatch(session.run, session.outcome or {})
         except LeaseLost:
@@ -367,7 +367,7 @@ class Runner:
         rt = self.rt
         if self._attempt_ended(run):
             # Decided before a store fault cut the rest short: finish the sending, then go on.
-            effects.send_outbox(rt, run.job_id)
+            effects.send_outbox(rt, run.task_id)
             return "continue"
         if run.stop_served:
             return signals.on_stopped(rt, run)
@@ -394,7 +394,7 @@ class Runner:
         """A raise the child reports that the runner never served is the runner's defect, not an ending."""
         if what == "lease_lost":
             return "release"
-        raise RunnerDefect(f"job {run.job_id}: the step reported {what!r}, which was never served", run.job_id)
+        raise RunnerDefect(f"task {run.task_id}: the step reported {what!r}, which was never served", run.task_id)
 
 
 def defect_detail(exc: BaseException) -> str:

@@ -12,9 +12,9 @@ GUARD 1, THROUGH THE RESOLVER. Read from the source with ``ast``:
 * ``resolve`` is imported by exactly the three adapters and nothing else;
 * from each function that writes a document's Word bytes (the renderers named in
   :data:`ENTRY_POINTS`), every chain of callers is walked upward through the
-  whole connector and jobs runner, and must end at a caller, pass only through
+  whole connector and task runner, and must end at a caller, pass only through
   functions that carry the resolver's answer as a parameter, or end at an
-  exemption that names its reason. A NEW WORK_KIND THAT RENDERS A .docx WITHOUT THE
+  exemption that names its reason. A NEW KIND OF WORK THAT RENDERS A .docx WITHOUT THE
   RESOLVER FAILS HERE: its function is a chain end none of the lists names;
 * every module that writes Word bytes by hand (python-docx ``save``, a zip
   written) is a renderer above or an exemption with its reason.
@@ -53,10 +53,10 @@ TASKS = "runners/tasks/tasks"
 #: Each producing path's adapter: the one function in it that calls ``resolve``.
 ADAPTERS = {
     "chat_tool": (f"{CONNECTOR}/library_pick.py", "chat_base"),
-    "drafting_job": (f"{TASKS}/drafting/library_pick.py", "pick_base"),
+    "drafting_task": (f"{TASKS}/drafting/library_pick.py", "pick_base"),
 }
 #: A function that asks an adapter on its callers' behalf and adds to its answer
-#: (the drafting job's ``ranked`` asks ``pick_base`` and decides the order of
+#: (the drafting task's ``ranked`` asks ``pick_base`` and decides the order of
 #: layout precedence in the file). A caller of it asks the adapter through it.
 WRAPPERS = {(f"{TASKS}/drafting/library_pick.py", "pick_base"): [(f"{TASKS}/drafting/library_pick.py", "ranked")]}
 #: Where each path makes its documents: the functions that ask the adapter.
@@ -64,7 +64,7 @@ CALLERS = {
     "chat_tool": [(f"{CONNECTOR}/server.py", "_render_with_format")],
     # The seat's drafting run that made drafting_job documents (finish.py, placing.py) went 2026-12-14;
     # the firm frame's gate still reads the file the resolver chose.
-    "drafting_job": [(f"{TASKS}/drafting/firm_frame.py", "at_gate")],
+    "drafting_task": [(f"{TASKS}/drafting/firm_frame.py", "at_gate")],
 }
 #: The functions that write a document's Word bytes.
 ENTRY_POINTS = {
@@ -109,7 +109,6 @@ WORD_WRITERS = {
         "library by its authored name and refuse when it is missing; their file is the form itself"
     ),
     f"{TASKS}/demand/house.py": "the demand writer (ENTRY_POINTS)",
-    f"{TASKS}/demand/review.py": "the review's own report to SMD, not a firm document",
     f"{TASKS}/drafting/brief_base.py": "the firm-base plan: fills the base the resolver chose",
     f"{TASKS}/drafting/memo_base.py": "the firm-base plan for a memo: fills the base the resolver chose",
     f"{TASKS}/drafting/memo_charts.py": (
@@ -269,15 +268,15 @@ def graph():
 # ---- guard 1: through the resolver ------------------------------------------------------
 
 
-#: A producing path outside the connector and the jobs runner, with where it reads the library instead.
+#: A producing path outside the connector and the task runner, with where it reads the library instead.
 OUTSIDE = {
-    "chronology_job": (
+    "chronology_task": (
         "the chronology job (packs/law_ca/chronology) is run by the job runner: it reads the seat's "
         "accepted ledger for its kind, base and examples, through document_deliverables/support/seat_scripts.py "
         "LIBRARY_SCRIPT (tested in document_deliverables/support/tests), and its write step makes the document in "
         "that base"
     ),
-    "demand_job": (
+    "demand_task": (
         "a demand request is handed to the firm's workspace at intake, whose roles read its variant's library "
         "slot through the seat's library call (operator/document_deliverables/plumbing/library.py, tested in document_deliverables/tests); the "
         "demand job that made it on the workspace was removed on 2026-12-27"
@@ -376,7 +375,7 @@ def test_every_word_render_reaches_the_resolver_or_names_its_exemption(graph):
 
 
 def test_a_new_work_kind_that_renders_without_the_resolver_fails(graph):
-    """The falsifier: one more function calling the renderer, as a new lane would."""
+    """The falsifier: one more function calling the renderer, as a new kind of work would."""
     callers, params = graph
     work_kind = (f"{TASKS}/new_lane.py", "render_a_letter")
     render_document = (f"{CONNECTOR}/docx_format.py", "render_document")
@@ -503,7 +502,7 @@ def _drafting(monkeypatch, tmp_path) -> tuple[bytes | None, dict]:
     return seen[0], lt.record(run.data)
 
 
-@pytest.mark.parametrize("caller", [_chat, _drafting], ids=["chat_tool", "drafting_job"])
+@pytest.mark.parametrize("caller", [_chat, _drafting], ids=["chat_tool", "drafting_task"])
 @pytest.mark.parametrize("accepted", [False, True], ids=["none_accepted", "resolved"])
 def test_a_caller_starts_from_what_the_resolver_returned(caller, accepted, spec, tmp_path, monkeypatch):
     if accepted:

@@ -1,7 +1,7 @@
-"""The client's practice system as the runner sees it, for one seat job: reads and filing on its matter.
+"""The client's practice system as the runner sees it, for one seat task: reads and filing on its matter.
 
 Reads are the folders the driver laid out. Filing puts
-each document on the job's own matter and reads it back by sha256; any other
+each document on the task's own matter and reads it back by sha256; any other
 matter is refused before the seat is called. On a revision a document that
 ``revises`` a delivered one is filed as a new version of that file id, in
 place (seat_calls ``file_version``); any other is filed new in the delivered
@@ -17,8 +17,8 @@ intent, and the runner's lookup of that filing never answers None, so it is
 never filed a second time. A new version is checked by its own file id's bytes
 (seat_calls ``read_sha``): the id is known, so the answer is about that file
 alone. A new file is never searched for on the matter: the same name, size and
-bytes can be another job's file (a findings note is the same bytes twice), and
-taking it would deliver another job's document. It is unknown, which opens
+bytes can be another task's file (a findings note is the same bytes twice), and
+taking it would deliver another task's document. It is unknown, which opens
 help, and the tick mails it as a filing that may be on the matter.
 """
 
@@ -34,7 +34,7 @@ from document_deliverables.runs.core.kept import read_kept
 from document_deliverables.runs.core.spend import parse_call_idem_key
 from document_deliverables.runs.ports.errors import NotSupported, ReceiverError, WorkDeferred
 from document_deliverables.support import doc_pages, form_sets, order_pages, seat_order
-from document_deliverables.support.rehearse_job import library_counts
+from document_deliverables.support.rehearse_task import library_counts
 from document_deliverables.support.seat_calls import SeatCall
 from document_deliverables.support.seat_errors import NOTHING_PLACED
 from document_deliverables.support.seat_home import write_whole
@@ -76,20 +76,20 @@ class SeatDoorway:
             inputs = self.folders["firm_base"].parent if "firm_base" in self.folders else None
             return library_counts(self.folders, form_sets.attorney_of(inputs) if inputs else None)
         if target == form_sets.TARGET and query.get("matter") == self.matter:
-            # The court's form interrogatories, filled on the firm's own served copy (form_sets.py), for the job's
+            # The court's form interrogatories, filled on the firm's own served copy (form_sets.py), for the task's
             # responsible attorney as its lay-out chose them (whose.json beside its inputs).
             attorney = form_sets.attorney_of(self.folders["firm_base"].parent) if "firm_base" in self.folders else None
             return form_sets.serve(query, self.folders, self.home / "forms", attorney)
         if query.get("matter") == self.matter and "matter_files" in self.folders:
-            # The request planner's listing and party records, laid out beside the job's inputs (seat_order.py).
+            # The request planner's listing and party records, laid out beside the task's inputs (seat_order.py).
             served = seat_order.serve(target, query, self.folders, self.home / "cuts")
             if served is not None:
                 return served
         if target == order_pages.TARGET and query.get("matter") == self.matter:
-            # The saved emails the job laid out that may show a dismissal, found by their words at $0 (order_pages).
+            # The saved emails the task laid out that may show a dismissal, found by their words at $0 (order_pages).
             return order_pages.serve(query, order_pages.laid_files(self.folders))
         if target == order_pages.KEEP and query.get("matter") == self.matter:
-            # The planner's paid page readings kept in the workspace's store under the matter, and this job's
+            # The planner's paid page readings kept in the workspace's store under the matter, and this task's
             # kept text of those files dropped so the draft reads them (order_pages.py).
             files = dict(order_pages.laid_files(self.folders))
             cuts = self.home / "cuts"
@@ -113,21 +113,21 @@ class SeatDoorway:
         if target == "delivered_unchanged" and query.get("matter") == self.matter:
             return self.delivered_unchanged([str(n) for n in query.get("files") or []])
         if query.get("matter") != self.matter or target not in self.folders:
-            raise KeyError(f"no read {target!r} for this job's matter")
+            raise KeyError(f"no read {target!r} for this task's matter")
         return {"path": str(self.folders[target])}
 
     def delivered_unchanged(self, names: list[str]) -> dict[str, Any]:
         """Before a revision's first filing (its file step asks once, with the name of every delivered document
         any of its filings revises): which of them the firm changed since the revision read them. A file still
-        at the bytes the revision read, or at the bytes this job already filed over it (a sitting cut short
+        at the bytes the revision read, or at the bytes this task already filed over it (a sitting cut short
         after one version landed), is unchanged. ``{"changed": [...], "unknown": [...]}``: anything listed holds
-        the job before anything is filed, so one document of a set is never revised over a stale set-mate."""
+        the task before anything is filed, so one document of a set is never revised over a stale set-mate."""
         if self.delivered is None:
             return {"changed": [], "unknown": names}
         held = self._held().values()
         mine = {r.get("file_id"): r.get("sha256") for r in held if not r.get("in_flight")}
         # A new version cut short before its receipt, which landed: ours too, keyed by the file it versions
-        # (review of #4446, 2026-12-08: it was reported as the firm's change and held the job).
+        # (review of #4446, 2026-12-08: it was reported as the firm's change and held the task).
         mine |= {r["version_of"]: r.get("sha256") for r in held if r.get("in_flight") and r.get("version_of")}
         changed, unknown = [], []
         for name in names:
@@ -154,11 +154,11 @@ class SeatDoorway:
         data = read_kept(self.state_dir, parse_call_idem_key(idem_key)[0], payload)
         held = self._held()
         if self._folder_lost(held, idem_key):
-            # An earlier filing of this job was cut short before its receipt, so the folder it made (if it
+            # An earlier filing of this task was cut short before its receipt, so the folder it made (if it
             # made one) is not known: a new file would make a second folder of the same name. Nothing is
             # sent, and never will be on a helper's word that the first one landed (the folder is still not
-            # known): the act is unknown at once, and a person finishes the job.
-            raise NotSupported("the job's folder is not known after a filing cut short; a person finishes the job")
+            # known): the act is unknown at once, and a person finishes the task.
+            raise NotSupported("the task's folder is not known after a filing cut short; a person finishes the task")
         name = Path(str(payload["name"])).name
         intent = {"in_flight": True, "document": name, "sha256": hashlib.sha256(data).hexdigest()}
         intent |= {"bytes": len(data), "version_of": self._revises(payload), **self._said(payload)}

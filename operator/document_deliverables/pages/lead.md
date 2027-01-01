@@ -42,6 +42,11 @@ Do this:
    lines of rules.txt under "Learned from", which nobody stated: the request and
    every stated rule win over them. Then
    the lines of `person.txt` (Relationships) that apply, if there is one.
+   Read each stated rule for a paper it says always goes with this kind, even
+   where it says so in passing on the way to another point, and even where it
+   is listed under "For other kinds of document": a rule kept for the paper
+   that goes along says there what it goes with. That paper is part
+   of this request: `list` the matter and plan it, unless it is there already.
    Ask `library` for every paper the request has us work on, a new version
    included, by its kind and the person at the client whose paper it is. One
    that a party, a witness or anyone else outside the client signs is laid for
@@ -67,6 +72,8 @@ Do this:
    same paper under another name first. If they state a new rule and say nothing
    of our work, change no earlier paper they did not ask for: the reply names
    the ones not yet filed or sent that do not follow it.
+   Where the work goes to anyone outside the client, name what the client's
+   rules, a court's or the law keep from that reader.
 7. List what the Worker must read in the file to do the work. If the document's
    facts come from the whole file, say so.
 8. If the tool offers a ready-made run (`recipe`) for a new document of this

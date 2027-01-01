@@ -13,11 +13,11 @@ from typing import Any
 
 from records_contract import progress_lines as progress_vocab
 
-# The one rule for a command the workspace sends under a local wait (the Machine stops it first) is the jobs
-# runner's ``seat_bound``. It is imported inside each function, never when this module loads: no module of
-# this package imports ``jobs`` at load, because the walled worker loads this package with the operator tree
+# The one rule for a command the workspace sends under a local wait (the Machine stops it first) is the runner's
+# ``seat_bound``. It is imported inside each function, never when this module loads: no module of
+# this package imports ``tasks`` at load, because the walled worker loads this package with the operator tree
 # alone on its path (tests/test_walled_subscription.py; tests/test_seat_command_bound.py holds the rule). The
-# functions run only on a seat call, where the task runner is on the path (bin/ops-workrunner-run).
+# functions run only on a seat call, where the task runner is on the path (bin/ops-coordinator-run).
 
 
 def _rule() -> Any:
@@ -44,18 +44,18 @@ def run_call(argv: list[str], wait_s: float, **kw: Any) -> subprocess.CompletedP
 
 
 def set_call_deadline(monotonic_deadline: float) -> None:
-    """A job driver's deadline, which a refused seat call never waits past (``seat_bound.set_call_deadline``)."""
+    """A task driver's deadline, which a refused seat call never waits past (``seat_bound.set_call_deadline``)."""
     _rule().set_call_deadline(monotonic_deadline)
 
 
 def call_seconds_left() -> float | None:
-    """How long until the job's own deadline for its seat calls (``set_call_deadline``); None when it set none."""
+    """How long until the task's own deadline for its seat calls (``set_call_deadline``); None when it set none."""
     until = _rule().call_deadline()
     return None if until is None else until - time.time()
 
 
 def extend_call_deadline(seconds: float) -> None:
-    """That deadline moved on by time the job did not work; nothing where none was set."""
+    """That deadline moved on by time the task did not work; nothing where none was set."""
     if (left := call_seconds_left()) is not None:
         set_call_deadline(time.monotonic() + left + seconds)
 
@@ -136,7 +136,7 @@ def unanswered_call(done: subprocess.CompletedProcess[bytes], mark: bytes) -> bo
 
 def transient(exc: BaseException) -> bool:
     """A failure of the connection, which a second read can clear: the task runner's ssh seat finding no
-    payload (``tasks.seat.SeatError``, matched by name: that module needs the jobs venv), an ssh or https
+    payload (``tasks.seat.SeatError``, matched by name: that module needs the tasks venv), an ssh or https
     timeout, a dropped connection, or a read whose answer never came back. Not a ValueError, KeyError or
     a refusal: those are the data or the seat saying no, and say it again."""
     if isinstance(exc, SeatUnreachable | subprocess.TimeoutExpired | ConnectionError | TimeoutError):
@@ -168,7 +168,7 @@ def unreachable(code: object) -> bool:
 
 def unreached_delivery(end: str) -> str:
     """A sitting's ending: one whose delivery never reached the seat (``deliver_<code>`` with an ``unreachable``
-    code, seat_take ``unanswered``) ends ``seat_unreachable:deliver``, which bin/ops-finisher-claim's RERUN runs
+    code, seat_take ``unanswered``) ends ``seat_unreachable:deliver``, which bin/ops-coordinator-take's RERUN runs
     again as the next attempt when nothing was filed (the same staged record, the writer's own dry run first,
     so what landed is found and nothing is written twice); every other ending as it is."""
     code = end.removeprefix("deliver_")
@@ -239,6 +239,8 @@ def why_not_read(row: dict[str, Any]) -> str:
     error, status = str(row.get("error") or ""), row.get("http_status")
     if "No space left" in error or "Errno 28" in error:
         return "no_space"
+    if "File too large" in error:  # over what one program may write (ops-machine/run)
+        return "too_large"
     if status == 403 or "HTTP 403" in error:
         return "refused"
     if status == 404 or "HTTP 404" in error:

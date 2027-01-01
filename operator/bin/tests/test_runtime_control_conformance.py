@@ -112,7 +112,7 @@ def _tool_of(wired_via: str) -> str:
 
 
 #: `wired_via` prefix for a control that fires as a mandatory stage of the
-#: jobs runner's fixed DAG (ss#2614) — neither a hook nor an agent-called
+#: task runner's fixed DAG (ss#2614) — neither a hook nor an agent-called
 #: tool. The remainder is the gate module's repo path.
 _RUNNER_PREFIX = "runner"
 
@@ -275,8 +275,8 @@ def test_wired_via_hooks_exist_in_surface() -> None:
 
 def test_runner_wired_controls_name_a_module_the_runner_ships() -> None:
     """ss#2614, repointed 2026-12-12: `runner / <path>` means the control fires
-    because it is a mandatory step of the work runner's chronology kind, whose
-    step order is fixed in code (packs/law_ca/chronology/job.py binds each step
+    because it is a mandatory step of the workspace's chronology kind, whose
+    step order is fixed in code (packs/law_ca/chronology/task.py binds each step
     to its module; kinds/medical_chronology/kind.toml declares the order). No
     hook wraps it and no agent chooses to call it. The claim is checkable two
     ways: the named module exists in this tree, and the kind's step table names
@@ -287,9 +287,9 @@ def test_runner_wired_controls_name_a_module_the_runner_ships() -> None:
         lines = re.findall(r"from packs\.law_ca\.chronology import ([a-z_, ]+)", src)
         return {n.strip() for line in lines for n in line.split(",") if n.strip()}
 
-    # The step modules job.py binds, and the modules those step modules import (one level:
-    # a step module that calls a check module reaches it on every job).
-    steps = imported((pack / "job.py").read_text(encoding="utf-8"))
+    # The step modules task.py binds, and the modules those step modules import (one level:
+    # a step module that calls a check module reaches it on every task).
+    steps = imported((pack / "task.py").read_text(encoding="utf-8"))
     reached = set(steps)
     for name in steps:
         if (pack / f"{name}.py").is_file():
@@ -301,7 +301,7 @@ def test_runner_wired_controls_name_a_module_the_runner_ships() -> None:
         module = _OP / path.removeprefix("operator/")
         assert module.is_file(), f"{key}: runner-wired module {path!r} does not exist"
         assert module.stem in reached, (
-            f"{key}: {module.stem!r} is neither a step module the chronology kind's job.py binds nor one a step module imports"
+            f"{key}: {module.stem!r} is neither a step module the chronology kind's task.py binds nor one a step module imports"
         )
 
 

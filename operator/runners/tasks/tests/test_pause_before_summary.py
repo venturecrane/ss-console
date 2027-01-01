@@ -64,7 +64,7 @@ def test_a_pause_after_the_row_leaves_the_summary_to_be_written_after_resume(tab
     code, said = tab.enter(task, rec, capsys, dry=dry)
     assert (code, said["retry"], said["code"]) == (PARTWAY, True, "seat_paused")
     assert tab.tab.offers() == [15000.0] and tab.tab.values[DETAILS_KEY] == BEFORE
-    assert tab.notices(task) == [] and not tab.lane._daemon_state(task).get(enter_apply.WRITES)
+    assert tab.notices(task) == [] and not tab.work_kind._daemon_state(task).get(enter_apply.WRITES)
     level(tab.tab.db, "OK")
     assert tab.enter(task, rec, capsys, dry=dry)[0] == DONE
     (said_now,) = summaries(tab)
@@ -108,7 +108,7 @@ def test_a_summary_the_client_system_refuses_is_still_told_to_the_firm(tab, caps
 
 
 def test_the_seats_own_finish_is_recorded_under_its_name_and_enters_the_offer(tab, capsys, monkeypatch) -> None:
-    """The jobs daemon names no writer. FALSIFIER: finish without a name, and the connector's own record refuses the
+    """The tasks daemon names no writer. FALSIFIER: finish without a name, and the connector's own record refuses the
     write, the offer is given up and the firm is emailed "Not entered"."""
     task, rec, dry = run_of(tab, capsys, "15,000", "18,500")
     tab.tab.pause_after = 2  # the first offer's row and summary
@@ -119,7 +119,7 @@ def test_the_seats_own_finish_is_recorded_under_its_name_and_enters_the_offer(ta
     monkeypatch.setenv(write_record.SOCKET_ENV, "/run/example.sock")
     monkeypatch.delenv(write_record.ACTOR_ENV)
     assert tab.fire(8)["accepted"] is False
-    tab.lane._later_slot_came()
+    tab.work_kind._later_slot_came()
     assert {r["actor"] for r in rows} == {workspace_write.FINISHER}
     assert tab.tab.offers() == [15000.0, 18500.0] and len(emails(tab, task)) == 2
     assert not any("Not entered" in n["text"] for n in tab.notices(task))

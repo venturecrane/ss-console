@@ -1,10 +1,10 @@
-"""An operations request about a job's document (ops_concern.py, 2026-12-13).
+"""An operations request about a task's document (ops_concern.py, 2026-12-13).
 
 Two shapes from one seat, rebuilt with invented values: an attorney's chronology
 ask that came back as an operations request about the page allowance on a seat
 whose limits proceed, and an older ask about a chronology that stayed open after
 the chronology was delivered by another route. The tests run on variations: the
-drafting and demand lanes, other matters, other lanes, a seat that does not
+drafting and demand kinds, other matters, other kinds of work, a seat that does not
 proceed. All values are synthetic.
 """
 
@@ -107,11 +107,13 @@ _INSERT = {
 }
 
 
-def _deliver(broker: Broker, lane: str, matter: str, at: float, job_id: str = "01JOB0000000000000000000A1") -> None:
-    vals = (job_id, ops_owed._iso(at - 3600), ops_owed._iso(at), "delivered", "m-1", matter, "r-other", "e")
+def _deliver(
+    broker: Broker, work_kind: str, matter: str, at: float, task_id: str = "01JOB0000000000000000000A1"
+) -> None:
+    vals = (task_id, ops_owed._iso(at - 3600), ops_owed._iso(at), "delivered", "m-1", matter, "r-other", "e")
     conn = sqlite3.connect(broker.db_path)  # type: ignore[attr-defined]
     try:
-        conn.execute(_INSERT[lane], vals)
+        conn.execute(_INSERT[work_kind], vals)
         conn.commit()
     finally:
         conn.close()
@@ -138,23 +140,23 @@ def _ops_rows(broker: Broker) -> int:
 
 def test_a_chronology_allowance_ask_on_a_seat_that_proceeds_records_nothing(tmp_path, proceeds):
     broker = _broker(tmp_path)
-    got = _ask(broker, "Approve going past the chronology page allowance.", lane="medchron", limit=True)
+    got = _ask(broker, "Approve going past the chronology page allowance.", work_kind="medchron", limit=True)
     assert got["refused"] == "limit_proceeds" and got["recorded"] is False
-    assert "Submit the job" in got["message"]
+    assert "Submit the task" in got["message"]
     assert _ops_rows(broker) == 0 and _owed_open(broker) == []
 
 
-@pytest.mark.parametrize("lane", ["drafting", "demand"])
-def test_unseen_a_drafting_or_demand_limit_ask_on_a_proceed_seat_records_nothing(tmp_path, proceeds, lane):
+@pytest.mark.parametrize("work_kind", ["drafting", "demand"])
+def test_unseen_a_drafting_or_demand_limit_ask_on_a_proceed_seat_records_nothing(tmp_path, proceeds, work_kind):
     broker = _broker(tmp_path)
-    got = _ask(broker, "Our count for this cycle is spent; can SMD allow one more?", lane=lane, limit=True)
+    got = _ask(broker, "Our count for this cycle is spent; can SMD allow one more?", work_kind=work_kind, limit=True)
     assert got["refused"] == "limit_proceeds"
     assert _ops_rows(broker) == 0
 
 
 def test_a_limit_ask_on_a_seat_that_binds_still_reaches_smd(tmp_path, binds):
     broker = _broker(tmp_path)
-    got = _ask(broker, "Approve going past the chronology page allowance.", lane="medchron", limit=True)
+    got = _ask(broker, "Approve going past the chronology page allowance.", work_kind="medchron", limit=True)
     assert got.get("refused") is None and got["proposal_id"]
     assert _ops_rows(broker) == 1
 
@@ -168,13 +170,13 @@ def test_an_ask_that_names_no_concern_behaves_as_before(tmp_path, proceeds):
 # --- 2. a document already delivered is answered from, never re-asked -----------------------------
 
 
-@pytest.mark.parametrize("lane", ["drafting", "demand", "medchron"])
-def test_an_ask_about_a_document_already_delivered_on_the_matter_records_nothing(tmp_path, binds, lane):
+@pytest.mark.parametrize("work_kind", ["drafting", "demand", "medchron"])
+def test_an_ask_about_a_document_already_delivered_on_the_matter_records_nothing(tmp_path, binds, work_kind):
     broker = _broker(tmp_path)
-    _deliver(broker, lane, MATTER, time.time() - 5 * 86400)
-    got = _ask(broker, lane=lane, matter_number=MATTER)
+    _deliver(broker, work_kind, MATTER, time.time() - 5 * 86400)
+    got = _ask(broker, work_kind=work_kind, matter_number=MATTER)
     assert got["refused"] == "already_delivered"
-    assert got["delivered"][0]["job_id"] == "01JOB0000000000000000000A1"
+    assert got["delivered"][0]["task_id"] == "01JOB0000000000000000000A1"
     assert "never say the document was not started" in got["message"]
     assert _ops_rows(broker) == 0
 
@@ -182,22 +184,22 @@ def test_an_ask_about_a_document_already_delivered_on_the_matter_records_nothing
 def test_a_delivered_task_on_another_matter_or_work_kind_does_not_answer_the_ask(tmp_path, binds):
     broker = _broker(tmp_path)
     _deliver(broker, "drafting", OTHER_MATTER, time.time() - 86400)
-    _deliver(broker, "demand", MATTER, time.time() - 86400, job_id="01JOB0000000000000000000B2")
-    got = _ask(broker, lane="drafting", matter_number=MATTER)
+    _deliver(broker, "demand", MATTER, time.time() - 86400, task_id="01JOB0000000000000000000B2")
+    got = _ask(broker, work_kind="drafting", matter_number=MATTER)
     assert got.get("refused") is None and got["proposal_id"]
 
 
 # --- 3. an open ask whose document is delivered later closes quietly ------------------------------
 
 
-@pytest.mark.parametrize("lane", ["drafting", "demand"])
-def test_unseen_an_open_ask_closes_quietly_when_its_document_is_delivered(tmp_path, binds, lane):
+@pytest.mark.parametrize("work_kind", ["drafting", "demand"])
+def test_unseen_an_open_ask_closes_quietly_when_its_document_is_delivered(tmp_path, binds, work_kind):
     broker = _broker(tmp_path)
-    pid = _ask(broker, lane=lane, matter_number=MATTER)["proposal_id"]
+    pid = _ask(broker, work_kind=work_kind, matter_number=MATTER)["proposal_id"]
     broker.establishment.sweep()
     assert len(_owed_open(broker)) == 1
 
-    _deliver(broker, lane, MATTER, time.time() + 60)
+    _deliver(broker, work_kind, MATTER, time.time() + 60)
     broker.establishment.sweep()
 
     row = broker.establishment.pending.get(pid)
@@ -210,16 +212,16 @@ def test_unseen_an_open_ask_closes_quietly_when_its_document_is_delivered(tmp_pa
 
 def test_an_open_ask_stays_open_when_another_matters_document_is_delivered(tmp_path, binds):
     broker = _broker(tmp_path)
-    pid = _ask(broker, lane="drafting", matter_number=MATTER)["proposal_id"]
+    pid = _ask(broker, work_kind="drafting", matter_number=MATTER)["proposal_id"]
     _deliver(broker, "drafting", OTHER_MATTER, time.time() + 60)
-    _deliver(broker, "demand", MATTER, time.time() + 60, job_id="01JOB0000000000000000000B2")
+    _deliver(broker, "demand", MATTER, time.time() + 60, task_id="01JOB0000000000000000000B2")
     broker.establishment.sweep()
     row = broker.establishment.pending.get(pid)
     assert row is not None and row["smd_closed_at"] is None
     assert len(_owed_open(broker)) == 1
 
 
-# --- the ledger read takes only a lane the ledger itself holds ------------------------------------
+# --- the ledger read takes only a kind of work the ledger itself holds ------------------------------------
 
 
 class _Recording:
@@ -235,7 +237,7 @@ class _Recording:
 
 def test_an_unknown_work_kind_is_refused_before_any_query_names_it(tmp_path):
     broker = _broker(tmp_path)
-    assert ops_concern.parse({"lane": "x_jobs; DROP TABLE pending_rules; --", "matter_number": MATTER}) == {
+    assert ops_concern.parse({"work_kind": "x_jobs; DROP TABLE pending_rules; --", "matter_number": MATTER}) == {
         "matter_number": MATTER
     }
     rec = _Recording(sqlite3.connect(broker.db_path))  # type: ignore[attr-defined]

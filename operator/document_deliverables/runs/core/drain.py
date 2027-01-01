@@ -2,7 +2,7 @@
 
 ``request`` and ``is_draining`` are final: the control table's one row holds
 the flag, so a drain asked for by another process is seen at the next tick.
-A paused step is not an attempt and saves nothing; its job goes back to
+A paused step is not an attempt and saves nothing; its task goes back to
 queued at the same cursor, so the new release resumes it there (versions.py
 decides whether it may).
 """
@@ -36,21 +36,21 @@ def ctx_should_pause(rt: Runtime, run: StepRun) -> bool:
 def on_paused(rt: Runtime, run: StepRun) -> Next:
     """After a paused step's child returns: ``paused_for_release`` (running -> queued), not an attempt.
 
-    The attempt row is closed as ``paused`` and the job's attempt count given
+    The attempt row is closed as ``paused`` and the task's attempt count given
     back, so a release can never use up a step's attempts. Whatever the step
     held to stage is dropped with the attempt: nothing it did was committed.
     """
     now = rt.now()
     with rt.store.tx() as conn:
-        store.fence(conn, run.job_id, run.claim.epoch)
+        store.fence(conn, run.task_id, run.claim.epoch)
         conn.execute("UPDATE attempts SET ended_at = ?, outcome = 'paused' WHERE id = ?", (now, run.attempt_id))
         conn.execute(
             "UPDATE jobs SET attempt = MAX(attempt - 1, 0) WHERE id = ? AND lease_epoch = ?",
-            (run.job_id, run.claim.epoch),
+            (run.task_id, run.claim.epoch),
         )
         store.transition(
             conn,
-            run.job_id,
+            run.task_id,
             "queued",
             "paused_for_release",
             now=now,

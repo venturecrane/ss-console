@@ -13,7 +13,7 @@ import tempfile
 import time
 from functools import partial
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 import httpx
 from operator_connector_sdk.library import roster  # pyright: ignore[reportMissingImports] - the jobs venv's
@@ -24,9 +24,9 @@ from tasks.seat import normalize_file
 from workspace_broker import knowledge_for as knowledge
 
 if TYPE_CHECKING:
+    from document_deliverables.plumbing import Answer
     from document_deliverables.plumbing.seat import RealSeat
 
-Answer = dict[str, Any]
 CONFIG, NOTES, NOTE_BYTES = seat_layout.SMD_CONFIG, "/opt/data/.smd-root/working-notes", 4000
 ROSTER = f"{Path(roster.DEFAULT_DIR).name}/{roster.FILE_NAME}"  # as ``firm_files`` names it
 GONE = (400, 404, 410)
@@ -244,6 +244,6 @@ def _details(seat: RealSeat, matter_id: str, ids: list[str]) -> dict[str, Answer
 
 def why_not(error: str) -> str:
     """Why a file did not come, as a code."""
-    said = {"No space left": "no_space", "HTTP 403": "refused", "HTTP 404": "not_held",
+    said = {"No space left": "no_space", "File too large": "too_large", "HTTP 403": "refused", "HTTP 404": "not_held",
             "size mismatch": "changed_while_read", "no url": "not_served"}  # fmt: skip
     return next((code for words, code in said.items() if words in error), "not_downloaded")

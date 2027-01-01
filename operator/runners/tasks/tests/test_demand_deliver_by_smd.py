@@ -1,5 +1,5 @@
 """`tasks.demand.deliver_by_smd`: a demand SMD finished and filed by hand becomes the
-demand job's delivery, its files read back from the matter by id (2026-12-09).
+demand task's delivery, its files read back from the matter by id (2026-12-09).
 
 Driven against the REAL broker: the demand verbs and ledger, and the real
 ``delivery_proof_record`` verb writing the ``DELIVERY_PROVEN`` row. Smokeball is a
@@ -161,21 +161,21 @@ def seat(tmp_path):
 
 
 def _ended(seat, how: str = "stopped") -> str:
-    """A demand job submitted as the gateway submits one, claimed, and ended
+    """A demand task submitted as the gateway submits one, claimed, and ended
     ``how``: failed, stopped by SMD (``tasks.stop``), or held."""
     broker, _client, work_kind, _db, queue = seat
     out = broker.handle(
         {"action": "demand_task_submit", "envelope": _envelope()}, peer_pid=GATEWAY_PID, peer_uid=AGENT_UID
     )
     assert out["accepted"], out
-    jid = out["job_id"]
+    jid = out["task_id"]
     jd = work_kind.task_dir(jid)
     jd.mkdir(parents=True)
     (queue / f"{jid}.json").replace(jd / "envelope.json")
 
     def record(state, fields):
         broker.handle(
-            {"action": "demand_task_record", "job_id": jid, "state": state, "fields": fields}, peer_pid=1, peer_uid=0
+            {"action": "demand_task_record", "task_id": jid, "state": state, "fields": fields}, peer_pid=1, peer_uid=0
         )
 
     record("running", {})
@@ -211,15 +211,15 @@ def _proven(db: str) -> list[dict]:
     return [json.loads(r[0]) for r in rows]
 
 
-def _plan(lane, jid, matter=None, **kw):
+def _plan(work_kind, jid, matter=None, **kw):
     ms = matter or _MatterSeat()
-    return dbs.plan(lane, jid, dbs.parse_filed(FILED), by="pat", seat_factory=lambda: ms, now=NOW, **kw)
+    return dbs.plan(work_kind, jid, dbs.parse_filed(FILED), by="pat", seat_factory=lambda: ms, now=NOW, **kw)
 
 
-def _cli(monkeypatch, lane, ms=None):
+def _cli(monkeypatch, work_kind, ms=None):
     ms = ms or _MatterSeat()
     monkeypatch.setattr(daemon_mod, "build", lambda: None)
-    monkeypatch.setattr(demand_work_kind, "build_work_kind", lambda _d: lane)
+    monkeypatch.setattr(demand_work_kind, "build_work_kind", lambda _d: work_kind)
     monkeypatch.setattr(dbs.hand_delivery, "daemon_env", lambda _names: {})
     monkeypatch.setattr(dbs.hand_notify, "_seat_client", lambda: ms)
 
@@ -228,7 +228,7 @@ def _args(jid, *more):
     return [jid, "--filed", FILED[0], "--filed", FILED[1], "--by", "pat", *more]
 
 
-def _dry(monkeypatch, capsys, lane, jid) -> dict:
+def _dry(monkeypatch, capsys, work_kind, jid) -> dict:
     assert dbs.main(_args(jid, "--dry-run")) == 0
     out = capsys.readouterr().out
     return json.loads(out[: out.rindex("}") + 1])
@@ -303,7 +303,7 @@ def test_a_second_record_is_refused(seat):
     assert _audits(db, "DELIVERY_PROVEN") == 1 and _audits(db, "DEMAND_TASK_DELIVERED") == 1
 
 
-# -- the rest of drafting's checks, on the demand lane --------------------------------
+# -- the rest of drafting's checks, on the demand kind of work --------------------------------
 
 
 def test_with_notify_the_bound_reply_is_armed_once(seat):
@@ -314,7 +314,7 @@ def test_with_notify_the_bound_reply_is_armed_once(seat):
     dbs.hand_delivery.apply(work_kind, p)
     assert work_kind._wakes_pending() == [jid]
     task = work_kind._daemon_state(jid)["wake"]["task"]
-    assert task.startswith(f"Run the demand-letter-drafter skill's DELIVER mode for demand job {jid}.")
+    assert task.startswith(f"Run the demand-letter-drafter skill's DELIVER mode for demand task {jid}.")
     assert "Outcome: delivered." in task and f"Folder id: {FOLDER}." in task
     assert "Files: demand (25 bytes); gap_audit (32 bytes)." in task
     assert "Demand.Example" not in task  # never a file name on the unfenced wake
@@ -360,7 +360,7 @@ def test_another_live_demand_on_the_matter_is_refused(seat):
     env = {**_envelope(), "request_ref": "<demand-two@mail.firm.example>"}
     again = broker.handle({"action": "demand_task_submit", "envelope": env}, peer_pid=GATEWAY_PID, peer_uid=AGENT_UID)
     assert again["accepted"], again
-    with pytest.raises(dbs.Refused, match=f"job {again['job_id']} is live"):
+    with pytest.raises(dbs.Refused, match=f"task {again['task_id']} is live"):
         _plan(work_kind, jid)
     assert _audits(db, "DELIVERY_PROVEN") == 0
 

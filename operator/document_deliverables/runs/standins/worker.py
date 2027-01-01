@@ -6,7 +6,7 @@ from collections.abc import Callable
 
 from document_deliverables.runs.ports.worker import WorkerReply, WorkTask
 
-Job = Callable[[WorkTask], WorkerReply]
+Task = Callable[[WorkTask], WorkerReply]
 
 
 def _nothing(task: WorkTask) -> WorkerReply:
@@ -14,10 +14,10 @@ def _nothing(task: WorkTask) -> WorkerReply:
 
 
 class StandinWorker:
-    def __init__(self, job: Job = _nothing) -> None:
-        self.job = job
+    def __init__(self, task: Task = _nothing) -> None:
+        self.task = task
         self.runs: list[str] = []
 
     def run(self, idem_key: str, task: WorkTask) -> WorkerReply:
         self.runs.append(idem_key)
-        return self.job(task)
+        return self.task(task)

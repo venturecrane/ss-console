@@ -28,7 +28,7 @@ from test_reply_binding import (
     _ack_in_thread,
     _broker,
     _call,
-    _job,
+    _task,
     _negotiation_notice,
     _note,
     _note_box,
@@ -43,7 +43,7 @@ ENFORCE = "logic_in_code:\n  fixed_wording: enforce\n"
 
 
 def _demand(tmp_path: Path) -> str:
-    task = _job(tmp_path, ["running"])
+    task = _task(tmp_path, ["running"])
     files = [{"role": "demand", "name": "Demand.Doe.docx", "size": 10}]
     DemandLedger(str(tmp_path / "audit.db"), tmp_path / "q").record(
         task, "delivered", {"folder_id": "f-1", "delivery": {"files": files, "coverage_report": False}}
@@ -94,7 +94,7 @@ def test_the_switch_is_read_fresh_on_each_call(tmp_path: Path) -> None:
 
 
 def _delivered_rows(tmp_path: Path) -> list[tuple[str, str, str, FakeMailbox]]:
-    """(kind, job id, the seat's config, its mailbox) for three lanes that had no
+    """(kind, task id, the seat's config, its mailbox) for three kinds of work that had no
     wording check before the switch: a demand, a notice and a note."""
     a = tmp_path / "demand"
     b = tmp_path / "notice"
@@ -102,9 +102,9 @@ def _delivered_rows(tmp_path: Path) -> list[tuple[str, str, str, FakeMailbox]]:
     for d in (a, b, c):
         d.mkdir()
     return [
-        ("demand_job", _demand(a), YAML, _box()),
-        ("negotiation_job", _negotiation_notice(b)[1], NEG_YAML, FakeMailbox()),
-        ("note_job", _note(c), YAML, _note_box()),
+        ("demand_task", _demand(a), YAML, _box()),
+        ("negotiation_task", _negotiation_notice(b)[1], NEG_YAML, FakeMailbox()),
+        ("note_task", _note(c), YAML, _note_box()),
     ]
 
 
@@ -112,7 +112,7 @@ def test_every_work_kind_sends_the_models_words_and_records_the_difference(tmp_p
     for (kind, task, yaml_text, box), home in zip(
         _delivered_rows(tmp_path), (tmp_path / "demand", tmp_path / "notice", tmp_path / "note")
     ):
-        binding = {"kind": kind, "job_id": task}
+        binding = {"kind": kind, "task_id": task}
         out = _call(
             _broker(home, box, yaml_text),
             "msgraph_reply_bound",
@@ -124,7 +124,7 @@ def test_every_work_kind_sends_the_models_words_and_records_the_difference(tmp_p
         rows = _outcomes(_broker(home, box, yaml_text), "wording_differs")
         assert len(rows) == 1, kind
         assert "wording" in rows[0]["reason"] and rows[0]["task_id"] == task
-        # The row names the lane and state, never the body.
+        # The row names the kind of work and state, never the body.
         assert OTHER_WORDS not in json.dumps(rows)
         assert not _outcomes(_broker(home, box, yaml_text), "send_refused"), kind
 
@@ -133,8 +133,8 @@ def test_a_reply_in_the_fixed_words_is_recorded_as_matching(tmp_path: Path) -> N
     """Without this row, "no differences" could not be told from "never checked"."""
     task = _demand(tmp_path)
     box = _box()
-    binding = {"kind": "demand_job", "job_id": task}
-    (text,) = reply_text.texts_for(_broker(tmp_path, box), "demand_job", task)
+    binding = {"kind": "demand_task", "task_id": task}
+    (text,) = reply_text.texts_for(_broker(tmp_path, box), "demand_task", task)
     _call(_broker(tmp_path, box), "msgraph_reply_bound", binding, payload={"comment": text}, session_id="s")
     broker = _broker(tmp_path, box)
     assert [r["reason"] for r in _outcomes(broker, "wording_matches")] == [
@@ -150,7 +150,7 @@ def test_the_model_is_handed_no_words_on_a_delivered_row_in_observe(tmp_path: Pa
     row ``reply_text.refuses`` says no to."""
     rows = zip(_delivered_rows(tmp_path), (tmp_path / "demand", tmp_path / "notice", tmp_path / "note"))
     for (kind, task, yaml_text, box), home in rows:
-        bound = _call(_broker(home, box, yaml_text), "msgraph_reply_bind", {"kind": kind, "job_id": task})
+        bound = _call(_broker(home, box, yaml_text), "msgraph_reply_bind", {"kind": kind, "task_id": task})
         assert bound["bound"] is True, kind
         leaked = {k for k in bound if "wording" in k or "reply_text" in k}
         assert not leaked, (kind, leaked)
@@ -163,7 +163,7 @@ def test_a_second_send_is_still_refused_by_the_one_reply_rule(tmp_path: Path) ->
     """Observing changes the wording check and nothing else."""
     task = _demand(tmp_path)
     box = _box()
-    binding = {"kind": "demand_job", "job_id": task}
+    binding = {"kind": "demand_task", "task_id": task}
     _call(_broker(tmp_path, box), "msgraph_reply_bound", binding, payload={"comment": OTHER_WORDS}, session_id="s")
     with pytest.raises(BindingRefused):
         _call(_broker(tmp_path, box), "msgraph_reply_bound", binding, payload={"comment": OTHER_WORDS}, session_id="s")
@@ -176,7 +176,7 @@ def test_a_renderer_fault_never_stops_a_reply_in_observe(tmp_path: Path, monkeyp
 
     task = _demand(tmp_path)
     box = _box()
-    binding = {"kind": "demand_job", "job_id": task}
+    binding = {"kind": "demand_task", "task_id": task}
     monkeypatch.setattr(reply_text, "fixed_texts", boom)
     bound = _call(_broker(tmp_path, box), "msgraph_reply_bind", binding)
     assert bound["bound"] is True and "fixed_wording" not in bound
@@ -198,10 +198,10 @@ def test_a_held_litigation_reply_refuses_other_words_either_way(
     replies reopened (``stop_note.SILENT_KINDS``, silent since 2026-11-06)."""
     from workspace_broker import stop_note
 
-    monkeypatch.setattr(stop_note, "SILENT_KINDS", stop_note.SILENT_KINDS - {"litigation_job"})
+    monkeypatch.setattr(stop_note, "SILENT_KINDS", stop_note.SILENT_KINDS - {"litigation_task"})
     task = _lit(tmp_path, "held", "gate_refused: x")
     box = _box()
-    binding = {"kind": "litigation_job", "job_id": task}
+    binding = {"kind": "litigation_task", "task_id": task}
     yaml_text = LIT_YAML + yaml_extra
     bound = _call(_broker(tmp_path, FakeMailbox(), yaml_text), "msgraph_reply_bind", binding)
     assert bound["held_wording"] == [STATUS_SMD]
@@ -221,9 +221,9 @@ def test_a_held_litigation_reply_refuses_other_words_either_way(
 
 
 def test_a_held_demand_refuses_nothing_in_observe_because_it_refused_nothing_before(tmp_path: Path) -> None:
-    task = _job(tmp_path, ["running", "held"])
+    task = _task(tmp_path, ["running", "held"])
     box = _box()
-    binding = {"kind": "demand_job", "job_id": task}
+    binding = {"kind": "demand_task", "task_id": task}
     out = _call(
         _broker(tmp_path, box), "msgraph_reply_bound", binding, payload={"comment": OTHER_WORDS}, session_id="s"
     )
@@ -234,7 +234,7 @@ def test_a_held_demand_refuses_nothing_in_observe_because_it_refused_nothing_bef
 def test_enforce_refuses_before_the_claim_and_records_the_refusal_not_a_difference(tmp_path: Path) -> None:
     task = _demand(tmp_path)
     box = _box()
-    binding = {"kind": "demand_job", "job_id": task}
+    binding = {"kind": "demand_task", "task_id": task}
     with pytest.raises(fixed_wording.FixedWordingRefused):
         _call(_broker(tmp_path, box, YAML + ENFORCE), "msgraph_reply_bound", binding, payload={"comment": OTHER_WORDS})
     broker = _broker(tmp_path, box, YAML + ENFORCE)
@@ -247,9 +247,9 @@ def test_enforce_refuses_before_the_claim_and_records_the_refusal_not_a_differen
 # -- the status read carries the text only where the send holds to it -----------------
 
 
-def _with_text(tmp_path: Path, yaml_text: str, job: str) -> dict:
-    handler = reply_text.with_reply_text("demand_job", lambda *_a: {"ok": True, "job": {"job_id": job}})
-    return handler(_broker(tmp_path, FakeMailbox(), yaml_text), "demand_task_status", {"job_id": job}, 1, None)["job"]
+def _with_text(tmp_path: Path, yaml_text: str, task: str) -> dict:
+    handler = reply_text.with_reply_text("demand_task", lambda *_a: {"ok": True, "job": {"task_id": task}})
+    return handler(_broker(tmp_path, FakeMailbox(), yaml_text), "demand_task_status", {"task_id": task}, 1, None)["job"]
 
 
 def test_a_status_read_carries_the_text_only_when_enforced(tmp_path: Path) -> None:
@@ -270,7 +270,7 @@ def test_a_delivered_revision_says_new_versions_and_never_that_every_change_was_
         "files": [{"role": "draft", "name": "Brief.docx"}, {"role": "attorney_notes", "name": "Notes.docx"}],
         "markers": [{"kind": "ATTORNEY", "text": "settlement authority"}],
     }
-    (text,) = fixed_wording.render("drafting_job", _revision(state="delivered", delivery_json=json.dumps(delivery)))
+    (text,) = fixed_wording.render("drafting_task", _revision(state="delivered", delivery_json=json.dumps(delivery)))
     assert text.startswith(
         "The document for matter 900201 and its attorney notes are filed as new versions of the same files in the "
         'same folder, each named exactly as filed: "Brief.docx" and "Notes.docx".'
@@ -284,11 +284,13 @@ def test_a_delivered_revision_says_new_versions_and_never_that_every_change_was_
 def test_a_delivered_revision_with_no_notes_file_never_says_notes_were_filed() -> None:
     files = [{"role": "draft", "name": "Responses.docx"}, {"role": "draft", "name": "Index.docx"}]
     for delivery in ({"files": files}, {"files": []}):
-        (text,) = fixed_wording.render("drafting_job", _revision(state="delivered", delivery_json=json.dumps(delivery)))
+        (text,) = fixed_wording.render(
+            "drafting_task", _revision(state="delivered", delivery_json=json.dumps(delivery))
+        )
         assert text.startswith("The document for matter 900201 is filed as new versions of the same files")
         assert "attorney notes" not in text
     (text,) = fixed_wording.render(
-        "drafting_job", _revision(state="delivered", delivery_json=json.dumps({"files": files}))
+        "drafting_task", _revision(state="delivered", delivery_json=json.dumps({"files": files}))
     )
     assert 'each named exactly as filed: "Responses.docx" and "Index.docx".' in text
 
@@ -298,7 +300,7 @@ def test_a_revision_that_would_change_nothing_says_why_and_never_not_drafted() -
         "revise_unchanged: no new version was filed, because nothing in the brief would change: "
         '"take out the cites" is already how the filed brief reads'
     )
-    (text,) = fixed_wording.render("drafting_job", _revision(state="held", reason=reason))
+    (text,) = fixed_wording.render("drafting_task", _revision(state="held", reason=reason))
     assert text == (
         "No new version of the document for matter 900201 was filed, because nothing in the brief would change: "
         '"take out the cites" is already how the filed brief reads.'
@@ -307,7 +309,9 @@ def test_a_revision_that_would_change_nothing_says_why_and_never_not_drafted() -
 
 
 def test_any_other_held_revision_is_not_called_undrafted_and_relays_no_reason() -> None:
-    (text,) = fixed_wording.render("drafting_job", _revision(state="held", reason="destination_mismatch: wrong matter"))
+    (text,) = fixed_wording.render(
+        "drafting_task", _revision(state="held", reason="destination_mismatch: wrong matter")
+    )
     assert text == "The changes to the document for matter 900201 are not all made yet. Nothing is needed from you."
 
 
@@ -326,7 +330,7 @@ def test_a_delivered_set_revision_lists_one_line_per_set_and_asks_nothing() -> N
         "sets_left": left,
     }
     row = _revision(state="delivered", document_class="discovery_set", delivery_json=json.dumps(delivery))
-    (text,) = fixed_wording.render("drafting_job", row)
+    (text,) = fixed_wording.render("drafting_task", row)
     assert text.startswith("These sets for matter 900201 were changed and filed as new versions of the same files")
     lead, rest = text.split("\n\n", 1)
     assert lead.endswith(changed[0]) and "Admission" not in lead
@@ -342,7 +346,7 @@ def test_a_set_revision_that_refiled_its_notes_names_them() -> None:
     ]
     delivery = {"files": files, "set_lines": ['"Special Interrogatories.docx": Added the definition of "VEHICLE".']}
     row = _revision(state="delivered", document_class="discovery_set", delivery_json=json.dumps(delivery))
-    (text,) = fixed_wording.render("drafting_job", row)
+    (text,) = fixed_wording.render("drafting_task", row)
     assert 'The attorney notes are filed as a new version too: "Notes.docx".' in text
     assert "Left as filed" not in text
 
@@ -350,11 +354,11 @@ def test_a_set_revision_that_refiled_its_notes_names_them() -> None:
 def test_a_set_revision_that_would_change_nothing_says_why_and_any_other_hold_says_not_yet() -> None:
     reason = "revise_unchanged: no new versions were filed, because no filed set would change: the set already has 30"
     held = _revision(state="held", document_class="discovery_set", reason=reason)
-    (text,) = fixed_wording.render("drafting_job", held)
+    (text,) = fixed_wording.render("drafting_task", held)
     assert text == (
         "No new version of the sets for matter 900201 was filed, because no filed set would change: "
         "the set already has 30."
     )
     held = _revision(state="held", document_class="discovery_set", reason="revise_declaration: the count crosses 35")
-    (text,) = fixed_wording.render("drafting_job", held)
+    (text,) = fixed_wording.render("drafting_task", held)
     assert text == "The changes to the sets for matter 900201 are not all made yet. Nothing is needed from you."

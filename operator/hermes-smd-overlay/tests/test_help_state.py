@@ -548,7 +548,7 @@ def test_the_narrow_request_reader_returns_no_text(paths):
 #   any rolling 7 days, enforced in code;
 # * SMD's undo restores the newest snapshot; a firm person can neither change
 #   nor undo, and the review runs only on its schedule or for SMD with force;
-# * the review counts repeat asks, held/failed jobs and noted kinds, carries no
+# * the review counts repeat asks, held/failed tasks and noted kinds, carries no
 #   address, and a source it could not read makes the whole review unreadable,
 #   never an empty one.
 # =========================================================================== #
@@ -668,7 +668,7 @@ def test_a_question_not_in_the_guide_is_handed_to_smd_with_the_fixed_sentence(
     question as work SMD owes (owner's ruling, 2026-11-19); the hourly triage
     lists that record until SMD closes it, and no later reply or note clears it
     (``bin/tests/test_work_health_owed.py``). Not recorded: ``none``, nothing
-    sent, the request listed unanswered. FALSIFIER: hand over the sentence
+    sent, the request listed unanswered. FALSIFIER: hand the sentence
     without the record, and the person is promised an answer nobody owes."""
     from shared import smd_owed
 
@@ -876,44 +876,44 @@ def test_the_review_counts_repeat_asks_tasks_and_notes(hr, hs, paths):
     _request("c0", _OTHER, "t-c")  # one email in a thread is not a repeat ask
     rows = [
         {
-            "lane": "medchron",
+            "work_kind": "medchron",
             "state": "held",
             "hold_class": "another_person",
             "request_ref": "<a0@x>",
         },
         {
-            "lane": "litigation",
+            "work_kind": "litigation",
             "state": "held",
             "hold_class": "staff_unresolved",
             "request_ref": "<b0@x>",
         },
         {
-            "lane": "medchron",
+            "work_kind": "medchron",
             "state": "held",
             "hold_class": "which_chronology",
             "request_ref": "<gone@x>",
         },
-        {"lane": "demand", "state": "failed", "hold_class": None, "request_ref": "<c0@x>"},
+        {"work_kind": "demand", "state": "failed", "hold_class": None, "request_ref": "<c0@x>"},
         {
-            "lane": "medchron",
+            "work_kind": "medchron",
             "state": "held",
             "hold_class": "smd_finishing",
             "request_ref": "<a1@x>",
         },
         {
-            "lane": "litigation",
+            "work_kind": "litigation",
             "state": "held",
             "hold_class": "nothing_in_scope",
             "request_ref": "<a2@x>",
         },
         {
-            "lane": "litigation",
+            "work_kind": "litigation",
             "state": "held",
             "hold_class": "nothing_in_scope",
             "request_ref": "<b1@x>",
         },
         {
-            "lane": "litigation",
+            "work_kind": "litigation",
             "state": "held",
             "hold_class": "nothing_in_scope",
             "request_ref": "<b2@x>",

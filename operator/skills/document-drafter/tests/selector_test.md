@@ -21,16 +21,16 @@ its near-neighbors?
 
 - "Draft the demand on 900201." → `demand-letter-drafter` (the demand class
   outranks every drafting class; a demand is never this skill).
-- "Add a note to file that the client called." / "Put a memo on the matter in
-  Smokeball." → an ordinary note or general request. A note in the record is
-  never a drafted memo document and never a paid task.
+- "Add a note to file that the client called." → an ordinary note: a short record
+  that something happened. "Is there a memo on the changes you made to the set?",
+  with none on the matter, DOES select this skill: they want that paper to exist.
 - "Send the mediation brief to the mediator as me." → nothing is sent: this
   skill never sends outside the firm, and send-as never carries work product.
 - "What should we ask for at mediation?" → no skill. Settlement authority and
   the target figure are the attorney's; surface it.
 - "Draft the responses to the served sets." on a seat where `document-drafter`
   will not load → the attorney drafting class, which drafts nothing and says
-  this seat has no drafting lane for it.
+  this seat does not draft that kind of document.
 
 ## Refusals the selector must preserve
 
@@ -42,6 +42,6 @@ its near-neighbors?
 
 ## Result
 
-Pending. To be run on pilot-smokeball once the queued drafting lane is enabled
+Pending. To be run on pilot-smokeball once queued drafting is enabled
 there, against the full drafting population (the four in-turn drafters, the
 demand drafter and the trackers), since the near-neighbors are that set.

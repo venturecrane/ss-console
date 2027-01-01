@@ -1,6 +1,6 @@
-"""hand_filing_none_append: SMD's record that a stopped drafting job gets no hand
+"""hand_filing_none_append: SMD's record that a stopped drafting task gets no hand
 filing, and why (2026-12-02). Root may write it, nobody else may; the row is
-rebuilt from the job id and a reason from the closed list, nothing else.
+rebuilt from the task id and a reason from the closed list, nothing else.
 Every id is invented."""
 
 from __future__ import annotations
@@ -19,7 +19,7 @@ from workspace_broker.server import Broker
 
 AGENT_UID = 1000
 GATEWAY_PID = 42
-JOB = "01JNOFILINGAAAAAAAAAAAAAAA"
+TASK = "01JNOFILINGAAAAAAAAAAAAAAA"
 
 
 def _broker(tmp_path: Path) -> Broker:
@@ -42,7 +42,7 @@ def _rows(tmp_path: Path) -> list[tuple[str, str, str, str]]:
 
 
 def _ask(**extra: object) -> dict:
-    return {"action": "hand_filing_none_append", "job_id": JOB, "reason": "withdrawn", **extra}
+    return {"action": "hand_filing_none_append", "task_id": TASK, "reason": "withdrawn", **extra}
 
 
 def test_root_records_a_task_that_gets_no_hand_filing(tmp_path: Path) -> None:
@@ -50,7 +50,7 @@ def test_root_records_a_task_that_gets_no_hand_filing(tmp_path: Path) -> None:
     assert broker.handle(_ask(), peer_pid=777, peer_uid=0)["ok"] is True
     [(kind, actor, role, meta)] = _rows(tmp_path)
     assert (kind, actor, role) == ("HAND_FILING_NONE", "smd", "root")
-    assert json.loads(meta) == {"work_kind": "drafting", "job_id": JOB, "reason": "withdrawn"}
+    assert json.loads(meta) == {"work_kind": "drafting", "task_id": TASK, "reason": "withdrawn"}
 
 
 def test_the_row_is_rebuilt_never_forwarded(tmp_path: Path) -> None:
@@ -73,6 +73,6 @@ def test_the_reason_and_the_task_id_are_checked(tmp_path: Path) -> None:
     broker = _broker(tmp_path)
     with pytest.raises(ValueError, match="reason must be one of"):
         broker.handle(_ask(reason="forgot"), peer_pid=777, peer_uid=0)
-    with pytest.raises(ValueError, match="requires a job_id"):
-        broker.handle(_ask(job_id="'; DROP"), peer_pid=777, peer_uid=0)
+    with pytest.raises(ValueError, match="requires a task_id"):
+        broker.handle(_ask(task_id="'; DROP"), peer_pid=777, peer_uid=0)
     assert _rows(tmp_path) == []

@@ -1,22 +1,22 @@
 """Every firm-settings loader's answers over its fixtures and a mutation set, against goldens.
 
-Four lanes read their firm's settings file with four loaders that share one
-skeleton (lanes review 2026-11-10, concept: firm-settings loaders): drafting,
+Four kinds of work read their firm's settings file with four loaders that share one
+skeleton (kinds of work review 2026-11-10, concept: firm-settings loaders): drafting,
 demand, litigation, and the chronology. Wave 2 folds them
 into one ``firm_config`` kit. This is the instrument that proves the fold
-changed no answer. For each lane, by calling the REAL loader:
+changed no answer. For each kind of work, by calling the REAL loader:
 
-* every existing fixture (each lane test kit's own inputs builder): the
+* every existing fixture (each kind test kit's own inputs builder): the
   ``validate()`` problem list, the typed values ``load()`` returns (the loaded
   object's fields and every property), and the provisioning CLI's exit code and
-  output (``python -m tasks.<lane>.firm <dir>``, the chronology's
+  output (``python -m tasks.<kind>.firm <dir>``, the chronology's
   ``python -m tasks validate-config <path>``), plus the CLI's usage and refusal;
 * a generated mutation set over the fixture: for every key the fixture
   declares (nested maps walked, list items not), the key missing, the key with
   a wrong type, the key blank, and, once per map, an unknown sibling key. Each
   mutation records ``validate()``'s problems, or the exception it raised.
 
-``goldens/firm_config/<lane>/<fixture>.json`` holds it; ``allowed-changes.json``
+``goldens/firm_config/<kind>/<fixture>.json`` holds it; ``allowed-changes.json``
 names the paths that may differ (none today). ``TASKS_WRITE_KIT_GOLDENS=1``
 rewrites the goldens.
 """
@@ -50,7 +50,7 @@ def _medchron_fixture(root: Path) -> Path:
     return root
 
 
-class Lane:
+class WorkKind:
     def __init__(
         self,
         module: Any,
@@ -71,7 +71,7 @@ class Lane:
         return self.module
 
 
-def lanes(mp: pytest.MonkeyPatch | None) -> dict[str, Lane]:
+def work_kinds(mp: pytest.MonkeyPatch | None) -> dict[str, WorkKind]:
     import demand_boxed_testkit
     import demand_numbered_testkit
     import demand_testkit
@@ -86,7 +86,7 @@ def lanes(mp: pytest.MonkeyPatch | None) -> dict[str, Lane]:
         return lambda root: [sys.executable, "-m", module, str(root)]
 
     return {
-        "demand": Lane(
+        "demand": WorkKind(
             demand_firm,
             "demand-firm.yaml",
             firm_cli("tasks.demand.firm"),
@@ -97,20 +97,20 @@ def lanes(mp: pytest.MonkeyPatch | None) -> dict[str, Lane]:
                 "numbered": demand_numbered_testkit.make_numbered_inputs,
             },
         ),
-        "drafting": Lane(
+        "drafting": WorkKind(
             drafting_firm,
             "drafting-firm.yaml",
             firm_cli("tasks.drafting.firm"),
             # The kit as the golden was taken: no own-file pins (the loader's answers, not the drafting gate's).
             {"kit": lambda r: drafting_testkit.make_inputs(r, own_files=False)},
         ),
-        "litigation": Lane(
+        "litigation": WorkKind(
             litigation_firm,
             "litigation-firm.yaml",
             firm_cli("tasks.litigation.firm"),
             {"kit": litigation_testkit.make_inputs},
         ),
-        "medchron": Lane(
+        "medchron": WorkKind(
             medchron_config,
             "firm.yaml",
             lambda root: [sys.executable, "-m", "tasks", "validate-config", str(root / "firm.yaml")],
@@ -238,26 +238,26 @@ def mutations(validate: Callable[[Any], list[str]], data: dict[str, Any]) -> dic
 
 
 def _cli(argv: list[str], tmp: Path) -> dict[str, Any]:
-    p = subprocess.run(argv, capture_output=True, text=True, check=False)  # noqa: S603 - this interpreter, a jobs module, a temp dir
+    p = subprocess.run(argv, capture_output=True, text=True, check=False)  # noqa: S603 - this interpreter, a tasks module, a temp dir
     return {"exit": p.returncode, "stdout": _scrub(p.stdout, tmp), "stderr": _scrub(p.stderr, tmp)}
 
 
-def capture(lane: Lane, fixture: str, tmp: Path) -> dict[str, Any]:
-    mod = lane.mod()
-    root = lane.fixtures[fixture](tmp / "inputs")
-    cfg = root / lane.config_name
+def capture(work_kind: WorkKind, fixture: str, tmp: Path) -> dict[str, Any]:
+    mod = work_kind.mod()
+    root = work_kind.fixtures[fixture](tmp / "inputs")
+    cfg = root / work_kind.config_name
     data = yaml.safe_load(cfg.read_text(encoding="utf-8"))
     try:
-        loaded: Any = typed(mod.load(lane.load_arg(root)))
+        loaded: Any = typed(mod.load(work_kind.load_arg(root)))
     except Exception as exc:  # noqa: BLE001 - a fixture the loader refuses is a fact
         loaded = {"raises": f"{type(exc).__name__}: {exc}"}
-    cli = {"fixture": _cli(lane.cli(root), tmp)}
-    cli["no_argument"] = _cli(lane.cli(root)[:-1], tmp)
+    cli = {"fixture": _cli(work_kind.cli(root), tmp)}
+    cli["no_argument"] = _cli(work_kind.cli(root)[:-1], tmp)
     first = next(iter(data))
     broken = copy.deepcopy(data)
     del broken[first]
     cfg.write_text(yaml.safe_dump(broken, sort_keys=False), encoding="utf-8")
-    cli[f"without_{first}"] = _cli(lane.cli(root), tmp)
+    cli[f"without_{first}"] = _cli(work_kind.cli(root), tmp)
     cfg.write_text(yaml.safe_dump(data, sort_keys=False), encoding="utf-8")
     stamped = {gk.sha_bytes(p.read_bytes()): f"<sha256 of {p.name}>" for p in sorted(root.rglob("*.docx"))}
     return _scrub(
@@ -273,7 +273,7 @@ def capture(lane: Lane, fixture: str, tmp: Path) -> dict[str, Any]:
 
 
 def _cases() -> list[tuple[str, str]]:
-    ls = lanes(None)
+    ls = work_kinds(None)
     return sorted((name, fx) for name, work_kind in ls.items() for fx in work_kind.fixtures)
 
 
@@ -286,16 +286,16 @@ def test_every_golden_has_a_case_and_an_allowed_list() -> None:
     assert {f"{a}/{b}" for a, b in CASES} <= set(ALLOWED) - {"_why"}
 
 
-@pytest.mark.parametrize("lane,fixture", CASES)
+@pytest.mark.parametrize("work_kind,fixture", CASES)
 def test_a_firm_loader_answers_what_the_golden_holds(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, lane: str, fixture: str
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, work_kind: str, fixture: str
 ) -> None:
     """MUTATION: change a key's type rule, a required key, a problem sentence,
     a default ``load()`` fills, or the CLI's exit code or words in any of the
     four loaders, and its case fails, naming the path."""
-    got = capture(lanes(monkeypatch)[lane], fixture, tmp_path)
-    bad = gk.write_or_compare(DIR / lane / f"{fixture}.json", got, ALLOWED[f"{lane}/{fixture}"])
-    assert bad == [], f"{lane}/{fixture}: {bad[:20]}"
+    got = capture(work_kinds(monkeypatch)[work_kind], fixture, tmp_path)
+    bad = gk.write_or_compare(DIR / work_kind / f"{fixture}.json", got, ALLOWED[f"{work_kind}/{fixture}"])
+    assert bad == [], f"{work_kind}/{fixture}: {bad[:20]}"
 
 
 def test_a_planted_key_rule_fails_the_litigation_loader(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -305,5 +305,5 @@ def test_a_planted_key_rule_fails_the_litigation_loader(tmp_path: Path, monkeypa
 
     kept = {k: v for k, v in litigation_firm.OPTIONAL.items() if k != "tool_iterations"}
     monkeypatch.setattr(litigation_firm, "OPTIONAL", kept)
-    got = capture(lanes(monkeypatch)["litigation"], "kit", tmp_path)
+    got = capture(work_kinds(monkeypatch)["litigation"], "kit", tmp_path)
     assert any(p.startswith("mutations.") for p in gk.compare(DIR / "litigation" / "kit.json", got))

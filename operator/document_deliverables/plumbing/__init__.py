@@ -10,6 +10,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any, NamedTuple, Protocol
 
+Answer = dict[str, Any]
+
 
 class Seat(Protocol):
     """The one door to a client's seat. Real: ``plumbing/seat.py``. In tests: ``fake_seat.FakeSeat``."""
@@ -37,9 +39,9 @@ OPS: dict[str, Op] = {
     # THE REQUEST. The first read of its row is the claim, made once. supports: what the seat does for it. row: id kind
     # reason refusal_code request_ref document_class matter_number matter_id inferred_matter_id inferred_matter_number
     # deadline_at request_graph_id conversation_id claimed_at envelope delivered seat_turn_open; seat_paused (the word
-    # of PAUSED it holds with, absent when none); tasks: each ask the seat accepted (id lane matter_id envelope).
-    # matter_id is the one the agents' tools read. Refuses: already_delivered (closed), not_the_workspaces (ended or
-    # gone to SMD), no_such_row, bad_id
+    # of PAUSED it holds with, absent when none); tasks: each ask the seat accepted (its id, kind of work, matter_id and
+    # envelope). matter_id is the one the agents' tools read. Refuses: already_delivered (closed), not_the_workspaces
+    # (ended or gone to SMD), no_such_row, bad_id
     "handover_row": Op("owed_id", READ, {"row": dict}, "broker", "row"),
     # The conversation up to the claim. Each message: graph_message_id internet_message_id sender received_at ours
     # subject text, and attachments (attachment_id name content_type size inline) with attachments_skipped (name type),
@@ -135,7 +137,7 @@ AFTER_CLAIM = "thread/after-claim.json"  # mail that came after the claim, as la
 LISTING = "case-files/listing.json"  # the matter's files, as last listed
 WORKED_FROM = "case-files/worked-from.json"  # that list as it was when the Worker handed back
 CASE_FILES = "case-files/files"  # the ones fetched
-PAGES = "pages"  # <file id>/<n>.txt, a file's pages as text
+PAGES = "pages"  # <file id>/<n>.txt, a file's pages as text, or text.txt, all the words of a Word file
 LIBRARY = "library"  # <slot>/base, <slot>/examples, <slot>/others
 RULES = "rules.txt"
 STAGED = "staged"  # the finished work and its result, held for a check

@@ -15,12 +15,12 @@ T0 = datetime(2026, 11, 2, 15, 0, tzinfo=timezone.utc)
 A, B, C = "01KTJ0BX0000000000000000AA", "01KTJ0BX0000000000000000BB", "01KTJ0BX0000000000000000CC"
 
 
-def _row(job: str, state: str, minutes: float, run: dict | None = None, matter: str = "m-1", **meta) -> dict:
-    md = {"job_id": job, "state": state.lower(), **meta}
+def _row(task: str, state: str, minutes: float, run: dict | None = None, matter: str = "m-1", **meta) -> dict:
+    md = {"task_id": task, "state": state.lower(), **meta}
     if run is not None:
         md["run"] = {"v": 1, **run}
     return {
-        "id": f"{job}-{minutes}",
+        "id": f"{task}-{minutes}",
         "ts": (T0 + timedelta(minutes=minutes)).strftime("%Y-%m-%dT%H:%M:%S.000Z"),
         "action_type": f"MEDCHRON_TASK_{state}",
         "matter_ref": matter,
@@ -32,11 +32,11 @@ START = {"event": "start", "by": "code", "release": "unknown"}
 END = {"event": "end", "by": "code", "release": "unknown"}
 
 
-def _clean(job: str = A, at: float = 0, matter: str = "m-1") -> list[dict]:
+def _clean(task: str = A, at: float = 0, matter: str = "m-1") -> list[dict]:
     return [
-        _row(job, "SUBMITTED", at, matter=matter),
-        _row(job, "RUNNING", at + 1, START, matter=matter),
-        _row(job, "DELIVERED", at + 60, END, matter=matter),
+        _row(task, "SUBMITTED", at, matter=matter),
+        _row(task, "RUNNING", at + 1, START, matter=matter),
+        _row(task, "DELIVERED", at + 60, END, matter=matter),
     ]
 
 
@@ -75,7 +75,7 @@ def test_a_replacement_is_aided_at_both_ends():
         *_clean(B, 60 * 24 * 9 + 1)[1:],
     ]
     rs = runs.runs_from_rows(rows)
-    grades = {r.job_id: runs.grade(r, rs) for r in rs}
+    grades = {r.task_id: runs.grade(r, rs) for r in rs}
     assert "replaced" in grades[A]["aided"]
     assert "replaces" in grades[B]["aided"] and "by_firm" in grades[B]["aided"]
 

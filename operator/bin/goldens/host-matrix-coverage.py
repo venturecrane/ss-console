@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Branch coverage of the job hosts' ending, wake and transition code under
+"""Branch coverage of the task hosts' ending, wake and transition code under
 the host matrix, written to ``runners/tasks/tests/goldens/host_matrix_coverage.json``.
 
 WHY. The host matrix (``runners/tasks/tests/test_host_matrix_goldens.py``) is
@@ -36,7 +36,7 @@ OUT = OPERATOR / "runners" / "tasks" / "tests" / "goldens" / "host_matrix_covera
 HOSTS = (
     "daemon.py",
     "back_off.py",
-    "medchron/lane.py",
+    "medchron/work_kind.py",
     "demand_work_kind.py",
     "drafting_work_kind.py",
     "library_setup_work_kind.py",
@@ -45,10 +45,10 @@ HOSTS = (
 )
 FUNCTIONS = frozenset(
     {
-        "claim_next", "_in_progress", "run_job", "_report", "_report_reentry", "_compose_wake", "_deadlines_wake",
+        "claim_next", "_in_progress", "run_task", "_report", "_report_reentry", "_compose_wake", "_deadlines_wake",
         "_fail_unconfigured", "_fail", "tick", "_defer", "_ready", "_paused", "_refuse_held_resumes", "_spawn",
         "_allowance_hold", "_allowance_reason", "_notice_wake", "dispatch_wakes", "_dispatch_wakes",
-        "_thread_already_answered", "_write_job", "_write_job_yaml", "_ledger_fields", "run", "read_verdict",
+        "_thread_already_answered", "_write_task", "_write_task_yaml", "_ledger_fields", "run", "read_verdict",
         "_busy", "_same_matter_busy", "_child_env", "_cgroup_preexec", "fields_of", "compose_wake", "wake_task",
         "record", "status", "month_state", "month_cents", "list_allowance", "_seed_from_superseded",
     }

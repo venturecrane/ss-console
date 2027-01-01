@@ -1,14 +1,17 @@
 """The drafting firm inputs: ``drafting-firm.yaml`` and the files it pins.
 
 A config of its own, beside ``demand-firm.yaml`` and the chronology's
-``medchron-firm.yaml``: a schema miss here DEFERS drafting jobs only, and a
+``medchron-firm.yaml``: a schema miss here DEFERS drafting tasks only, and a
 seat whose drafting inputs are absent keeps running chronologies and demands.
 
 Delivered whole from the firm's vault (``vaults/<slug>/drafting/``) by the
-entrypoint, root-owned and read-only to the job's uid. Every file a job reads
+entrypoint, root-owned and read-only to the task's uid. Every file a task reads
 is named in ``inputs`` (relative path -> sha256), so a transport-mangled or
 hand-edited copy refuses instead of drafting from something nobody reviewed.
 Closed key set: a misspelled key is an error, never a default.
+
+A file with no ``inputs`` section holds settings alone (``SETTINGS``): the firm's
+own papers are in its Document Library, never pinned here.
 
 The schema (the engagements author writes to exactly this)::
 
@@ -65,13 +68,13 @@ The schema (the engagements author writes to exactly this)::
                  discovery request that names no kind of set drafts (sets.py);
                  or asks for "the usual"; absent, it drafts as it always did
     response_scope: {patterns: {<category>: [regex, ...]}}   OPTIONAL, how a
-                 response job sorts the file's folders and names into categories
+                 response task sorts the file's folders and names into categories
                  (response_scope.py); absent, its generic default list
     phrase_book: {path, stages: [revise | first_draft, ...]}   OPTIONAL, the firm's
                  standard wording and the modes the rules stage runs in
                  (rulebook/book.py); absent, no rules stage runs
     rules_without_code: [{rule_id, set_types: [<set type>, ...]}]   OPTIONAL, the
-                 recorded rules no code applies yet; a response job drafting a
+                 recorded rules no code applies yet; a response task drafting a
                  set one rides on stops before spend (rules_uncoded.py)
     discovery_counts: {<variant>: {min?, max?}}   OPTIONAL, a propounded set's
                  request count targets (counts.py); absent, counts as before
@@ -81,9 +84,9 @@ The schema (the engagements author writes to exactly this)::
                  set's revision and a first draft of a set or a response
                  are written to (paper_profiles.py)
 
-``delivery`` is the one optional section: the matter numbers a job may file to
+``delivery`` is the one optional section: the matter numbers a task may file to
 when they are not the matter it read (the firm's Operator library matter, for
-a rehearsal). Absent, a job files only to the matter it read.
+a rehearsal). Absent, a task files only to the matter it read.
 """
 
 from __future__ import annotations
@@ -192,6 +195,19 @@ SCHEMA: dict[str, dict[str, tuple[str, bool]] | None | str] = {
 OPTIONAL = {"delivery": {"rehearsal_matters": ("list[str]", True)}}
 
 
+#: What a file with no ``inputs`` may hold: section -> required. Every other
+#: section describes papers, and is refused without them.
+SETTINGS = {
+    "firm": True,
+    "privilege": True,
+    "budget": False,
+    attorneys_mod.KEY: False,
+    response_scope.KEY: False,
+    levers_mod.KEY: False,
+    rules_uncoded.KEY: False,
+}
+
+
 class DraftingConfigError(FirmConfigError):
     """The drafting inputs are missing, malformed, or do not match their pins."""
 
@@ -245,15 +261,15 @@ _OWN_SECTIONS: dict[str, Callable[[Any], list[str]] | None] = {
 def _shape(data: Any) -> list[str]:
     if not isinstance(data, dict):
         return ["top level must be a map"]
-    out = [
-        f"{s}: unknown section (closed key set)"
-        for s in data
-        if s not in SCHEMA and s not in OPTIONAL and s not in _OWN_SECTIONS
-    ]
+    alone = "inputs" not in data
+    known = SETTINGS if alone else {*SCHEMA, *OPTIONAL, *_OWN_SECTIONS}
+    out = [f"{s}: unknown section (closed key set)" for s in data if s not in known]
     for key, check in _OWN_SECTIONS.items():
         if check is not None and key in data:
             out += check(data[key])
     for name, keys in SCHEMA.items():
+        if alone and name not in data and not SETTINGS.get(name):
+            continue
         if keys == "path":
             if not _type_ok(data.get(name), "path"):
                 out.append(f"{name}: required, a path in inputs")
@@ -355,7 +371,7 @@ def _firm_bases(bases: dict[str, Any]) -> list[str]:
 
 
 def _budget(data: dict[str, Any]) -> list[str]:
-    """The budget's numbers, and the exhibits' job cap against them."""
+    """The budget's numbers, and the exhibits' task cap against them."""
     out: list[str] = []
     for key in ("per_job_cap_usd", "monthly_budget_usd", "usd_per_million_chars", "usd_per_scanned_page"):
         if float(data["budget"][key]) <= 0:
@@ -378,6 +394,8 @@ def _budget(data: dict[str, Any]) -> list[str]:
 
 
 def _semantics(data: dict[str, Any]) -> list[str]:
+    if "inputs" not in data:
+        return _budget(data) if "budget" in data else []
     out = _budget(data)
     out += _format(data["format"])
     out += _models(data["models"])
@@ -487,7 +505,7 @@ class DraftingFirm:
 
 def check_pins(root: Path, data: dict[str, Any]) -> list[str]:
     out: list[str] = []
-    for rel, digest in data["inputs"].items():
+    for rel, digest in (data.get("inputs") or {}).items():
         p = root / rel
         if not p.is_file():
             out.append(f"inputs.{rel}: not in {root}")
@@ -518,8 +536,8 @@ def main(argv: list[str] | None = None) -> int:
         argv,
         usage="usage: python -m tasks.drafting.firm <drafting inputs dir>",
         ok=lambda firm: (
-            f"{firm.root / CONFIG_NAME}: OK ({firm.get('firm', 'slug')}, {len(firm.data['inputs'])} inputs pinned, "
-            f"{len(firm.data['classes'])} classes)"
+            f"{firm.root / CONFIG_NAME}: OK ({firm.get('firm', 'slug')}, {len(firm.data.get('inputs') or {})} inputs pinned, "
+            f"{len(firm.data.get('classes') or {})} classes)"
         ),
     )
 

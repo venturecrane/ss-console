@@ -1,17 +1,17 @@
-"""The request edge of a "set up our ..." job (``library_setup_ledger``): the
+"""The request edge of a "set up our ..." task (``library_setup_ledger``): the
 ``library_setup_submit`` verb, and the drafting verbs' status and record for a
-setup job's id (``drafting_verbs.drafting_dispatch`` hands those here).
+setup task's id (``drafting_verbs.drafting_dispatch`` hands those here).
 
 THE SUBMIT CHECKS, in order, none of which spends anything:
 
-1. the kind is one a firm can set up this way (every kind the drafting job
+1. the kind is one a firm can set up this way (every kind the drafting task
    makes, ``library_setup_ledger.KINDS``), or ``library``: "set up the document
    library" (or "refresh" it), every kind at once;
-2. the drafting lane runs on this seat (its ledger and queue exist) and the
+2. the drafting kind runs on this seat (its ledger and queue exist) and the
    ``document-library-establishment`` skill is listed and enabled;
 3. the requester is one of the firm's Named Administrators (``scope.admins``);
 4. the firm's own library matter is authored
-   (``self_initiation.document_library.operator_matter.number``), the job's
+   (``self_initiation.document_library.operator_matter.number``), the task's
    filing target;
 5. the envelope is exactly ``library_setup_ledger.validate_envelope``'s shape
    (the overlay fills who asked, the email and its words from the turn's
@@ -19,20 +19,20 @@ THE SUBMIT CHECKS, in order, none of which spends anything:
    and no setup of the same kind for the same attorney (or the firm) is
    unfinished.
 
-No allowance is counted: the job runs no model and files nothing.
+No allowance is counted: the task runs no model and files nothing.
 
 THE SWITCH is read here too (``logic_in_code.library_setup``): ``live`` on the
 answer and on the queue file is true only when it enforces and reads cleanly.
 Live, the answer carries ``say`` (the acknowledgement) for the turn to relay;
-dark, the turn answers the request as it does today, and the job only counts.
+dark, the turn answers the request as it does today, and the task only counts.
 
 Every sentence a firm can read here comes from ``library_setup_wording``.
 
 AUDIT ROWS OF ITS OWN, AND ONLY ON A SWITCHED-ON SEAT. ``LIBRARY_SETUP_*``
 (submitted, delivered, chosen, accepted, held, failed), each with its portal
-activity line in ``library_setup_wording.ACTIVITY``. A dark job writes none:
-the firm's portal activity must not show a job that reaches no one. Its record
-is its ledger row. Never the drafting job's types: a setup job drafts nothing.
+activity line in ``library_setup_wording.ACTIVITY``. A dark task writes none:
+the firm's portal activity must not show a task that reaches no one. Its record
+is its ledger row. Never the drafting task's types: a setup task drafts nothing.
 
 THE CHOICE AND THE HAND-OFF live in ``library_setup_choose.py``.
 """
@@ -86,8 +86,8 @@ def ledger_of(drafting_verbs: Any) -> SetupLedger | None:
 
 
 def owns(drafting_verbs: Any, request: dict[str, Any]) -> bool:
-    """A status or record for one job whose id is a setup job's."""
-    task_id = str(request.get("job_id") or "")
+    """A status or record for one task whose id is a setup task's."""
+    task_id = str(request.get("task_id") or "")
     db = ledger_of(drafting_verbs) if task_id else None
     return db is not None and db.owns(task_id)
 
@@ -124,15 +124,15 @@ def submit(verbs: Any, request: dict[str, Any]) -> dict[str, Any]:
         task_id = db.submit(raw, library_number=checked["library"], live=on)
     except Underway as exc:
         if kind == wording.LIBRARY:
-            return {**_refused("refused_underway_library"), "job_id": exc.job_id}
-        return {**_refused("refused_underway", **wording.names(kind)), "job_id": exc.job_id}
+            return {**_refused("refused_underway_library"), "task_id": exc.task_id}
+        return {**_refused("refused_underway", **wording.names(kind)), "task_id": exc.task_id}
     except EnvelopeError as exc:
         if "attorney" in str(exc):
             return _refused("refused_attorney")
         return {"ok": True, "accepted": False, "reason": f"{exc}; nothing was queued"}
-    out: dict[str, Any] = {"ok": True, "accepted": True, "job_id": task_id, "live": on, "state": "submitted"}
+    out: dict[str, Any] = {"ok": True, "accepted": True, "task_id": task_id, "live": on, "state": "submitted"}
     if on:
-        audit(verbs)("LIBRARY_SETUP_SUBMITTED", {"job_id": task_id, "document_class": kind})
+        audit(verbs)("LIBRARY_SETUP_SUBMITTED", {"task_id": task_id, "document_class": kind})
         attorney = " ".join(str(raw.get("attorney") or "").split()) or None
         if kind == wording.LIBRARY:
             out["say"] = wording.ack_library(attorney)
@@ -145,7 +145,7 @@ def submit(verbs: Any, request: dict[str, Any]) -> dict[str, Any]:
 
 def status(verbs: Any, request: dict[str, Any], *, full: bool) -> dict[str, Any]:
     db = ledger_of(verbs)
-    row = db.read(str(request.get("job_id") or "")) if db is not None else None
+    row = db.read(str(request.get("task_id") or "")) if db is not None else None
     if row is None:
         return {"ok": True, "job": None}
     return {"ok": True, "job": row if full else SetupLedger.project(row)}
@@ -153,15 +153,15 @@ def status(verbs: Any, request: dict[str, Any], *, full: bool) -> dict[str, Any]
 
 def record(verbs: Any, request: dict[str, Any]) -> dict[str, Any]:
     db = ledger_of(verbs)
-    task_id, state, fields = str(request.get("job_id") or ""), str(request.get("state") or ""), request.get("fields")
+    task_id, state, fields = str(request.get("task_id") or ""), str(request.get("state") or ""), request.get("fields")
     if db is None or not task_id or state not in STATES or not isinstance(fields, dict):
-        raise ValueError("drafting_task_record requires job_id, a known state, and a fields object")
+        raise ValueError("drafting_task_record requires task_id, a known state, and a fields object")
     row = db.record(task_id, state, dict(fields))
     kind = _audit_kind(row, state)
     if kind and row.get("prev_state") != state and row.get("live"):
         report = _obj(fields.get("report"))
         meta = {
-            "job_id": task_id,
+            "task_id": task_id,
             "mode": row.get("mode"),
             "state": state,
             "setup_outcome": report.get("setup_outcome"),
@@ -173,7 +173,7 @@ def record(verbs: Any, request: dict[str, Any]) -> dict[str, Any]:
 
 
 def _audit_kind(row: dict[str, Any], state: str) -> str:
-    """The audit type a live job's move writes; "" for a move that writes none."""
+    """The audit type a live task's move writes; "" for a move that writes none."""
     if state == "delivered":
         outcome = _outcome(row)
         accepted = row.get("mode") == "accept" and outcome in ("accepted", "accepted_pending")
@@ -190,7 +190,7 @@ def _outcome(row: dict[str, Any]) -> str:
 
 
 def audit(verbs: Any) -> Callable[[str, dict[str, Any]], None]:
-    """An audit appender for a switched-on seat's setup job: ids, codes and counts only."""
+    """An audit appender for a switched-on seat's setup task: ids, codes and counts only."""
 
     def append(action_type: str, metadata: dict[str, Any]) -> None:
         verbs._audit_append(
@@ -208,12 +208,12 @@ def audit(verbs: Any) -> Callable[[str, dict[str, Any]], None]:
 
 
 def handle(verbs: Any, action: str, request: dict[str, Any], peer_uid: int | None) -> dict[str, Any]:
-    """A setup job's status or record through the drafting verbs."""
+    """A setup task's status or record through the drafting verbs."""
     if action == "drafting_task_status":
         return status(verbs, request, full=peer_uid == 0)
     if action == "drafting_task_record":
         return record(verbs, request)
-    raise ValueError(f"unsupported action for a library setup job: {action}")
+    raise ValueError(f"unsupported action for a library setup task: {action}")
 
 
 def dispatch(

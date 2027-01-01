@@ -1,8 +1,8 @@
-"""CLI: the jobs runner's commands (``jobs --help``): the litigation run, the
+"""CLI: the task runner's commands (``tasks --help``): the litigation run, the
 library tools, ``tasks validate-config PATH`` and the tools SMD runs by hand.
-The chronology's old seat run (``jobs run``, ``rehearse``, ``dag``,
+The chronology's old seat run (``tasks run``, ``rehearse``, ``dag``,
 ``explain-date``, ``probe``) was removed 2026-12-12, and the seat's own
-negotiation run (``jobs negotiate``, ``negotiate-dry-run``,
+negotiation run (``tasks negotiate``, ``negotiate-dry-run``,
 ``negotiate-correct-summary``) 2026-12-14: the firm's workspace makes every
 chronology (packs/law_ca/chronology) and runs the negotiation watch."""
 
@@ -17,19 +17,19 @@ from . import stop_request, verdict as verdict_mod
 
 
 def _report_of(task_dir: Path) -> str:
-    """The litigation job's ``report`` as its job file names it (``status``
+    """The litigation task's ``report`` as its task file names it (``status``
     when absent or unreadable: the status run then refuses the file itself)."""
-    import json
+    from records_contract import both_names
 
     try:
-        data = json.loads((task_dir / "job.json").read_text(encoding="utf-8"))
+        data = both_names.read_json(task_dir / "job.json")
     except (OSError, ValueError):
         return "status"
     return str(data.get("report") or "status") if isinstance(data, dict) else "status"
 
 
 def _litigation_run(args: argparse.Namespace, run_cls, lit_rehearse, lit_firm):
-    """The run ``jobs litigate`` asked for: the real job, or a rehearsal
+    """The run ``tasks litigate`` asked for: the real task, or a rehearsal
     (read-only seat, its own state dir, an optional read limit, a report)."""
     jd = Path(args.task_dir)
     kw = {"inputs_dir": args.inputs, "pricing": args.pricing, "log": lambda m: print(m, file=sys.stderr)}
@@ -73,14 +73,14 @@ def _litigation_run(args: argparse.Namespace, run_cls, lit_rehearse, lit_firm):
 
 
 def _cmd_litigate(args: argparse.Namespace) -> int:
-    """One litigation status job (``litigation/run.py``). The verdict is ONE
+    """One litigation status task (``litigation/run.py``). The verdict is ONE
     JSON object: the only line on stdout, and the same text in verdict.json.
     Everything else the run (or a library it imports) writes to stdout is
     sent to stderr. Exit 0 delivered, 1 held, 2 failed."""
     import contextlib
     import json
 
-    from .litigation import firm as lit_firm, job as lit_task, rehearse as lit_rehearse
+    from .litigation import firm as lit_firm, task as lit_task, rehearse as lit_rehearse
     from .litigation.outcome import Verdict
     from .litigation.run import LitigationRun
 
@@ -110,7 +110,7 @@ def _cmd_litigate(args: argparse.Namespace) -> int:
 def _cmd_d12_seed(args: argparse.Namespace) -> int:
     """Save a delivered discovery breakdown's case results (with SMD's later
     corrections) as the records the next list reuses
-    (``litigation/discovery12/carry.py``). Keys come from the source job's own
+    (``litigation/discovery12/carry.py``). Keys come from the source task's own
     texts. Prints ONE JSON object: what was saved and every case left out with
     its reason. The seat is opened read-only."""
     import contextlib
@@ -129,7 +129,7 @@ def _cmd_d12_seed(args: argparse.Namespace) -> int:
     def read_only():
         from .seat import open_seat
 
-        return ReadOnlySeat(open_seat(r.job.slug))
+        return ReadOnlySeat(open_seat(r.task.slug))
 
     with contextlib.redirect_stdout(sys.stderr):
         r = Discovery12Run(
@@ -145,7 +145,7 @@ def _cmd_d12_seed(args: argparse.Namespace) -> int:
 
 
 def _add_tools(sub: "argparse._SubParsersAction[argparse.ArgumentParser]") -> None:
-    """The commands SMD runs by hand on a seat, beside the lanes' own."""
+    """The commands SMD runs by hand on a seat, beside the kinds' own."""
     from . import work_kind_proof_cli, rewake
 
     work_kind_proof_cli.add(sub)
@@ -164,27 +164,27 @@ def _cmd_validate(args: argparse.Namespace) -> int:
 
 def _dispatch(args: argparse.Namespace) -> int:
     """Run the chosen command. A litigation run watches for SMD's
-    job stop (``stop_request.py``) and exits 76 at it, writing no verdict."""
+    task stop (``stop_request.py``) and exits 76 at it, writing no verdict."""
     if args.cmd == "litigate":
         # No Machine-stop checkpoint in these runners (a seat restart drains
-        # them as before); SMD's job stop still lands at their next model call.
+        # them as before); SMD's task stop still lands at their next model call.
         stop_request.arm_smd(args.task_dir)
     try:
         return int(args.fn(args))
     except stop_request.StopRequested as stop:
-        print(f"jobs: {stop}; exiting {stop_request.STOP_EXIT} for the next boot to resume", file=sys.stderr)
+        print(f"tasks: {stop}; exiting {stop_request.STOP_EXIT} for the next boot to resume", file=sys.stderr)
         return stop_request.STOP_EXIT
 
 
 def _add_litigate(sub: "argparse._SubParsersAction[argparse.ArgumentParser]") -> None:
-    """``litigate`` (one litigation job) and ``litigate-d12-seed`` (the discovery
-    breakdown's saved records from a delivered job)."""
-    lt = sub.add_parser("litigate", help="run one litigation status job, inventory to read-back")
+    """``litigate`` (one litigation task) and ``litigate-d12-seed`` (the discovery
+    breakdown's saved records from a delivered task)."""
+    lt = sub.add_parser("litigate", help="run one litigation status task, inventory to read-back")
     lt.add_argument("task_dir")
     lt.add_argument("--inputs", default=None, help="the litigation inputs dir (default: TASKS_LITIGATION_INPUTS)")
     lt.add_argument("--pricing", default=None)
     lt.add_argument("--redo", default="", help="comma-separated stages to reopen (a resume request)")
-    lt.add_argument("--state-dir", default=None, help="the persistent state dir (default: the lane's, on the volume)")
+    lt.add_argument("--state-dir", default=None, help="the persistent state dir (default: the kind's, on the volume)")
     lt.add_argument(
         "--rehearse",
         default=None,
@@ -194,7 +194,7 @@ def _add_litigate(sub: "argparse._SubParsersAction[argparse.ArgumentParser]") ->
     lt.add_argument("--read-limit", type=int, default=None, help="rehearsal: read only this many matters")
     lt.add_argument("--read-matters", default="", help="rehearsal: matter ids read first, comma-separated")
     lt.add_argument(
-        "--offline", action="store_true", help="rehearsal: no seat; replay a copied job dir from its cached text"
+        "--offline", action="store_true", help="rehearsal: no seat; replay a copied task dir from its cached text"
     )
     lt.add_argument("--full", action="store_true", help="discovery breakdown: read every case, saved records or not")
     lt.add_argument(
@@ -204,7 +204,7 @@ def _add_litigate(sub: "argparse._SubParsersAction[argparse.ArgumentParser]") ->
     )
     lt.set_defaults(fn=_cmd_litigate)
     sd = sub.add_parser("litigate-d12-seed", help="save a delivered discovery breakdown's corrected case results")
-    sd.add_argument("task_dir", help="the delivered discovery12 job the results came from")
+    sd.add_argument("task_dir", help="the delivered discovery12 task the results came from")
     sd.add_argument("--finals", required=True, help="the case records (final.json shape), corrections applied")
     sd.add_argument("--provenance", required=True, help="who corrected what, saved with every record")
     sd.add_argument("--hand", default="", help="matter numbers read by hand (each needs its own provenance)")
@@ -219,8 +219,8 @@ def _add_litigate(sub: "argparse._SubParsersAction[argparse.ArgumentParser]") ->
 
 
 # ---- subcommands whose parser is built only when they run -------------------------------
-# A lane's child builds the whole argument tree before it runs its own command.
-# These three parsers import the drafting lane's modules at their top (their
+# A kind's child builds the whole argument tree before it runs its own command.
+# These three parsers import the drafting kind's modules at their top (their
 # choices and constants), so building them eagerly put 84 drafting modules in
 # every chronology child, and nearly any drafting change into the chronology's
 # fingerprint (``bin/lib/work_kind_fingerprints.py``). Each is registered by its name
@@ -232,7 +232,7 @@ _LATER = {"add_help": False, "prefix_chars": "\x00"}
 
 
 #: Each command built when run: its help line and the module whose ``add_parser`` builds it (named in full,
-#: so the lane fingerprint walk, ``bin/lib/work_kind_fingerprints.py``, resolves the import by its literal name).
+#: so the kind fingerprint walk, ``bin/lib/work_kind_fingerprints.py``, resolves the import by its literal name).
 _LAZY = {
     "firmbase": ("make a firm's base from one of its filed Word documents", "tasks.firmbase.cli"),
     "library-setup": ("find the firm's own files to set up one kind from; reads only", "tasks.library_setup.cli"),
@@ -261,7 +261,7 @@ def _tree() -> tuple[argparse.ArgumentParser, "argparse._SubParsersAction[argpar
     sub = p.add_subparsers(dest="cmd", required=True)
     _add_litigate(sub)
 
-    # Built when run (``_cmd_later``): their parsers import the drafting lane's modules.
+    # Built when run (``_cmd_later``): their parsers import the drafting kind's modules.
     for name, (help_, _module) in _LAZY.items():
         lazy = sub.add_parser(name, help=help_, **_LATER)
         lazy.add_argument("rest", nargs=argparse.REMAINDER)

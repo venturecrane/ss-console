@@ -1,17 +1,17 @@
-"""The drafting lane's second kind of job: "set up our ..." (``library_setup/``).
+"""The drafting kind's second kind of task: "set up our ..." (``library_setup/``).
 
 WHY INSIDE THE DRAFTING WORK_KIND. It already runs as the tasks uid with the case
 system's client and the library interface, has a queue, a heartbeat, request
-cards and a DELIVER wake. A lane of its own would need all of those again. A
+cards and a DELIVER wake. A kind of work of its own would need all of those again. A
 setup envelope says ``"kind": "library_setup"``; ``DraftingWorkKind.run_job`` hands
-it here before anything a drafting job needs (the drafting firm inputs, the
+it here before anything a drafting task needs (the drafting firm inputs, the
 demand child's wait, the allowance read).
 
 WHAT IS DIFFERENT FROM A DRAFT:
 
-* The child is ``jobs library-setup``: no model, no spend, no file filed. Its
+* The child is ``tasks library-setup``: no model, no spend, no file filed. Its
   row's cents stay 0.
-* Its verdict is recorded as the job's state directly. A draft's
+* Its verdict is recorded as the task's state directly. A draft's
   ``proof/watch.settle`` (the filed files' read-back) does not apply: nothing
   is filed.
 * ``observed`` (the switch is off): recorded, no wake, nothing sent. The
@@ -63,7 +63,7 @@ _FIELDS = (
     "attorney_key",
     "attorney_name",
     "unusable",
-    # "set up the document library": one entry per kind (``library_setup/job.py``)
+    # "set up the document library": one entry per kind (``library_setup/task.py``)
     "kinds",
     "found",
     "current",
@@ -72,28 +72,28 @@ _FIELDS = (
 )
 
 
-def envelope(lane: Any, job_id: str) -> dict[str, Any]:
+def envelope(work_kind: Any, task_id: str) -> dict[str, Any]:
     try:
-        env = both_names.read_json(lane.task_dir(job_id) / "envelope.json")
+        env = both_names.read_json(work_kind.task_dir(task_id) / "envelope.json")
     except (OSError, ValueError):
         return {}
     return env if isinstance(env, dict) else {}
 
 
-def is_setup(lane: Any, job_id: str) -> bool:
-    return envelope(lane, job_id).get("kind") == KIND
+def is_setup(work_kind: Any, task_id: str) -> bool:
+    return envelope(work_kind, task_id).get("kind") == KIND
 
 
 def child_cmd(runner_cmd: list[str]) -> list[str]:
-    """The lane's runner command with ``draft`` swapped for ``library-setup``."""
+    """The kind's runner command with ``draft`` swapped for ``library-setup``."""
     return [*runner_cmd[:-1], CHILD] if runner_cmd and runner_cmd[-1] == "draft" else [*runner_cmd, CHILD]
 
 
-def _write_job(lane: Any, job_id: str) -> Path:
-    jd = lane.task_dir(job_id)
-    doc = {**envelope(lane, job_id), "job_id": job_id, "slug": lane.customer_slug}
+def _write_task(work_kind: Any, task_id: str) -> Path:
+    jd = work_kind.task_dir(task_id)
+    doc = {**envelope(work_kind, task_id), "task_id": task_id, "slug": work_kind.customer_slug}
     (jd / "job.json").write_text(json.dumps(doc, indent=1), encoding="utf-8")
-    lane._chown_child(jd)
+    work_kind._chown_child(jd)
     return jd
 
 
@@ -106,11 +106,11 @@ def fields_of(v: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
-def compose_wake(job_id: str, env: dict[str, Any]) -> str:
+def compose_wake(task_id: str, env: dict[str, Any]) -> str:
     cls = str(env.get("setup_kind") or "")
     return "\n".join(
         [
-            f"Run the {SKILL} skill's DELIVER mode for drafting job {job_id}.",
+            f"Run the {SKILL} skill's DELIVER mode for drafting task {task_id}.",
             load_line(SKILL),
             "Kind: drafting.",
             f"Document class: {cls if re.fullmatch(r'[a-z_]{1,40}', cls) else 'unknown'}.",
@@ -122,63 +122,63 @@ def compose_wake(job_id: str, env: dict[str, Any]) -> str:
             f"Requested by: {env.get('requester') or ''}.",
             "Caption discrepancies: 0.",
             "Caption corrections: 0.",
-            "Mode: library setup (nothing was filed; the reply is the job record's own words).",
+            "Mode: library setup (nothing was filed; the reply is the task record's own words).",
         ]
     )
 
 
-def _child(lane: Any, job_id: str, jd: Path) -> tuple[int, str]:
+def _child(work_kind: Any, task_id: str, jd: Path) -> tuple[int, str]:
     env = {k: v for k, v in os.environ.items() if k in CHILD_ENV_PASS}
-    env.update(lane.child_env, TASKS_DAEMON_TASK_ID=str(job_id))
-    if lane.inputs_dir:
-        env[INPUTS_ENV] = str(pin_env(lane.inputs_dir))
+    env.update(work_kind.child_env, TASKS_DAEMON_TASK_ID=str(task_id))
+    if work_kind.inputs_dir:
+        env[INPUTS_ENV] = str(pin_env(work_kind.inputs_dir))
     env.setdefault("TASKS_SEAT", "client")
     env.setdefault("PATH", "/usr/bin:/bin")
     env.setdefault("HOME", str(jd))
     verdict_mod.clear(jd)
     with (jd / "daemon.log").open("a", encoding="utf-8") as log:
         return run_child(
-            lane,
-            job_id,
-            [*child_cmd(lane.runner_cmd), str(jd)],
+            work_kind,
+            task_id,
+            [*child_cmd(work_kind.runner_cmd), str(jd)],
             cwd=jd,
             env=env,
             log=log,
-            pidfile=lane.run_dir / "drafting-child.pid",
+            pidfile=work_kind.run_dir / "drafting-child.pid",
             preexec=None,
         )
 
 
-def run(lane: Any, job_id: str) -> str:
-    """One setup job to a recorded state. Returns the state, or ``deferred``."""
+def run(work_kind: Any, task_id: str) -> str:
+    """One setup task to a recorded state. Returns the state, or ``deferred``."""
     from .broker_client import BrokerError
 
     try:
-        jd = _write_job(lane, job_id)
-        lane.broker.record(job_id, "running", {})
+        jd = _write_task(work_kind, task_id)
+        work_kind.broker.record(task_id, "running", {})
     except BrokerError as exc:
-        logger.warning("broker not ready for library setup %s, deferring: %s", job_id, exc)
+        logger.warning("broker not ready for library setup %s, deferring: %s", task_id, exc)
         return "deferred"
-    code, out = _child(lane, job_id, jd)
-    lane.tasks_run += 1
+    code, out = _child(work_kind, task_id, jd)
+    work_kind.tasks_run += 1
     outcomes = verdict_mod.read(jd, out)
     v = outcomes[0] if outcomes and isinstance(outcomes[0], dict) else None
     if v is not None and v.get("outcome") == "filed":
-        state, fields = library_setup_handoff.hand_over(lane, job_id, jd, v)
+        state, fields = library_setup_handoff.hand_over(work_kind, task_id, jd, v)
     elif v is None or str(v.get("outcome")) not in STATES:
         state, fields = "failed", {"cents": 0, "reason": f"no_verdict: the runner exited {code} without a verdict"}
     else:
         state, fields = STATES[str(v["outcome"])], fields_of(v)
     try:
-        lane.broker.record(job_id, state, fields)
+        work_kind.broker.record(task_id, state, fields)
     except BrokerError as exc:
-        logger.error("could not record %s for library setup %s: %s", state, job_id, exc)
-    lane._write_state(job_id, state=state, finished_at=lane.clock(), reason=fields.get("reason"))
+        logger.error("could not record %s for library setup %s: %s", state, task_id, exc)
+    work_kind._write_state(task_id, state=state, finished_at=work_kind.clock(), reason=fields.get("reason"))
     if state in ("held", "failed"):
-        task_notes.tell(lane, job_id, why=f"the library setup job ended {state}")
+        task_notes.tell(work_kind, task_id, why=f"the library setup task ended {state}")
     elif state == "delivered":
-        lane._write_state(
-            job_id, wake={"pending": True, "attempts": 0, "task": compose_wake(job_id, envelope(lane, job_id))}
+        work_kind._write_state(
+            task_id, wake={"pending": True, "attempts": 0, "task": compose_wake(task_id, envelope(work_kind, task_id))}
         )
     return state
 

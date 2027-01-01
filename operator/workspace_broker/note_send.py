@@ -2,7 +2,7 @@
 recorded words, once, with no model and no wake.
 
 WHY (2026-12-09). A note was recorded by a root command and then sent by a
-model turn the note lane woke (both removed 2026-12-12). Two faults
+model turn the note kind woke (both removed 2026-12-12). Two faults
 followed from that shape. On a seat whose ``fixed_wording`` switch is
 ``observe`` (A&P), the send records a model's other words as
 ``wording_differs`` and sends them: a model could change an approved note.
@@ -24,7 +24,7 @@ repeat waits behind the first call and reads what that call settled.
    also for a row recorded earlier and never sent (critique fix 4).
 3. A new row only: the documents cited as filed must be recorded as filed in
    this thread (``note_filed``; the dry run asks it too, ``filed_wait``), and a
-   reply in the thread of a drafting job SMD stopped must wait until its hand
+   reply in the thread of a drafting task SMD stopped must wait until its hand
    filing is recorded
    (``note_hand_filing``; a check it cannot make refuses). Then one row, with
    the caller's ``origin`` and the confirmed digest, and one
@@ -66,9 +66,9 @@ from .note_ledger import NEW_MESSAGE_REF_PREFIX, NoteExists, text_digest
 from .recipient_policy import normalize_address, sender_key
 
 VERBS: tuple[str, ...] = ("note_send",)
-KIND = "note_job"
+KIND = "note_task"
 WHY_MAX = 300
-#: Who asked for the note: the work runner's question
+#: Who asked for the note: the workspace's question
 #: (``workrunner:<seat job>:<wait id>:<code>``). A hand note names none.
 ORIGIN = re.compile(r"^workrunner:[A-Za-z0-9._-]{1,80}:[A-Za-z0-9._-]{1,80}:[A-Za-z0-9._-]{1,80}$")
 
@@ -115,7 +115,7 @@ def _settled(broker: BrokerContext, row: dict[str, Any]) -> tuple[str, bool | No
 
 
 def _answer(outcome: str, row: dict[str, Any] | None, *, why: str = "", **extra: Any) -> dict[str, Any]:
-    out: dict[str, Any] = {"ok": True, "outcome": outcome, "job_id": str((row or {}).get("id") or "")}
+    out: dict[str, Any] = {"ok": True, "outcome": outcome, "task_id": str((row or {}).get("id") or "")}
     if row:
         out.update({"requester": row["requester"], "origin": row.get("origin")})
     if why:
@@ -124,12 +124,10 @@ def _answer(outcome: str, row: dict[str, Any] | None, *, why: str = "", **extra:
 
 
 def _from_outcome(row: dict[str, Any], settled: tuple[str, bool | None], fresh: bool) -> dict[str, Any]:
-    outcome, located = settled
-    if outcome == "sent":
-        return _answer("sent" if fresh else "already_sent", row, located=located)
-    # ``unknown``, or a claim never settled (the broker stopped mid-POST): the
-    # reply may have gone, so a person decides; never a second send.
-    return _answer("unknown", row, why="a send was attempted and its outcome is not known; it is never resent")
+    said = bound_replies.asked_again(settled[0])
+    if said == "already_sent":
+        return _answer("sent" if fresh else said, row, located=settled[1])
+    return _answer(said, row, why="a send was attempted and its outcome is not known; it is never resent")
 
 
 def _unfiled(broker: BrokerContext, p: dict[str, Any]) -> tuple[str, str] | None:
@@ -191,7 +189,7 @@ def _send(broker: BrokerContext, row: dict[str, Any], pid: int, uid: int | None)
     words = delivered_matter.stored(row)
     payload = {"comment": words, "html": plain_html(words)}
     request = {
-        "binding": {"kind": KIND, "job_id": row["id"]},
+        "binding": {"kind": KIND, "task_id": row["id"]},
         "payload": payload,
         "audit_extra": {"sent_by": "note_send"},
     }
@@ -277,7 +275,7 @@ def for_send(broker: BrokerContext, p: dict[str, Any]) -> dict[str, Any]:
     row = note_verbs.ledger(broker).find_row(p["request_ref"], p["text"], note_verbs._ledger_subject(p))
     settled = _settled(broker, row) if row else None
     out: dict[str, Any] = {
-        "job_id": (row or {}).get("id") or "",
+        "task_id": (row or {}).get("id") or "",
         "sent": settled[0] if settled else None,
         "hand_filing": None,
         "filed_wait": None,
@@ -292,7 +290,7 @@ def for_send(broker: BrokerContext, p: dict[str, Any]) -> dict[str, Any]:
         except note_hand_filing.Unreadable as exc:
             out["hand_filing"] = {"unreadable": note_hand_filing.unreadable(str(exc))}
         else:
-            out["hand_filing"] = None if task is None else {"job_id": task, "why": note_hand_filing.refusal(task)}
+            out["hand_filing"] = None if task is None else {"task_id": task, "why": note_hand_filing.refusal(task)}
     return out
 
 

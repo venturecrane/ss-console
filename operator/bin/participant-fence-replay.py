@@ -3,16 +3,16 @@
 
 WHY (2026-10-07 plan, section 6). Before the fence ships, every send the seat
 made in the last N days is run through the exact decision code that will
-enforce it (``workspace_broker/participant_fence.py``), with the anchor and lane
-the NEW overlay would pass, and every would-be refusal is listed by job. Each
+enforce it (``workspace_broker/participant_fence.py``), with the anchor and kind of work
+the NEW overlay would pass, and every would-be refusal is listed by task. Each
 one must be the incident class (a firm person who was not on the request) or be
 fixed in the same change. A refusal nobody looked at before merge is a client
 who stops hearing from the Operator after the reprovision.
 
 WHAT IT READS, and nothing else:
-  * the audit ledger (``CONFIRM_SEND_*``, the job event rows, ``INBOUND_RECEIVED``,
-    ``REPLY_SENT``) and the job / pending-rule tables, opened ``mode=ro``;
-  * customer.yaml (the authored people and lanes);
+  * the audit ledger (``CONFIRM_SEND_*``, the task event rows, ``INBOUND_RECEIVED``,
+    ``REPLY_SENT``) and the task / pending-rule tables, opened ``mode=ro``;
+  * customer.yaml (the authored people and kinds of work);
   * the mailbox, through GETs on the READ credential only: the anchor emails'
     participants, and each sent message's actual To/Cc/Bcc.
 It never POSTs, never writes a file, and prints no subject or body: firm staff
@@ -22,11 +22,11 @@ outside recipient is printed as ``outside``.
 HOW THE ANCHOR IS RECONSTRUCTED (what the new overlay would have passed):
   * a reply answers its own email, and a bound reply its verified one: allowed
     without a lookup, exactly as the broker decides it;
-  * a routine's code-rendered send (``skill_name`` on the row) rides its lane:
+  * a routine's code-rendered send (``skill_name`` on the row) rides its kind of work:
     ``skill:<name>`` when the skill authors ``settings.recipient``, else
     ``escalation``;
-  * a send in a job's completion wake (a job event row just before the
-    session's first row) anchors on that job;
+  * a send in a task's completion wake (a task event row just before the
+    session's first row) anchors on that task;
   * a ``[rule ...]`` request to the administrators is a letter the Operator no
     longer writes, so it is counted as ``retired`` and not judged; a rule's
     outcome letter anchors on its row (whose origin an old row lacks);
@@ -66,17 +66,17 @@ REPLY_VERBS = frozenset({"msgraph_reply", "agentmail_reply", "msgraph_reply_boun
 #: A task's entry under its older name (JOB) or today's (TASK). This file runs alone on a seat, so it
 #: cannot import the rule (``work_kinds.current_action``).
 _TASK_EVENT = re.compile(r"^(DEMAND|MEDCHRON|DRAFTING)_(?:JOB|TASK)_[A-Z_]+$")
-_TASK_KIND = {"DEMAND": "demand_job", "MEDCHRON": "medchron_job", "DRAFTING": "drafting_job"}
+_TASK_KIND = {"DEMAND": "demand_task", "MEDCHRON": "medchron_task", "DRAFTING": "drafting_task"}
 #: Each kind's table by the name a renamed seat gives it, then the older one. Where a seat has both, one is a view
 #: of the other, so the first found holds every row.
 TASK_TABLE = {
-    "demand_job": ("demand_tasks", "demand_jobs"),
-    "medchron_job": ("medchron_tasks", "medchron_jobs"),
-    "drafting_job": ("drafting_tasks", "drafting_jobs"),
+    "demand_task": ("demand_tasks", "demand_jobs"),
+    "medchron_task": ("medchron_tasks", "medchron_jobs"),
+    "drafting_task": ("drafting_tasks", "drafting_jobs"),
 }
-#: A task's id in its entry, by the known key, then the one a renamed seat writes: Hermes' own ``task_id`` is on no
+#: A task's id in its entry, by today's key, then the one before: Hermes' own ``task_id`` is on no
 #: entry of these names. ``bin/lib/seat_names.py`` has the pair; a test holds this to it.
-TASK_ID_KEYS = ("job_id", "task_id")
+TASK_ID_KEYS = ("task_id", "job_id")
 _RULE_TAG = re.compile(r"\[rule ([0-9a-f]{6,32})\]")
 _OPS_TAG = re.compile(r"\[ops ([0-9a-f]{6,32})\]")
 _WAKE_WINDOW = timedelta(seconds=180)
@@ -144,7 +144,7 @@ class Ledger:
     session_start: dict[str, datetime]
     task_events: list[tuple[datetime, str, str]]
     inbound: list[tuple[datetime, str]]
-    jobs: dict[tuple[str, str], dict[str, Any]]
+    tasks: dict[tuple[str, str], dict[str, Any]]
     rules: dict[str, dict[str, Any]]
     tokens: set[str] = field(default_factory=set)
 
@@ -212,7 +212,7 @@ def read_ledger(conn: sqlite3.Connection, since: str) -> Ledger:
             events.append((when, _TASK_KIND[at.split("_", 1)[0]], task))
         elif at == "INBOUND_RECEIVED" and isinstance(meta.get("vendor_message_id"), str):
             inbound.append((when, meta["vendor_message_id"]))
-    jobs = {(kind, str(r["id"])): dict(r) for kind, names in TASK_TABLE.items() for r in _task_rows(conn, names)}
+    tasks = {(kind, str(r["id"])): dict(r) for kind, names in TASK_TABLE.items() for r in _task_rows(conn, names)}
     # The proposal rows the sweep has since deleted live on in their own audit
     # rows (who asked, by id); the table's row wins where it still exists.
     proposed = _table(
@@ -225,7 +225,7 @@ def read_ledger(conn: sqlite3.Connection, since: str) -> Ledger:
         if isinstance(m.get("proposal_id"), str)
     }
     rules.update({str(r["proposal_id"]): dict(r) for r in _table(conn, "SELECT * FROM pending_rules")})
-    return Ledger(sends, starts, events, inbound, jobs, rules, tokens)
+    return Ledger(sends, starts, events, inbound, tasks, rules, tokens)
 
 
 def routine_lane(fence: ModuleType, facts: Any, skill: str) -> str:
@@ -245,7 +245,7 @@ RETIRED = "rule_request(retired)"
 def derive(
     fence: ModuleType, facts: Any, ledger: Ledger, send: Send, subject: str, channel_kind: str
 ) -> tuple[str, dict[str, str] | None, str | None]:
-    """(path, anchor, lane) the new overlay would pass for this send."""
+    """(path, anchor, kind of work) the new overlay would pass for this send."""
     if send.verb in REPLY_VERBS:
         return ("bound_reply" if send.verb.endswith("_bound") else "reply"), None, None
     if send.skill:
@@ -265,7 +265,7 @@ def derive(
         if wake is not None:
             # The fence hears a task's kind and id by either name (``parse_anchor``); one uploaded from an older tree
             # hears this one.
-            return f"task_wake:{wake[0]}", {"kind": wake[0], "job_id": wake[1]}, None
+            return f"task_wake:{wake[0]}", {"kind": wake[0], "task_id": wake[1]}, None
         email = _latest_before(ledger.inbound, start, _INBOUND_WINDOW)
         if email is not None:
             key = "graph_message_id" if channel_kind == "graph_message" else "message_id"
@@ -312,16 +312,16 @@ def resolver(fence: ModuleType, mail: Mail, ledger: Ledger, channel_kind: str) -
             if home.sender != requester:
                 raise unverifiable("the rule's origin was sent by someone else")
             return home
-        row = ledger.jobs.get((anchor.kind, anchor.ident)) or {}
+        row = ledger.tasks.get((anchor.kind, anchor.ident)) or {}
         ref, requester = str(row.get("request_ref") or ""), str(row.get("requester") or "").strip().lower()
         if not ref or "@" not in requester:
-            raise unverifiable("the job records no request email or no requester address")
+            raise unverifiable("the task records no request email or no requester address")
         graph_id = mail.find_by_imid(ref) if "@" in ref else ref
         if not graph_id:
-            raise unverifiable("the job's request email is not in the mailbox")
+            raise unverifiable("the task's request email is not in the mailbox")
         home = message(channel_kind, graph_id)
         if home.sender != requester:
-            raise unverifiable("the request email was not sent by the job's requester")
+            raise unverifiable("the request email was not sent by the task's requester")
         return home
 
     return resolve

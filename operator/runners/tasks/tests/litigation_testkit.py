@@ -1,4 +1,4 @@
-"""Synthetic fixtures for the litigation job: a firm-inputs dir in
+"""Synthetic fixtures for the litigation task: a firm-inputs dir in
 ``litigation-firm.yaml``'s schema, an envelope, a seat that lists matters and
 staff, and a scripted model that answers the three reads with tool calls.
 
@@ -18,7 +18,7 @@ import yaml
 from tasks.litigation import vocab
 from jobs_testkit import FakeSeat, doc_row, make_pdf
 
-JOB = "01KTJ0BX0000000000000000AA"
+TASK = "01KTJ0BX0000000000000000AA"
 LIBRARY = "99999999-9999-4999-8999-999999999999"
 M1 = "11111111-1111-4111-8111-111111111111"
 M2 = "22222222-2222-4222-8222-222222222222"
@@ -67,10 +67,10 @@ def make_inputs(root: Path, **over: Any) -> Path:
     return root
 
 
-def envelope(job_id: str = JOB, **over: Any) -> dict[str, Any]:
+def envelope(task_id: str = TASK, **over: Any) -> dict[str, Any]:
     env = {
         "kind": "litigation",
-        "job_id": job_id,
+        "task_id": task_id,
         "trigger": "request",
         "requester": "admin@firm.example",
         "message_ref": "<req-1@firm.example>",
@@ -84,11 +84,17 @@ def envelope(job_id: str = JOB, **over: Any) -> dict[str, Any]:
     return env
 
 
-def make_job(task_dir: Path, cents: int = 0, **over: Any) -> Path:
+def make_task(task_dir: Path, cents: int = 0, **over: Any) -> Path:
     task_dir.mkdir(parents=True, exist_ok=True)
     doc = {**envelope(**over), "slug": "example", "month_cents_used": cents}
     (task_dir / "job.json").write_text(json.dumps(doc), encoding="utf-8")
     return task_dir
+
+
+def make_job(at: Path, **named: str) -> Path:
+    """``make_task`` as the reader's frozen harness (``reader_lanes.py``, pinned by its hash) asks for it."""
+    (task_id,) = named.values()
+    return make_task(at, task_id=task_id)
 
 
 COMPLAINT = "SUPERIOR COURT OF EXAMPLETOWN\nGAMMA EXAMPLE v. DELTA EXAMPLE\nCase No. CV-0001\nCOMPLAINT FOR DAMAGES\nFILED 03/02/2026"

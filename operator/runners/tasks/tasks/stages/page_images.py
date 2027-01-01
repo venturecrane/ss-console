@@ -1,7 +1,7 @@
 """Page pictures for a model, rendered one page at a time: the one home every
 stage that sends a page's image to a model draws its pictures from.
 
-WHY (2026-12-09). The firm's demand job was killed at 4:39 PM MST by its
+WHY (2026-12-09). The firm's demand task was killed at 4:39 PM MST by its
 3 GB memory cap (the kernel's out-of-memory kill in the demand cgroup) while
 it transcribed a pooled scan. ``demand/transcribe`` rendered EVERY queued page
 to a base64 PNG before the first page was read and held the whole list until
@@ -11,7 +11,7 @@ way (its byte budget split the submissions, it bounded nothing held), and
 ``billing`` rendered a whole document, and in batch mode the whole billing
 set, before the first call. Memory grew with the file, and the cap is shared:
 the demand cgroup also holds the drafting, litigation and negotiation
-lanes (``work_kind_memory.WORK_KIND_ENVS``).
+kinds of work (``work_kind_memory.WORK_KIND_ENVS``).
 
 Three pieces, each bounded by a count or a byte budget, never by a file:
 

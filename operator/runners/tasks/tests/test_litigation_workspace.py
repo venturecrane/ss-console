@@ -1,7 +1,7 @@
-"""The litigation job on the firm's workspace, the seat's side (tasks/litigation/workspace_task.py): the take of a
-job waiting under its lane-hold note, its release, the read-only inputs (the job file the seat's route would
-write, the firm's settings, the allowance, the lane's state on request), the allowance's hold, and the delivery,
-which hands the workspace's verdict to the lane's own report and records only the workspace's own take.
+"""The litigation task on the firm's workspace, the seat's side (tasks/litigation/workspace_task.py): the take of a
+task waiting under its kind-hold note, its release, the read-only inputs (the task file the seat's route would
+write, the firm's settings, the allowance, the kind's state on request), the allowance's hold, and the delivery,
+which hands the workspace's verdict to the kind's own report and records only the workspace's own take.
 
 Driven against the REAL broker (the litigation verbs and ledger, its release edge and audit rows). Every name,
 id and address here is invented."""
@@ -18,7 +18,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 
-from workspace_broker import handover
+from workspace_broker import handed
 from workspace_broker.audit_ledger import LedgerWriter
 from workspace_broker.litigation_ledger import LitigationLedger
 from workspace_broker.litigation_verbs import LitigationVerbs
@@ -94,17 +94,17 @@ def seat(tmp_path):
 
 def _record(broker, jid: str, state: str, fields: dict) -> None:
     broker.handle(
-        {"action": "litigation_task_record", "job_id": jid, "state": state, "fields": fields}, peer_pid=1, peer_uid=0
+        {"action": "litigation_task_record", "task_id": jid, "state": state, "fields": fields}, peer_pid=1, peer_uid=0
     )
 
 
 def _waiting(seat, n: int = 1) -> str:
-    """A list submitted as the gateway submits one and noted by the lane gate (its route closed); ``n`` makes
+    """A list submitted as the gateway submits one and noted by the kind gate (its route closed); ``n`` makes
     each request its own email."""
     broker, _work_kind, _db = seat
     out = lv.submit(broker, message_ref=f"<req-{n}@mail.firm.example>")
-    assert out.get("ok") is not False and out.get("job_id"), out
-    jid = out["job_id"]
+    assert out.get("ok") is not False and out.get("task_id"), out
+    jid = out["task_id"]
     _record(broker, jid, "queued", {"reason": f"{HOLD_PREFIX}{KEY}"})
     return jid
 
@@ -129,7 +129,7 @@ def test_a_waiting_list_is_taken_noted_released_and_taken_again(seat) -> None:
     wj.take(work_kind, jid, by="workrunner")
     row = broker.litigation._db.read(jid)
     assert row["state"] == "running" and row["reason"] == f"workrunner: taken by the firm's workspace ({KEY})"
-    assert (work_kind.queue / f"{jid}.json").is_file()  # the envelope still read where the waiting job's was
+    assert (work_kind.queue / f"{jid}.json").is_file()  # the envelope still read where the waiting task's was
     wj.progress(work_kind, jid, by="workrunner", marker="running_2")
     wj.release(work_kind, jid, by="workrunner")
     assert broker.litigation._db.read(jid)["state"] == "queued"
@@ -192,7 +192,7 @@ def test_a_list_the_old_route_runs_is_never_taken_read_or_delivered_by_the_works
     jid = _waiting(seat)
     jd = work_kind.task_dir(jid)
     jd.mkdir(parents=True)
-    (work_kind.queue / f"{jid}.json").replace(jd / "envelope.json")  # the old lane's claim
+    (work_kind.queue / f"{jid}.json").replace(jd / "envelope.json")  # the old kind's claim
     _record(broker, jid, "running", {})
     (jd / "daemon.json").write_text(json.dumps({"claimed": True, "state": "running", "attempts": 1}))
     with pytest.raises(Refused):
@@ -212,14 +212,16 @@ def test_a_verdict_with_no_ending_is_refused(seat, tmp_path) -> None:
         wj.deliver(work_kind, jid, _verdict(tmp_path, verdict="maybe"), by="workrunner")
 
 
-def _held_by(how: str, lane, jid: str, tmp_path: Path, monkeypatch) -> None:
+def _held_by(how: str, work_kind, jid: str, tmp_path: Path, monkeypatch) -> None:
     """The two ways a list the workspace took ends held: its allowance, or a held verdict (its gates)."""
     if how == "allowance":
-        monkeypatch.setattr(type(lane), "_allowance_reason", lambda self, j: "list_allowance: 2 of the 2 status lists")
-        assert wj.allowance(lane, jid, by="workrunner")["held"] == "held"
+        monkeypatch.setattr(
+            type(work_kind), "_allowance_reason", lambda self, j: "list_allowance: 2 of the 2 status lists"
+        )
+        assert wj.allowance(work_kind, jid, by="workrunner")["held"] == "held"
     else:
         v = _verdict(tmp_path, verdict="held", stage="gates", cents=90, reason="gates_held: an invented rule")
-        assert wj.deliver(lane, jid, v, by="workrunner")["state"] == "held"
+        assert wj.deliver(work_kind, jid, v, by="workrunner")["state"] == "held"
 
 
 @pytest.mark.parametrize("how", ["allowance", "gates"])
@@ -227,7 +229,7 @@ def test_a_list_held_after_the_take_leaves_no_queue_copy_and_the_seat_never_runs
     seat, tmp_path, monkeypatch, how
 ) -> None:
     """2026-12-13: the take's queue copy outlived a hold; the seat's own route then claimed the held list
-    (every lane proven here, the conftest default), so a proven lane would run and file it a second time."""
+    (every kind proven here, the conftest default), so a proven kind would run and file it a second time."""
     broker, work_kind, _db = seat
     jid = _waiting(seat)
     wj.take(work_kind, jid, by="workrunner")
@@ -258,11 +260,11 @@ def test_a_held_list_whose_queue_copy_survived_is_set_aside_by_the_claim(seat, t
 
 
 def _handed(seat, monkeypatch, n: int = 1) -> tuple[str, dict]:
-    """A list request handed to the workspace: the id its hand-over row keeps the list under, and the envelope."""
+    """A list request handed to the workspace: the id its handed row keeps the list under, and the envelope."""
     broker, _work_kind, db = seat
     broker.audit_db_path = db
     with monkeypatch.context() as m:
-        m.setattr(handover, "switched_on", lambda: frozenset({handover.REQUEST}))
+        m.setattr(handed, "switched_on", lambda: frozenset({handed.REQUEST}))
         out = lv.submit(broker, message_ref=f"<handed-{n}@mail.firm.example>")
     assert out.get("handed_to_workspace") is True, out
     conn = sqlite3.connect(db)
@@ -278,19 +280,19 @@ def test_a_handed_requests_build_notes_its_cost_with_no_take_and_reads_its_input
     broker, work_kind, db = seat
     owed, block = _handed(seat, monkeypatch)
     before = _types(db)
-    with pytest.raises(Refused, match="there is no litigation job"):
+    with pytest.raises(Refused, match="there is no litigation task"):
         wj.inputs(work_kind, owed, by="workrunner", dry=True, envelope=block)  # no build begun yet
     with pytest.raises(Refused):
         wj.progress(work_kind, owed, by="someone", marker="build")
     wj.progress(work_kind, owed, by="workrunner", marker="build")
     got = wj.inputs(work_kind, owed, by="workrunner", dry=True, envelope=block)
-    assert got["allowance"] is None and got["job"]["scope"] == block["scope"] and got["job"]["job_id"] == owed
+    assert got["allowance"] is None and got["job"]["scope"] == block["scope"] and got["job"]["task_id"] == owed
     counts = {"matters_total": 12, "matters_reread": 3, "flags_new": 1}
     wj.progress(work_kind, owed, by="workrunner", marker="built", cents=700, counts=counts)
     wj.progress(work_kind, owed, by="workrunner", marker="built", cents=400)  # a stale total never lowers it
     row = broker.litigation._db.read(owed)
     assert (row["state"], row["cents"], row["matters_total"], row["handed"]) == ("running", 700, 12, 1)
-    assert _types(db) == before  # no job audit row: the pickup and work-health never read it as a seat job
+    assert _types(db) == before  # no task audit row: the pickup and work-health never read it as a seat task
     assert lv.queued(work_kind.queue) == []
 
 
@@ -306,12 +308,12 @@ def test_counts_are_a_handed_requests_only(seat) -> None:
 
 @pytest.mark.parametrize("lifted", [False, True])
 def test_a_handed_list_past_the_allowance_stops_unless_its_envelope_lifts_limits(seat, monkeypatch, lifted) -> None:
-    """The lift is read from the envelope given, never from a job dir a handed list does not have."""
+    """The lift is read from the envelope given, never from a task dir a handed list does not have."""
     _broker, work_kind, _db = seat
     owed, block = _handed(seat, monkeypatch)
     wj.progress(work_kind, owed, by="workrunner", marker="build")
     spent = {"authored": True, "readable": True, "used": 40, "allowance": 40, "cycle": "this cycle"}
-    monkeypatch.setattr(work_kind.broker, "list_allowance", lambda _job: spent)
+    monkeypatch.setattr(work_kind.broker, "list_allowance", lambda _task: spent)
     env = {**block, **({"limits": "proceed"} if lifted else {})}
     why = wj.inputs(work_kind, owed, by="workrunner", dry=True, envelope=env)["allowance"]
     assert why is None if lifted else str(why).startswith("list_allowance: 40 of the 40")

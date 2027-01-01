@@ -1,6 +1,6 @@
 """Which seat this is, and the seat's customer.yaml as parsed YAML: one reader.
 
-Every process on a seat (the gateway, the broker, the job runner, each
+Every process on a seat (the gateway, the broker, the task runner, each
 connector, each skill's pre_run.py, the operator tools) used to read the seat
 slug from the environment and parse customer.yaml with its own copy of the same
 two lines. This module is the one home for both; each process carries a
@@ -55,7 +55,7 @@ SLUG_ALTERNATE = ("none", "first", "after")
 #:   empty   {}
 FILE_MISSING = ("raise", "none", "empty")
 
-#: The version of the settings-name table below. An image and a jobs bundle each
+#: The version of the settings-name table below. An image and a tasks bundle each
 #: declare it, so a release that cannot read the new words is told apart.
 SETTINGS_NAMES = 2
 #: (where, new word, old word): the contract's ``keys``. Embedded because no seat
@@ -276,7 +276,8 @@ def parse(source: Any) -> Any:
     ``yaml.safe_load`` returns or raises, its settings in the old words."""
     import yaml
 
-    doc = yaml.safe_load(source)
+    # The C loader where PyYAML has it: the same document, many times faster.
+    doc = yaml.load(source, Loader=getattr(yaml, "CSafeLoader", yaml.SafeLoader))
     seen = _Seen()
     out = _translate(doc, _RULES, "", seen)
     differ = [f"{both.new} and {both.old}" for both in seen.both if both.differs]

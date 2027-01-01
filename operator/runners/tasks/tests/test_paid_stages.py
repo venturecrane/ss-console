@@ -39,7 +39,7 @@ class Scripted:
         return self._reply(params)
 
 
-def _job(task_dir: Path) -> NS:
+def _task(task_dir: Path) -> NS:
     """The chronology envelope a stage reads (``StageRun.job``): the fields of
     the job.yaml the vision stage looks at, and its units."""
     body = yaml.safe_load((task_dir / "job.yaml").read_text(encoding="utf-8"))
@@ -54,11 +54,11 @@ def _job(task_dir: Path) -> NS:
 
 
 def _sr(task_dir: Path, firm_config_path: Path, data_root: Path, client, log: list[str] | None = None) -> StageRun:
-    task = _job(task_dir)
+    task = _task(task_dir)
     cfg = config_mod.load(str(firm_config_path))
     lines = log if log is not None else []
     return StageRun(
-        job=task,
+        task=task,
         cfg=cfg,
         unit=task.units[0],
         slug_dir=data_root / "example-matter",

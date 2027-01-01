@@ -209,7 +209,7 @@ def _from_image_row(w: World, **over: object) -> None:
 def test_a_later_forward_compatible_release_failing_on_a_moved_seat_halts_without_rollback() -> None:
     """ADR 0103: the seat is on epoch 2 and the release (built after the move) is
     forward-compatible; its rollback image is epoch 1, whose boot would make a
-    fresh empty /opt/data/medchron and run every lane on it.
+    fresh empty /opt/data/medchron and run every kind of work on it.
 
     FALSIFIER: drop the epoch rule from _rollback_refusal (keep only the flag)
     and a second deploy, to the epoch-1 image, appears and the state is rolled_back.
@@ -598,13 +598,13 @@ class _CliCtx:
         return RINGS
 
 
-def _cli_only(w: World, seat: str, *, dry_run: bool = False, **plan_kw) -> int:
+def _cli_only(w: World, seat: str, *, dry_run: bool = False, past_hold: bool = False, **plan_kw) -> int:
     import argparse
 
     from bin.lib.fleet import cli
 
     plan = ImagePlan(w.rel, "3" * 40, dry_run=dry_run, **plan_kw)
-    a = argparse.Namespace(dry_run=dry_run, only=seat, parallel=1)
+    a = argparse.Namespace(dry_run=dry_run, only=seat, parallel=1, past_hold=past_hold)
     return cli._run_waves(_CliCtx(w), a, w.rel, lambda s, r: w.roll.run(s, r, plan), "tester")  # type: ignore[arg-type]
 
 
@@ -630,6 +630,39 @@ def test_only_a_held_seat_exits_1() -> None:
     assert _cli_only(w, "ashton-price") == 1
     assert w.store.states()["ashton-price"] == "skipped_held"
     assert any("NOT on the release: it ended skipped_held" in m for m in w.logs)
+
+
+@pytest.mark.parametrize("seat", ["ashton-price", "ap-staging"])
+def test_a_named_release_goes_past_a_hold_that_still_stops_every_other_run(seat: str) -> None:
+    """2026-12-31: a hold lifted for one version let the scheduled run put a newer one on the client's seat."""
+    w = World()
+    w.store.hold(seat, "client at work", "captain")
+    assert _cli_only(w, seat, past_hold=True) == 0
+    assert w.store.states()[seat] == "done"
+    assert seat in w.store.holds()
+    newer = dict(w.rel, release_id="img-202612312359-aaaaaaaa")
+    w.store.releases[newer["release_id"]] = newer
+    before = len(deployed_images(w))
+    w.rel = newer
+    assert _cli_only(w, seat) == 1
+    assert len(deployed_images(w)) == before
+
+
+@pytest.mark.parametrize(
+    "argv",
+    [
+        ["latest", "--only", "ashton-price"],
+        ["--bundle", "latest", "--only", "ashton-price"],
+        ["img-202612312359-aaaaaaaa"],
+        ["latest", "--tick"],
+    ],
+)
+def test_past_a_hold_needs_one_seat_and_an_exact_version(argv: list[str]) -> None:
+    from bin.lib.fleet import cli
+
+    a = cli._parser().parse_args(["release", *argv, "--past-hold"])
+    with pytest.raises(Refusal, match="one exact version to one seat"):
+        cli.cmd_release(None, a)  # type: ignore[arg-type]
 
 
 def test_only_a_seat_that_ends_done_exits_0() -> None:
@@ -825,7 +858,7 @@ def test_every_seat_a_run_decided_is_named_for_the_spec_republish(tmp_path, monk
 #
 # On record twice: the marker was cleared in a `finally` before the rollback, and
 # the rollback deploy (and the deploy retry) restarted the seat with no gate, so a
-# job that started in the gap was killed by the rollback.
+# task that started in the gap was killed by the rollback.
 
 _IDLE = {"lanes": [], "children": [], "crons": [], "errors": []}
 _RUNNING = {"lanes": [], "children": [{"file": "child.pid", "pid": "77", "alive": True}], "crons": [], "errors": []}

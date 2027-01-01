@@ -72,10 +72,10 @@ def test_a_request_that_asked_for_nothing_is_no_work_of_the_thread(tmp_path, mon
     broker = SimpleNamespace(msgraph=object(), audit_db_path=tmp_path / "audit.db")
     conn = smd_owed._connect(str(broker.audit_db_path))
     with conn:
-        for why in ("handed_nothing_asked", "handover_nothing_asked", "handed_delivered", "handover_delivered", None):
+        for why in ("handover_nothing_asked", "handed_nothing_asked", "handover_delivered", "handed_delivered", None):
             row = {"id": str(why), "created_at": "2027-01-01T00:00:00Z", "kind": "drafting_request", "reason": "a_reason", "conversation_id": "thread",
                    "request_ref": f"<{why}@firm.example>", "envelope_json": "{}", "closed_why": why}  # fmt: skip
             conn.execute(f"INSERT INTO smd_owed ({','.join(row)}) VALUES ({','.join('?' * len(row))})", [*row.values()])  # noqa: S608 - the columns are named above
     conn.close()
     found = {row["id"] for row, _ours in rule_reach_said._thread(broker, "<ask@firm.example>")}
-    assert found == {"handed_delivered", "handover_delivered", "None"}
+    assert found == {"handover_delivered", "handed_delivered", "None"}

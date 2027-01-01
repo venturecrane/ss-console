@@ -61,20 +61,22 @@ class Task:
     """One taken task, and the one act that ends it, which can be stopped before or after any of its writes."""
 
     def __init__(self, seat, tmp_path, monkeypatch, name: str) -> None:
-        self.broker, self.lane, self.db = seat
+        self.broker, self.work_kind, self.db = seat
         self.tmp, self.mp = tmp_path, monkeypatch
         self.report, self.verdict = ENDINGS[name]
         self.told: list[str] = []
         monkeypatch.setattr(task_notes, "_send_reply", self._reply)
         monkeypatch.setattr(knowledge, "for_email", lambda work, person: f"- kept for {person}'s {work} emails")
         self.id = _waiting(seat)
-        wj.take(self.lane, self.id, by=BY)
-        env = self.lane.task_dir(self.id) / "envelope.json"
+        wj.take(self.work_kind, self.id, by=BY)
+        env = self.work_kind.task_dir(self.id) / "envelope.json"
         env.write_text(json.dumps({**json.loads(env.read_text()), "report": self.report}))
         with sqlite3.connect(self.db) as conn:
             conn.execute("UPDATE litigation_tasks SET report=? WHERE id=?", (self.report, self.id))
         if self.verdict is None:
-            monkeypatch.setattr(type(self.lane), "_allowance_reason", lambda *_a: "list_allowance: 2 of the 2 lists")
+            monkeypatch.setattr(
+                type(self.work_kind), "_allowance_reason", lambda *_a: "list_allowance: 2 of the 2 lists"
+            )
 
     def _reply(self, *_a) -> str:
         """The broker's fixed email, sent once whatever asks again."""
@@ -83,9 +85,9 @@ class Task:
 
     def end(self, verdict: dict | None = None) -> None:
         if self.verdict is None:
-            wj.allowance(self.lane, self.id, by=BY)
+            wj.allowance(self.work_kind, self.id, by=BY)
         else:
-            wj.deliver(self.lane, self.id, _verdict(self.tmp, **(verdict or self.verdict)), by=BY)
+            wj.deliver(self.work_kind, self.id, _verdict(self.tmp, **(verdict or self.verdict)), by=BY)
 
     @contextmanager
     def steps(self, stop_at: int | None = None):
@@ -107,8 +109,8 @@ class Task:
             return call
 
         with self.mp.context() as m:
-            m.setattr(self.lane.broker, "record", watched("record", self.lane.broker.record))
-            m.setattr(self.lane, "_write_state", watched("state", self.lane._write_state))
+            m.setattr(self.work_kind.broker, "record", watched("record", self.work_kind.broker.record))
+            m.setattr(self.work_kind, "_write_state", watched("state", self.work_kind._write_state))
             m.setattr(wj.verdict_mod, "write", watched("verdict", wj.verdict_mod.write))
             m.setattr(task_notes, "tell", watched("tell", task_notes.tell))
             m.setattr(smd_stop, "set_aside_queue_copy", watched("set aside", smd_stop.set_aside_queue_copy))
@@ -118,7 +120,7 @@ class Task:
         return self.broker.litigation._db.read(self.id)
 
     def state(self) -> dict:
-        return self.lane._daemon_state(self.id)
+        return self.work_kind._daemon_state(self.id)
 
     def result(self) -> dict:
         """What the ending left: the row, the state and the reply asked for, and the queue."""
@@ -129,7 +131,7 @@ class Task:
             "row": {k: row[k] for k in kept},
             "state": {k: st.get(k) for k in ("state", "reason", "finished_at", "wake")},
             "audit": len(ended),
-            "queued": (self.lane.queue / f"{self.id}.json").exists(),
+            "queued": (self.work_kind.queue / f"{self.id}.json").exists(),
         }
 
 
@@ -153,7 +155,7 @@ def test_an_ending_cut_anywhere_is_the_uncut_one_once(seat, tmp_path, monkeypatc
         with sqlite3.connect(seat[2]) as conn:  # one task at a time: each cut its own seat's worth of rows
             conn.executescript("DELETE FROM litigation_tasks; DROP TRIGGER IF EXISTS audit_log_no_delete;")
             conn.execute("DELETE FROM audit_log")
-        shutil.rmtree(seat[1].jobs)
+        shutil.rmtree(seat[1].tasks)
         task = Task(seat, tmp_path, monkeypatch, name)
         with task.steps(n) as seen, pytest.raises(Cut):
             task.end()
@@ -212,7 +214,7 @@ def test_the_seat_never_finishes_beside_the_act_that_ends_it_and_still_does_afte
     held = threading.Event(), threading.Event()
 
     def ending() -> None:
-        with task_lock.held(cut.lane.task_dir(cut.id)):
+        with task_lock.held(cut.work_kind.task_dir(cut.id)):
             held[0].set()
             held[1].wait(10)
 
@@ -220,23 +222,23 @@ def test_the_seat_never_finishes_beside_the_act_that_ends_it_and_still_does_afte
     other.start()
     assert held[0].wait(10)
     try:
-        assert cut.lane.claim_next() is None
+        assert cut.work_kind.claim_next() is None
         assert "wake" not in cut.state() and cut.result()["queued"] is False
     finally:
         held[1].set()
         other.join()
-    cut.lane.claim_next()
+    cut.work_kind.claim_next()
     assert cut.state()["wake"]["pending"] is True
 
 
 def test_nothing_is_finished_while_a_release_waits_or_once_smd_stopped_it(cut, monkeypatch) -> None:
     with monkeypatch.context() as m:
         m.setattr(quiesce, "active", lambda _d: True)
-        cut.lane.claim_next()
+        cut.work_kind.claim_next()
         assert "wake" not in cut.state()
     with monkeypatch.context() as m:
         m.setattr(smd_stop, "read", lambda _jd: {"by": "someone"})
-        workspace_take.finish_ended(cut.lane)
+        workspace_take.finish_ended(cut.work_kind)
         assert "wake" not in cut.state()
 
 
@@ -248,27 +250,27 @@ def test_a_running_task_is_left_to_the_workspace(seat, tmp_path, monkeypatch) ->
 
 
 def test_one_that_cannot_be_finished_now_keeps_no_other_waiting(cut, monkeypatch) -> None:
-    real = cut.lane.broker.status
+    real = cut.work_kind.broker.status
 
-    def status(job):
-        if job == "0-bad":
+    def status(task_id):
+        if task_id == "0-bad":
             raise ValueError("a row that does not read")
-        return real(job)
+        return real(task_id)
 
-    monkeypatch.setattr(cut.lane.broker, "status", status)
-    (cut.lane.jobs / "0-bad").mkdir()
-    (cut.lane.jobs / "0-bad" / "daemon.json").write_text(json.dumps({"state": workspace_take.STATE}))
-    cut.lane.claim_next()
+    monkeypatch.setattr(cut.work_kind.broker, "status", status)
+    (cut.work_kind.tasks / "0-bad").mkdir()
+    (cut.work_kind.tasks / "0-bad" / "daemon.json").write_text(json.dumps({"state": workspace_take.STATE}))
+    cut.work_kind.claim_next()
     assert cut.state()["wake"]["pending"] is True
 
 
 # ---- the bound: late, it is SMD's -----------------------------------------------
 
 
-def _aged(db, job: str, **ago) -> str:
+def _aged(db, task_id: str, **ago) -> str:
     at = (datetime.now(timezone.utc) - timedelta(**ago)).strftime("%Y-%m-%dT%H:%M:%SZ")
     with sqlite3.connect(db) as conn:
-        conn.execute("UPDATE litigation_tasks SET updated_at=? WHERE id=?", (at, job))
+        conn.execute("UPDATE litigation_tasks SET updated_at=? WHERE id=?", (at, task_id))
     return at
 
 
@@ -291,22 +293,22 @@ def pages(monkeypatch) -> list[dict]:
 def test_an_old_ending_asks_for_no_reply_and_smd_is_told_once(seat, tmp_path, monkeypatch, pages, name, by) -> None:
     task = Task(seat, tmp_path, monkeypatch, name)
     with pytest.raises(Cut), task.steps() as seen:
-        real = task.lane._write_state
+        real = task.work_kind._write_state
 
-        def killed(job, **fields):
+        def killed(task_id, **fields):
             if "finished_at" in fields:
                 raise Cut
-            return real(job, **fields)
+            return real(task_id, **fields)
 
-        monkeypatch.setattr(task.lane, "_write_state", killed)
+        monkeypatch.setattr(task.work_kind, "_write_state", killed)
         task.end()
     assert seen
-    monkeypatch.setattr(task.lane, "_write_state", real)
+    monkeypatch.setattr(task.work_kind, "_write_state", real)
     at, told = _aged(seat[2], task.id, days=21), len(task.told)
     if by == "the workspace's retry" and task.verdict is not None:
         task.end()
     for _ in range(3):
-        task.lane.claim_next()
+        task.work_kind.claim_next()
     st = task.state()
     assert (st["state"], st["reason"], st.get("wake")) == (task.row()["state"], workspace_take.LATE, None)
     assert st["finished_at"] and task.result()["queued"] is False and len(task.told) == told
@@ -319,7 +321,7 @@ def test_an_old_ending_asks_for_no_reply_and_smd_is_told_once(seat, tmp_path, mo
 
 def test_the_bound_is_one_day_from_the_rows_own_end(cut, pages) -> None:
     _aged(cut.db, cut.id, hours=23)
-    cut.lane.claim_next()
+    cut.work_kind.claim_next()
     assert cut.state()["wake"]["pending"] is True and pages == []
 
 
@@ -334,9 +336,9 @@ def test_it_stays_open_until_smd_could_be_told(cut, monkeypatch, pages) -> None:
 
     with monkeypatch.context() as m:
         m.setattr(watch, "_client", lambda _d: Away())
-        cut.lane.claim_next()
+        cut.work_kind.claim_next()
     assert cut.state()["state"] == workspace_take.STATE and "wake" not in cut.state()
-    cut.lane.claim_next()
+    cut.work_kind.claim_next()
     assert cut.state()["reason"] == workspace_take.LATE and len(pages) == 1
 
 
@@ -345,7 +347,7 @@ def test_finishing_a_task_leaves_the_time_its_row_ended(cut) -> None:
     with sqlite3.connect(cut.db) as conn:
         conn.execute("UPDATE litigation_tasks SET reason='workrunner: taken' WHERE id=?", (cut.id,))
     at = _aged(cut.db, cut.id, hours=5)
-    cut.lane.claim_next()
+    cut.work_kind.claim_next()
     assert cut.state()["wake"]["pending"] is True
     assert (cut.row()["updated_at"], cut.row()["reason"] or "") == (at, "")
 
@@ -354,18 +356,18 @@ def test_finishing_a_task_leaves_the_time_its_row_ended(cut) -> None:
 def test_an_ending_the_broker_refused_is_said_again_not_lost(seat, tmp_path, monkeypatch, name) -> None:
     task = Task(seat, tmp_path, monkeypatch, name)
     ended = "held" if name == "allowance" else "delivered"
-    real = task.lane.broker.record
+    real = task.work_kind.broker.record
 
-    def refused(job, state, fields):
+    def refused(task_id, state, fields):
         if state == ended:
             raise BrokerError("the broker is away")
-        return real(job, state, fields)
+        return real(task_id, state, fields)
 
     with monkeypatch.context() as m:
-        m.setattr(task.lane.broker, "record", refused)
+        m.setattr(task.work_kind.broker, "record", refused)
         with pytest.raises(BrokerError):
             task.end()
-        workspace_take.finish_ended(task.lane)
+        workspace_take.finish_ended(task.work_kind)
     assert task.state()["state"] == workspace_take.STATE and "wake" not in task.state()
     task.end()
     assert (task.row()["state"], task.state()["wake"]["pending"]) == (ended, True)
@@ -373,23 +375,23 @@ def test_an_ending_the_broker_refused_is_said_again_not_lost(seat, tmp_path, mon
 
 @pytest.mark.parametrize("bad", [b"{", b"[]", b"", b"null", b"\xff\xfe{", b'"delivered"'])
 def test_a_state_file_that_does_not_read_stops_no_other_task(cut, pages, bad) -> None:
-    folder = cut.lane.jobs / "00BAD"
+    folder = cut.work_kind.tasks / "00BAD"
     folder.mkdir()
     (folder / task_state.NAME).write_bytes(bad)
     for asked in ([], [cut.id]):
-        cut.lane.wipe_expired()
-        assert cut.lane._wakes_pending() == asked and cut.lane._in_progress() == []
-        cut.lane.claim_next()
+        cut.work_kind.wipe_expired()
+        assert cut.work_kind._wakes_pending() == asked and cut.work_kind._in_progress() == []
+        cut.work_kind.claim_next()
     assert cut.state()["wake"]["pending"] is True
     assert (folder / task_state.NAME).read_bytes() == bad  # left as it is, for a person
-    assert [p["job_id"] for p in pages] == ["00BAD"]
+    assert [p["task_id"] for p in pages] == ["00BAD"]
 
 
 def test_a_queued_task_whose_state_does_not_read_is_never_run(seat) -> None:
-    job = _waiting(seat)
-    seat[1].task_dir(job).mkdir(parents=True, exist_ok=True)
-    (seat[1].task_dir(job) / task_state.NAME).write_text("{")
-    assert seat[1].claim_next() is None and (seat[1].queue / f"{job}.json").exists()
+    task = _waiting(seat)
+    seat[1].task_dir(task).mkdir(parents=True, exist_ok=True)
+    (seat[1].task_dir(task) / task_state.NAME).write_text("{")
+    assert seat[1].claim_next() is None and (seat[1].queue / f"{task}.json").exists()
 
 
 def test_a_state_file_is_written_whole_or_not_at_all(cut, monkeypatch) -> None:
@@ -400,9 +402,9 @@ def test_a_state_file_is_written_whole_or_not_at_all(cut, monkeypatch) -> None:
 
     with monkeypatch.context() as m, pytest.raises(Cut):
         m.setattr(task_state.Path, "replace", dies)
-        cut.lane._write_state(cut.id, state="delivered")
+        cut.work_kind._write_state(cut.id, state="delivered")
     assert cut.state() == before
-    cut.lane._write_state(cut.id, probe=1)
+    cut.work_kind._write_state(cut.id, probe=1)
     assert cut.state() == {**before, "probe": 1}
 
 
@@ -411,8 +413,8 @@ def test_a_state_that_does_not_read_is_never_written_over(cut, monkeypatch, page
     """One failed read of a good file used to put a new one in its place: the take and the reply still owed were gone."""
     from tasks.proof import watch
 
-    cut.lane._write_state(cut.id, wake={"pending": True, "attempts": 0})
-    path = cut.lane.task_dir(cut.id) / task_state.NAME
+    cut.work_kind._write_state(cut.id, wake={"pending": True, "attempts": 0})
+    path = cut.work_kind.task_dir(cut.id) / task_state.NAME
     if fails == "the file":
         path.write_bytes(path.read_bytes()[:-9])
     before = path.read_bytes()
@@ -425,12 +427,12 @@ def test_a_state_that_does_not_read_is_never_written_over(cut, monkeypatch, page
             m.setattr(task_state.both_names, "read_json", away)
         for fields in ({"beat": 1}, {"state": "delivered", "wake": None}):
             with pytest.raises(task_state.Unreadable):
-                cut.lane._write_state(cut.id, **fields)
+                cut.work_kind._write_state(cut.id, **fields)
         for _ in range(2):  # the one page is the unread file's own, however often anything else would tell SMD
-            assert watch.alert(cut.lane, cut.id, "wake_lost", "anything") is False
+            assert watch.alert(cut.work_kind, cut.id, "wake_lost", "anything") is False
         assert path.read_bytes() == before and len(pages) == 1
     if fails == "the read":
-        cut.lane._write_state(cut.id, beat=1)
+        cut.work_kind._write_state(cut.id, beat=1)
         assert cut.state() == {**task_state.both_names.fields(json.loads(before)), "beat": 1}
 
 
@@ -441,22 +443,22 @@ def test_a_late_one_whose_reply_went_is_closed_with_no_page(
 ) -> None:
     """The reply went and the folder stayed open. A reply to an earlier state of the task is not this ending's."""
     task = Task(seat, tmp_path, monkeypatch, name)
-    real = task.lane.broker.record
+    real = task.work_kind.broker.record
 
-    def record(job, state, fields):
-        real(job, state, fields)
+    def record(task_id, state, fields):
+        real(task_id, state, fields)
         if state != "running":
             raise Cut
 
     with monkeypatch.context() as m, pytest.raises(Cut):
-        m.setattr(task.lane.broker, "record", record)
+        m.setattr(task.work_kind.broker, "record", record)
         task.end()
     _aged(seat[2], task.id, days=3)
     sent = datetime.now(timezone.utc) - timedelta(days=2 if reply == "after it ended" else 5)
     with sqlite3.connect(seat[2]) as conn:
         conn.execute("UPDATE litigation_tasks SET reply_sent_at=? WHERE id=?", (sent.isoformat(), task.id))
     for _ in range(2):
-        task.lane.claim_next()
+        task.work_kind.claim_next()
     st = task.state()
     assert (st["state"], st.get("wake"), task.result()["queued"]) == (task.row()["state"], None, False)
     assert st["finished_at"] and len(pages) == int(paged)
@@ -468,15 +470,15 @@ def test_a_late_one_whose_reply_went_is_closed_with_no_page(
 def _held_and_cut(seat, tmp_path, monkeypatch, name: str) -> Task:
     """A held task cut between its row and its state; from there, every telling of anyone is counted."""
     task = Task(seat, tmp_path, monkeypatch, name)
-    real = task.lane.broker.record
+    real = task.work_kind.broker.record
 
-    def record(job, state, fields):
-        real(job, state, fields)
+    def record(task_id, state, fields):
+        real(task_id, state, fields)
         if state == "held":
             raise Cut
 
     with monkeypatch.context() as m, pytest.raises(Cut):
-        m.setattr(task.lane.broker, "record", record)
+        m.setattr(task.work_kind.broker, "record", record)
         task.end()
     assert task.row()["state"] == "held" and task.state()["state"] == workspace_take.STATE
     monkeypatch.setattr(task_notes, "tell", lambda *_a, **_k: task.told.append("told"))
@@ -497,7 +499,7 @@ def test_a_held_task_closed_since_is_never_told_again(seat, tmp_path, monkeypatc
     if days:
         _aged(seat[2], task.id, days=days)
     for _ in range(3):
-        task.lane.claim_next()
+        task.work_kind.claim_next()
     st = task.state()
     assert (st["state"], st["reason"], st.get("wake")) == ("failed", workspace_take.CLOSED, None)
     assert st["finished_at"] and task.result()["queued"] is False
@@ -514,7 +516,7 @@ def test_a_task_the_workspace_could_not_finish_ends_the_same_cut_or_not(
     seat, tmp_path, monkeypatch, pages, code, cents, days
 ) -> None:
     def end(task: Task) -> None:
-        wj.end(task.lane, task.id, by=BY, code=code, cents=cents)
+        wj.end(task.work_kind, task.id, by=BY, code=code, cents=cents)
 
     task = Task(seat, tmp_path, monkeypatch, "status list")
     with task.steps() as points:
@@ -526,7 +528,7 @@ def test_a_task_the_workspace_could_not_finish_ends_the_same_cut_or_not(
         with sqlite3.connect(seat[2]) as conn:
             conn.executescript("DELETE FROM litigation_tasks; DROP TRIGGER IF EXISTS audit_log_no_delete;")
             conn.execute("DELETE FROM audit_log")
-        shutil.rmtree(seat[1].jobs)
+        shutil.rmtree(seat[1].tasks)
         task = Task(seat, tmp_path, monkeypatch, "status list")
         with task.steps(n), pytest.raises(Cut):
             end(task)
@@ -539,7 +541,7 @@ def test_a_task_the_workspace_could_not_finish_ends_the_same_cut_or_not(
         if days:
             _aged(seat[2], task.id, days=days)
         for _ in range(2):
-            task.lane.claim_next()
+            task.work_kind.claim_next()
         assert json.loads(json.dumps(task.result()).replace(task.id, "ID")) == want, points[n]
         assert task.told == [] and pages == []
     assert by_the_seat

@@ -135,7 +135,7 @@ workspace lists either yet.
   counted and is offered again after 30 minutes. It never counts toward
   `workrunner_no_progress`, it is not emailed at first, and only when the same
   marker has waited 3 hours is one email sent,
-  `[SMD Ops] Finisher waiting on SMD: <workspace> <kind> <ref> usage limit`.
+  `[SMD Ops] Coordinator waiting on SMD: <workspace> <kind> <ref> usage limit`.
 - **A restart.** The claim records the Machine's boot id. A running chronology
   claim from an earlier boot whose task has no `filed.json` or `delivered.json`
   in `~/workrunner/<task>/` is started again at once, same attempt, and never
@@ -285,12 +285,18 @@ revoked for the task program in `kind-proofs.yaml`.
   submission row was read and that carries the waiting-for-proof note
   `lane_unproven: negotiation-watch`, or that the workspace already holds.
 - **A slot.** Two readers, each alone, get every matter that has a new
-  document, one matter a call: the new documents, its other offer papers of the last 60 days, the emails
+  document, one matter a call: the new documents, its other offer papers of the last 60 days, the emails and short papers
   saved within an hour of a new one (one may be what sent it)
-  and its tabs as they stand. Before them, one call looks at the slot's other new emails (60 at most) and says
+  and its tabs as they stand. Before them, calls of twenty look at the slot's other new emails (300 at most) and say
   which move money between the two sides; the seat keeps those (`moves.json`) and gives them to the readers in the
-  next slot, as it does one asked about three times with no answer. The look is paid from what the readers leave. A
-  workspace that cannot make direct model calls looks at none, and they wait. Each returns the finished list of the matter's
+  next slot, as it does one asked about three times with no answer. The look is paid from what the readers leave, and
+  all of one day's looks cost $7 at most (`look_left_micros` in the seat's plan, `look-spend.json` on the seat): a call is made only when the most it could
+  cost still fits, so a day can stop up to about $3 short, and the emails not asked about wait.
+  After the new emails, the looks ask of the **earlier emails nobody ever looked at** of each matter being read (the
+  plan's `back`: 40 a matter, 100 a slot, inside the 300). One that moves money, and the short papers saved beside it, are read with its
+  matter in the same slot, as earlier papers; when what is left cannot pay for them, the matter waits for the next
+  slot (`later`). With the day's money spent none is asked about and the matter is read at once. A
+  workspace that cannot make direct model calls looks at none, and the new ones wait. Each reader returns the finished list of the matter's
   offers, demands and acceptances, quoting the words; the kind stages the lists,
   and the seat's writer (`enter_by_workspace`) holds every entry to the papers,
   needs both readers to give the identical entry (`tasks/negotiation/votes.py`,
@@ -324,6 +330,11 @@ revoked for the task program in `kind-proofs.yaml`.
   read again. It stays listed until the task is closed in
   `work-health-closed.yaml` or ages out. The hold itself is in the kind's
   `held.json`. Documents about another matter count once per matter and run.
+- **An event it missed earlier.** An offer or demand both readers agree on, that no
+  row of its tab holds and that rests only on papers saved before this run, is not
+  entered and the firm is told nothing. SMD hears of it once per matter, tab, side,
+  amount and day, in that same line, unless it already heard of that figure for any
+  reason; the hold's reason in `held.json` starts "no row of the tab holds it".
 - **A paper it could not read in full.** A new paper with a page or attachment
   that has no readable text, or that no try could read, is counted apart in that
   same line ("; 1 paper could not be read in full"), unless a row was entered from
@@ -336,15 +347,20 @@ revoked for the task program in `kind-proofs.yaml`.
   for the Document Deliverables System (`document_deliverables.plumbing.take --routine`), leaves
   `~/inbox/monitor-<stamp>-<task_id>.md` and ends its claim `done to_monitor`.
   The next `bin/ops-supervisor` look (every 5 minutes) starts a Coordinator, which
-  starts the watch's program (`document_deliverables.support.seat_job`), waits for it and
+  starts the watch's program (`document_deliverables.support.seat_task`), waits for it and
   asks the seat how the slot stands (`seat_negotiation state`). There is no
   Lead, Worker or Checker. A kind with no such entry runs under its claim, as
   the chronology and drafting kinds above do.
 - **How it ends.** The slot is over when the seat says `delivered` or `failed`,
-  and its record then says `closed:routine_done`. A failed slot is not made again: the
-  next one reads the same documents. If the program stops with the seat's row
-  still open, the Supervisor has it started again; after three starts SMD is
-  told once (`routine_unfinished`) and the record is closed.
+  and its record then says `closed:routine_done` or `closed:routine_failed`. A failed
+  slot is not made again: the next one reads the same documents, and the hourly
+  triage reports it from the seat's own row, with its reason. If the program stops
+  with the seat's row still open, the Supervisor has it started again; after three
+  starts SMD is told once (`routine_unfinished`) and the record is closed. A plan
+  read the seat's broker did not answer is asked again before the slot fails: by the
+  seat-restart wait no new try starts more than 330 seconds after the first, though a
+  long plan can run past that, and a read always gets three tries. One the broker
+  refused fails at once.
 - **An offer entered on the wrong matter.** SMD takes it back, one row at a time, as root on the seat:
   `fly ssh console -a hermes-<slug> --pty=false -C "env -i PATH=/usr/bin:/bin /opt/tasks/.venv/bin/python -m tasks.negotiation.take_back row --matter <matter id> --plaintiff <N> --row <1-10> --by <you> --dry-run"`.
   It prints the values that would go, the note, and the summary now and after.
@@ -395,7 +411,7 @@ revoked for the task program in `kind-proofs.yaml`.
   or a code outside the one registry, `records_contract/plan_refusals.py`,
   which is ours to fix).
 - **The hold-and-check.** Run
-  `python -m document_deliverables.support.seat_job --dry --negotiation --held --seat-app hermes-<slug> --repo <checkout> --out <dir>`.
+  `python -m document_deliverables.support.seat_task --dry --negotiation --held --seat-app hermes-<slug> --repo <checkout> --out <dir>`.
   It first reads the held set as ids alone (`plan_by_workspace --held
 --ids-only`: each held file, its matter and its counters, nothing fetched
   from Smokeball), then runs the real slot's code over the held documents in
@@ -409,7 +425,7 @@ revoked for the task program in `kind-proofs.yaml`.
   release that carries `--ids-only`; an older seat refuses it and the sitting
   says so.
 - **The capped rehearsal.** Run
-  `python -m document_deliverables.support.seat_job --dry --negotiation --files <id,id,...> --seat-app hermes-<slug> --repo <checkout> --out <dir>`
+  `python -m document_deliverables.support.seat_task --dry --negotiation --files <id,id,...> --seat-app hermes-<slug> --repo <checkout> --out <dir>`
   (at most twenty file ids). It needs no held set and no task home: the seat
   plans exactly those documents, and the kind runs on them through the real
   slot, on the stub worker by default (no paid call), the seat's writer
@@ -435,14 +451,14 @@ revoked for the task program in `kind-proofs.yaml`.
 
 A request the seat has no recipe for can be handed to the firm's workspace by itself.
 The seat opens a handed row
-(`workspace_broker/handover.py`) only for a stop on its allow-list whose reason the seat lists in
+(`workspace_broker/handed.py`) only for a stop on its allow-list whose reason the seat lists in
 `handed_reasons` in its `kind-proofs.yaml`. The tick offers each open row whose reason the workspace lists
 in `handover.reasons` in `operator/ops-machine/workspaces.json`, and none while the workspace runner is held
 (`workrunner.enabled_kinds` empty); the two lists must agree
 (`finisher/tests/test_workrunner_kinds_built.py`).
 
 - A task the workspace ran that ends held on a content failure of its kind is handed to it by one rule
-  (reason `job_stopped`, 2026-12-14, `document_deliverables/support/handover_stops.py`), which fails closed. The ending
+  (reason `job_stopped`, 2026-12-14, `document_deliverables/support/handed_stops.py`), which fails closed. The ending
   is parsed by its structure and its code read against the runner's own tables
   (`document_deliverables/runs/core/states.py`). Who finishes a stop is declared where the stop is defined: every
   `[stops.<code>]` in every `kind.toml` carries `owner = "workspace"` (a content or work failure of the kind)
@@ -454,7 +470,7 @@ in `handover.reasons` in `operator/ops-machine/workspaces.json`, and none while 
   unknown counts as filed), a seat reason no kind declares (`held_for_smd`, `held_for_smd_discarded`) and any
   code it cannot place stay SMD's. Adding a stop to a kind means choosing its owner and updating
   `stop_owners.py` (the test prints the tables). The seat judges the stop once more with the same function
-  (`workspace_broker/handover.py` `hands_over`), finds the request by the task's id
+  (`workspace_broker/handed.py` `hands_over`), finds the request by the task's id
   in its kind's ledger, and opens the row; the claim ends `done handed_over:<code>`, never mailed. Anything
   else, and a row that could not open, ends held and is mailed as before. A negotiation watch and a note are
   never handed to it. One request is handed once (a second held task finds its row open; one whose row
@@ -472,14 +488,14 @@ in `handover.reasons` in `operator/ops-machine/workspaces.json`, and none while 
   workspace's answer at send, so the firm never gets two.
 
 - The row carries its request email's Graph id and its thread's conversation id (ids only), filled by the
-  seat's sweep from the Operator's mailbox (`workspace_broker/handover_mail.py`). The workspace reads the
+  seat's sweep from the Operator's mailbox (`workspace_broker/handed_mail.py`). The workspace reads the
   request and the thread by those ids, up to its claim, into the task's home only. A later email in the
   same thread that has a row of its own, before the claim or after it, is never closed by this row's
   delivery: its row waits until the one ahead has ended, is then offered, and the Document Deliverables System reads the reply
   before it and ends it by its own delivery, or as already answered, naming the reply that answered it. A row
   whose thread is not resolved yet is not offered.
 - The claim's kind is `as_asked`, the general kind (`operator/packs/general/kinds/as_asked`), carried by
-  `document_deliverables/support/handover_job.py` under the kind's own wall (`[limits] wall_s`, one hour). It waits
+  `document_deliverables/support/handed_task.py` under the kind's own wall (`[limits] wall_s`, one hour). It waits
   while another live handed request is on the same matter or thread (the candidate line's keys, hashes of the
   row's matter number and conversation id), while any recipe document task is live (its claim knows no
   matter, so both could file on one), and while any claim of the `documents` group of `ops-coordinator-take`
@@ -524,8 +540,8 @@ cd ~/dev/ss-console/operator && PYTHONPATH=$PWD:$PWD/runners/tasks runners/tasks
   nothing to read (`NOT CHECKED`): look at those yourself. Nothing is saved unless it is the very file the check passed.
   It makes the same paid read of the facts as the older command below.
 - Where the request asks for a chronology and the result brings none from the measured run, the result is refused
-  (`chronology_not_measured`) unless `left` says what was not made. The same bytes twice for one matter are refused
-  (`same_document_twice`).
+  (`chronology_not_measured`) unless `left` says what was not made. The same bytes twice for one folder of a
+  matter are refused (`same_document_twice`); the same paper for several folders is saved to each.
 - `save` with no result goes on with a save that was cut short (`save_begun_go_on_without_a_result`,
   `seat_error_...`, `reply_failed`): it sends nothing twice, checks nothing and makes no paid read. A save the system
   itself began was never checked here, and is said to be `NOT CHECKED`. Before anything was saved it refuses
@@ -553,8 +569,8 @@ tasks are refused there before anything is held (`request_holds_tasks_use_hand_f
 that person's own session, and where the text says the lead is resumed or the Supervisor tries again, the person reads
 what was printed and runs the command again: no program does it.
 
-The result is staged before anything is filed (`document_deliverables/support/handover_staged.py`):
-`handover_from_worker` runs code's check on the lead's result first (`result_check.py`, writing
+The result is staged before anything is filed (`document_deliverables/support/handed_staged.py`):
+`handed_from_worker` runs code's check on the lead's result first (`result_check.py`, writing
 `~/workrunner/<row id>/check.json`), then holds each filing as a dry sitting holds it and captures the row's
 delivery, which sends the Operator's one reply, without calling it. Each held filing is kept on disk as it is
 held (`staged/held.json`, under an id stable for that document), so a stage cut short and run again keeps every
@@ -614,7 +630,7 @@ recorded as asking is refused by every later check of it, read or not, and once 
 asking only a reply with a clean read of its exact text goes out: one that cannot be read is `reply_not_reread`
 (`fixable: false`, SMD's). Each refusal for asking is a send-back of the row, whatever the text; after 2, the next
 is `reply_asks_bound` (`fixable: false`): the
-monitor takes the row to SMD (`to_smd`, the inbox task listing the asking sentences), nothing filed or sent; at
+Supervisor takes the row to SMD (`to_smd`, the inbox task listing the asking sentences), nothing filed or sent; at
 most 3 reads of the reply, about $0.37 at their most and $0.20 typical. On a row where no reply was found asking, a text never read refuses `reply_not_read`
 (`fixable: false`): nothing is staged, the lead is not resumed, and the Supervisor tries again next tick
 (`verify_unavailable`). That wait is the facts' own: once the check is set aside (`verify_unreached` after the
@@ -657,7 +673,7 @@ The person who holds the row runs the finish, one command:
 ~/dev/ss-console/operator/ops-machine/run task <row id> --finish-from ~/workrunner/<row id>/staged --seat-app hermes-<slug> --repo ~/dev/ss-console --home ~/workrunner
 ```
 
-The finish (`document_deliverables/support/handover_finish.py`) goes through `finish_from.py`'s checked route: refused
+The finish (`document_deliverables/support/handed_finish.py`) goes through `finish_from.py`'s checked route: refused
 unless code's check passed these very files (`check.json` names their sha256s), while the claim is open, when a
 held file or the record
 changed since the run, or when the row is no longer open and the workspace's. The reply may name only what the
@@ -698,7 +714,7 @@ With `request` in a seat's `handed_reasons` (kind-proofs.yaml), a firm person's 
 
 There is no older route to set a request back to. With the switch off, no new request is worked on, the tick says so in `~/logs/monitor.log`, and a request that waits pages SMD once (`monitor_switched_off`).
 
-With no request running, each tick brings the checkout to main's newest and then the jobs venv to the checkout's pins (`ops-tasks-venv`, when `.jobs-pins.sha256` is another file's), under the lock the task program takes and never while a task or anything else runs from that venv. A failed install is in `~/logs/monitor.log`, pages SMD once (`jobs_venv_install_failed`) until one works, and is tried again hourly, or at once for newer pins.
+With no request running, each tick brings the checkout to main's newest and then the tasks venv to the checkout's pins (`ops-tasks-venv`, when `.jobs-pins.sha256` is another file's), under the lock the task program takes and never while a task or anything else runs from that venv. A failed install is in `~/logs/monitor.log`, pages SMD once (`jobs_venv_install_failed`) until one works, and is tried again hourly, or at once for newer pins.
 
 ### The older tools, for a request finished by hand
 
@@ -711,7 +727,7 @@ The Document Deliverables System uses none of these, except that it starts `reci
 The check and the finish, by hand, for a request of one task (one of several is finished with `hand_finish`, above,
 "Finishing a request by hand"):
 
-    python -m document_deliverables.support.handover_from_worker <row> <result.json> --seat-app hermes-<slug> --repo ~/dev/ss-console --home ~/workrunner
+    python -m document_deliverables.support.handed_from_worker <row> <result.json> --seat-app hermes-<slug> --repo ~/dev/ss-console --home ~/workrunner
     ~/dev/ss-console/operator/ops-machine/run task <row> --finish-from ~/workrunner/<row>/staged --seat-app hermes-<slug> --repo ~/dev/ss-console --home ~/workrunner
 
 ### Sections and tables held to the firm's form
@@ -732,7 +748,7 @@ It prints one `ROW` line per filed paper (row, kind, how many of the firm's pape
 
 The seat keeps both by one route (`workspace_broker/rule_record_stated.py`), whoever hands it over: the Operator's own
 turn on an email, or the workspace once it has read the thread. On the workspace the call is root's
-`python -m tasks.handover_seat rule <file>`: the rule in one line (`rule`), the person's own words for it (`proof`), the
+`python -m tasks.handed_seat rule <file>`: the rule in one line (`rule`), the person's own words for it (`proof`), the
 email they are in (`message_id`), what it covers (`about`, `kinds`, `whose`, `reader`, `matter`), `how` (`stated`, or
 `learned` from a correction) and, for a lesson, the `evidence`. The answer is `held` and an id, or why it was not taken.
 
@@ -785,12 +801,12 @@ there held, and SMD is told once: finish it by hand (above, "Finishing a request
 for them stay closed (`CLOSED_BEFORE_CLAIMED` in `test_workrunner_kinds_built.py`), and the names must not
 return to `workrunner.enabled_kinds`: a run of one ends `kind_not_built:<class>`, and a demand, which has its own
 queue and no class, ends `kind_not_built:demand_letter`. The driver looks in every queue the seat has
-(`document_deliverables/support/lane_queues.py`), so a kind removed later ends the same way.
+(`document_deliverables/support/work_kind_queues.py`), so a kind removed later ends the same way.
 
 ## A dry run, and filing one
 
 - **A $0 practice run** of a chronology, a negotiation slot or a litigation list the seat still keeps:
-  `python -m document_deliverables.support.seat_job <task_id> --dry --seat-app hermes-<slug> --repo <checkout> --out <dir>`.
+  `python -m document_deliverables.support.seat_task <task_id> --dry --seat-app hermes-<slug> --repo <checkout> --out <dir>`.
   Every write is logged and answered as done; `<out>/filed/` holds what would be filed and
   `<out>/record.json` the file list its delivery is recorded with. It runs on the stub worker by default (`--worker stub`,
   `document_deliverables/support/stub_worker.py`): no paid call of any kind, each agent session, model call and batch
@@ -838,7 +854,7 @@ Set `workrunner.stock_keeper` to `true` in the workspace's entry in `operator/op
 
 ### Run it dry
 
-On the workspace, from the checkout: `cd ~/dev/ss-console/operator && PYTHONPATH="$PWD:$PWD/runners/tasks" runners/tasks/.venv/bin/python -m document_deliverables.support.stock_keeper dry ~/workrunner`. It reads and judges like a pass but submits nothing, keeps its state in `~/workrunner/library-keeper-dry/` (never the real state), and prints counts and codes only. It runs whatever the switch says, so it is the reading to take before switching a workspace on. `--kind <kind>` (`dry` or `run`) takes one kind alone; a `run` for one kind covers that kind only, so the next hourly tick runs every kind. To run new keeper code before the workspace's own checkout has it, use a separate checkout (never the one running requests read) with `OPS_REPO` and `PYTHONPATH` pointed at it, and the workspace's jobs venv and `--seat-app "$OPS_SEAT_APP"` (from `~/.ops-secrets`).
+On the workspace, from the checkout: `cd ~/dev/ss-console/operator && PYTHONPATH="$PWD:$PWD/runners/tasks" runners/tasks/.venv/bin/python -m document_deliverables.support.stock_keeper dry ~/workrunner`. It reads and judges like a pass but submits nothing, keeps its state in `~/workrunner/library-keeper-dry/` (never the real state), and prints counts and codes only. It runs whatever the switch says, so it is the reading to take before switching a workspace on. `--kind <kind>` (`dry` or `run`) takes one kind alone; a `run` for one kind covers that kind only, so the next hourly tick runs every kind. To run new keeper code before the workspace's own checkout has it, use a separate checkout (never the one running requests read) with `OPS_REPO` and `PYTHONPATH` pointed at it, and the workspace's tasks venv and `--seat-app "$OPS_SEAT_APP"` (from `~/.ops-secrets`).
 
 ### Read its lines
 
@@ -878,7 +894,7 @@ request" message: the first thing they get is the one reply, with the papers att
   person can ask for those by name.
 - **At the send** the seat checks the papers again and the broker sends one message, to the person who asked alone,
   ending with a line written by code, "Attached: " and the names
-  (`operator/runners/tasks/tasks/handover_attach.py`, `operator/workspace_broker/handover_settle.py`). The words never
+  (`operator/runners/tasks/tasks/handed_attach.py`, `operator/workspace_broker/handed_settle.py`). The words never
   go without the papers. A set refused at this point comes to SMD.
 - **Its limit** is the Document Deliverables System's own, $200 a request. There is no other cap and no monthly budget for this kind.
 - **Not handed to the workspace** (the switch is off, or the handed row could not be written): SMD gets one item
@@ -914,7 +930,7 @@ seat, and the workspace takes it from there like a request.
   on the seat, which names the writer) and its model through the workspace's wrapper; a run the wall stops
   goes on from its own staged state at the next tick (`continue:stages_<n>`).
 - **The seed, before the first list.** Lay the seat's state and store of paid text on the workspace with no task
-  and no model, through the same seat calls a list makes: as ops on the workspace, from the jobs venv in the
+  and no model, through the same seat calls a list makes: as ops on the workspace, from the tasks venv in the
   checkout's `operator` folder, `python -m document_deliverables.support.litigation_sitting seed --seat-app
 hermes-<slug> --repo ~/dev/ss-console --home ~/workrunner`. It prints counts only (state files; the
   store's files and pages, or `already`) and exits 1 if either copy failed, with nothing marked. A list
@@ -925,7 +941,7 @@ hermes-<slug> --repo ~/dev/ss-console --home ~/workrunner`. It prints counts onl
   ending, SMD paged on a hold or a failure, and the DELIVER wake that replies to the firm, as on the seat's
   route. A delivered list ends the claim done; a held or failed one ends it done as `could_not:<stage>`, the
   seat holding it.
-- **A dry sitting of a list ($0).** `python -m document_deliverables.support.seat_job <task_id> --dry --seat-app
+- **A dry sitting of a list ($0).** `python -m document_deliverables.support.seat_task <task_id> --dry --seat-app
 hermes-<slug> --repo ~/dev/ss-console --out <empty dir> [--answers-from <a past list's task home>]` runs the
   same sitting and the same child task with nothing written to the seat and no model called
   (`document_deliverables/support/litigation_dry.py`): the child gets the dry seat backend (`TASKS_SEAT=dry`,
@@ -1008,7 +1024,7 @@ its lines in the crontab by name and adds them, and one that is off is left off.
 
 ## The workspace's python
 
-Every task-program task runs in the workspace's jobs venv,
+Every task-program task runs in the workspace's tasks venv,
 `~/dev/ss-console/operator/runners/tasks/.venv`, made by `bin/ops-tasks-venv`
 (which `bin/ops-bootstrap` runs): the pinned third-party set with its hashes,
 then our own packages (the task programs, the Smokeball connector, the records
@@ -1018,14 +1034,14 @@ It writes the sha256 of the pin file it installed beside the venv
 first, so an install stopped part way reads as stale). It changes nothing in a
 venv that is already right: the pins the checkout's, our own packages read from
 the checkout, and every module any kind of work imports importable, the pinned
-third-party ones too (the lists are `lane_python.py`'s `NEEDED`, the one place
+third-party ones too (the lists are `tasks_python.py`'s `NEEDED`, the one place
 they are written), and no copy of a package of ours in its site-packages. A
 plain (not editable) install of the operator project or a wheel leaves such
 copies (`workrunner`, `packs` and the rest that `operator/pyproject.toml`
 builds); they are stale from the next pull, and a child started without the
 runner's PYTHONPATH would run them. A refresh removes each one, by its
 distribution where that is one of our projects, else its folder
-(`lane_python.py --copies` lists them). A copy another distribution owns (a
+(`tasks_python.py --copies` lists them). A copy another distribution owns (a
 third party's folder that shares one of our names) is never removed, and neither
 is one of ours whose listed files reach outside the venv's site-packages (a
 folder of it replaced by a link into the checkout, say: uninstalling it would
@@ -1056,11 +1072,11 @@ Before the driver starts, `bin/ops-coordinator-run`:
   `fetch failed, running on <commit>`, but only while a fetch worked within the
   last day (`.git/smd-workrunner-fetched`, touched after each good fetch; git
   rewrites `FETCH_HEAD` on a failed fetch too). Anything else, or a checkout
-  without `operator/document_deliverables/support/lane_python.py`, is never run on: the
+  without `operator/document_deliverables/support/tasks_python.py`, is never run on: the
   task waits `needs_smd:workrunner_checkout_stuck`, and the run's log
   (`~/logs/workrunner-<task>-a<n>.log`) says which check stopped it;
-- asks the jobs venv whether it can run the claimed task's own kind of work
-  (`python -m document_deliverables.support.lane_python --check-kind <kind>`): every
+- asks the tasks venv whether it can run the claimed task's own kind of work
+  (`python -m document_deliverables.support.tasks_python --check-kind <kind>`): every
   module the kind of work imports, our own packages read from the checkout (the runner
   itself too), no copy of ours installed in the venv even where the checkout
   shadows it, and the pins the checkout's. A chronology is never held for the
@@ -1109,7 +1125,7 @@ it first leaves no window in which a task meets a half-moved setup.
    `.venv/bin/python -c 'import tasks, smokeball_connector, records_contract; print(tasks.__file__, smokeball_connector.__file__, records_contract.__file__)'`
    prints paths under `~/dev/ss-console/operator`, and that from
    `~/dev/ss-console/operator`,
-   `PYTHONPATH="$PWD" runners/tasks/.venv/bin/python -m document_deliverables.support.lane_python --check-kind discovery_response`
+   `PYTHONPATH="$PWD" runners/tasks/.venv/bin/python -m document_deliverables.support.tasks_python --check-kind discovery_response`
    and the same with `--check-kind medical_chronology` both exit 0.
 4. Make the first good-fetch mark the runner's way, so a network blip at the
    first claim after the update runs the task on main's commit instead of
@@ -1124,7 +1140,7 @@ it first leaves no window in which a task meets a half-moved setup.
    line and no `ops-tasks-venv failed`, and no claim waits
    `needs_smd:workrunner_stale_install` or `needs_smd:workrunner_no_jobs_venv`.
 
-## A job waiting on SMD
+## A task waiting on SMD
 
 A task-program run can end waiting on SMD, with nothing sent to the firm:
 
@@ -1137,7 +1153,7 @@ A task-program run can end waiting on SMD, with nothing sent to the firm:
   give for now.
 
 The claim ends `waiting`. No attempt is counted. `team@` gets an email,
-`[SMD Ops] Finisher waiting on SMD: <workspace> <kind> <ref>`, with the task id,
+`[SMD Ops] Coordinator waiting on SMD: <workspace> <kind> <ref>`, with the task id,
 the code and the counts, when the wait begins, and the same email again every
 3 days while it lasts, its subject ending `(waiting N days)`. The allowance
 wait is one code whatever its counts, and each `needs_smd` code is its own. The
@@ -1153,17 +1169,17 @@ What clears it:
 
 | Wait                                                                                                           | What to do                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | -------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `waiting_allowance`                                                                                            | Approve the pages on the seat, as root with the jobs venv: `python -m tasks.medchron.allowance approve <task> --by NAME` (`--dry-run` first; `decline` refuses them). The 2026-10-28 entry in the handbook's incident-response page says what the approval records. The workspace takes the task again within the hour.                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| `waiting_allowance`                                                                                            | Approve the pages on the seat, as root with the tasks venv: `python -m tasks.medchron.allowance approve <task> --by NAME` (`--dry-run` first; `decline` refuses them). The 2026-10-28 entry in the handbook's incident-response page says what the approval records. The workspace takes the task again within the hour.                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | `needs_smd:<code>`                                                                                             | The code names what is missing (for example `example_needed`: the firm's Document Library has no chronology base or example; `no_new_records`: an update found no records newer than the delivered chronology; `named_file_not_read`: a file the request names could not be read). Settle it, and the workspace looks again within the hour.                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | `needs_smd:workrunner_checkout_stuck`                                                                          | The workspace's `~/dev/ss-console` is not on a commit main had, or cannot fetch. The run's log (`~/logs/workrunner-<task>-a<n>.log`) names the check. As ops on the workspace: `git -C ~/dev/ss-console status`; put changes and any commit of its own on a branch, back on main; or, for a fetch that has failed for a day, `git -C ~/dev/ss-console fetch origin main` and fix what it prints (the network, the credential). The next offer runs the task. A stale git lock (the log says `cannot lock ref ... File exists` or `Unable to create ... index.lock`) does not show in `git status`: with no git process running (`pgrep -u ops git` prints nothing), remove the `.lock` file under `~/dev/ss-console/.git` that the log names, and the next offer runs. |
 | `needs_smd:workrunner_no_subscription`                                                                         | No Claude subscription account that works for the agent, on a Machine with no client key: `sudo -n /opt/ops/bin/walled-agent --accounts` prints no letter, or every account's token was refused (the run's log). A client workspace never waits this way: its `--accounts` answers `CLIENT_KEY`; if it does not, its `~/.ops-secrets` has lost the key (check `OPS_TOOL_ANTHROPIC_API_KEY` is a Fly secret, then restart).                                                                                                                                                                                                                                                                                                                                             |
 | `needs_smd:workrunner_no_client_key`                                                                           | A client workspace that has lost its key: `sudo -n /opt/ops/bin/walled-agent --accounts` answers `NO_CLIENT_KEY` (exit 5). Set the Fly secret `OPS_TOOL_ANTHROPIC_API_KEY` on the workspace app and restart it; the next offer runs the canary on the key and then the task. Never stage subscription tokens instead.                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | `needs_smd:workrunner_canary_failed`                                                                           | The walled agent's canary has not passed on this image. As ops: `sudo -n /opt/ops/bin/walled-agent --canary` and read its FAIL line (no account, the agent not on the credential it should be: the client's key on a client workspace, the subscription elsewhere; or the no-network python without python-docx). Fix that; the next offer runs the canary again and then the task.                                                                                                                                                                                                                                                                                                                                                                                    |
-| `needs_smd:workrunner_no_jobs_venv`, `needs_smd:workrunner_stale_install`, `needs_smd:workrunner_lock_timeout` | The jobs venv is absent, could not be refreshed, or its lock was held past 15 minutes. As ops on the workspace: `/opt/ops/bin/ops-coordinator-take list` for a claim still refreshing, then `/opt/ops/bin/ops-tasks-venv ~/dev/ss-console`, read what it prints (a package index or the disk) and fix that. For `installed copies remain`, remove what it names. For a `conflict ... (its files reach outside site-packages)` line, a link in the jobs venv leads into the checkout or outside the venv: remove that link by hand. A `conflict` line without that ending is another distribution's folder (see "The workspace's python"). Then run it again until it says `jobs venv ready` or `current`. The next offer runs the task.                                |
+| `needs_smd:workrunner_no_jobs_venv`, `needs_smd:workrunner_stale_install`, `needs_smd:workrunner_lock_timeout` | The tasks venv is absent, could not be refreshed, or its lock was held past 15 minutes. As ops on the workspace: `/opt/ops/bin/ops-coordinator-take list` for a claim still refreshing, then `/opt/ops/bin/ops-tasks-venv ~/dev/ss-console`, read what it prints (a package index or the disk) and fix that. For `installed copies remain`, remove what it names. For a `conflict ... (its files reach outside site-packages)` line, a link in the tasks venv leads into the checkout or outside the venv: remove that link by hand. A `conflict` line without that ending is another distribution's folder (see "The workspace's python"). Then run it again until it says `jobs venv ready` or `current`. The next offer runs the task.                              |
 
 ## A held claim
 
-The email reads `[SMD Ops] Finisher held: <workspace> drafting job <ref>` (for
+The email reads `[SMD Ops] Coordinator held: <workspace> drafting task <ref>` (for
 a chronology, `... medical chronology <ref>`) and
 names the task id, its kind, the attempts used and why it held:
 

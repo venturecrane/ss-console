@@ -1,13 +1,13 @@
-"""The request email's own Word attachments, carried with a drafting job.
+"""The request email's own Word attachments, carried with a drafting task.
 
 An attorney who drafted his own sets of discovery attaches them to the request
-("put these in the caption on pleading paper"); the drafting job places each
+("put these in the caption on pleading paper"); the drafting task places each
 one in the court's caption on the firm's paper (ss-console
 ``runners/tasks/tasks/drafting/place.py``). The overlay's
 ``drafting_task_submit`` reads the attachments of the request email itself
 (the turn's verified origin, never a file the model names) and sends their
 bytes in the envelope; this module is the broker's check of that field, and
-the runner checks it again (``drafting/job.py``) before it reads a byte.
+the runner checks it again (``drafting/task.py``) before it reads a byte.
 
 Shape, each entry exactly::
 

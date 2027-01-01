@@ -18,6 +18,7 @@ from types import ModuleType, SimpleNamespace
 
 import pytest
 import tasks
+from records_contract import first_copy
 
 from document_deliverables import coordinator, finish, tool
 from document_deliverables.plumbing import cost, library, ready_made, thread
@@ -33,6 +34,9 @@ FITTING = {
     "fetch": ["file-1"],
     "read": ["file-1", "1"],
     "save": ["file-1", "1", "/nowhere"],
+    "redact": ["/nowhere.pdf", "/nowhere.json"],
+    "look": ["/nowhere.pdf", "/nowhere.json"],
+    "left": ["/nowhere"],
 }
 SECRET = "Zebra-umbrella"
 
@@ -76,7 +80,8 @@ def test_no_verb_does_anything_on_a_request_that_is_no_longer_ours(
     (home.parent.parent / "inbox" / "task-by-hand.md").write_text(ROW)
     assert command(home, verb, *rest) == 1
     assert "A person at SMD has taken this request over" in capsys.readouterr().out
-    assert len(seat.calls) == 1 and not list(home.iterdir())
+    left = [str(p.relative_to(home)) for p in home.rglob("*") if p.is_file()]
+    assert len(seat.calls) == 1 and left == ([first_copy.ASKED] if verb == "fetch" else [])  # what was asked for, alone
 
 
 def test_the_operator_out_of_reach_is_said_and_never_taken_as_an_ending(
@@ -236,7 +241,8 @@ def test_a_program_that_runs_under_two_names_is_refused_under_both() -> None:
     refused = [pair for pair in pairs if any(denied(f"{CALL} -m {name} x") for name in pair)]
     assert ("jobs.handover_seat", "tasks.handover_seat") in refused
     assert [name for pair in refused for name in pair if not denied(f"{CALL} -m {name} x")] == []
-    assert all(importlib.import_module(old).__name__ == new for old, new in refused)
+    same = [importlib.import_module(old).__name__ == importlib.import_module(new).__name__ for old, new in refused]
+    assert all(same)
 
 
 def test_a_program_of_this_system_is_refused_by_its_old_name_and_its_new_one() -> None:
@@ -398,8 +404,8 @@ def test_every_file_still_starts_by_its_full_name_and_its_old_one(tmp_path: Path
     assert ran.returncode == 0, ran.stderr[-2000:]
     assert json.loads(ran.stdout.rpartition("@@")[2]) == {}
     # The two started by their path alone: the pickup, with the machine's own python, and the venv's check, with none of ours.
-    for by_path in (["pickup/candidates.py", "--help"], ["support/lane_python.py", "--help"]):
-        ran = _python(tmp_path, *(["-I"] if "lane" in by_path[0] else []), str(ROOT / by_path[0]), *by_path[1:])
+    for by_path in (["pickup/candidates.py", "--help"], ["support/tasks_python.py", "--help"]):
+        ran = _python(tmp_path, *(["-I"] if "support/" in by_path[0] else []), str(ROOT / by_path[0]), *by_path[1:])
         assert ran.returncode in (0, 2) and "usage" in ran.stdout.lower() and not ran.stderr, ran.stderr
 
 

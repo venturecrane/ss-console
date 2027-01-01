@@ -1,4 +1,4 @@
-"""Whether a hand-over row may close because its email asked nothing: the facts the seat checks (2026-12-16).
+"""Whether a handed request row may close because its email asked nothing: the facts the seat checks (2026-12-16).
 
 A thank-you the Operator rightly left unanswered reached the firm's workspace as a request nothing answered, whose
 lead could only write back or end it as a failure that pages SMD. The lead may now end it ``nothing_asked``. Whether
@@ -99,17 +99,17 @@ def questions(words: str, subject: str, our_subjects: list[str]) -> bool:
 
 def a_request(reason: str, code: str, env: Any) -> bool:
     """Whether the seat's own record of the row (its reason, its refusal code, its envelope) says a thing was asked."""
-    from . import answered_since, handover
+    from . import answered_since, handed
 
-    look_into = reason == handover.COULD_NOT_REPLY and code == answered_since.PROMISE
-    tasked = isinstance(env, dict) and any(env.get(k) for k in (handover.TASKS, "submitted", "lane"))
-    return tasked or not (reason == handover.NO_REPLY or look_into)
+    look_into = reason == handed.COULD_NOT_REPLY and code == answered_since.PROMISE
+    tasked = isinstance(env, dict) and any(env.get(k) for k in (handed.TASKS, "submitted", "work_kind"))
+    return tasked or not (reason == handed.NO_REPLY or look_into)
 
 
 def refusal(row: Any, ops: Any) -> str:
     """Why the open ``row`` may not close as nothing asked ("" when it may). Raises when the mailbox cannot be read,
     or does not say what the email carries or says: could not look is never "nothing there"."""
-    from . import handover_mail
+    from . import handed_mail
     from .firm_answer import own_list
 
     if a_request(str(row["reason"] or ""), str(row["refusal_code"] or ""), both_names.read_text(row["envelope_json"])):
@@ -117,7 +117,7 @@ def refusal(row: Any, ops: Any) -> str:
     conversation, graph_id = str(row["conversation_id"] or ""), str(row["request_graph_id"] or "")
     if not conversation or not graph_id:
         raise LookupError("the row's email or its conversation is not recorded")
-    messages = handover_mail.thread(ops, conversation, "", with_files=True)
+    messages = handed_mail.thread(ops, conversation, "", with_files=True)
     email = next((m for m in messages if m["graph_message_id"] == graph_id), None)
     if email is None:
         raise LookupError("the request email is not in its thread")

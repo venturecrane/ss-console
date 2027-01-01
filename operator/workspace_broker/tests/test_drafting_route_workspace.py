@@ -7,7 +7,7 @@ and one on a delivery of more sets than the old runner revises at once
 takes the revise kind (the seat closes ``document-drafter.revise_<class>`` with
 ``taken_by: workrunner``, ``work_kind_takers``), the workspace revises the documents itself,
 exhibits and index included, so the request is queued as a revision that waits for it.
-A third rule, on a failed job whose documents SMD filed by hand (``prior_filed_by_smd``),
+A third rule, on a failed task whose documents SMD filed by hand (``prior_filed_by_smd``),
 does not give way: SMD records that delivery first. With the kind not taken every rule
 is as before. Names, threads and ids are invented.
 """
@@ -53,17 +53,17 @@ def _taken(tmp_path, monkeypatch, key: str = KEY) -> None:
 
 
 def _with_exhibits(broker, writer) -> str:
-    """Propounded sets filed with an exhibit PDF and the old lane's index beside them."""
-    jid = call(broker, "drafting_task_submit", envelope=_sets(ASKED))["job_id"]
-    call(broker, "drafting_task_record", pid=1, uid=0, job_id=jid, state="running", fields={})
+    """Propounded sets filed with an exhibit PDF and the old kind's index beside them."""
+    jid = call(broker, "drafting_task_submit", envelope=_sets(ASKED))["task_id"]
+    call(broker, "drafting_task_record", pid=1, uid=0, task_id=jid, state="running", fields={})
     files = [{"name": n, "size": 3000 + i, "role": "draft"} for i, n in enumerate(NAMES)]
     files += [{"name": "Exhibit A.pdf", "size": 9000, "role": "exhibit"},
               {"name": "Exhibit Index.pdf", "size": 900, "role": "exhibit_index"}]  # fmt: skip
     proof = [{"file_id": f"file-{i:04d}", "size": f["size"], "sha256": "e" * 64} for i, f in enumerate(files)]
     writer.append({"action_type": "DELIVERY_PROVEN", "actor": "workspace-broker", "actor_role": "broker",
-                   "metadata": json.dumps({"lane": "drafting", "job_id": jid, "files": proof})})  # fmt: skip
+                   "metadata": json.dumps({"work_kind": "drafting", "task_id": jid, "files": proof})})  # fmt: skip
     fields = {"cents": 300, "folder_id": "folder-sets-0001", "delivery": {"files": files, "cents": 300}}
-    call(broker, "drafting_task_record", pid=1, uid=0, job_id=jid, state="delivered", fields=fields)
+    call(broker, "drafting_task_record", pid=1, uid=0, task_id=jid, state="delivered", fields=fields)
     return jid
 
 
@@ -78,7 +78,7 @@ def test_with_the_kind_taken_a_reply_on_filed_exhibits_is_queued_for_the_workspa
     prior = _with_exhibits(broker, writer)
     out = call(broker, "drafting_task_submit", envelope=_sets(*REPLIES[0]))
     assert out["accepted"] and out["mode"] == "revise" and out["revise_of"] == prior
-    revise = _queued(queue, out["job_id"])["revise"]
+    revise = _queued(queue, out["task_id"])["revise"]
     assert [u["file_id"] for u in revise["units"]] == ["file-0000", "file-0001", "file-0002"]
     # The exhibits and the index ride with the sets, by file id and role, so the workspace lays them out.
     assert [(f["file_id"], f["role"], f["name"]) for f in revise["files"]] == [
@@ -92,7 +92,7 @@ def test_with_the_kind_taken_a_reply_on_filed_exhibits_is_queued_for_the_workspa
 @pytest.mark.parametrize(
     "revoked,events",
     [
-        ([], None),  # no lane-proofs at all: the seat's own route
+        ([], None),  # no kind proofs at all: the seat's own route
         ([{"key": KEY}], None),  # closed, but nobody named to take it
         ([{"key": "document-drafter.discovery_set", "taken_by": "workrunner"}], None),  # the fresh kind only
         ([], [{"key": KEY, "event": "revoked", "taken_by": "workrunner"}, {"key": KEY, "event": "proven"}]),
@@ -123,7 +123,7 @@ def test_a_reply_with_no_exhibit_is_queued_exactly_as_before_whoever_takes_it(tm
         broker, _db, queue, writer = _seat(sub, THREADS.__getitem__)
         prior = _delivered(broker, writer)
         out = call(broker, "drafting_task_submit", envelope=_sets(*REPLIES[0]))
-        revise = _queued(queue, out["job_id"])["revise"]
+        revise = _queued(queue, out["task_id"])["revise"]
         assert "files" not in revise
         blocks.append(json.dumps(revise, sort_keys=True).replace(prior, "<prior>"))
     assert blocks[0] == blocks[1]
@@ -153,7 +153,7 @@ def test_with_the_kind_taken_more_than_thirty_sets_are_queued_for_the_workspace(
     _delivered(broker, writer, names=_many(31))
     out = call(broker, "drafting_task_submit", envelope=_sets(*REPLIES[0]))
     assert out["accepted"] and out["mode"] == "revise"
-    assert len(_queued(queue, out["job_id"])["revise"]["units"]) == 31
+    assert len(_queued(queue, out["task_id"])["revise"]["units"]) == 31
     assert smd_owed.open_items(db)["owed"] == []
 
 

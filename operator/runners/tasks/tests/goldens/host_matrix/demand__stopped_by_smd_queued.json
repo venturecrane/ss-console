@@ -137,7 +137,7 @@
     },
     "job_files": {},
     "log": [
-      "WARNING tasks.daemon demand job <ULID1> stopped by SMD while not running (was submitted); final, never claimed"
+      "WARNING tasks.daemon demand task <ULID1> stopped by SMD while not running (was submitted); final, never claimed"
     ],
     "readers": {
       "busy_probe": {
@@ -222,8 +222,8 @@
             "cents": 0,
             "reason": "stopped_by_smd: by smd@example.test: matrix stop"
           },
-          "job_id": "<ULID1>",
-          "state": "failed"
+          "state": "failed",
+          "task_id": "<ULID1>"
         }
       }
     ]

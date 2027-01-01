@@ -1,6 +1,6 @@
 """SMD's own unfilled proof of service is not service (``served_papers.our_blank_proof``).
 
-D8 (2026-11-26, a $0 census replay of real response jobs): a response paper
+D8 (2026-11-26, a $0 census replay of real response tasks): a response paper
 made on SMD's own frame carries the firm's proof of service form with its
 at-service slots still open, and the finder read that heading as service made,
 dropping a set still owed. Two fixes that tried to PROVE a proof was executed
@@ -38,7 +38,7 @@ DOC = "**PLAINTIFF'S RESPONSES TO SPECIAL INTERROGATORIES, SET ONE**\nRESPONDING
 
 
 def ours() -> str:
-    """Our proof as the job attaches it: the record's slots filled by ``render.fill_pos``, the server's open."""
+    """Our proof as the task attaches it: the record's slots filled by ``render.fill_pos``, the server's open."""
     pos, _ = render.fill_pos(POS, DOC, {}, ["1 Example Way, Exampletown"])
     return pos
 

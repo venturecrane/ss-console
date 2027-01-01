@@ -16,11 +16,12 @@ Ids and codes only. An item, with a stable key per request, NEW once and "still 
   at the time of the listing: those take hours. A stopped Machine runs nothing, so its last listing ages into an item.
   So is one its seat holds for a reason of its own (a limit that refuses saves, a file it cannot read), at any age.
 
-A ROUTINE (a scheduled run the seat queued, 2026-12-25) is listed the same way and ends ``closed:routine_done``. Its row is the
-seat's own job, which the seat's reading lists too when it is stuck, waiting or failed: :func:`once` keeps the line here,
-which says where to look, and drops the seat's for the same id. While its program runs the line is the seat's alone.
+A ROUTINE (a scheduled run the seat queued, 2026-12-25) is listed the same way and ends ``closed:routine_done``, or
+``closed:routine_failed`` when the seat calls it failed: nothing is said of it here. Its row is the seat's own task, which the
+seat's reading lists too when it is stuck, waiting or failed: :func:`once` keeps the line here when there is one, which says
+where to look, and drops the seat's for the same id. While its program runs the line is the seat's alone.
 
-``filed`` and ``closed`` are fine. A listing without ``EIGHTLISTED`` (an older checkout, no jobs venv, a cut-off call)
+``filed`` and ``closed`` are fine. A listing without ``EIGHTLISTED`` (an older checkout, no tasks venv, a cut-off call)
 is the gap :data:`GAP`, and a line that is not ids and codes is refused and counted in a gap, its words never
 repeated: neither reads as "none".
 """
@@ -38,18 +39,18 @@ from document_deliverables.plumbing import AWAITING, PAUSED
 
 GIVEN_KIND = "role_request_given_to_smd"
 STALLED_KIND = "role_request_not_moving"
-#: The seat's own lines about a job (work_health.job_items).
+#: The seat's own lines about a task (work_health.job_items).
 SEAT_KINDS = frozenset({"job_stuck", "job_held", "job_failed", paused_wh.KIND})
 #: The one hold that is the client's own. Any other word of ``PAUSED`` is the seat's, and SMD's to mend: the rule
 #: operator/document_deliverables/supervisor.py ``resume`` tells SMD by.
 CLIENTS_PAUSE = "seat_paused"
 RANK = 23
 UNMOVED_AFTER = timedelta(hours=2)
-#: How long after it ended a request given to SMD is listed, as a held or failed job is.
+#: How long after it ended a request given to SMD is listed, as a held or failed task is.
 WITHIN = timedelta(hours=72)
 UNREADABLE = "unreadable"
 GAP = "requests worked by the workspace's roles not checked: the listing did not run."
-#: The listing, from the workspace's checkout and jobs venv, as the structure listing runs. ``$1`` is the seat's app:
+#: The listing, from the workspace's checkout and tasks venv, as the structure listing runs. ``$1`` is the seat's app:
 #: without it a request no agent has begun may be left out. ``document_deliverables.record`` prints its own ``EIGHTLISTED`` last.
 COMMAND = run_in_checkout("record", '--seat-app "${1:-}"')
 _LINE = re.compile(
@@ -107,7 +108,7 @@ def items(ws: dict[str, str], reading: dict[str, Any], now: datetime, paused: bo
         else:
             found = _given(ws, got, since) if waited <= WITHIN else None
         if found is not None:
-            found.rank = RANK  # beside a held job: a request nobody is finishing
+            found.rank = RANK  # beside a held task: a request nobody is finishing
             out.append(found)
     return out
 
@@ -130,19 +131,19 @@ def _held(ws: dict[str, str], got: dict[str, Any], since: datetime, hold: str) -
         f"read, as {hold} says. Saving by hand is refused at the same place. The request goes on by itself once the "
         f"seat allows saves and the task about it in that workspace's ~/inbox (ops {ws['slug']}) is ended."
     )
-    return wh.item(ws["seat"], STALLED_KIND, f"{ws['app']}:{got['row']}", since, what, todo, job=got["row"])
+    return wh.item(ws["seat"], STALLED_KIND, f"{ws['app']}:{got['row']}", since, what, todo, task=got["row"])
 
 
 def _paused(ws: dict[str, str], got: dict[str, Any], since: datetime) -> wh.Item:
     what = f"Request {got['row']} on the ops workspace {ws['app']}: "
     key = f"{ws['app']}:{got['row']}"
-    return paused_wh.waits(wh.item(ws["seat"], STALLED_KIND, key, since, what, "", job=got["row"]))
+    return paused_wh.waits(wh.item(ws["seat"], STALLED_KIND, key, since, what, "", task=got["row"]))
 
 
 def once(found: list[wh.Item]) -> list[wh.Item]:
-    """``found`` with one line for a job both the seat's reading and the workspace's list: the workspace's."""
-    ours = {i.job for i in found if i.kind in (GIVEN_KIND, STALLED_KIND)}
-    return [i for i in found if not (i.kind in SEAT_KINDS and i.job in ours)]
+    """``found`` with one line for a task both the seat's reading and the workspace's list: the workspace's."""
+    ours = {i.task for i in found if i.kind in (GIVEN_KIND, STALLED_KIND)}
+    return [i for i in found if not (i.kind in SEAT_KINDS and i.task in ours)]
 
 
 def _stalled(ws: dict[str, str], got: dict[str, Any], since: datetime, waited: timedelta) -> wh.Item:
@@ -156,7 +157,7 @@ def _stalled(ws: dict[str, str], got: dict[str, Any], since: datetime, waited: t
         f"~/state/monitor/eight/{got['row']}, and ~/logs/monitor.log says what stopped it. Get it going again, or "
         "finish it by hand, and fix what stopped it."
     )
-    return wh.item(ws["seat"], STALLED_KIND, f"{ws['app']}:{got['row']}", since, what, todo, job=got["row"])
+    return wh.item(ws["seat"], STALLED_KIND, f"{ws['app']}:{got['row']}", since, what, todo, task=got["row"])
 
 
 def _given(ws: dict[str, str], got: dict[str, Any], since: datetime) -> Optional[wh.Item]:
@@ -175,7 +176,7 @@ def _given(ws: dict[str, str], got: dict[str, Any], since: datetime) -> Optional
         f"says why, and its record is ~/state/monitor/eight/{got['row']}. Finish the request if nobody has, and fix "
         "what stopped it."
     )
-    return wh.item(ws["seat"], GIVEN_KIND, f"{ws['app']}:{got['row']}", since, what, todo, job=got["row"])
+    return wh.item(ws["seat"], GIVEN_KIND, f"{ws['app']}:{got['row']}", since, what, todo, task=got["row"])
 
 
 __all__ = ["COMMAND", "GAP", "GIVEN_KIND", "STALLED_KIND", "UNMOVED_AFTER", "WITHIN", "gap", "items", "once", "parse"]

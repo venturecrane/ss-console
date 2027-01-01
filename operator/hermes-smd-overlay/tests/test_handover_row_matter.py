@@ -1,9 +1,9 @@
-"""A hand-over row carries the matter the Operator's own turn settled. Every value is invented.
+"""A handed request row carries the matter the Operator's own turn settled. Every value is invented.
 
-The defect: a reply that could not give the person what they asked opened a hand-over row for the
+The defect: a reply that could not give the person what they asked opened a handed request row for the
 workspace with no matter, even when the turn had settled one (``matter_gate.matter_ref_for``), because the
 matter was resolved only after the owed row was written, and only for the audit row. The workspace's
-``handover_return.read_row`` reads the matter from the row's envelope, so the job runner's agent got no
+``handover_return.read_row`` reads the matter from the row's envelope, so the runner's agent got no
 matter files. The no-reply route had the same gap. Driven here through the reply plugin's real send path,
 the request cards' real tick and one real broker (``Broker.handle``, its tables), and read back the way the
 workspace reads a row. The seat's matter is its inference, so the workspace reads it apart
@@ -31,7 +31,7 @@ from tests.test_request_cards import NOW, _epoch, _Ledger, _Poster
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from workspace_broker import handover_return  # noqa: E402 - after the operator tree is on the path
+from workspace_broker import handed_return  # noqa: E402 - after the operator tree is on the path
 from workspace_broker.tests import broker_kit  # noqa: E402 - the same
 
 LOOK_INTO = "Thanks Greg.\n\nLet me look into that. I'll reply in this thread."
@@ -43,7 +43,7 @@ NUM_A = "2031-PI-417"
 
 @pytest.fixture
 def broker(monkeypatch, tmp_path):
-    """One real broker the seat client reaches, with the workspace hand-over reasons on."""
+    """One real broker the seat client reaches, with the workspace handed request reasons on."""
     proofs = tmp_path / "proofs"
     proofs.mkdir()
     (proofs / "kind-proofs.yaml").write_text(
@@ -59,13 +59,13 @@ def broker(monkeypatch, tmp_path):
 
 
 def _row(broker) -> dict:
-    """The one hand-over row, read the way the workspace reads it."""
+    """The one handed request row, read the way the workspace reads it."""
     conn = sqlite3.connect(broker.audit_db_path)
     try:
         (owed_id,) = [r[0] for r in conn.execute("SELECT id FROM smd_owed WHERE reason != ''")]
     finally:
         conn.close()
-    return handover_return.read_row(broker.audit_db_path, owed_id)
+    return handed_return.read_row(broker.audit_db_path, owed_id)
 
 
 def _could_not(mod, text: str = LOOK_INTO) -> None:
@@ -232,7 +232,7 @@ def test_a_malformed_matter_still_opens_the_row_with_no_matter(broker) -> None:
     finally:
         conn.close()
     assert len(ids) == 4
-    assert all(handover_return.read_row(broker.audit_db_path, i)["matter_id"] == "" for i in ids)
+    assert all(handed_return.read_row(broker.audit_db_path, i)["matter_id"] == "" for i in ids)
 
 
 @pytest.mark.parametrize("ending", ["reply", "none"])

@@ -21,9 +21,9 @@ from typing import Any
 from unittest import mock
 
 from document_deliverables.plumbing import OPS
-from tasks import handover_attach
+from tasks import handed_attach
 from tasks.records import send_files
-from workspace_broker import handover, handover_settle, handover_tasks
+from workspace_broker import handed, handed_settle, handed_tasks
 from workspace_broker import knowledge_for as knowledge
 
 QUIET_FORMS = frozenset({"already_answered", "nothing_asked"})
@@ -95,15 +95,15 @@ def no(code: str) -> dict[str, Any]:
     return {"ok": False, "error": code}
 
 
-#: What the seat passes on of a delivery record, with the one lane's block.
+#: What the seat passes on of a delivery record, with the one kind's block.
 RECORD = ("owed_id", "form", "files", "answer", "message", "answered_by", "attach", "left")
 
 
 def _block_name() -> str:
     """The name of the one block the seat takes beside those: its own argument for it."""
-    from workspace_broker import handover_return
+    from workspace_broker import handed_return
 
-    takes = set(inspect.signature(handover_return.deliver).parameters)
+    takes = set(inspect.signature(handed_return.deliver).parameters)
     (name,) = takes - {*RECORD, "db_path", "append", "ops"}
     return name
 
@@ -130,7 +130,7 @@ class FakeSeat:
         self.taught: list[dict[str, Any]] = []  # each rule given, as given
         self.preferred: list[dict[str, Any]] = []  # each given as a seat one release behind takes it
         self.takes_usage, self.usage = True, dict[str, dict[str, Any]]()  # False: a seat not updated yet
-        self.supports = [*handover_settle.SUPPORTS]  # without "attach": a person who may not be sent papers
+        self.supports = [*handed_settle.SUPPORTS]  # without "attach": a person who may not be sent papers
         self.shows_tasks = True  # False: a seat not updated yet, whose stage takes the row alone
         self.cannot_go: dict[str, str] = {}  # file id -> why the seat will not send it
         self.late_versions = self.late_files = self.late_folders = 0
@@ -151,6 +151,7 @@ class FakeSeat:
         self.library: list[dict[str, Any]] | None = []
         people = [{"name": SIGNER, "emails": [REQUESTER]}]
         self.firm_files = {ROSTER: json.dumps({"schema_version": 1, "attorneys": people})}
+        self.listed_late: dict[str, dict[str, Any]] = {}  # file id -> what its row in the matter's list still shows
         self.notes: dict[str, str | None] = {}  # None: there, and not one root would take
         self.responsible = SIGNER
         self.ways: dict[str, list[list[str | None]]] = {}  # address -> source, recorded_at, preference, how_to_apply
@@ -292,17 +293,17 @@ class FakeSeat:
     @staticmethod
     def _tasks(row: dict[str, Any]) -> list[dict[str, Any]]:
         """The seat's own reader over the row's envelope, its first task on the row's matter where it names none."""
-        first, *rest = handover.tasks_of(row["envelope"])
+        first, *rest = handed.tasks_of(row["envelope"])
         return [{**first, "matter_id": first["matter_id"] or row["matter_id"] or None}, *rest]
 
-    def ask(self, owed_id: str, task: str, matter_id: str = "", lane: str = "", **envelope: Any) -> None:
+    def ask(self, owed_id: str, task: str, matter_id: str = "", work_kind: str = "", **envelope: Any) -> None:
         """One more thing asked for on the row, as a task of its own. The task the agents read is the first with no
         accepted envelope, the kind the agents make; when every task has one, it is the first. It is kept ahead of the
         rest, and the row is on its matter."""
         row = self.rows[owed_id]
-        new = {"id": task, "lane": lane, "matter_id": matter_id or None, "envelope": envelope}
+        new = {"id": task, "work_kind": work_kind, "matter_id": matter_id or None, "envelope": envelope}
         held = row["envelope"].get("tasks") or []
-        if handover_tasks.read([*held, new]) is new:
+        if handed_tasks.read([*held, new]) is new:
             row["matter_id"], held = matter_id, [new, *held]
         else:
             held = [*held, new]
@@ -404,13 +405,14 @@ class FakeSeat:
 
     def _op_matter_listing(self, matter_id: str, within: float = 0) -> dict[str, Any]:
         """Never one begun and not sent, which has no bytes."""
-        dated = dict.fromkeys(("updated", "modified", "created"), CLAIMED)
         held = [f for f in self.matters[matter_id]["files"].values() if f["data"] is not None]
         held = [f for f in held if self._seen(f["id"])]
         named = [(f, Path(f["name"])) for f in held]
         return {"ok": True, "files": [{"id": f["id"], "name": n.stem, "ext": n.suffix, "size": len(f["data"]),
                                        "folderId": f["folder"], "folder": self._path(matter_id, f["folder"]).strip("/"),
-                                       **dated} for f, n in named]}  # fmt: skip
+                                       "created": f.get("created", CLAIMED), "updated": f.get("modified", CLAIMED),
+                                       "modified": f.get("modified", CLAIMED),
+                                       **self.listed_late.get(f["id"], {})} for f, n in named]}  # fmt: skip
 
     def _shown(self, matter_id: str, file_id: str) -> bytes | None:
         """The bytes a read of the file gives now: the old ones while a new version is late to appear."""
@@ -536,7 +538,7 @@ class FakeSeat:
         if row["taker"] != "workspace":
             return "row_not_the_workspaces"
         for f in files:
-            matter = handover_attach.matter_of({**row, "tasks": self._tasks(row)}, f)
+            matter = handed_attach.matter_of({**row, "tasks": self._tasks(row)}, f)
             data = self._shown(matter, str(f.get("file_id"))) if matter else None
             if data is None or sha(data) != f.get("sha256"):
                 row["taker"] = "smd"
@@ -566,13 +568,13 @@ class FakeSeat:
         return "seat_turn_open" if row["seat_turn_open"] else self._unfit_block(row, record)
 
     def _unfit_block(self, row: dict[str, Any], record: dict[str, Any]) -> str:
-        """One lane's documents need a block of their own in the record, and the seat says so only here: AFTER the
-        files were saved. The seat's own check, lane and name for it, so that none is written twice."""
-        from workspace_broker import handover_chron as own
+        """One kind's documents need a block of their own in the record, and the seat says so only here: AFTER the
+        files were saved. The seat's own check, kind and name for it, so that none is written twice."""
+        from workspace_broker import handed_chron as own
 
         tasks = self._tasks(row)
         made = {f.get("task") or tasks[0]["id"] for f in record.get("files") or []}
-        if record["form"] == "answer" or not any(t["lane"] == own.WORK_KIND and t["id"] in made for t in tasks):
+        if record["form"] == "answer" or not any(t["work_kind"] == own.WORK_KIND and t["id"] in made for t in tasks):
             return ""
         try:
             own.pages(record.get(_block_name()))
@@ -582,8 +584,8 @@ class FakeSeat:
 
     def _op_handover_attach(self, owed_id: str, attach: list[dict[str, Any]]) -> dict[str, Any]:
         """The seat's own program over this firm: only what one file is, is answered here."""
-        with mock.patch.object(handover_attach, "_cuts", self._cuts):
-            return handover_attach.prepare(
+        with mock.patch.object(handed_attach, "_cuts", self._cuts):
+            return handed_attach.prepare(
                 lambda ask: self._op_handover_row(ask["owed_id"]), {"owed_id": owed_id, "attach": attach}, None, dict
             )
 
@@ -591,14 +593,14 @@ class FakeSeat:
         """One paper as the seat cuts it, or why it cannot go."""
         data, name = self._shown(matter, f["id"]), self.matters[matter]["files"].get(f["id"], {}).get("name", "")
         for code, say, bad in (
-            ("bad_pages", "its pages are written like 3-11", not handover_attach._PAGES.fullmatch(f["pages"])),
+            ("bad_pages", "its pages are written like 3-11", not handed_attach._PAGES.fullmatch(f["pages"])),
             ("not_on_matter", "it is not on this matter now", data is None),
             ("cannot_go", "it is not a PDF or a saved email", Path(name).suffix.lstrip(".") not in send_files.SENDABLE),
             ("changed", "it changed since it was fetched; fetch it again", sha(data or b"") != f["sha256"]),
             ("cannot_go", self.cannot_go.get(f["id"], ""), f["id"] in self.cannot_go),
         ):
             if bad:
-                raise handover_attach._No(code, say)
+                raise handed_attach._No(code, say)
         spans = [p.replace("end", "99").split("-") for p in f["pages"].split(",") if p]
         paper = {"file_id": f["id"], "base": name, "blob": data}
         return [{**paper, "span": (int(s[0]), int(s[-1]))} for s in spans] or [{**paper, "span": None}]

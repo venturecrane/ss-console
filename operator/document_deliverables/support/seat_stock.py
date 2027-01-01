@@ -6,7 +6,7 @@ seat_calls.py, which this wraps and never extends):
 
 * ``matters``: the ids and statuses of the firm's Open and Pending matters, and of its Closed ones closed
   within ``hunt.RECENT_YEARS``; and the Document Library's matter and folder ids (the connector's own
-  ``load_library_config``, ``find_matter_id``, ``find_folder_id``). As the hermes user, the jobs python.
+  ``load_library_config``, ``find_matter_id``, ``find_folder_id``). As the hermes user, the tasks python.
 * ``listing``: the live Word files of at most :data:`CHUNK` matters, a row each (id, name, dates, version,
   owner, folder, size), and None for a matter whose listing failed. NAMES ARE CLIENT TEXT: the keeper keeps
   them in its own folder on the workspace volume and nowhere else.
@@ -70,7 +70,7 @@ def _b64(value: Any) -> str:
 
 
 def script_word(script: str, payload: Any) -> str:
-    """The one word the jobs python runs: the script with its payload as base64 JSON in its argv."""
+    """The one word the tasks python runs: the script with its payload as base64 JSON in its argv."""
     return f"import sys;sys.argv=['seat',{json.dumps(_b64(payload))}];exec({script!r})"
 
 
@@ -96,7 +96,7 @@ class StockSeat:
     # -- transport ---------------------------------------------------------------------------------
 
     def _hermes(self, script: str, payload: Any) -> dict[str, Any]:
-        """One script in the seat's jobs python as the hermes user: its one word, refused here when past what
+        """One script in the seat's tasks python as the hermes user: its one word, refused here when past what
         the OS takes (``ARG_WORD_MAX``)."""
         word = script_word(script, payload)
         if len(word) > ARG_WORD_MAX:
@@ -162,7 +162,7 @@ class StockSeat:
         return {"ok": True, **got}
 
     def responsible(self, matter_id: str) -> str | None:
-        """The matter's responsible attorney, read the drafting lane's way (``matter_attorney``); None unread."""
+        """The matter's responsible attorney, read the drafting kind's way (``matter_attorney``); None unread."""
         got = self.seat("matter_attorney", {"matter_id": matter_id, "request": ""}) if matter_id else {}
         whose = got.get("whose") if isinstance(got, dict) and got.get("ok") else None
         return str(whose.get("name")) if isinstance(whose, dict) and whose.get("name") else None
@@ -205,9 +205,9 @@ class StockSeat:
         spool, made_sha = str(made.get("dir") or ""), str(made.get("made_sha") or "")
         if not (_SPOOL.match(spool) and _SHA.match(made_sha)):
             return {"status": "made_failed", "reasons": ["bad_spool"]}
-        s, jobs_py = self.seat, self.seat.layout["TASKS_PYTHON"]
+        s, tasks_py = self.seat, self.seat.layout["TASKS_PYTHON"]
         line = (
-            f"env {s.broker_env()} {jobs_py} -m tasks.library_stock_seat submit --dir {spool} "
+            f"env {s.broker_env()} {tasks_py} -m tasks.library_stock_seat submit --dir {spool} "
             f"--sha256 {made_sha} --source-matter-id {pick['matter_id']} --wait {SUBMIT_WAIT_S}; "
             f"rc=$?; rm -rf {spool}; exit $rc"
         )

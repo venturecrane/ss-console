@@ -1,5 +1,5 @@
 """bin/ops-supervisor: a waiting firm request is claimed and the eight components' Supervisor run, on a checkout and a
-jobs venv brought up to date only while nothing runs on them. The Supervisor is a stub. Every value is invented."""
+tasks venv brought up to date only while nothing runs on them. The Supervisor is a stub. Every value is invented."""
 
 from __future__ import annotations
 
@@ -228,7 +228,7 @@ def test_an_agents_tool_environment_drops_the_seat_token_and_row_tools_reads_it_
 
 
 def test_with_nothing_running_the_checkout_is_brought_to_main_first(tmp_path: Path) -> None:
-    """FALSIFIER: never refresh in the monitor and a merged change waits for a job to run."""
+    """FALSIFIER: never refresh in the Supervisor and a merged change waits for a task to run."""
     env = _env(tmp_path)
     _request(env)
     _tick(env)
@@ -257,7 +257,7 @@ IDLE = "/usr/sbin/cron -f\n"
 
 
 def _behind(t: Path, rc: int = 0) -> tuple[dict, Path, Path]:
-    """(a workspace whose jobs venv was installed from older pins, the venv, the pins): a stand-in installer, no
+    """(a workspace whose tasks venv was installed from older pins, the venv, the pins): a stand-in installer, no
     network, that stamps the checkout's pins when it works, and a process list with nothing of ours in it."""
     made = _env(t)
     op = Path(made["OPS_REPO"]) / "operator"
@@ -300,12 +300,12 @@ def test_pins_that_this_ticks_own_refresh_brings_are_installed_in_it(tmp_path: P
 
 
 def test_the_venv_is_left_alone_while_anything_runs_on_it_and_tried_on_the_next_tick(tmp_path: Path) -> None:
-    """FALSIFIER: install then, and packages change under a job, or under a ready-made run that goes on by itself."""
+    """FALSIFIER: install then, and packages change under a task, or under a ready-made run that goes on by itself."""
     made, venv, _pins = _behind(tmp_path)
     running = (
         f"/bin/bash /opt/ops/bin/ops-coordinator-run {ROW} 1\n",
         f"{venv}/bin/python -m document_deliverables.support.row_tools recipe-run {ROW}\n",
-        "runners/tasks/.venv/bin/python -m document_deliverables.support.seat_job new\n",  # a hand filing, by its short path
+        "runners/tasks/.venv/bin/python -m document_deliverables.support.seat_task new\n",  # a hand filing, by its short path
         "",  # a process list that could not be read
     )
     for said in running:
@@ -335,7 +335,7 @@ def test_an_install_that_fails_is_logged_paged_once_and_the_supervisor_still_run
     _request(made)
     _tick(made)
     assert _looks(tmp_path) == 1
-    assert "jobs venv not brought up to date (exit 3)" in _log(made)
+    assert "tasks venv not brought up to date (exit 3)" in _log(made)
     _tick(made)
     assert _installs(tmp_path) == 1  # not again within the hour: a failing install never holds up every tick
     hour_ago = time.time() - 3700

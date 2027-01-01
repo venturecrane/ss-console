@@ -100,7 +100,7 @@ if not st.conn.execute("SELECT 1 FROM jobs").fetchone():
 runner = Runner(Runtime(st, registry, ports, tmp), slots=1)
 runner.start()
 end = time.monotonic() + 60
-while time.monotonic() < end and str(store.job(st.conn, 1)["state"]) in ("queued", "running"):
+while time.monotonic() < end and str(store.task(st.conn, 1)["state"]) in ("queued", "running"):
     runner.tick()
     if (drain.is_draining(st) or runner.idle()) and not runner.sessions and not runner.to_advance:
         break
@@ -110,8 +110,8 @@ runner.close()
 row = st.conn.execute("SELECT result_json FROM step_results WHERE job_id = 1").fetchone()
 reasons = [r[0] for r in st.conn.execute("SELECT type FROM events WHERE job_id = 1 ORDER BY id")]
 print(json.dumps({
-    "state": str(store.job(st.conn, 1)["state"]),
-    "attempt": int(store.job(st.conn, 1)["attempt"]),
+    "state": str(store.task(st.conn, 1)["state"]),
+    "attempt": int(store.task(st.conn, 1)["attempt"]),
     "result": json.loads(row[0]) if row else None,
     "events": reasons,
     "spent": spend.spend_of(st.conn, 1),
@@ -148,7 +148,7 @@ def _runs(tmp: Path) -> list[dict[str, Any]]:
 
 
 def test_each_batch_reserves_its_own_ceiling_and_its_agent_is_given_that_budget(tmp_path: Path) -> None:
-    # The allowance holds less than the job's cap: a run reserving the job's whole room would stop at it.
+    # The allowance holds less than the task's cap: a run reserving the task's whole room would stop at it.
     _kind(tmp_path, ceiling=100_000)
     out = _run(tmp_path, {"allowance": 500_000})
     assert out["state"] == "finished", out
@@ -157,14 +157,14 @@ def test_each_batch_reserves_its_own_ceiling_and_its_agent_is_given_that_budget(
     assert out["spent"] == 750
 
 
-def test_without_a_ceiling_a_run_reserves_the_jobs_whole_room_as_before(tmp_path: Path) -> None:
+def test_without_a_ceiling_a_run_reserves_the_tasks_whole_room_as_before(tmp_path: Path) -> None:
     _kind(tmp_path, ceiling=0)
     out = _run(tmp_path)
     assert out["state"] == "finished", out
     assert [r["budget"] for r in _runs(tmp_path)] == [1_000_000, 1_000_000 - 250, 1_000_000 - 500]
 
 
-def test_a_ceiling_over_the_jobs_room_stops_at_the_cap_and_runs_nothing(tmp_path: Path) -> None:
+def test_a_ceiling_over_the_tasks_room_stops_at_the_cap_and_runs_nothing(tmp_path: Path) -> None:
     _kind(tmp_path, ceiling=2_000_000)
     out = _run(tmp_path)
     assert "cost_limit_reached" in out["events"], out
@@ -172,7 +172,7 @@ def test_a_ceiling_over_the_jobs_room_stops_at_the_cap_and_runs_nothing(tmp_path
 
 
 def test_a_run_at_its_usage_limit_is_paid_for_waits_and_then_runs_again(tmp_path: Path) -> None:
-    # The second run (batch 1) finds every account at its limit: the job goes back to the queue, not as an
+    # The second run (batch 1) finds every account at its limit: the task goes back to the queue, not as an
     # attempt, and waits. When the wait is over batch 0 replays free and batch 1 runs again, instead of the
     # failed reply replaying as the batch's answer until help moves.
     _kind(tmp_path, ceiling=0, attempts=1)
@@ -191,7 +191,7 @@ def test_a_run_at_its_usage_limit_is_paid_for_waits_and_then_runs_again(tmp_path
 
 
 def test_no_time_left_ends_the_sitting_and_the_next_sitting_runs_it_on_the_same_row(tmp_path: Path) -> None:
-    # The third run finds no time left. This runner never claims the job again (a driver near its wall
+    # The third run finds no time left. This runner never claims the task again (a driver near its wall
     # would otherwise reclaim, replay and defer in a loop until the wall); the deferral is readable for
     # the driver to end its sitting on. The next sitting, a new process, runs batch 2 on the same calls
     # row: a refused run that cost nothing adds no row, so nothing grows with each sitting that found
@@ -218,7 +218,7 @@ def test_an_ordinary_failed_run_is_still_its_keys_answer(tmp_path: Path) -> None
 
 def test_a_kill_during_a_batch_replays_the_settled_ones_and_runs_that_batch_again(tmp_path: Path) -> None:
     # Killed after the third run returned and before it settled: its reply is lost. Batches 0 and 1 replay
-    # free; batch 2 runs again. Its ceiling, not the job's whole room, is what the kill leaves presumed,
+    # free; batch 2 runs again. Its ceiling, not the task's whole room, is what the kill leaves presumed,
     # so the next run still fits under the cap and no person is asked.
     _kind(tmp_path, ceiling=100_000)
     _run(tmp_path, fault="call_returned:1:3")
@@ -230,7 +230,7 @@ def test_a_kill_during_a_batch_replays_the_settled_ones_and_runs_that_batch_agai
 
 
 def test_a_pause_between_batches_counts_no_attempt_and_loses_no_settled_batch(tmp_path: Path) -> None:
-    # One attempt allowed: a pause that counted would fail the job. The drain arrives during batch 1.
+    # One attempt allowed: a pause that counted would fail the task. The drain arrives during batch 1.
     _kind(tmp_path, ceiling=0, attempts=1)
     paused = _run(tmp_path, {"drain_at": {"1": True}})
     assert paused["state"] == "queued" and paused["attempt"] == 0, paused

@@ -15,7 +15,7 @@ import pytest
 from records_contract import both_names
 
 import litigation_observe_shapes as shapes
-from litigation_testkit import M1, LitSeat, ScriptedLit, good_result, make_inputs, make_job, matter_docs
+from litigation_testkit import M1, LitSeat, ScriptedLit, good_result, make_inputs, make_task, matter_docs
 from tasks.litigation import defstatus, eventmode, finalload, manifest, read, statusshadow, update, vocab
 from tasks.litigation.discovery12 import batch, sections
 from tasks.litigation.run import LitigationRun
@@ -33,10 +33,10 @@ def _no_seat_config(tmp_path: Path, pricing_path: Path, monkeypatch: pytest.Monk
 
 
 def _run(
-    tmp_path: Path, client: ScriptedLit, seat: LitSeat, job: str = "job", job_id: str = "01KTJ0BX0000000000000000AA"
+    tmp_path: Path, client: ScriptedLit, seat: LitSeat, task: str = "job", task_id: str = "01KTJ0BX0000000000000000AA"
 ):
     return LitigationRun(
-        make_job(tmp_path / job, job_id=job_id),
+        make_task(tmp_path / task, task_id=task_id),
         inputs_dir=str(make_inputs(tmp_path / "inputs")),
         pricing=str(tmp_path / "pricing.json"),
         state_dir=tmp_path / "state",
@@ -58,8 +58,8 @@ def _shadow_result(**events: dict) -> object:
     return fn
 
 
-def _doc(tmp_path: Path, job_id: str = "01KTJ0BX0000000000000000AA") -> dict:
-    return json.loads((tmp_path / "state" / "status_shadow" / "runs" / f"{job_id}.json").read_text())
+def _doc(tmp_path: Path, task_id: str = "01KTJ0BX0000000000000000AA") -> dict:
+    return json.loads((tmp_path / "state" / "status_shadow" / "runs" / f"{task_id}.json").read_text())
 
 
 # ---- what the firm sees is what main shows ------------------------------------------------------
@@ -75,11 +75,11 @@ def test_the_shapes_are_all_compared() -> None:
 
 def test_whole_runs_equal_mains() -> None:
     """Delivered and held, a first read and an update, final.json, gates.json,
-    changes.json and what the lane stored, value for value."""
+    changes.json and what the kind of work stored, value for value."""
     got = shapes.scenarios()
     assert sorted(got) == sorted(GOLDEN["runs"])
     for name, want in GOLDEN["runs"].items():
-        assert both_names.fields(got[name]) == want, name  # main's answers say a task's id by its known name
+        assert both_names.fields(got[name]) == both_names.fields(want), name  # main's answers say the names before
 
 
 def test_a_read_is_asked_for_a_status_and_for_the_events(tmp_path: Path) -> None:
@@ -295,7 +295,7 @@ def test_a_status_falling_below_the_last_lists_is_a_parity_reason(tmp_path: Path
     [row] = _doc(tmp_path)["rows"]
     assert row["printed"] == vocab.D_SETTLED and row["derived"] == vocab.ANSWERED and not row["would_hold"]
     # A full read of the same papers, its events giving less than the stored list said.
-    r2 = _run(tmp_path, ScriptedLit(result_fn=_settled_stated), seat, job="j2", job_id="01KTJ0BX0000000000000000BB")
+    r2 = _run(tmp_path, ScriptedLit(result_fn=_settled_stated), seat, task="j2", task_id="01KTJ0BX0000000000000000BB")
     assert r2.run().verdict == "delivered"
     plan = json.loads((r2.data / "plan.json").read_text())
     plan[M1].update(read_groups=list(vocab.GROUPS), audit="all")
@@ -318,7 +318,7 @@ def _settled_stated(n: dict[str, int]) -> dict:
 def test_a_matter_not_read_this_run_is_not_in_the_rate(tmp_path: Path) -> None:
     seat = LitSeat({M1: matter_docs()})
     assert _run(tmp_path, ScriptedLit(), seat).run().verdict == "delivered"
-    v = _run(tmp_path, ScriptedLit(), seat, job="j2", job_id="01KTJ0BX0000000000000000BB").run()
+    v = _run(tmp_path, ScriptedLit(), seat, task="j2", task_id="01KTJ0BX0000000000000000BB").run()
     assert v.verdict == "delivered"
     doc = _doc(tmp_path, "01KTJ0BX0000000000000000BB")
     assert doc["counts"]["defendants_read"] == 0 and doc["counts"]["defendants_on_list"] == 1
@@ -353,7 +353,7 @@ def test_an_update_is_judged_on_the_events_earlier_lists_found(tmp_path: Path) -
         values["defendants"][0]["settled"] = {"date": "2026-09-01", "doc": 3}  # a paper already on the matter
         return values
 
-    r = _run(tmp_path, ScriptedLit(update_fn=uncited_event), seat, job="j2", job_id="01KTJ0BX0000000000000000BB")
+    r = _run(tmp_path, ScriptedLit(update_fn=uncited_event), seat, task="j2", task_id="01KTJ0BX0000000000000000BB")
     assert r.run().verdict == "delivered"
     [row] = _doc(tmp_path, "01KTJ0BX0000000000000000BB")["rows"]
     assert row["read"] is True and row["printed"] == vocab.ANSWERED
@@ -382,7 +382,7 @@ def test_the_read_command_gives_the_rate(tmp_path: Path, capsys: pytest.CaptureF
         "lists_that_would_have_held": 0,
         "runs": 1,
     }
-    assert got["runs"][0]["job_id"] == "01KTJ0BX0000000000000000AA"
+    assert got["runs"][0]["task_id"] == "01KTJ0BX0000000000000000AA"
     assert statusshadow.rates(tmp_path / "nothing") == {
         "total": {"defendants_read": 0, "differ": 0, "would_hold": 0, "lists_that_would_have_held": 0, "runs": 0},
         "runs": [],
@@ -439,7 +439,7 @@ def test_an_update_read_is_told_to_copy_the_values_as_it_always_was(tmp_path: Pa
         }
     )
     client = ScriptedLit()
-    assert _run(tmp_path, client, seat, job="j2", job_id="01KTJ0BX0000000000000000BB").run().verdict == "delivered"
+    assert _run(tmp_path, client, seat, task="j2", task_id="01KTJ0BX0000000000000000BB").run().verdict == "delivered"
     system = json.dumps(client.calls[0]["system"])
     assert "copy every current value" in system and "Report ONLY" not in system
 
@@ -456,8 +456,8 @@ def test_a_stated_status_rests_on_the_answer_or_service_as_it_always_did() -> No
 
 
 def _reread(tmp_path: Path, seat: LitSeat, groups: list[str], edit: object) -> dict:
-    """A second job, handed one more read of the same papers."""
-    r = _run(tmp_path, ScriptedLit(), seat, job="j2", job_id="01KTJ0BX0000000000000000BB")
+    """A second task, handed one more read of the same papers."""
+    r = _run(tmp_path, ScriptedLit(), seat, task="j2", task_id="01KTJ0BX0000000000000000BB")
     assert r.run().verdict == "delivered"
     plan = json.loads((r.data / "plan.json").read_text())
     plan[M1].update(read_groups=groups, audit="changed")
@@ -519,8 +519,8 @@ def test_one_task_is_one_mode_however_it_resumes(tmp_path: Path, monkeypatch: py
     path = tmp_path / "customer.yaml"
     path.write_text("logic_in_code:\n  status_from_events: enforce\n")
     monkeypatch.setenv("SMD_CUSTOMER_YAML_PATH", str(path))
-    assert _run(tmp_path, ScriptedLit(), LitSeat({M1: matter_docs()})).events_enforced is False  # the same job
-    assert _run(tmp_path, ScriptedLit(), LitSeat({M1: matter_docs()}), job="j2").events_enforced is True
+    assert _run(tmp_path, ScriptedLit(), LitSeat({M1: matter_docs()})).events_enforced is False  # the same task
+    assert _run(tmp_path, ScriptedLit(), LitSeat({M1: matter_docs()}), task="j2").events_enforced is True
 
 
 def test_an_unreadable_switch_is_logged(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
@@ -536,7 +536,7 @@ def test_an_unreadable_switch_is_logged(monkeypatch: pytest.MonkeyPatch, tmp_pat
 def _hand_finish(tmp_path: Path, final: dict) -> dict:
     state, task = tmp_path / "state", tmp_path / "hand"
     (task / "data" / "files").mkdir(parents=True)
-    (task / "job.json").write_text(json.dumps({"job_id": "01NEWJOB"}))
+    (task / "job.json").write_text(json.dumps({"task_id": "01NEWJOB"}))
     (task / "data" / "state.json").write_text(json.dumps({"today": "2026-10-23"}))
     listing = [{"id": f, "modified": "2026-05-02T10:00:00"} for f in ("f-c1", "f-p1", "f-a1", "f-b1")]
     (task / "data" / "files" / f"{M1}.json").write_text(json.dumps(listing))

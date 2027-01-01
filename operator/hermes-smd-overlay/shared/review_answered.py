@@ -2,7 +2,7 @@
 review ran out (2026-12-10).
 
 THE DEFECT (A&P, fields only). A staff records request's reply was held for
-SMD's review. Within the hour SMD answered the request by hand: a note job was
+SMD's review. Within the hour SMD answered the request by hand: a note task was
 delivered in the same thread. The held reply's review then ran out a day later, the
 seat wrote ``REPLY_HELD`` ``matter_files_review_expired``, and SMD was paged
 "a reply did not go out" for a person who had had their answer for 23 hours.
@@ -16,14 +16,14 @@ was answered, from records that already exist:
 * :data:`ANSWERED_IN_THREAD`: a reply went out in the request's thread after
   the reply was held: a ``REPLY_SENT`` row in reply to any email of the thread
   (one that told the person the Operator could not do it does not count), or
-  any lane's job (a note, a drafting job, ...) whose request
+  any kind's task (a note, a drafting task, ...) whose request
   is an email of the thread and whose reply was marked sent.
 
 It closes the held reply quietly with ``REPLY_HELD``
 :data:`ANSWERED_REASON`, which the heartbeat never counts as a shortfall, and
 the code on the row's note and on the audit row.
 
-READ-ONLY: the broker's audit db (its job ledgers and ``audit_log``) and the
+READ-ONLY: the broker's audit db (its task ledgers and ``audit_log``) and the
 agent's request index (which emails share a thread). "Could not look" is never
 "answered": any error, or a missing file, answers ``""`` and the expiry pages
 as before.
@@ -45,7 +45,7 @@ logger = logging.getLogger(__name__)
 ANSWERED_IN_THREAD = "answered_in_thread"
 CODES = frozenset({ANSWERED_IN_THREAD})
 
-#: Literal reads, one per ledger (no SQL is composed from input): every job
+#: Literal reads, one per ledger (no SQL is composed from input): every task
 #: whose reply was marked sent, with the email it answers.
 _SENT_SQL = {
     "demand_tasks": "SELECT request_ref, reply_sent_at FROM demand_tasks WHERE reply_sent_at IS NOT NULL",
@@ -105,7 +105,7 @@ def _answered_in(conn: sqlite3.Connection, have: set[str], refs: set[str], since
                 return True
     for table, sql in _SENT_SQL.items():
         if table not in have:
-            continue  # that lane is not on this seat
+            continue  # that kind of work is not on this seat
         try:
             rows = conn.execute(sql).fetchall()
         except sqlite3.OperationalError as exc:

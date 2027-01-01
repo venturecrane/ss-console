@@ -2,7 +2,7 @@
 
 The runner lays out the inputs (kept files, and folders a named source in the
 Doorway gives as a path) in a fresh folder under the state directory, gives the
-worker an empty out folder and the job's whole remaining room under its cap,
+worker an empty out folder and the task's whole remaining room under its cap,
 then keeps every file the run left in the out folder, and removes the folder. A
 caller may give a ceiling for one run (one batch of a many-run step): the run
 reserves that and no more, and the worker's own budget for it is the ceiling.
@@ -24,17 +24,17 @@ clearance, 2026-12-07).
 
 A run that never got to work, because every account it could use was at its
 usage limit or no time was left to start one, is settled for what it cost but
-is not the key's answer: the call raises WorkDeferred, the job goes back to the
+is not the key's answer: the call raises WorkDeferred, the task goes back to the
 queue at the same step without counting an attempt (after a usage limit, not
 before DEFER_USAGE_LIMIT_S), and the next call with the same key runs again.
 Any other failed run is the key's answer as it always was.
 
 A run on no metered key (a worker that says ``metered = False``: an agent on a
 subscription rather than a key billed per use) reserves nothing and settles at 0
-metered micros, here and nowhere else: the job's cost cap and the month
+metered micros, here and nowhere else: the task's cost cap and the month
 allowance neither count it nor stop it. What it reported it would have cost is
 kept on its reply as ``NOTIONAL``, information only. Such a run is bounded by its wall clock, its turn cap and the
-subscription's own usage limit (a usage limit defers the job, as above). A run
+subscription's own usage limit (a usage limit defers the task, as above). A run
 that found no subscription login to run on did no work either, and defers the
 same way; the driver ends its sitting waiting on SMD.
 """
@@ -59,7 +59,7 @@ from document_deliverables.runs.ports.worker import NOTIONAL, WorkerReply, WorkL
 
 # The worker reply's error codes for a run that did no work for a reason outside the task: run again.
 NOT_AN_ANSWER = ("usage_limit", "no_time_left", "no_subscription", "worker_unavailable")
-# After a usage limit every account the worker could use was tried already: the job waits this long.
+# After a usage limit every account the worker could use was tried already: the task waits this long.
 DEFER_USAGE_LIMIT_S = 1_800
 # A step whose runs keep meeting the usage limit goes to help (stop code ``usage_limit``, one request to
 # the ops workspace) at the earlier of: its MAX_USAGE_LIMIT_DEFERRALS-th usage limit in a row, or the first
@@ -133,7 +133,7 @@ def ctx_work(
 
     if _limited_since(rt.store.conn, run, call_key, rt.now()) is not None and not _cleared_from_limit(rt, run):
         # This key's newest run met the usage limit too recently: running it again now only spends the
-        # wait, so the job waits again. Kept in the calls table, so it holds across a kill or a restart.
+        # wait, so the task waits again. Kept in the calls table, so it holds across a kill or a restart.
         # A person clearing the step from help over the limit is the one exception: they ask for a run.
         raise WorkDeferred("usage_limit")
     wire = spend.paid_call(rt, run, call_key, request, price=cost.price, call=call, keeps=keeps)
@@ -153,7 +153,7 @@ def _files_kept(rt: Runtime, run: StepRun, wire: dict[str, Any], *, again: bool)
     file that could not be kept is.
     """
     content = wire["content"]
-    waiting = kept.unkept(rt.state_dir, run.job_id, list(content.get("files") or []))
+    waiting = kept.unkept(rt.state_dir, run.task_id, list(content.get("files") or []))
     if not waiting:
         return wire
     if not again:
@@ -172,7 +172,7 @@ def _files_kept(rt: Runtime, run: StepRun, wire: dict[str, Any], *, again: bool)
 def _progressed(rt: Runtime, run: StepRun) -> None:
     """This attempt settled a successful run of its own: a run of usage limits is counted from after it."""
     with rt.store.tx() as conn:
-        store.fence(conn, run.job_id, run.claim.epoch)
+        store.fence(conn, run.task_id, run.claim.epoch)
         conn.execute("UPDATE attempts SET progressed = 1 WHERE id = ?", (run.attempt_id,))
 
 
@@ -180,7 +180,7 @@ def _cleared_from_limit(rt: Runtime, run: StepRun) -> bool:
     """Whether the step's previous attempt went to help on the usage limit (so this one follows a clearance)."""
     prev = rt.store.conn.execute(
         "SELECT outcome FROM attempts WHERE job_id = ? AND step = ? AND id < ? ORDER BY id DESC LIMIT 1",
-        (run.job_id, run.step.id, run.attempt_id),
+        (run.task_id, run.step.id, run.attempt_id),
     ).fetchone()
     return prev is not None and prev[0] == USAGE_LIMIT_HELP
 
@@ -198,7 +198,7 @@ def _limit_streak(conn: sqlite3.Connection, run: StepRun, now: float) -> tuple[i
         for data in (
             json.loads(r[0] or "{}")
             for r in conn.execute(
-                "SELECT data_json FROM events WHERE job_id = ? AND type = 'step_deferred'", (run.job_id,)
+                "SELECT data_json FROM events WHERE job_id = ? AND type = 'step_deferred'", (run.task_id,)
             )
         )
         if "attempt" in data
@@ -206,7 +206,7 @@ def _limit_streak(conn: sqlite3.Connection, run: StepRun, now: float) -> tuple[i
     times = {
         int(r[0]): float(r[1])
         for r in conn.execute(
-            "SELECT id, ended_at FROM attempts WHERE job_id = ? AND ended_at IS NOT NULL", (run.job_id,)
+            "SELECT id, ended_at FROM attempts WHERE job_id = ? AND ended_at IS NOT NULL", (run.task_id,)
         )
     }
     current = conn.execute("SELECT progressed FROM attempts WHERE id = ?", (run.attempt_id,)).fetchone()
@@ -216,7 +216,7 @@ def _limit_streak(conn: sqlite3.Connection, run: StepRun, now: float) -> tuple[i
     for row in conn.execute(
         "SELECT id, outcome, progressed FROM attempts WHERE job_id = ? AND step = ? AND generation = ? AND id < ? "
         "ORDER BY id DESC",
-        (run.job_id, run.step.id, run.claim.generation, run.attempt_id),
+        (run.task_id, run.step.id, run.claim.generation, run.attempt_id),
     ):
         attempt, outcome, progressed = int(row[0]), row[1], int(row[2])
         if outcome == USAGE_LIMIT_HELP:
@@ -232,8 +232,8 @@ def _limit_streak(conn: sqlite3.Connection, run: StepRun, now: float) -> tuple[i
 def on_deferred(rt: Runtime, run: StepRun) -> Next:
     """After a step whose work run did no work (``run.deferred``, its error code): back to the queue.
 
-    Not an attempt: the attempt row is closed as ``deferred`` and the job's count given back, as a
-    pause is. After a usage limit the job is not claimed again before DEFER_USAGE_LIMIT_S; after no
+    Not an attempt: the attempt row is closed as ``deferred`` and the task's count given back, as a
+    pause is. After a usage limit the task is not claimed again before DEFER_USAGE_LIMIT_S; after no
     time left this runner process does not claim it again. Whatever the step staged is dropped with the
     attempt. A step whose usage limits keep coming (MAX_USAGE_LIMIT_DEFERRALS, USAGE_LIMIT_HELP_AFTER_S)
     goes to help with stop code ``usage_limit`` instead of back to the queue.
@@ -241,7 +241,7 @@ def on_deferred(rt: Runtime, run: StepRun) -> Next:
     code = str(run.deferred)
     now = rt.now()
     with rt.store.tx() as conn:
-        store.fence(conn, run.job_id, run.claim.epoch)
+        store.fence(conn, run.task_id, run.claim.epoch)
         count, first = _limit_streak(conn, run, now) if code == "usage_limit" else (0, now)
         to_help = code == "usage_limit" and (
             count >= MAX_USAGE_LIMIT_DEFERRALS or now - first >= USAGE_LIMIT_HELP_AFTER_S
@@ -251,8 +251,8 @@ def on_deferred(rt: Runtime, run: StepRun) -> Next:
         else:
             _requeue(rt, conn, run, code, count, now)
     if to_help:
-        crashpoint.hit("request_staged", run.job_id)
-        effects.send_outbox(rt, run.job_id)  # the request to the ops workspace goes now, as NeedHelp's does
+        crashpoint.hit("request_staged", run.task_id)
+        effects.send_outbox(rt, run.task_id)  # the request to the ops workspace goes now, as NeedHelp's does
     return "release"
 
 
@@ -262,20 +262,20 @@ def _requeue(rt: Runtime, conn: sqlite3.Connection, run: StepRun, code: str, cou
     run_after = None
     if code in ("no_time_left", "no_space", "no_subscription", "worker_unavailable"):
         # This sitting has no time for a run, no room on the volume for what the step keeps, or no
-        # subscription login to run one on: the runner does not claim the job again in this process, so a
+        # subscription login to run one on: the runner does not claim the task again in this process, so a
         # driver ends the sitting rather than spin (see ``deferral``). The next sitting claims it at once
         # (after SMD frees the volume, for no_space).
-        rt.out_of_time.add(run.job_id)
+        rt.out_of_time.add(run.task_id)
     if code == "usage_limit":
         met = _limited_since(conn, run, None, now)
         run_after = (now if met is None else met) + DEFER_USAGE_LIMIT_S
     conn.execute(
         "UPDATE jobs SET attempt = MAX(attempt - 1, 0), run_after = ? WHERE id = ? AND lease_epoch = ?",
-        (run_after, run.job_id, run.claim.epoch),
+        (run_after, run.task_id, run.claim.epoch),
     )
     store.transition(
         conn,
-        run.job_id,
+        run.task_id,
         "queued",
         "step_deferred",
         now=now,
@@ -290,12 +290,12 @@ def _limit_to_help(rt: Runtime, conn: sqlite3.Connection, run: StepRun, count: i
     conn.execute("UPDATE attempts SET ended_at = ?, outcome = ? WHERE id = ?", (now, USAGE_LIMIT_HELP, run.attempt_id))
     conn.execute(
         "UPDATE jobs SET attempt = MAX(attempt - 1, 0), run_after = NULL WHERE id = ? AND lease_epoch = ?",
-        (run.job_id, run.claim.epoch),
+        (run.task_id, run.claim.epoch),
     )
     help.open_help(
         rt,
         conn,
-        run.job_id,
+        run.task_id,
         step=run.step.id,
         stop_code="usage_limit",
         tried=f"{count} usage limits in a row",
@@ -304,32 +304,32 @@ def _limit_to_help(rt: Runtime, conn: sqlite3.Connection, run: StepRun, count: i
     )
 
 
-def deferral(conn: sqlite3.Connection, job_id: int) -> dict[str, Any] | None:
-    """Why a queued job is waiting on a deferred work run, for a driver to end its sitting on.
+def deferral(conn: sqlite3.Connection, task_id: int) -> dict[str, Any] | None:
+    """Why a queued task is waiting on a deferred work run, for a driver to end its sitting on.
 
     ``{"code": "no_time_left" | "usage_limit" | "no_space" | "no_subscription", "step": ...,
-    "run_after": <time or None>}`` when the job is queued and its newest event is ``step_deferred``; else
-    None. After ``no_time_left`` or ``no_subscription`` this runner process never claims the job again
+    "run_after": <time or None>}`` when the task is queued and its newest event is ``step_deferred``; else
+    None. After ``no_time_left`` or ``no_subscription`` this runner process never claims the task again
     (``Runtime.out_of_time``); after ``usage_limit`` no runner claims it before
     ``run_after``. Either way a driver gains nothing by waiting in this sitting.
     """
-    job = store.job(conn, job_id)
-    if str(job["state"]) != "queued":
+    task = store.task(conn, task_id)
+    if str(task["state"]) != "queued":
         return None
     last = conn.execute(
-        "SELECT type, data_json FROM events WHERE job_id = ? ORDER BY id DESC LIMIT 1", (job_id,)
+        "SELECT type, data_json FROM events WHERE job_id = ? ORDER BY id DESC LIMIT 1", (task_id,)
     ).fetchone()
     if last is None or last[0] != "step_deferred":
         return None
     data = json.loads(last[1] or "{}")
-    return {"code": data.get("code"), "step": data.get("step"), "run_after": job["run_after"]}
+    return {"code": data.get("code"), "step": data.get("step"), "run_after": task["run_after"]}
 
 
 def _limited_since(conn: sqlite3.Connection, run: StepRun, call_key: str | None, now: float) -> float | None:
     """When the newest settled run of this step (of ``call_key``, or of any key) met the usage limit, if it
     did and DEFER_USAGE_LIMIT_S has not passed since; else None. Read from the calls table, never memory."""
     sql = "SELECT reply_json, settled_at FROM calls WHERE job_id = ? AND step = ? AND step_input_hash = ? "
-    args: list[Any] = [run.job_id, run.step.id, run.input_hash]
+    args: list[Any] = [run.task_id, run.step.id, run.input_hash]
     if call_key is not None:
         sql += "AND call_key = ? "
         args.append(call_key)
@@ -343,7 +343,7 @@ def _limited_since(conn: sqlite3.Connection, run: StepRun, call_key: str | None,
     return met if now < met + DEFER_USAGE_LIMIT_S else None
 
 
-def set_aside_last_run(conn: sqlite3.Connection, job_id: int, step: str) -> list[int]:
+def set_aside_last_run(conn: sqlite3.Connection, task_id: int, step: str) -> list[int]:
     """Inside the caller's transaction (help opening at ``step``): set aside the runs whose ending sent the
     step to help, so after a clearance they run anew while the step's other settled runs replay.
 
@@ -358,19 +358,19 @@ def set_aside_last_run(conn: sqlite3.Connection, job_id: int, step: str) -> list
     A newest call that is a model turn sets nothing aside, as a clearance never re-asked one; a row
     already set aside is left alone. Returns the calls set aside.
     """
-    ids = runs_to_set_aside(conn, job_id, step)
+    ids = runs_to_set_aside(conn, task_id, step)
     for call_id in ids:
         _aside(conn, call_id)
     return ids
 
 
-def set_aside_named(conn: sqlite3.Connection, job_id: int, step: str, stopped_on: str) -> list[int]:
+def set_aside_named(conn: sqlite3.Connection, task_id: int, step: str, stopped_on: str) -> list[int]:
     """Inside the caller's transaction (help opening at ``step``): set aside every settled answer, a work run's or a
     model call's, under the call key the step says it stopped on: the key itself, and keys that carry it on past a
     ``:`` or ``.`` (its second asking, its parts). No other answer of the step is asked anew. Returns the calls."""
     rows = conn.execute(
         "SELECT id, call_key, request_hash FROM calls WHERE job_id = ? AND step = ? AND settled IS NOT NULL",
-        (job_id, step),
+        (task_id, step),
     ).fetchall()
     under = (f"{stopped_on}:", f"{stopped_on}.")
     ids = [int(r["id"]) for r in rows if (r["call_key"] == stopped_on or str(r["call_key"]).startswith(under))
@@ -380,9 +380,9 @@ def set_aside_named(conn: sqlite3.Connection, job_id: int, step: str, stopped_on
     return ids
 
 
-def runs_to_set_aside(conn: sqlite3.Connection, job_id: int, step: str) -> list[int]:
+def runs_to_set_aside(conn: sqlite3.Connection, task_id: int, step: str) -> list[int]:
     """The calls ``set_aside_last_run`` would set aside now, changing nothing (the second agent prices them)."""
-    newest = _newest_answer(conn, job_id, step)
+    newest = _newest_answer(conn, task_id, step)
     if newest is None:
         return []
     row, reply = newest
@@ -390,13 +390,13 @@ def runs_to_set_aside(conn: sqlite3.Connection, job_id: int, step: str) -> list[
         return [int(row["id"])]
     mark = conn.execute(
         "SELECT call_mark FROM checkpoints WHERE job_id = ? AND step = ? AND input_hash = ?",
-        (job_id, step, row["step_input_hash"]),
+        (task_id, step, row["step_input_hash"]),
     ).fetchone()
     after = int(mark[0]) if mark is not None and mark[0] is not None else 0
     rows = conn.execute(
         "SELECT id, request_hash, reply_json FROM calls WHERE job_id = ? AND step = ? AND step_input_hash = ? "
         "AND settled IS NOT NULL AND id > ? ORDER BY id",
-        (job_id, step, row["step_input_hash"], after),
+        (task_id, step, row["step_input_hash"], after),
     ).fetchall()
     out = []
     for each in rows:
@@ -408,12 +408,12 @@ def runs_to_set_aside(conn: sqlite3.Connection, job_id: int, step: str) -> list[
     return out
 
 
-def _newest_answer(conn: sqlite3.Connection, job_id: int, step: str) -> tuple[sqlite3.Row, ModelReply] | None:
+def _newest_answer(conn: sqlite3.Connection, task_id: int, step: str) -> tuple[sqlite3.Row, ModelReply] | None:
     """The step's newest settled call that is an answer, when it is a work run not already set aside."""
     rows = conn.execute(
         "SELECT id, request_hash, step_input_hash, reply_json FROM calls WHERE job_id = ? AND step = ? "
         "AND settled IS NOT NULL ORDER BY id DESC",
-        (job_id, step),
+        (task_id, step),
     )
     for row in rows:
         if str(row["request_hash"]).endswith(spend.ASIDE):
@@ -434,7 +434,7 @@ def _aside(conn: sqlite3.Connection, call_id: int) -> None:
 
 def _folder(rt: Runtime, run: StepRun, idem_key: str, resumes: str = "") -> Path:
     tag = hashlib.sha256(idem_key.encode()).hexdigest()[:16]
-    folder = rt.state_dir / "work" / str(run.job_id) / tag
+    folder = rt.state_dir / "work" / str(run.task_id) / tag
     if folder.exists():
         resume.keep(rt, run, resumes or idem_key, folder / "out")  # cut short by a kill: what it wrote is kept
         shutil.rmtree(folder)
@@ -450,7 +450,7 @@ def _lay_out(rt: Runtime, run: StepRun, reads: list[Any], inputs: Path) -> None:
         if "sha256" in item:
             target = _inside(inputs, str(item.get("name") or item["sha256"]))
             target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_bytes(kept.read_kept(rt.state_dir, run.job_id, item))
+            target.write_bytes(kept.read_kept(rt.state_dir, run.task_id, item))
             continue
         found = rt.ports.doorway.read(str(item["source"]), dict(item.get("query") or {}))
         source = Path(str(found["path"]))
@@ -484,11 +484,11 @@ class RunCost:
     so the two never disagree about a worker (a consult on a subscription booked its notional dollars as real
     spend, and a metered run that lost its cost report settled at nothing, 2026-12-13).
 
-    ``ceiling``: the most this one run may spend (a batch's, or the consult's), or None for the job's room.
+    ``ceiling``: the most this one run may spend (a batch's, or the consult's), or None for the task's room.
 
     - On no metered key (``metered = False``) the run reserves nothing and settles at 0; what it reported is
-      kept as ``NOTIONAL``, information only. Its budget is still the ceiling or the job's room: it is bounded.
-    - On a metered key it reserves its ceiling (or the job's whole room) and settles what it reported. A run
+      kept as ``NOTIONAL``, information only. Its budget is still the ceiling or the task's room: it is bounded.
+    - On a metered key it reserves its ceiling (or the task's whole room) and settles what it reported. A run
       that brought back no cost report (``usage_micros`` None: a timeout, a crash that printed nothing, a
       reply withheld for a credential) may have spent up to its budget: it settles at the budget as presumed
       spend (``spend.PRESUMED``), counted against the cap and the allowance exactly as a killed call's
@@ -513,7 +513,7 @@ class RunCost:
 
     def limits(self, reserved: int, timeout_s: int) -> WorkLimits:
         """The task's limits: the reservation, the wall clock, and the run's own spending bound for its
-        program's budget flag (the ceiling, else what was reserved, else the job's room). Never 0 for a run
+        program's budget flag (the ceiling, else what was reserved, else the task's room). Never 0 for a run
         that may work: an unmetered run is settled at 0, but it is still bounded."""
         if self.ceiling is not None:
             budget = self.ceiling

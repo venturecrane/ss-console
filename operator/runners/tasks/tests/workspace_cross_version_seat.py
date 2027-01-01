@@ -1,7 +1,7 @@
 """The made-up seat ``test_workspace_cross_version.py`` boots, reached as the firm's workspace reaches the real one.
 
     workspace_cross_version_seat.py ssh console -a <app> --pty=false -C <command>   (this file is ``fly`` on PATH)
-    workspace_cross_version_seat.py python <the arguments of the seat's jobs python>
+    workspace_cross_version_seat.py python <the arguments of the seat's tasks python>
 
 ``ssh`` runs the command with every seat path under ``$XV_ROOT``; a path the booted version does not have is not
 there. ``python`` is the interpreter the image holds: the booted version's own runner and broker, with a made-up
@@ -9,7 +9,9 @@ Smokeball and mailbox kept on disk between commands. No client text."""
 
 from __future__ import annotations
 
+import contextlib
 import importlib
+import importlib.util
 import json
 import os
 import pickle
@@ -23,7 +25,7 @@ from pathlib import Path
 from typing import Any
 
 ROOT = Path(os.environ["XV_ROOT"])
-SEAT_PATH = re.compile(r"(?<![\w./-])(?=/(?:opt|run|var/lib)/)")
+SEAT_PATH = re.compile(r"(?<![\w./-])(?=/(?:(?:opt|run|var/lib)/|tmp/workrunner-))")
 
 
 def ssh(command: str) -> int:
@@ -40,6 +42,14 @@ def _layout() -> dict[str, str]:
     from tasks import seat_layout
 
     return {k: str(ROOT) + v for k, v in vars(seat_layout).items() if isinstance(v, str) and v.startswith("/")}
+
+
+def _module(*names: str) -> Any:
+    """A module by its name of today or, in the released version, the one it had before 2026-12-30."""
+    for name in names[:-1]:
+        with contextlib.suppress(ModuleNotFoundError):
+            return importlib.import_module(name)
+    return importlib.import_module(names[-1])
 
 
 def _first(at: dict[str, Any], *names: str) -> Any:
@@ -77,7 +87,7 @@ WORDS = ("TASKS", "JOBS")
 
 
 def _environment(at: dict[str, str]) -> None:
-    """What the entrypoint exports to the jobs daemon, which a root command takes from it."""
+    """What the entrypoint exports to the tasks daemon, which a root command takes from it."""
     run = _first(at, "TASKS_RUN", "JOBS_RUN")
     os.environ |= {
         "CUSTOMER_SLUG": "example",
@@ -92,7 +102,6 @@ def _environment(at: dict[str, str]) -> None:
 
 def _broker(at: dict[str, str], mailbox: Any) -> Any:
     from bin.lib.golden_broker import build_broker
-    from workspace_broker import handover
     from workspace_broker.msgraph_ops import MsGraphOps
     from workspace_broker.tests.test_reply_binding import YAML
 
@@ -103,7 +112,8 @@ def _broker(at: dict[str, str], mailbox: Any) -> Any:
     broker.customer_path = ROOT / "mail.yaml"
     broker.msgraph = MsGraphOps(ROOT / "send.json", broker.customer_path, read_credential_path=ROOT / "read.json",
                                 opener=mailbox, sleep=lambda _s: None)  # fmt: skip
-    handover.switched_on = lambda: frozenset({"could_not_reply", "no_reply", "request"})
+    handed = _module("workspace_broker.handed", "workspace_broker.handover")
+    handed.switched_on = lambda: frozenset({"could_not_reply", "no_reply", "request", handed.TASK_STOPPED})
     return broker
 
 
@@ -142,26 +152,26 @@ def _seed(at: dict[str, str], broker: Any, smokeball: Any) -> dict[str, str]:
     """One offer slot and one emailed request, as the seat has them the moment they arrive."""
     from negotiation_ws_kit import ENV, M1, carrier_email
     from tasks import arrivals
-    from workspace_broker.tests.test_handover_settle import GRAPH_ID, _open
 
+    settle = _module("workspace_broker.tests.test_handed_settle", "workspace_broker.tests.test_handover_settle")
     smokeball.matter()
     smokeball.add_file("f0", "Intake", b"intake", "2026-09-01T00:00:00Z", ext=".pdf")
     arrivals.commit("negotiation", M1, smokeball.list_files(M1), data=Path(os.environ["TASKS_NEGOTIATION_STATE_DIR"]))
     body = carrier_email("We are authorized to offer $15,000 to resolve all claims.")
     smokeball.add_file("f1", "Offer 10-05", body, "2026-10-05T17:00:00Z")
     slot = broker.negotiation._db.submit({**ENV, "message_ref": "scheduled:2026-12-07T08"})
-    came = {"vendor_message_id": GRAPH_ID}
+    came = {"vendor_message_id": settle.GRAPH_ID}
     broker.ledger.append({"action_type": "INBOUND_RECEIVED", "actor": "operator", "metadata": json.dumps(came)})
-    return {"slot": slot, "owed": _open(broker.audit_db_path)}
+    return {"slot": slot, "owed": settle._open(broker.audit_db_path)}
 
 
 def _seed_kinds(broker: Any) -> dict[str, str]:
     """One waiting task of each other kind the workspace takes from the seat."""
     from host_matrix_kit import Seat
-    from host_matrix_lanes import KITS
 
+    kits = _module("host_matrix_work_kinds", "host_matrix_lanes").KITS
     seat = Seat(root=ROOT, sock_dir=ROOT)
-    return {op: KITS[kind].submit(broker, seat) for op, kind in KINDS.items()}
+    return {op: kits[kind].submit(broker, seat) for op, kind in KINDS.items()}
 
 
 def _table(ledger: Any) -> str:
@@ -202,16 +212,16 @@ class Stopped(BaseException):
     """The Machine stopped there and then: no handler of its own runs."""
 
 
-def _stops_at_its_end(lane: Any, act: Any) -> None:
+def _stops_at_its_end(work_kind: Any, act: Any) -> None:
     """``act``, with the Machine stopped at the write that closes the task."""
-    write = lane._write_state
+    write = work_kind._write_state
 
     def cut(task: str, **fields: Any) -> Any:
         if "finished_at" in fields or fields.get("state") == "delivered":
             raise Stopped
         return write(task, **fields)
 
-    lane._write_state = cut
+    work_kind._write_state = cut
     try:
         act()
     except Stopped:
@@ -219,14 +229,14 @@ def _stops_at_its_end(lane: Any, act: Any) -> None:
     raise AssertionError("nothing closed the task")
 
 
-def _lane(op: str) -> Any:
-    from tasks.litigation import workspace_task
-    from tasks.medchron import lane
+def _work_kind(op: str) -> Any:
+    """The seat's own program for the kind; the chronology's file was named another way by the release before."""
+    where = {"chron": ("medchron.work_kind", "medchron.lane"), "litigation": ("litigation.workspace_task",)}[op]
+    found = next(name for name in where if importlib.util.find_spec(f"tasks.{name}"))
+    return importlib.import_module(f"tasks.{found}").build()
 
-    return lane.build() if op == "chron" else workspace_task.build()
 
-
-def _plan(lane: Any, task: str) -> dict[str, Any]:
+def _plan(work_kind: Any, task: str) -> dict[str, Any]:
     """The workspace's delivery of the chronology, as either release plans it."""
     from tasks.medchron import deliver_by_smd
     from test_medchron_deliver_workrunner import _rec
@@ -234,25 +244,25 @@ def _plan(lane: Any, task: str) -> dict[str, Any]:
     deliver_by_smd.workspace_delivery.gate = lambda *_a, **_k: {"email": "the Operator will email"}
     deliver_by_smd.workspace_delivery._within_allowance = lambda *_a: None
     record = _rec(covered={"covered": ["d1", "d2"], "uncovered": [], "pulled": 2})
-    plan: dict[str, Any] = deliver_by_smd.plan(lane, task, record, update=False, notify=True, by="workrunner")
+    plan: dict[str, Any] = deliver_by_smd.plan(work_kind, task, record, update=False, notify=True, by="workrunner")
     return plan
 
 
 def _save(op: str, task: str) -> dict[str, Any]:
     """What the workspace made is saved on the task's row, and the Machine stops before its task is closed."""
-    lane = _lane(op)
+    work_kind = _work_kind(op)
     if op == "chron":
         from tasks.medchron import deliver_by_smd
 
-        plan = _plan(lane, task)
-        _stops_at_its_end(lane, lambda: deliver_by_smd.apply(lane, plan))
+        plan = _plan(work_kind, task)
+        _stops_at_its_end(work_kind, lambda: deliver_by_smd.apply(work_kind, plan))
         return {"digest": plan["digest"]}
     from tasks.litigation import workspace_task
     from test_saved_is_answered import _saved
 
     verdict = ROOT / "verdict.json"
     verdict.write_text(json.dumps(_saved()))
-    _stops_at_its_end(lane, lambda: workspace_task.deliver(lane, task, str(verdict), by="workrunner"))
+    _stops_at_its_end(work_kind, lambda: workspace_task.deliver(work_kind, task, str(verdict), by="workrunner"))
     return {}
 
 
@@ -260,31 +270,32 @@ def _look(broker: Any, op: str, *stopped: str) -> None:
     """The seat's own next look; ``stopped``: a day too late to answer, and the Machine stops once SMD was told."""
     from tasks import workspace_take
 
-    lane = _lane(op)
+    work_kind = _work_kind(op)
     if stopped:
         ledger = getattr(broker, KINDS[op])._db
         with sqlite3.connect(broker.audit_db_path) as db:
             db.execute(f"UPDATE {_table(type(ledger))} SET updated_at='2026-01-02T03:04:05Z'")  # noqa: S608 - the ledger's own name
     finish = workspace_take.finish_ended
     if stopped:
-        _stops_at_its_end(lane, lambda: finish(lane))
+        _stops_at_its_end(work_kind, lambda: finish(work_kind))
     else:
-        finish(lane)
+        finish(work_kind)
 
 
 def _answered(broker: Any, op: str, task: str) -> dict[str, Any]:
     """How the task reads to its own release, and how often SMD was told of it and its proof written."""
-    lane = _lane(op)
-    state = lane._daemon_state(task)
+    work_kind = _work_kind(op)
+    state = work_kind._daemon_state(task)
     with sqlite3.connect(broker.audit_db_path) as db:
         said = [kind for (kind,) in db.execute("SELECT action_type FROM audit_log")]
     return {
-        "state": {k: state.get(k) for k in ("state", "reason", "delivered_by", "delivery_to_finish")},
+        "state": {k: state.get(k) for k in ("state", "reason", "delivered_by")},
+        "left": bool(state.get("delivery_to_finish")),  # what is in it each release reads under its own names
         "wake": (state.get("wake") or {}).get("pending"),
         "told": list(state.get("proof_alerts") or {}),
         "pages": said.count("DELIVERY_PROOF_FAILED"),
         "proofs": said.count("DELIVERY_PROVEN"),
-        "queued": (lane.queue / f"{task}.json").exists(),
+        "queued": (work_kind.queue / f"{task}.json").exists(),
     }
 
 
@@ -308,6 +319,11 @@ def python(argv: list[str]) -> int:
             print(json.dumps(_seed(at, broker, smokeball.value)))
         elif argv[0] == "seed_kinds":
             print(json.dumps(_seed_kinds(broker)))
+        elif argv[0] == "usage":
+            with sqlite3.connect(broker.audit_db_path) as db:
+                print(
+                    json.dumps(db.execute("SELECT run, work_kind FROM drafting_usage_runs ORDER BY rowid").fetchall())
+                )
         elif argv[0] == "states":
             print(json.dumps(_states(broker)))
         elif argv[0] == "save":
@@ -315,7 +331,7 @@ def python(argv: list[str]) -> int:
         elif argv[0] == "look":
             _look(broker, *argv[1:])
         elif argv[0] == "digest":
-            print(json.dumps(_plan(_lane("chron"), argv[1])["digest"]))
+            print(json.dumps(_plan(_work_kind("chron"), argv[1])["digest"]))
         elif argv[0] == "answered":
             print(json.dumps(_answered(broker, *argv[1:])))
         elif argv[0] == "seen":

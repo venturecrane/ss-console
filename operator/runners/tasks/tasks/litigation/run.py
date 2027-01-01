@@ -1,4 +1,4 @@
-"""`jobs litigate <task_dir>`: one litigation status job, resumable.
+"""`tasks litigate <task_dir>`: one litigation status task, resumable.
 
     inventory -> diff -> fetch -> extract -> read1 -> read2 -> read3
       -> gates -> parity -> book -> review -> file -> report
@@ -6,10 +6,10 @@
 Every stage records itself in ``data/state.json``; a resume skips finished
 stages, and the per-matter reads resume per matter (``data/m/<id>/readN.json``).
 The run's "today" is frozen on the first attempt, so a resume judges dates the
-way the first attempt did. The lane's state on the volume (``manifest.py``) is
+way the first attempt did. The kind's state on the volume (``manifest.py``) is
 written by ``report``, after the workbook is read back, and by one other
 writer: ``baseline final`` (``finalload.py``), the last step of a hand finish,
-which loads a delivered job's ``final.json`` per field group (cited groups
+which loads a delivered task's ``final.json`` per field group (cited groups
 only, newer state wins, a dry run first, counts read back). ``review``
 (2026-10-13, proven delivery) re-reads the built file's bytes against the data
 it was built from before anything is filed (``review.py``).
@@ -33,7 +33,7 @@ from . import (
     firm as firm_mod,
     gates,
     inventory,
-    job as task_mod,
+    task as task_mod,
 )
 from . import (
     answers,
@@ -92,9 +92,9 @@ class LitigationRun(BookStages, RunBase):
         readback_pause: float | None = None,
         textcache_dir: str | Path | None = None,
     ) -> None:
-        self.job = task_mod.load(task_dir)
+        self.task = task_mod.load(task_dir)
         self.firm = firm_mod.load(inputs_dir)
-        self.data = self.job.data
+        self.data = self.task.data
         self.data.mkdir(parents=True, exist_ok=True)
         self.state = manifest.state_dir(state_dir)
         self.log = log
@@ -103,27 +103,27 @@ class LitigationRun(BookStages, RunBase):
         self.today = self._frozen_today(today)
         self.events_enforced = self._frozen_events_mode()
         self.readback_pause = readback_pause
-        # Paid text is reused across jobs (``textcache.py``): read before
-        # extract, written after; a held job keeps what it paid to read.
+        # Paid text is reused across tasks (``textcache.py``): read before
+        # extract, written after; a held task keeps what it paid to read.
         self.cache = textcache.TextCache(
             textcache_dir,
             method_version=textcache.method_version(self.firm.model("transcription")),
-            job_id=self.job.job_id,
+            task_id=self.task.task_id,
             log=log,
         )
         # Each page a model read, by its own key (``matter/store``), beside the
         # whole-file entries: on when the seat names the store (``matter/store.ENV``).
         self.page_store = page_store_mod.PageStore(
             self.cache.root if page_store_mod.enabled() else None,
-            lane="litigation",
+            work_kind="litigation",
             log=log,
-            record_to=self.job.task_dir / page_store_mod.RECORD,
+            record_to=self.task.task_dir / page_store_mod.RECORD,
         )
 
     # ---- stages -----------------------------------------------------------------------
     def _inventory(self) -> None:
         inv = inventory.build(
-            self.seat, self.firm, self.job, self.data, self.log, manifest.tracked(self.state), self._number_of
+            self.seat, self.firm, self.task, self.data, self.log, manifest.tracked(self.state), self._number_of
         )
         dump(self.data / "inventory.json", inv)
 
@@ -157,11 +157,11 @@ class LitigationRun(BookStages, RunBase):
     def _court_only(self) -> bool:
         """The person asked for the court-paper columns alone (2026-10-23: a list asked for as complaint, service and
         answers read discovery on 152 cases). Discovery is neither read nor shown; what is stored of it stands."""
-        return self.job.court_only
+        return self.task.court_only
 
     def _plan(self) -> dict[str, Any]:
         plan = self._json("plan.json")
-        if self._court_only():  # filtered on every read, so a resumed job's stored plan obeys it too
+        if self._court_only():  # filtered on every read, so a resumed task's stored plan obeys it too
             for p in plan.values():
                 p["read_groups"] = [g for g in p["read_groups"] if g != vocab.GROUP_DISCOVERY]
         return plan
@@ -287,6 +287,8 @@ class LitigationRun(BookStages, RunBase):
             return f"The file entry '{rec['name']}' exists in Smokeball but its content is missing; it could not be checked."
         if rec.get("problem") == fetch_mod.REFUSED:
             return f"Smokeball would not open the file '{rec['name']}' (deleted or restricted since it was listed); it could not be checked."
+        if rec.get("problem") == fetch_mod.TOO_LARGE:
+            return f"The file '{rec['name']}' is too large to open here; it could not be checked."
         return f"The file '{rec['name']}' could not be read; it could not be checked."
 
     def final(self, m: dict[str, Any]) -> dict[str, Any] | None:
@@ -452,7 +454,7 @@ class LitigationRun(BookStages, RunBase):
             mid = m["matter_id"]
             keep = {k: v for k, v in m.items() if k not in ("overturns", "responsible", "integrity", "not_in_file")}
             keep["provenance"] = {
-                **both_names.stored({"job_id": self.job.job_id}),
+                **both_names.stored({"task_id": self.task.task_id}),
                 "read_at": self.today.isoformat(),
                 "two_pass": False,
                 "read": (self._plan().get(mid) or {}).get("mode") or "full",
@@ -505,7 +507,7 @@ class LitigationRun(BookStages, RunBase):
                 )
             self._stage(name, fn)
             if name == "inventory" and not self._matters():
-                raise LitigationHold("scope_empty: no open litigation matters are in this job's scope")
+                raise LitigationHold("scope_empty: no open litigation matters are in this task's scope")
         filed = self._json("filed.json")
         both = self._filed()
         return Verdict(

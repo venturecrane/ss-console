@@ -1,5 +1,5 @@
 """The workspace's older drafting and demand route was deleted on 2026-12-27: nothing that starts a program or
-installs one may name it again. Each place is read as the data it is (a parsed JSON or YAML file, the lane
+installs one may name it again. Each place is read as the data it is (a parsed JSON or YAML file, the kind
 table), so a sentence about the route is not a hit and a restored entry is."""
 
 from __future__ import annotations
@@ -12,7 +12,7 @@ from typing import Any
 import pytest
 import yaml
 
-from document_deliverables.support import lane_python, seat_job
+from document_deliverables.support import tasks_python, seat_task
 
 REPO = Path(__file__).resolve().parents[3]
 WORKSPACES = REPO / "operator" / "ops-machine" / "workspaces.json"
@@ -69,11 +69,11 @@ def test_the_module_is_gone(module: str) -> None:
 def test_nothing_that_starts_or_installs_a_program_names_the_removed_route() -> None:
     assert named(json.loads(WORKSPACES.read_text(encoding="utf-8"))) == []
     assert named(yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))) == []
-    assert named({lane: list(needs) for lane, needs in lane_python.NEEDED.items()}) == []
+    assert named({work_kind: list(needs) for work_kind, needs in tasks_python.NEEDED.items()}) == []
 
 
 def test_no_firm_switches_a_document_kind_on() -> None:
-    gone = {seat_job.DEMAND, *seat_job.KIND_OF, *(f"revise_{k}" for k in seat_job.KIND_OF)}
+    gone = {seat_task.DEMAND, *seat_task.KIND_OF, *(f"revise_{k}" for k in seat_task.KIND_OF)}
     spaces = json.loads(WORKSPACES.read_text(encoding="utf-8"))["workspaces"]
     for name, space in spaces.items():
         enabled = (space.get("workrunner") or {}).get("enabled_kinds")
@@ -82,7 +82,7 @@ def test_no_firm_switches_a_document_kind_on() -> None:
 
 
 def test_the_check_sees_a_restored_entry_however_it_is_written() -> None:
-    """FALSIFIER: each way a name comes back, in a step's script, a start command or a lane's needs."""
+    """FALSIFIER: each way a name comes back, in a step's script, a start command or a kind's needs."""
     assert named({"start": ["{python}", "-m", "document_deliverables.support.demand_sitting"]}) == [
         "document_deliverables.support.demand_sitting"
     ]

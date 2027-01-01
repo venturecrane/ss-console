@@ -1,9 +1,9 @@
-"""What a seat job keeps in its home on the workspace (~/workrunner/<job>), and when it lets it go.
+"""What a seat task keeps in its home on the workspace (~/workrunner/<task>), and when it lets it go.
 
-A job's home holds the matter's files laid out once, the runner's state and the documents it kept. The
+A task's home holds the matter's files laid out once, the runner's state and the documents it kept. The
 files a pull could not fetch are listed among the matter's files for the drafter and counted for the
 run's ending line; at delivery the copies go and the rest is marked as delivered work, which the daily
-sweep deletes 30 days later. A held job keeps everything: a person finishes it from there.
+sweep deletes 30 days later. A held task keeps everything: a person finishes it from there.
 """
 
 from __future__ import annotations
@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Any
 
 
-#: The list of matter files a job could not fetch, laid out among the matter's files so the drafter reads
+#: The list of matter files a task could not fetch, laid out among the matter's files so the drafter reads
 #: it there (the kind's brief names it). Only written when there is something on it.
 NOT_READ = "_files not read.txt"
 WHY_NOT_READ = {
@@ -25,23 +25,24 @@ WHY_NOT_READ = {
     "not_held": "the practice system no longer holds it",
     "changed_while_read": "it changed while it was being read",
     "not_served": "the practice system gave no download for it",
+    "too_large": "it is too large to fetch",
     "not_downloaded": "it could not be downloaded",
 }
 
 
 def count_not_read(home: Path, n: int) -> None:
-    """How many papers the job could not read, kept for its ending line (seat_job.py ``main``), whatever its kind."""
+    """How many papers the task could not read, kept for its ending line (seat_task.py ``main``), whatever its kind."""
     (home / "pull.json").write_text(json.dumps({"not_read": n}))
 
 
 def note_not_read(matter: Path, home: Path, not_read: list[dict[str, Any]]) -> None:
     """The files a pull could not fetch: listed for the drafter, and counted for the run's ending
-    line. A job still drafts without them, never silently."""
+    line. A task still drafts without them, never silently."""
     count_not_read(home, len(not_read))
     if not not_read:
         return
     lines = [f"{f['name']} - {WHY_NOT_READ.get(f['why'], WHY_NOT_READ['not_downloaded'])}" for f in not_read]
-    head = "These files are on the matter but could not be read for this job, so they are not in this folder:"
+    head = "These files are on the matter but could not be read for this task, so they are not in this folder:"
     (matter / NOT_READ).write_text("\n".join([head, *lines]) + "\n", encoding="utf-8")
 
 
@@ -56,7 +57,7 @@ def write_whole(path: Path, text: str) -> None:
 def keep_as_delivered(home: Path) -> None:
     """Delivered work kept as the workspace keeps all delivered work (docs/handbook/ops-machine.md,
     "Delivered work is kept 30 days after delivery, then deleted"): the marker ``ops-deliver`` writes,
-    the date it was delivered, at the top of the job's directory, which the daily sweep (bin/ops-sweep)
+    the date it was delivered, at the top of the task's directory, which the daily sweep (bin/ops-sweep)
     finds and deletes 30 days later. The matter's files and every run's working copies go now: the
     delivered documents are on the matter and kept here, and nothing reads the inputs again."""
     for copy in (home / "inputs", home / "state" / "work"):
@@ -86,9 +87,9 @@ def drop_matter_side(home: Path) -> bool:
     return not side.exists()
 
 
-def second_rounds(home: Path, job_id: str) -> int:
-    """How many times the second agent sent this seat job's step back to run with its note (workrunner
-    core/second.py): ``second=<n>`` on the run's ending line, so a lane leaning on it is seen. 0 when the job
+def second_rounds(home: Path, task_id: str) -> int:
+    """How many times the second agent sent this seat task's step back to run with its note (workrunner
+    core/second.py): ``second=<n>`` on the run's ending line, so a kind of work leaning on it is seen. 0 when the task
     has no runner state yet, or state from before the second agent."""
     db = home / "state" / "state.db"
     if not db.exists():
@@ -98,7 +99,7 @@ def second_rounds(home: Path, job_id: str) -> int:
         row = conn.execute(
             "SELECT COUNT(*) FROM help_requests h JOIN jobs j ON j.id = h.job_id WHERE j.submit_key = ? "
             "AND h.cleared_by = 'second'",
-            (job_id,),
+            (task_id,),
         ).fetchone()
     except sqlite3.OperationalError:
         return 0  # a state file from before the column

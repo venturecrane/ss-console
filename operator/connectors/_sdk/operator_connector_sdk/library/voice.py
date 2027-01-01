@@ -1,7 +1,7 @@
 """The voice a firm's document is written in: the firm's baseline, varied for the attorney it is for
 (the Captain, 2026-12-10; ADR 0083's layers: firm base voice, then the person the document is written as).
 
-ONE SELECTION, BOTH ROUTES. The seat's drafting lane (runners/tasks/tasks/drafting/library_examples.py) and
+ONE SELECTION, BOTH ROUTES. The seat's drafting kind (runners/tasks/tasks/drafting/library_examples.py) and
 the client workspace's route (document_deliverables/support/voice_inputs.py) both call :func:`select` and both say
 the result to their drafter with :func:`brief`, so the same matter, kind and attorney give the same voice
 whichever route drafts it. Which attorney is not decided here: the caller passes the one its route decides
@@ -230,7 +230,7 @@ def brief(
 ) -> str:
     """The voice as a drafter is told it: which of the files it is given carry the firm's baseline and which
     the attorney's own, and the attorney's preferences in their own words. "" when there is nothing to say.
-    ``voices`` is one document's voice, or ``(what it covers, voice)`` for each kind of set one job writes;
+    ``voices`` is one document's voice, or ``(what it covers, voice)`` for each kind of set one task writes;
     ``labels`` maps a file id to the name the drafter sees it by. The words are fixed here: both routes tell
     their drafter the same thing for the same selection."""
     who = name or "the attorney"

@@ -1,8 +1,8 @@
-"""The drafting job ledger: the contract the request edge and the runner share.
+"""The drafting task ledger: the contract the request edge and the runner share.
 
 Each test defends one property and fails if the line it defends is removed:
 the envelope is exact; the queue file is the runner's flat shape and always
-has its row; in-flight and paid jobs use the allowance; the duplicate is per
+has its row; in-flight and paid tasks use the allowance; the duplicate is per
 (matter, class) and per (email, class); submit is atomic; transitions are
 monotonic with the resume edge; the reply is claimable once per outcome.
 """
@@ -119,7 +119,7 @@ def test_the_duplicate_is_per_matter_and_class(ledger) -> None:
     assert ledger.active_on_matter(MATTER, "memo") is None
     with pytest.raises(SubmitRefused) as twin:
         ledger.submit(_env(request_ref="<other@x.example>"))
-    assert twin.value.job_id == task
+    assert twin.value.task_id == task
     with pytest.raises(SubmitRefused) as dup:
         ledger.submit(_env(matter={"id": LIBRARY, "number": "OPS-OPERATOR-LIBRARY"}))
     assert "request email" in str(dup.value)
@@ -129,7 +129,7 @@ def test_the_duplicate_is_per_matter_and_class(ledger) -> None:
 
 
 def test_a_failed_task_frees_its_email_and_class(ledger) -> None:
-    """2026-10-13, the litigation lane's twin rule: a failed job filed nothing
+    """2026-10-13, the litigation kind's twin rule: a failed task filed nothing
     and told nobody, so the same email may queue the same class again.
     FALSIFIER: the old full unique index refuses the second submit."""
     task = ledger.submit(_env())
@@ -177,7 +177,7 @@ def test_spend_is_dated_when_written(ledger) -> None:
 
 
 def test_a_later_record_of_less_never_lowers_a_rows_spend(ledger) -> None:
-    """2026-11-06: a resumed job that died without a verdict recorded 0, which
+    """2026-11-06: a resumed task that died without a verdict recorded 0, which
     dropped its paid row out of the allowance and, on the next record, billed
     its earlier spend a second time. MUTATION: let a record lower ``cents`` and
     the allowance reads 0 and the month's spend reads 800."""
@@ -194,7 +194,7 @@ def test_a_later_record_of_less_never_lowers_a_rows_spend(ledger) -> None:
 
 
 def test_a_resumed_task_delivered_carries_no_reason_from_its_failure(ledger) -> None:
-    # 2026-10-08: a drafting job failed at the gate, was resumed and delivered,
+    # 2026-10-08: a drafting task failed at the gate, was resumed and delivered,
     # and the DELIVER turn read the failure's reason off the delivered row and
     # told the firm about refusals the filed document never had.
     task = ledger.submit(_env())

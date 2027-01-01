@@ -1,15 +1,18 @@
 """The demand firm inputs: ``demand-firm.yaml`` and the files it pins.
 
 A separate config from the chronology's ``medchron-firm.yaml`` (review of the
-plan, 2026-10-06): a schema miss here defers DEMAND jobs only, and a chronology
+plan, 2026-10-06): a schema miss here defers DEMAND tasks only, and a chronology
 seat whose demand inputs are absent keeps running chronologies.
 
 The directory is delivered whole from the firm's vault (``vaults/<slug>/demand/``)
-by the entrypoint, root-owned and read-only to the job's uid. Every file the
-job reads is named in ``inputs`` with its sha256, so a transport-mangled or
+by the entrypoint, root-owned and read-only to the task's uid. Every file the
+task reads is named in ``inputs`` with its sha256, so a transport-mangled or
 hand-edited copy refuses instead of drafting from something nobody reviewed
 (the laptop's ``SMD_VOICE_SHA256`` pin, applied to every input). Closed key set,
 as the chronology config: a misspelled key is an error, not a default.
+
+A file with no ``inputs`` section holds settings alone (``SETTINGS``): the firm's
+own papers are in its Document Library, never pinned here.
 """
 
 from __future__ import annotations
@@ -27,11 +30,11 @@ ENV_DIR = "TASKS_DEMAND_INPUTS"
 DEFAULT_DIR = seat_layout.DEMAND_INPUTS
 CONFIG_NAME = "demand-firm.yaml"
 
-#: The files every demand job reads. Every one is required; a firm without a
+#: The files every demand task reads. Every one is required; a firm without a
 #: voice profile does not get a plain-register demand (the 2026-09-24 lesson).
 #: The skeleton and the house reference are NOT here: they belong to the
 #: demand VARIANT (``variants``: pre-suit to a carrier, or litigation to
-#: defense counsel), which the job reads off the file, never guesses.
+#: defense counsel), which the task reads off the file, never guesses.
 INPUT_KEYS = (
     "voice_profile",
     "voice_fixed_strings",
@@ -113,13 +116,13 @@ SCHEMA: dict[str, dict[str, tuple[str, bool]] | None] = {
     # name: {signer, title, initials}}: how the responsible attorney signs a
     # demand ("Jane Q. Attorney", "Attorney at Law", "JQA/dm"). Keyed by the
     # attorney's staff name as Smokeball holds it. An attorney with no row gets
-    # no demand: the job holds and names them, rather than signing for them.
+    # no demand: the task holds and names them, rather than signing for them.
     "attorneys": None,
     "delivery": {
         "folder_template": ("str", True),
         "gap_audit_name_template": ("str", True),
         "coverage_report_name_template": ("str", True),
-        # The ONLY matter numbers a job may file to when they are not the
+        # The ONLY matter numbers a task may file to when they are not the
         # matter it read (a rehearsal files a real file's work into the firm's
         # Operator library matter). Anything else is refused: a demand filed
         # on the wrong client's matter is the costliest misfiling there is.
@@ -141,9 +144,9 @@ SCHEMA: dict[str, dict[str, tuple[str, bool]] | None] = {
         # and each round takes as long as the queue takes (usually under an
         # hour, at most a day). From BATCHABLE_STAGES.
         "batch_stages": ("list[str]", False),
-        # The queue is used only for a job whose pre-paid estimate is at least
+        # The queue is used only for a task whose pre-paid estimate is at least
         # this many dollars, so an ordinary demand stays as fast as it was and
-        # a very large file costs half. Absent: every job of the firm's.
+        # a very large file costs half. Absent: every task of the firm's.
         "batch_over_usd": ("float", False),
     },
     "inputs": None,  # {key: {path, sha256}}: INPUT_KEYS plus each variant's files
@@ -222,6 +225,11 @@ OPTIONAL_ATTORNEY_KEYS = ("format", "bar_number", "script")
 OPTIONAL_SECTIONS = ("formats",)
 
 
+#: What a file with no ``inputs`` may hold: section -> required. Every other
+#: section describes papers, and is refused without them.
+SETTINGS = {"firm": True, "privilege": True, "attorneys": True, "budget": False}
+
+
 class DemandConfigError(FirmConfigError):
     """The demand inputs are missing, malformed, or do not match their pins."""
 
@@ -247,10 +255,13 @@ def _type_ok(value: Any, kind: str) -> bool:
 def _shape(data: Any) -> list[str]:
     if not isinstance(data, dict):
         return ["top level must be a map"]
-    out = [f"{s}: unknown section (closed key set)" for s in data if s not in SCHEMA]
-    for section, keys in SCHEMA.items():
-        body = data.get(section)
-        if section in OPTIONAL_SECTIONS and section not in data:
+    alone = "inputs" not in data
+    known = SETTINGS if alone else SCHEMA
+    out = [f"{s}: unknown section (closed key set)" for s in data if s not in known]
+    optional = [s for s, required in SETTINGS.items() if not required] if alone else OPTIONAL_SECTIONS
+    for section in known:
+        keys, body = SCHEMA[section], data.get(section)
+        if section in optional and section not in data:
             continue
         if not isinstance(body, dict):
             out.append(f"{section}: required section missing or not a map")
@@ -282,13 +293,23 @@ def _batch_levers(levers: dict[str, Any]) -> list[str]:
     return out
 
 
-def _semantics(data: dict[str, Any]) -> list[str]:
+def _budget(data: dict[str, Any]) -> list[str]:
     out: list[str] = []
     for key in ("per_job_cap_usd", "monthly_budget_usd", "usd_per_million_chars", "usd_per_scanned_page"):
         if float(data["budget"][key]) <= 0:
             out.append(f"budget.{key}: must be > 0")
     if float(data["budget"]["usd_drafting_fixed"]) < 0:
         out.append("budget.usd_drafting_fixed: must be >= 0")
+    return out
+
+
+def _semantics(data: dict[str, Any]) -> list[str]:
+    if "inputs" not in data:
+        out = _budget(data) if "budget" in data else []
+        for who, a in data["attorneys"].items():
+            out += _attorney_problems(who, a, {})
+        return out
+    out = _budget(data)
     levers = data["levers"]
     if not 20_000 <= levers["chunk_chars"] <= 200_000:
         out.append("levers.chunk_chars: expected 20000..200000 (dense records truncate above about 120K)")
@@ -427,7 +448,7 @@ class DemandFirm:
     @property
     def variant_name(self) -> str:
         if "_variant" not in self.data:
-            raise DemandConfigError("no demand variant selected for this job")
+            raise DemandConfigError("no demand variant selected for this task")
         return str(self.data["_variant"])
 
     @property
@@ -471,7 +492,7 @@ class DemandFirm:
 
 def check_pins(root: Path, data: dict[str, Any]) -> list[str]:
     out: list[str] = []
-    for key, entry in data["inputs"].items():
+    for key, entry in (data.get("inputs") or {}).items():
         p = root / str(entry["path"])
         if not p.is_file():
             out.append(f"inputs.{key}: {entry['path']} is not in {root}")
@@ -502,7 +523,7 @@ def main(argv: list[str] | None = None) -> int:
         argv,
         usage="usage: python -m tasks.demand.firm <demand inputs dir>",
         ok=lambda firm: (
-            f"{firm.root / CONFIG_NAME}: OK ({firm.get('firm', 'slug')}, {len(firm.data['inputs'])} inputs pinned, {len(firm.data['variants'])} variant(s), {len(firm.data.get('formats') or {})} attorney format(s), {len(firm.data['attorneys'])} attorney(s) mapped)"
+            f"{firm.root / CONFIG_NAME}: OK ({firm.get('firm', 'slug')}, {len(firm.data.get('inputs') or {})} inputs pinned, {len(firm.data.get('variants') or {})} variant(s), {len(firm.data.get('formats') or {})} attorney format(s), {len(firm.data['attorneys'])} attorney(s) mapped)"
         ),
     )
 

@@ -10,12 +10,15 @@ home was given (:func:`laid_over`), and the save reads it (result_check ``resolv
 from __future__ import annotations
 
 import glob
+import hashlib
 import os
 import re
 from pathlib import Path
 
 #: In a request's home: the sha256 of the first copy of each file, by the file's id; and the copies, ``<id> <name>``.
 FIRST, COPIES = "case-files/first", "case-files/files"
+#: Every id the request's agents asked a fetch for, one a line, whatever came of it. Only ever added to.
+ASKED, FILE_ID = "case-files/asked.txt", re.compile(r"[A-Za-z0-9_-]+")
 #: In place of a sha256: the work on the file starts over, and only a copy fetched from now on is its first.
 AGAIN = "fetch it again"
 
@@ -67,3 +70,30 @@ def start_over(home: Path, file_id: str) -> None:
     _write(path(home, file_id), AGAIN)
     for copy in (home / COPIES).glob(f"{glob.escape(file_id)} *"):
         copy.unlink()
+
+
+def whole(home: Path, file_id: str) -> str:
+    """The first copy's sha256 when that very copy is what is here now, else "": none came, its fetch was cut short, a
+    newer one took its place or somebody has changed it."""
+    held = sha(home, file_id)
+    here = [hashlib.sha256(p.read_bytes()).hexdigest() for p in (home / COPIES).glob(f"{glob.escape(file_id)} *")]
+    return held if here == [held] else ""
+
+
+def ask(home: Path, words: list[str]) -> None:
+    """These files are about to be asked for: every id in ``words``, on the disk before anything is asked of the seat, so
+    no fetch that fails, is refused or is cut short goes unsaid. One that cannot be written raises, and nothing is
+    fetched. Words that hold no id are left for the fetch to answer."""
+    if ids := [i for word in words for i in FILE_ID.findall(word)]:
+        (home / ASKED).parent.mkdir(parents=True, exist_ok=True)
+        with (home / ASKED).open("a", encoding="utf-8") as record:
+            record.write("\n".join(["", *ids, ""]))  # a line of its own, whatever a write cut short left before it
+            record.flush()
+            os.fsync(record.fileno())
+
+
+def asked(home: Path, file_id: str) -> bool:
+    """Whether the request ever asked for that file, by the record, or by a copy that came before there was one or by the
+    hand route. A record that cannot be read raises: it is never "no"."""
+    record = home / ASKED
+    return path(home, file_id).exists() or record.exists() and file_id in record.read_text("utf-8").split("\n")

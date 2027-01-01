@@ -1,6 +1,6 @@
-"""The hourly triage lists a job whose usage shows spend while its row shows $0.
+"""The hourly triage lists a task whose usage shows spend while its row shows $0.
 
-The seat's jobs daemon finds such a job (``runners/tasks/tasks/spend.py``) and
+The seat's tasks daemon finds such a task (``runners/tasks/tasks/spend.py``) and
 raises one ``spend_unrecorded`` proof alert; the broker writes it to the seat's
 audit ledger as a DELIVERY_PROOF_FAILED row, which work-health reads. Here the
 row is written by the REAL broker (``delivery_proof.append_alert`` into a real
@@ -21,7 +21,7 @@ from workspace_broker.server import Broker
 
 CFG = wh.load_config()
 SEAT = "example-seat"
-JOB = "01M73RVKPTYZP2A1CF3R5P0ERW"
+TASK = "01M73RVKPTYZP2A1CF3R5P0ERW"
 
 
 def _seat(tmp_path: Path) -> Broker:
@@ -40,25 +40,25 @@ def _rows(tmp_path: Path) -> list[dict]:
 
 
 def _alert(broker: Broker, code: str, detail: str) -> None:
-    delivery_proof.append_alert(broker, lane="litigation", job_id=JOB, code=code, attempt=1, detail=detail)
+    delivery_proof.append_alert(broker, work_kind="litigation", task_id=TASK, code=code, attempt=1, detail=detail)
 
 
 def test_a_planted_spend_alert_is_listed_as_money_not_delivery(tmp_path):
     """MUTATION: drop the code's own wording and the line says NOT proven delivered."""
     broker = _seat(tmp_path)
-    _alert(broker, "spend_unrecorded", f"litigation job {JOB}: usage 500 cents, recorded 0 cents")
+    _alert(broker, "spend_unrecorded", f"litigation task {TASK}: usage 500 cents, recorded 0 cents")
     now = datetime.now(timezone.utc) + timedelta(minutes=1)
     items = proof.delivery_proof_items(SEAT, _rows(tmp_path), CFG, now)
     assert len(items) == 1
     it = items[0]
-    assert it.kind == "job_failed" and it.key.endswith(f"proof:{JOB}:spend_unrecorded")
+    assert it.kind == "job_failed" and it.key.endswith(f"proof:{TASK}:spend_unrecorded")
     assert "record shows $0 while its usage shows $5.00" in it.what
     assert "NOT proven delivered" not in it.what
 
 
 def test_a_seat_with_no_spend_alert_lists_no_spend_line(tmp_path):
     broker = _seat(tmp_path)
-    _alert(broker, "job_stopped", "failed (failed): gate_refused: x; the requester was not told")
+    _alert(broker, "task_stopped", "failed (failed): gate_refused: x; the requester was not told")
     now = datetime.now(timezone.utc) + timedelta(minutes=1)
     items = proof.delivery_proof_items(SEAT, _rows(tmp_path), CFG, now)
     assert [i for i in items if "spend_unrecorded" in i.key or "usage shows" in i.what] == []

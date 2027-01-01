@@ -65,8 +65,8 @@ class Clock:
         monkeypatch.setattr(plan_budget, "CLOCK", lambda: self.now)
 
 
-def _try(seat: Seat, job: str, budget: float | None, capsys) -> tuple[int, dict[str, Any], str]:
-    code = workspace_plan.run(seat.lane, job, pbw.reader_for(budget, dry=False), by="workrunner")
+def _try(seat: Seat, task: str, budget: float | None, capsys) -> tuple[int, dict[str, Any], str]:
+    code = workspace_plan.run(seat.work_kind, task, pbw.reader_for(budget, dry=False), by="workrunner")
     got = capsys.readouterr()
     return code, json.loads(got.out.strip().splitlines()[-1]), got.err
 
@@ -108,7 +108,7 @@ def test_a_resumed_plan_is_entered_and_its_checkpoint_goes_with_the_delivery(tmp
     assert code == workspace_plan.RETRY and out["resume"]
     code, plan, _ = _try(seat, task, 1.5, capsys)
     assert code == workspace_plan.DONE, plan
-    ck = seat.lane.task_dir(task) / plan_budget.CHECKPOINT
+    ck = seat.work_kind.task_dir(task) / plan_budget.CHECKPOINT
     assert ck.is_dir()
     rec = seat.record(
         task, plan, both(*(event([(f"f{n}", 0)], OFFER, "offer", 15000, f"2026-10-{n:02d}") for n in (1, 2)))
@@ -138,13 +138,13 @@ def test_the_checkpoint_is_removed_when_the_task_ends_or_is_given_back(tmp_path,
     task = seat.submit()
     seat.take(task)
     assert _try(seat, task, None, capsys)[0] == workspace_plan.DONE
-    ck = seat.lane.task_dir(task) / plan_budget.CHECKPOINT
+    ck = seat.work_kind.task_dir(task) / plan_budget.CHECKPOINT
     assert ck.is_dir() and any(ck.glob("*/*.json"))
-    wj.release(seat.lane, task, by="workrunner")
+    wj.release(seat.work_kind, task, by="workrunner")
     assert not ck.exists()
     seat.take(task)
     assert _try(seat, task, None, capsys)[0] == workspace_plan.DONE and ck.is_dir()
-    wj.end(seat.lane, task, by="workrunner", code="no_capacity")
+    wj.end(seat.work_kind, task, by="workrunner", code="no_capacity")
     assert not ck.exists()
 
 
@@ -154,7 +154,7 @@ def test_a_stale_checkpoint_is_read_fresh(tmp_path, monkeypatch, capsys):
     task = seat.submit()
     seat.take(task)
     assert _try(seat, task, None, capsys)[0] == workspace_plan.DONE
-    stamp = seat.lane.task_dir(task) / plan_budget.CHECKPOINT / "started"
+    stamp = seat.work_kind.task_dir(task) / plan_budget.CHECKPOINT / "started"
     stamp.write_text(str(float(stamp.read_text()) - plan_budget.MAX_AGE_S - 1))
     clock.listed.clear()
     assert _try(seat, task, None, capsys)[0] == workspace_plan.DONE
@@ -163,14 +163,14 @@ def test_a_stale_checkpoint_is_read_fresh(tmp_path, monkeypatch, capsys):
 
 def test_a_dry_read_and_a_waiting_task_keep_nothing(tmp_path, monkeypatch, capsys):
     seat = _firm(tmp_path, monkeypatch, matters=1)
-    task = seat.submit()  # waiting: no job dir yet
+    task = seat.submit()  # waiting: no task dir yet
     assert _try(seat, task, None, capsys)[0] == workspace_plan.DONE
-    assert not seat.lane.task_dir(task).exists()
+    assert not seat.work_kind.task_dir(task).exists()
     seat.take(task)
-    code = workspace_plan.run(seat.lane, task, pbw.reader_for(None, dry=True), by="workrunner", dry=True)
+    code = workspace_plan.run(seat.work_kind, task, pbw.reader_for(None, dry=True), by="workrunner", dry=True)
     capsys.readouterr()
     assert code == workspace_plan.DONE
-    assert not (seat.lane.task_dir(task) / plan_budget.CHECKPOINT).exists()
+    assert not (seat.work_kind.task_dir(task) / plan_budget.CHECKPOINT).exists()
 
 
 def test_progress_lines_carry_counts_and_seconds_and_never_a_clients_words(tmp_path, monkeypatch, capsys):
@@ -245,19 +245,19 @@ def test_a_budget_spent_on_a_matter_is_never_taken_for_a_matter_that_cannot_be_r
 
 
 def test_a_taken_task_never_ended_loses_its_checkpoint_to_the_hourly_wipe(tmp_path, monkeypatch, capsys):
-    """Review of #4645: the 2 h age was read only when the same job read again, so a job never ended or given
-    back kept its document texts and contacts indefinitely. The lane's wipe removes it whatever the state."""
+    """Review of #4645: the 2 h age was read only when the same task read again, so a task never ended or given
+    back kept its document texts and contacts indefinitely. The kind's wipe removes it whatever the state."""
     seat = _firm(tmp_path, monkeypatch, matters=1)
     task = seat.submit()
     seat.take(task)
     assert _try(seat, task, None, capsys)[0] == workspace_plan.DONE
-    ck = seat.lane.task_dir(task) / plan_budget.CHECKPOINT
+    ck = seat.work_kind.task_dir(task) / plan_budget.CHECKPOINT
     began = float((ck / "started").read_text())
-    assert retention.wipe_stale_plan_checkpoints(seat.lane, now=began + 60) == [] and ck.is_dir()
-    seat.lane.wipe_expired()  # the lane's own hourly wipe: a young checkpoint stays, the job is untouched
+    assert retention.wipe_stale_plan_checkpoints(seat.work_kind, now=began + 60) == [] and ck.is_dir()
+    seat.work_kind.wipe_expired()  # the kind's own hourly wipe: a young checkpoint stays, the task is untouched
     assert ck.is_dir()
-    assert retention.wipe_stale_plan_checkpoints(seat.lane, now=began + plan_budget.MAX_AGE_S + 1) == [task]
-    assert not ck.exists() and seat.lane.task_dir(task).is_dir() and seat.row(task)["state"] == "running"
+    assert retention.wipe_stale_plan_checkpoints(seat.work_kind, now=began + plan_budget.MAX_AGE_S + 1) == [task]
+    assert not ck.exists() and seat.work_kind.task_dir(task).is_dir() and seat.row(task)["state"] == "running"
 
 
 def test_the_work_kinds_wipe_runs_the_checkpoint_sweep(tmp_path, monkeypatch, capsys):
@@ -265,9 +265,9 @@ def test_the_work_kinds_wipe_runs_the_checkpoint_sweep(tmp_path, monkeypatch, ca
     task = seat.submit()
     seat.take(task)
     assert _try(seat, task, None, capsys)[0] == workspace_plan.DONE
-    ck = seat.lane.task_dir(task) / plan_budget.CHECKPOINT
+    ck = seat.work_kind.task_dir(task) / plan_budget.CHECKPOINT
     (ck / "started").write_text("0")
-    seat.lane.wipe_expired()
+    seat.work_kind.wipe_expired()
     assert not ck.exists() and seat.row(task)["state"] == "running"
 
 
@@ -288,17 +288,17 @@ with retention.workspace_scratch(SimpleNamespace(run_dir=Path(sys.argv[1])), sys
 def test_the_work_kinds_wipe_removes_the_documents_a_killed_workspace_call_left(tmp_path, monkeypatch, what, sig):
     """A call that is killed never removes its own folder, and the run dir is on the volume (12 found 2026-12-29)."""
     seat = _firm(tmp_path, monkeypatch, matters=1)
-    run_dir = Path(seat.lane.run_dir)
+    run_dir = Path(seat.work_kind.run_dir)
     kept = run_dir / "wsnotes"  # not a workspace call's folder
     kept.mkdir()
     argv = [sys.executable, "-c", _KILLED, str(run_dir), what, sig]
     assert subprocess.run(argv, check=False).returncode < 0  # noqa: S603 - this file's own program
     (left,) = run_dir.glob("ws-*")
     assert (left / "letter.txt").is_file()
-    seat.lane.wipe_expired()  # it may be a call still running: a young folder stays
+    seat.work_kind.wipe_expired()  # it may be a call still running: a young folder stays
     assert left.is_dir()
     old = time.time() - retention.PLAN_CHECKPOINT_MAX_AGE_S - 60
     os.utime(left, (old, old))
     os.utime(kept, (old, old))
-    seat.lane.wipe_expired()
+    seat.work_kind.wipe_expired()
     assert not left.exists() and kept.is_dir()

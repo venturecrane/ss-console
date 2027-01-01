@@ -10,8 +10,9 @@ from typing import Any
 import pytest
 import yaml
 
-from document_deliverables.support import handover_job, seat_job
+from document_deliverables.support import handed_task, seat_task
 from document_deliverables.support.result_bar import CHRONOLOGY_KIND
+from document_deliverables.support.tasks_python import OPERATOR
 
 from document_deliverables.plumbing import cost, take
 from document_deliverables.tests.plumbing import fake_seat
@@ -35,7 +36,9 @@ NEEDS = {
     "limit_not_for": {"limit_for"},
 }
 FILLED = {"python", "repo", "seat_app", "home_root", "row", "words"}
-LANES = set(yaml.safe_load((cost.OPERATOR / "contracts" / "work-kinds.yaml").read_text(encoding="utf-8"))["lanes"])
+WORK_KINDS = set(yaml.safe_load((OPERATOR / "contracts" / "work-kinds.yaml").read_text(encoding="utf-8"))["work_kinds"])
+#: The kind of work, as the settings may say it: today's name and the one before, which cost.py hears both of.
+WORK_KIND = ("envelope.work_kind", "envelope.lane")
 ROW_FIELDS = set(fake_seat.FakeSeat().rows[fake_seat.ROW]) - {"closed", "taker", "staged_at"}  # what the seat shows
 
 
@@ -47,10 +50,10 @@ def _which(v: Any) -> list[str]:
     """{field: [values]}: fields that a request has, or it would name no request and nobody would notice."""
     if not isinstance(v, dict) or not v:
         return ["names no request"]
-    out = [f"{f}: not a field of a request" for f in v if f not in ROW_FIELDS | {"envelope.lane"}]
+    out = [f"{f}: not a field of a request" for f in v if f not in ROW_FIELDS | set(WORK_KIND)]
     out += [f"{f}: not a list of words" for f, held in v.items() if not _words(held)]
-    lanes = v.get("envelope.lane")
-    return out + ([f"no such lane: {x}" for x in lanes if x not in LANES] if _words(lanes) else [])
+    work_kinds = [x for f in WORK_KIND if _words(v.get(f)) for x in v[f]]
+    return out + [f"no such kind of work: {x}" for x in work_kinds if x not in WORK_KINDS]
 
 
 def _words(v: Any) -> bool:
@@ -62,7 +65,7 @@ def _command(v: Any) -> list[str]:
         return ["not a list of words"]
     out = [f"{{{x}}} is never filled in" for x in re.findall(r"\{(\w+)\}", " ".join(v)) if x not in FILLED]
     for flag, module in zip(v, v[1:], strict=False):
-        if flag == "-m" and not (cost.OPERATOR / f"{module.replace('.', '/')}.py").is_file():
+        if flag == "-m" and not (OPERATOR / f"{module.replace('.', '/')}.py").is_file():
             out.append(f"there is no program {module}")
     return out
 
@@ -100,13 +103,13 @@ def wrong(eight: Any) -> list[str]:
         out += [f"{at}: {k} on a routine" for k in sorted(NEVER & set(e)) if "routine" in e]
         out += [f"{at}: {k} without {n}" for k in NEEDS if k in e for n in sorted(NEEDS[k] - set(e))]
         out += [f"{at}: {k}: {w}" for k, v in e.items() for w in (_value(KEYS[k], v) if k in KEYS else ["not a key"])]
-        out += [f"{at}: no kind of work {e['work_kind']}"] if e.get("work_kind", "") not in {"", *LANES} else []
+        out += [f"{at}: no kind of work {e['work_kind']}"] if e.get("work_kind", "") not in {"", *WORK_KINDS} else []
         out += [] if re.fullmatch(r"[a-z][a-z0-9_]*", str(at)) else [f"{at}: the name is not a plain one"]
     return out
 
 
 def test_every_firms_settings_are_whole_and_right() -> None:
-    path = cost.OPERATOR / "ops-machine" / "workspaces.json"
+    path = OPERATOR / "ops-machine" / "workspaces.json"
     spaces = json.loads(path.read_text(encoding="utf-8"))["workspaces"]
     assert {name: found for name, w in spaces.items() if (found := wrong(w.get("eight", {})))} == {}
     for w in spaces.values():  # a routine for a kind the workspace does not take would never be started
@@ -125,7 +128,7 @@ def silent(monitor: dict[str, Any]) -> list[str]:
 
 def test_the_firms_requests_reach_the_eight_components() -> None:
     """FALSIFIER: take ``model`` or ``eight`` from the firm's ``monitor``: every request then waits unseen."""
-    spaces = json.loads((cost.OPERATOR / "ops-machine" / "workspaces.json").read_text(encoding="utf-8"))["workspaces"]
+    spaces = json.loads((OPERATOR / "ops-machine" / "workspaces.json").read_text(encoding="utf-8"))["workspaces"]
     theirs = {n: w.get("monitor") or {} for n, w in spaces.items() if "eight" in w or "eight" in w.get("monitor", {})}
     assert theirs and {n: bad for n, m in theirs.items() if (bad := silent(m))} == {}
     whole = {"model": "m", "eight": take.STANDALONE}
@@ -134,9 +137,9 @@ def test_the_firms_requests_reach_the_eight_components() -> None:
 
 def unread(monitor: dict[str, Any]) -> list[str]:
     """The keys no program asks for: ``conf <key>`` in bin/ops-supervisor, or a ``.get`` of the ``monitor`` block."""
-    tick = (cost.OPERATOR / "ops-machine" / "bin" / "ops-supervisor").read_text(encoding="utf-8")
+    tick = (OPERATOR / "ops-machine" / "bin" / "ops-supervisor").read_text(encoding="utf-8")
     asked = set(re.findall(r"\$\(conf (\w+)\)", tick))
-    for path in (cost.OPERATOR / "document_deliverables").rglob("*.py"):
+    for path in (OPERATOR / "document_deliverables").rglob("*.py"):
         if "tests" not in path.parts:
             asked |= set(re.findall(r'monitor\b.*\.get\("(\w+)"\)', path.read_text(encoding="utf-8")))
     return sorted(set(monitor) - asked)
@@ -144,7 +147,7 @@ def unread(monitor: dict[str, Any]) -> list[str]:
 
 def test_no_monitor_setting_is_one_nothing_reads() -> None:
     """``lead`` stayed in the settings after its last reader went. FALSIFIER: put it, or any other unread key, back."""
-    spaces = json.loads((cost.OPERATOR / "ops-machine" / "workspaces.json").read_text(encoding="utf-8"))["workspaces"]
+    spaces = json.loads((OPERATOR / "ops-machine" / "workspaces.json").read_text(encoding="utf-8"))["workspaces"]
     monitors = {n: w.get("monitor") or {} for n, w in spaces.items()}
     assert any(monitors.values()) and {n: bad for n, m in monitors.items() if (bad := unread(m))} == {}
     assert [n for n, m in monitors.items() if "lead" in m] == []
@@ -165,7 +168,7 @@ def unmeasured(eight: dict[str, Any]) -> list[str]:
 
 def test_a_measured_run_is_asked_to_judge_the_save() -> None:
     """FALSIFIER: take ``accept`` from the entry, and work nobody measured is saved with no word said."""
-    spaces = json.loads((cost.OPERATOR / "ops-machine" / "workspaces.json").read_text(encoding="utf-8"))["workspaces"]
+    spaces = json.loads((OPERATOR / "ops-machine" / "workspaces.json").read_text(encoding="utf-8"))["workspaces"]
     on = {n: w["eight"] for n, w in spaces.items() if (w.get("monitor") or {}).get("eight") == take.STANDALONE}
     assert on and {n: bad for n, w in on.items() if (bad := unmeasured(w))} == {}
     for eight in on.values():
@@ -173,42 +176,46 @@ def test_a_measured_run_is_asked_to_judge_the_save() -> None:
         assert len(unmeasured(bare)) == 1
 
 
-PACK = cost.OPERATOR / "packs" / "law_ca"
+PACK = OPERATOR / "packs" / "law_ca"
 #: Every class of document a request may carry: the seat's, the pack's and the firms' own words for them.
-CLASSES = {"", *seat_job.KIND_OF, *(p.name for p in (PACK / "kinds").iterdir() if p.is_dir())} | {
+CLASSES = {"", *seat_task.KIND_OF, *(p.name for p in (PACK / "kinds").iterdir() if p.is_dir())} | {
     kind
-    for w in json.loads((cost.OPERATOR / "ops-machine" / "workspaces.json").read_text(encoding="utf-8"))[
+    for w in json.loads((OPERATOR / "ops-machine" / "workspaces.json").read_text(encoding="utf-8"))[
         "workspaces"
     ].values()
     for kind in (w.get("workrunner") or {}).get("enabled_kinds") or []
 }
 
 
-def today(lane: str, named: str) -> float:
-    return handover_job.kind_cap_usd({"document_class": named, "envelope": {"lane": lane}}, PACK)
+def today(work_kind: str, named: str) -> float:
+    return handed_task.kind_cap_usd({"document_class": named, "envelope": {"work_kind": work_kind}}, PACK)
 
 
 def unlike_today(eight: dict[str, Any]) -> list[str]:
-    """Each lane and class whose limit under these settings is not the one a request has today."""
-    pairs = [(lane, named) for lane in ("", *sorted(LANES)) for named in sorted(CLASSES)]
-    ours = {(a, b): cost.limit(eight, {"document_class": b, "envelope": {"lane": a}}) for a, b in pairs}
+    """Each kind of work and class whose limit under these settings is not the one a request has today."""
+    pairs = [(work_kind, named) for work_kind in ("", *sorted(WORK_KINDS)) for named in sorted(CLASSES)]
+    ours = {(a, b): cost.limit(eight, {"document_class": b, "envelope": {"work_kind": a}}) for a, b in pairs}
     return [f"{a}/{b}: {ours[a, b]}, today {today(a, b)}" for a, b in pairs if ours[a, b] != today(a, b)]
 
 
-def test_the_settings_can_say_todays_limit_for_every_lane_and_class() -> None:
-    """The block a firm needs: one run whose own limit is for the lanes and the classes that have a higher one today."""
+def test_the_settings_can_say_todays_limit_for_every_work_kind_and_class() -> None:
+    """The block a firm needs: one run whose own limit is for the kinds of work and the classes that have a higher one
+    today."""
     usual = cost.DEFAULT_LIMIT_USD
-    lanes, classes = [x for x in sorted(LANES) if today(x, "") > usual], [x for x in CLASSES if today("", x) > usual]
-    (dear,) = {today(x, "") for x in lanes} | {today("", x) for x in classes}
-    never = [x for x in sorted(LANES) if any(today(x, c) == usual for c in classes)]
-    run = {"limit_usd": dear, "limit_for": {"envelope.lane": lanes, "document_class": classes}}
+    work_kinds, classes = (
+        [x for x in sorted(WORK_KINDS) if today(x, "") > usual],
+        [x for x in CLASSES if today("", x) > usual],
+    )
+    (dear,) = {today(x, "") for x in work_kinds} | {today("", x) for x in classes}
+    never = [x for x in sorted(WORK_KINDS) if any(today(x, c) == usual for c in classes)]
+    run = {"limit_usd": dear, "limit_for": {"envelope.lane": work_kinds, "document_class": classes}}
     block = {"limit_usd": usual, "ready_made": [{**run, "limit_not_for": {"envelope.lane": never}}]}
-    assert lanes and classes and never and unlike_today(block) == []
+    assert work_kinds and classes and never and unlike_today(block) == []
     assert unlike_today({}) != []  # with no block of its own a firm's dearest work would stop at the usual limit
 
 
 def test_a_firm_on_the_standalone_route_has_todays_limits() -> None:
-    path = cost.OPERATOR / "ops-machine" / "workspaces.json"
+    path = OPERATOR / "ops-machine" / "workspaces.json"
     spaces = json.loads(path.read_text(encoding="utf-8"))["workspaces"]
     on = {n: w for n, w in spaces.items() if (w.get("monitor") or {}).get("eight") == take.STANDALONE}
     assert {n: bad for n, w in on.items() if (bad := unlike_today(w.get("eight") or {}))} == {}
@@ -221,7 +228,7 @@ def good() -> dict[str, Any]:
             "describe": "Sorts.",
             "start": ["{python}", "-m", "document_deliverables.tool", "{row}", "{words}"],
         },
-        **{"status": ["{python}", "-c", "1"], "share_of_limit": 0.5, "work_waits": True, "work_kind": min(LANES)},
+        **{"status": ["{python}", "-c", "1"], "share_of_limit": 0.5, "work_waits": True, "work_kind": min(WORK_KINDS)},
         **{"limit_usd": 300, "limit_for": {"document_class": ["any"]}, "limit_not_for": {"reason": ["any"]}},
     }
     report = [
@@ -251,9 +258,9 @@ def test_a_half_written_entry_is_found(key: str) -> None:
     ("key", "value"),
     [
         ("limit_for", {}),
-        ("limit_for", {"lane": [min(LANES)]}),  # the envelope's, not the row's own
-        ("limit_for", {"envelope.lane": min(LANES)}),
-        ("limit_for", {"envelope.lane": ["no-such-lane"]}),
+        ("limit_for", {"work_kind": [min(WORK_KINDS)]}),  # the envelope's, not the row's own
+        ("limit_for", {"envelope.lane": min(WORK_KINDS)}),
+        ("limit_for", {"envelope.lane": ["no-such-kind"]}),
         ("limit_for", {"document_clas": ["any"]}),
         ("limit_usd", "300"),
         ("limit_usd", 0),
@@ -264,7 +271,7 @@ def test_a_half_written_entry_is_found(key: str) -> None:
         ("start", ["{python}", "-m", "eight.no_such_program"]),
         ("status", ["{pyhton}"]),
         ("name", "Two words"),
-        ("limit_fro", {"envelope.lane": [min(LANES)]}),
+        ("limit_fro", {"envelope.lane": [min(WORK_KINDS)]}),
         ("work_kind", "no-such-kind"),
         ("accept", "one line"),
         ("accept", ["{python}", "-m", "document_deliverables.support.no_such_bar", "{home_root}/{row}"]),
@@ -279,7 +286,7 @@ def test_a_wrong_entry_is_found(key: str, value: Any) -> None:
 def scheduled(**more: Any) -> dict[str, Any]:
     run = {
         "name": "watcher",
-        "work_kind": min(LANES),
+        "work_kind": min(WORK_KINDS),
         "routine": "any_kind",
         "start": ["{python}", "-c", "1"],
         "status": ["{python}", "-c", "1"],

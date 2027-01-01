@@ -48,18 +48,18 @@ def test_the_words() -> None:
     assert Said("got_it").response in responses.RESPONSES
 
 
-def test_a_scheduled_job_is_told_nothing(rt: Runtime) -> None:
-    job_id = _submit(rt, reply_to=None)
-    assert rt.store.conn.execute("SELECT COUNT(*) FROM effects WHERE job_id = ?", (job_id,)).fetchone()[0] == 0
-    job_id = _submit(rt)  # Falsifier: with someone to reply to, "Got it." is staged.
-    assert rt.store.conn.execute("SELECT COUNT(*) FROM effects WHERE job_id = ?", (job_id,)).fetchone()[0] == 1
+def test_a_scheduled_task_is_told_nothing(rt: Runtime) -> None:
+    task_id = _submit(rt, reply_to=None)
+    assert rt.store.conn.execute("SELECT COUNT(*) FROM effects WHERE job_id = ?", (task_id,)).fetchone()[0] == 0
+    task_id = _submit(rt)  # Falsifier: with someone to reply to, "Got it." is staged.
+    assert rt.store.conn.execute("SELECT COUNT(*) FROM effects WHERE job_id = ?", (task_id,)).fetchone()[0] == 1
 
 
 def test_staging_one_response_twice_keeps_one(rt: Runtime) -> None:
-    job_id = _submit(rt)
+    task_id = _submit(rt)
     with rt.store.tx() as conn:
-        again = responses.stage_got_it(conn, job_id, now=NOW)
-    first = rt.store.conn.execute("SELECT id FROM effects WHERE job_id = ?", (job_id,)).fetchall()
+        again = responses.stage_got_it(conn, task_id, now=NOW)
+    first = rt.store.conn.execute("SELECT id FROM effects WHERE job_id = ?", (task_id,)).fetchall()
     assert [r[0] for r in first] == [again]
 
 
@@ -68,8 +68,8 @@ def test_a_response_performed_before_a_kill_is_not_sent_again(tmp_path: Path, at
     """The kill lands after the responder delivered and before the runner marked it. With the
     ``attempted`` mark the runner looks it up and confirms; without it (the falsifier) it sends twice."""
     rt = make_runtime(tmp_path)
-    job_id = _submit(rt)
-    key = responses.idem_key(job_id, 1, "got_it")
+    task_id = _submit(rt)
+    key = responses.idem_key(task_id, 1, "got_it")
     rt.ports.responder.send(key, "someone", {"which": "got_it", "code": None, "text": responses.GOT_IT})
     with rt.store.tx() as conn:
         conn.execute("UPDATE effects SET attempted = ? WHERE idem_key = ?", (attempted, key))
@@ -78,25 +78,25 @@ def test_a_response_performed_before_a_kill_is_not_sent_again(tmp_path: Path, at
     assert rt.store.conn.execute("SELECT state FROM effects WHERE idem_key = ?", (key,)).fetchone()[0] == "confirmed"
 
 
-def _stage_act(rt: Runtime, job_id: int, state: str) -> int:
+def _stage_act(rt: Runtime, task_id: int, state: str) -> int:
     with rt.store.tx() as conn:
         cur = conn.execute(
             "INSERT INTO effects (job_id, generation, step, idem_key, act, verb, target, payload_json, state, "
             "staged_at, updated_at) VALUES (?, 1, 'post', ?, 'act', 'post_entry', 'board', ?, ?, ?, ?)",
-            (job_id, f"{job_id}:1:post:post_entry", json.dumps({"entry": "e"}), state, NOW, NOW),
+            (task_id, f"{task_id}:1:post:post_entry", json.dumps({"entry": "e"}), state, NOW, NOW),
         )
     return int(cur.lastrowid or 0)
 
 
 @pytest.mark.parametrize("wait_for_act", [True, False])
 def test_here_it_is_waits_for_the_act_it_reports(rt: Runtime, wait_for_act: bool) -> None:
-    job_id = _submit(rt)
+    task_id = _submit(rt)
     effects.send_outbox(rt)
-    act = _stage_act(rt, job_id, "held")
+    act = _stage_act(rt, task_id, "held")
     with rt.store.tx() as conn:
-        responses.stage_here_it_is(conn, job_id, (act,) if wait_for_act else (), now=NOW)
+        responses.stage_here_it_is(conn, task_id, (act,) if wait_for_act else (), now=NOW)
     effects.send_outbox(rt)
-    here = responses.idem_key(job_id, 1, "here_it_is")
+    here = responses.idem_key(task_id, 1, "here_it_is")
     # Falsifier: with no ``needs`` the same "Here it is." goes out while the act is still held.
     assert (here in _sent(rt)) is (not wait_for_act)
     if wait_for_act:
@@ -105,18 +105,18 @@ def test_here_it_is_waits_for_the_act_it_reports(rt: Runtime, wait_for_act: bool
         effects.send_outbox(rt)
         doorway = rt.ports.doorway
         assert isinstance(doorway, StandinDoorway)
-        assert doorway.applied_count(f"{job_id}:1:post:post_entry") == 1
+        assert doorway.applied_count(f"{task_id}:1:post:post_entry") == 1
         assert _sent(rt).count(here) == 1
 
 
-def test_nothing_is_told_while_the_job_is_in_help(rt: Runtime) -> None:
-    job_id = _submit(rt)
+def test_nothing_is_told_while_the_task_is_in_help(rt: Runtime) -> None:
+    task_id = _submit(rt)
     with rt.store.tx() as conn:
-        store.transition(conn, job_id, "running", "claimed", now=NOW, bump_epoch=True)
-        store.transition(conn, job_id, "waiting_help", "help_requested", now=NOW)
+        store.transition(conn, task_id, "running", "claimed", now=NOW, bump_epoch=True)
+        store.transition(conn, task_id, "waiting_help", "help_requested", now=NOW)
     effects.send_outbox(rt)
     assert _sent(rt) == []
-    with rt.store.tx() as conn:  # Falsifier: once help hands the job back, it is sent.
-        store.transition(conn, job_id, "queued", "help_cleared", now=NOW)
+    with rt.store.tx() as conn:  # Falsifier: once help hands the task back, it is sent.
+        store.transition(conn, task_id, "queued", "help_cleared", now=NOW)
     effects.send_outbox(rt)
-    assert _sent(rt) == [responses.idem_key(job_id, 1, "got_it")]
+    assert _sent(rt) == [responses.idem_key(task_id, 1, "got_it")]

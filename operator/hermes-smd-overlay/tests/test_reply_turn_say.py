@@ -1,6 +1,6 @@
 """The turn's fixed sentence is the reply (relay_checks step 5a, 2026-11-19).
 
-A tool whose ``say`` is the whole reply (the records and drafting lanes'
+A tool whose ``say`` is the whole reply (the records and drafting kinds'
 acknowledgments, the help guide's hand-off) has written the reply; the relay
 holds any other body, with the sentence quoted back so the redraft goes in one
 step. The first test runs the drafting acknowledgment end to end: the real
@@ -85,7 +85,7 @@ def test_the_drafting_acknowledgment_end_to_end(mod: Any, monkeypatch) -> None: 
 
     class _Broker:
         def drafting_submit(self, envelope):
-            return {"ok": True, "accepted": True, "job_id": "01J0", "matter_number": "4417"}
+            return {"ok": True, "accepted": True, "task_id": "01J0", "matter_number": "4417"}
 
     monkeypatch.setattr(drafting, "TasksBrokerClient", lambda: _Broker())
     origin = _email()
@@ -129,6 +129,8 @@ def test_a_greeting_a_sign_off_and_an_answer_beside_the_sentence_go(mod: Any) ->
         "The earlier draft was completed outside the automated drafting.",
         "Job 01M7ABCDEF is queued on this Machine.",
         "The drafting queue has it.",
+        "The drafting job is running.",
+        "The job id is 01M7ABCDEF.",
     ],
 )
 def test_a_say_turn_refuses_mechanics_in_the_other_paragraphs(mod: Any, leak: str) -> None:  # noqa: F811
@@ -145,6 +147,12 @@ def test_a_say_turn_refuses_mechanics_in_the_other_paragraphs(mod: Any, leak: st
         "Good job on the brief, the gate code is 4417.",
         "Lane v. Smith is set for hearing; the office is on Maple Lane.",
         "The insurance broker called about the policy.",
+        # The firm's own tasks. FALSIFIER: add "drafting task" and "task id" to MECHANICS_PHRASES.
+        "The drafting task you gave Maria is done.",
+        "The negotiation task is due Friday.",
+        "Opposing counsel wants the task ID for each repair.",
+        "The task force report lists each task he did under the task order.",
+        "Her deposition covers the tasks of the position and who assigned the task.",
     ],
 )
 def test_ordinary_legal_email_beside_a_say_is_not_mechanics(mod: Any, ordinary: str) -> None:  # noqa: F811
@@ -172,7 +180,7 @@ def test_the_records_acknowledgment_still_passes(mod: Any) -> None:  # noqa: F81
         "Received. Your request for records on matter 4417 is queued; the files and an answer "
         "for each item will come back in this thread."
     )
-    _note(mod, "records_task_submit", {"accepted": True, "job_id": "01J1", "say": records_ack})
+    _note(mod, "records_task_submit", {"accepted": True, "task_id": "01J1", "say": records_ack})
     assert _check(mod, origin, text=records_ack) is True
     assert _check(mod, origin, html=f"<p>{records_ack}</p>") is True
 

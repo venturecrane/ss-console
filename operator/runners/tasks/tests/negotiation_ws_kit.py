@@ -1,5 +1,5 @@
 """A made-up seat for the negotiation watch's workspace commands (``tasks.negotiation.workspace_task``,
-``plan_by_workspace``, ``enter_by_workspace``): the real lane and the real broker ledger (verbs,
+``plan_by_workspace``, ``enter_by_workspace``): the real kind and the real broker ledger (verbs,
 notices, release edge) over sqlite, and a fake Smokeball holding made-up matters, files and tabs.
 
 No client text: every name, address, amount and sentence here is invented.
@@ -189,7 +189,7 @@ class Smokeball:
 
 
 class Client:
-    """The broker as the lane reaches it: the real negotiation verbs over a real ledger."""
+    """The broker as the kind of work reaches it: the real negotiation verbs over a real ledger."""
 
     def __init__(self, ledger: NegotiationLedger, yaml_path: Path) -> None:
         self.audit: list[dict[str, Any]] = []
@@ -204,7 +204,7 @@ class Client:
         if a.startswith("delivery_"):
             return {"ok": True, "replies": []}
         out = self.verbs.handle(a, req, 0)
-        if a == "negotiation_task_status" and req.get("job_id") and out.get("job"):
+        if a == "negotiation_task_status" and req.get("task_id") and out.get("job"):
             out = {**out, "job": out["job"]["row"]}
         return out
 
@@ -213,7 +213,7 @@ class Client:
 
 
 class Seat:
-    """The lane, the broker and Smokeball, wired as the seat runs them, with the commands' seams pointed here."""
+    """The kind, the broker and Smokeball, wired as the seat runs them, with the commands' seams pointed here."""
 
     def __init__(self, tmp: Path, monkeypatch: Any) -> None:
         self.tmp = tmp
@@ -227,7 +227,7 @@ class Seat:
         )
         self.ledger = NegotiationLedger(str(tmp / "audit.db"), self.queue)
         self.client = Client(self.ledger, yaml_path)
-        self.lane = NegotiationWorkKind(
+        self.work_kind = NegotiationWorkKind(
             run_dir=run_dir,
             broker=NegotiationBroker(self.client),  # type: ignore[arg-type]
             runner_cmd=["true"],
@@ -241,7 +241,7 @@ class Seat:
         )
         self.sb = Smokeball()
         self.slot = 7
-        monkeypatch.setattr(pbw, "open_seat", lambda lane: self.sb)
+        monkeypatch.setattr(pbw, "open_seat", lambda work_kind: self.sb)
         monkeypatch.setattr(seat_view, "bind_layout", lambda seat, design: self.sb)
         monkeypatch.setattr(
             scan_mod.arrivals, "open_matters", lambda seat, statuses: [dict(m) for m in self.sb.matters.values()]
@@ -264,16 +264,16 @@ class Seat:
         self.slot += 1
         return self.ledger.submit({**ENV, "message_ref": f"scheduled:2026-12-{self.slot:02d}T08"})
 
-    def take(self, job: str) -> None:
-        wj.take(self.lane, job, by=WR)
+    def take(self, task: str) -> None:
+        wj.take(self.work_kind, task, by=WR)
 
-    def plan(self, job: str, capsys: Any) -> dict[str, Any]:
-        code = pbw.workspace_plan.run(self.lane, job, pbw.READER, by=WR)
+    def plan(self, task: str, capsys: Any) -> dict[str, Any]:
+        code = pbw.workspace_plan.run(self.work_kind, task, pbw.READER, by=WR)
         out = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
         assert code == 0, out
         return out
 
-    def record(self, job: str, plan: dict[str, Any], lists: Any, failed: tuple[str, ...] = ()) -> dict[str, Any]:
+    def record(self, task: str, plan: dict[str, Any], lists: Any, failed: tuple[str, ...] = ()) -> dict[str, Any]:
         """The record the workspace sends: every planned document read or failed, the plan's ``seen``, and each
         matter's lists. ``lists``: one matter's readers' lists (every matter with a document read gets them),
         or ``{matter id: its lists}``, a matter left out with empty ones."""
@@ -287,7 +287,7 @@ class Seat:
         by = lists if isinstance(lists, dict) else {mid: lists for mid in mids}
         matters = [{"matter": mid, "reads": by.get(mid) or both()} for mid in mids]
         return {
-            "job": job,
+            "job": task,
             "asks": plan["asks"],
             "seen": plan["seen"],
             "cents": 120,
@@ -296,7 +296,7 @@ class Seat:
         }
 
     def run(self, lists: Any, capsys: Any, failed: tuple[str, ...] = ()) -> tuple[str, dict[str, Any]]:
-        """One slot from its queueing to its delivery: (the job, what the dry run said it would do)."""
+        """One slot from its queueing to its delivery: (the task, what the dry run said it would do)."""
         task = self.submit()
         self.take(task)
         rec = self.record(task, self.plan(task, capsys), lists, failed)
@@ -305,35 +305,35 @@ class Seat:
         assert code == 0, out
         return task, dry
 
-    def enter(self, job: str, rec: dict[str, Any], capsys: Any, *, dry: dict | None = None) -> tuple[int, dict]:
+    def enter(self, task: str, rec: dict[str, Any], capsys: Any, *, dry: dict | None = None) -> tuple[int, dict]:
         if dry is None:
-            code = ebw.workspace_write.run(self.lane, job, rec, ebw.WRITER, dry_run=True, confirm=None, by=WR)
+            code = ebw.workspace_write.run(self.work_kind, task, rec, ebw.WRITER, dry_run=True, confirm=None, by=WR)
             out = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
             if code != 0:
                 return code, out
             dry = out
         code = ebw.workspace_write.run(
-            self.lane, job, rec, ebw.WRITER, dry_run=False, confirm=dry["digest"], by=WR, plan_seen=dry["plan"]
+            self.work_kind, task, rec, ebw.WRITER, dry_run=False, confirm=dry["digest"], by=WR, plan_seen=dry["plan"]
         )
         return code, json.loads(capsys.readouterr().out.strip().splitlines()[-1])
 
-    def dry(self, job: str, rec: dict[str, Any], capsys: Any) -> dict:
-        code = ebw.workspace_write.run(self.lane, job, rec, ebw.WRITER, dry_run=True, confirm=None, by=WR)
+    def dry(self, task: str, rec: dict[str, Any], capsys: Any) -> dict:
+        code = ebw.workspace_write.run(self.work_kind, task, rec, ebw.WRITER, dry_run=True, confirm=None, by=WR)
         out = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
         assert code == 0, out
         return out
 
     # -- what the firm got ----------------------------------------------------------
-    def notices(self, job: str) -> list[dict[str, Any]]:
-        return self.ledger.notices_of(job)
+    def notices(self, task: str) -> list[dict[str, Any]]:
+        return self.ledger.notices_of(task)
 
-    def row(self, job: str) -> dict[str, Any]:
-        got = self.ledger.read_task(job)
+    def row(self, task: str) -> dict[str, Any]:
+        got = self.ledger.read_task(task)
         assert got is not None
         return got
 
     def wakes(self) -> list[str]:
-        return self.lane._wakes_pending()
+        return self.work_kind._wakes_pending()
 
 
 def _sources(at: Any) -> list[dict[str, Any]]:

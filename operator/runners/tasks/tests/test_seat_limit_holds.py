@@ -100,11 +100,11 @@ def test_the_seats_own_finish_is_asked_too_and_keeps_the_entry(
     monkeypatch.delenv(write_record.ACTOR_ENV)
     assert tab.fire(8)["accepted"] is False
     for _ in range(3):
-        tab.lane._later_slot_came()
+        tab.work_kind._later_slot_came()
     assert rows == [] and len(tab.tab.writes) == 2 and tab.notices(task) == [] and queued(tab) == []
     assert tab.row(task)["reason"] == enter_apply.FINISH  # the slot's ask is kept, for the first tick it may be done
     limit("autonomous")
-    tab.lane._later_slot_came()
+    tab.work_kind._later_slot_came()
     assert len(queued(tab)) == 1  # and that slot is submitted again
     assert {r["actor"] for r in rows} == {FINISHER}
     assert tab.tab.offers() == [15000.0, 18500.0] and len(emails(tab, task)) == 2
@@ -122,11 +122,11 @@ def test_a_limit_lowered_inside_the_seats_own_finish_keeps_the_slots_ask(
     monkeypatch.delenv(write_record.ACTOR_ENV)
     assert tab.fire(8)["accepted"] is False
     lower_after(tab, 3, lambda: limit(how))  # after the first offer's summary and the second's row
-    tab.lane._later_slot_came()
+    tab.work_kind._later_slot_came()
     assert tab.row(task)["reason"] == enter_apply.FINISH and tab.notices(task) == []
     assert len(tab.tab.writes) == 3
     limit("autonomous")
-    tab.lane._later_slot_came()
+    tab.work_kind._later_slot_came()
     assert tab.tab.offers() == [15000.0, 18500.0] and len(emails(tab, task)) == 2 and len(queued(tab)) == 1
 
 
@@ -135,7 +135,7 @@ def test_a_refused_scheduled_entry_reaches_the_workspace_as_not_finished(
     tab: Any, capsys: Any, limit: Any, how: str
 ) -> None:
     """The workspace waits on ``seat_paused`` alone, so a scheduled run's entry ends its try, never as delivered or
-    already delivered, and never as a job the seat turned down (exit 2)."""
+    already delivered, and never as a task the seat turned down (exit 2)."""
     from document_deliverables.support import seat_negotiation
 
     task, rec, dry = run_of(tab, capsys, "15,000")

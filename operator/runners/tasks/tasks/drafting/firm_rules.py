@@ -1,4 +1,4 @@
-"""The firm's installed layout rules, laid over its layout at job start.
+"""The firm's installed layout rules, laid over its layout at task start.
 
 WHY (2026-11-05). An attorney's layout rule ("two blank lines before the court
 name") was installed to the seat's spec store and nothing that renders the
@@ -26,14 +26,14 @@ install letter uses, and puts each clause into effect:
   double spacing becomes the pitch keys and anything else is refused here.
 
 BEFORE ANY PAID DRAFT every value is tried: a synthetic brief is laid out with
-and without the rules on this job's own base and paper and read by the real
+and without the rules on this task's own base and paper and read by the real
 format check (:func:`probe_new_fails`), and a value that adds a finding is
-refused, recorded, stated in the note and paged. A job never pays to discover a
+refused, recorded, stated in the note and paged. A task never pays to discover a
 rule cannot be laid.
 
-Each rule a job applies, or could not, is one ``RULE_READ`` row in the job's
-``rule-reads.jsonl``: the job's own ledger, beside its usage ledger. The rules
-are read ONCE per job and frozen in its state, so a resumed job renders and
+Each rule a task applies, or could not, is one ``RULE_READ`` row in the task's
+``rule-reads.jsonl``: the task's own ledger, beside its usage ledger. The rules
+are read ONCE per task and frozen in its state, so a resumed task renders and
 checks by the rules it started with. An UNUSABLE store is not an answer and is
 never frozen: it writes a ``RULE_STORE_UNUSABLE`` row, logs, the daemon pages
 (``alert_unusable``), and a resume after the repair reads the rules.
@@ -63,7 +63,7 @@ logger = logging.getLogger(__name__)
 ENV_DIR = "TASKS_SPEC_DIR"
 #: The spec applier's install dir (``spec_applier/__main__.py``).
 DEFAULT_DIR = seat_layout.SPECS
-#: The output class whose rules this lane reads (the overlay's
+#: The output class whose rules this kind of work reads (the overlay's
 #: ``shared.layout_rules.LAYOUT_RULE_CLASSES``; parity-tested both sides).
 RULE_CLASS = "work_product"
 LAYOUT_REL = f"classes/{RULE_CLASS}/layout.json"
@@ -272,7 +272,7 @@ def _shape(finding: str) -> str:
 def probe_new_fails(
     where: Path, cls: str, fmt: dict[str, Any], paper: str, held: Any, layout: dict[str, Any]
 ) -> list[str]:
-    """The format-check findings ``layout`` adds on this job's own base and paper.
+    """The format-check findings ``layout`` adds on this task's own base and paper.
     Compared with the same brief unruled, so a class's content checks, which a
     fictional brief cannot satisfy, say nothing about the rule. Raises when the
     brief cannot be laid out at all: the caller treats that as unproven."""
@@ -302,7 +302,7 @@ def _proven(
     def adds(values: dict[str, Any]) -> bool:
         try:
             return bool(probe_new_fails(where, cls, fmt, paper, held, values))
-        except Exception as exc:  # noqa: BLE001 - a rule never costs a job; it is refused
+        except Exception as exc:  # noqa: BLE001 - a rule never costs a task; it is refused
             logger.warning("firm rules: the layout could not be tried (%s)", type(exc).__name__)
             return True
 
@@ -349,7 +349,7 @@ def _save_pins(pins: dict[str, Any], rules: list[dict[str, Any]]) -> None:
         logger.error("firm rules: could not write the relative pins (%s)", type(exc).__name__)
 
 
-# ---- job start ----------------------------------------------------------------------------
+# ---- task start ----------------------------------------------------------------------------
 def _effective(run: Any, held: Any) -> dict[str, Any]:
     """The value each key has for this class before any rule: the firm's layout,
     else its own Word file for a gap the config does not name, else its font size
@@ -379,7 +379,7 @@ def _pitch(fmt: dict[str, Any]) -> float:
 
 
 def start(run: Any) -> dict[str, Any]:
-    """At job start: the rules for ``run.cls``, proven, laid over the firm's layout
+    """At task start: the rules for ``run.cls``, proven, laid over the firm's layout
     and recorded; the layout returned is what a base-rendered file is edited to."""
     st = run._state()
     frozen = st.get(STATE_KEY)
@@ -387,7 +387,7 @@ def start(run: Any) -> dict[str, Any]:
         store = layout_store.read(_spec_dir(), _problems)
         if store.status == layout_store.UNUSABLE:
             logger.error("firm rules: the installed layout store is unusable (%s)", store.reason)
-            _unusable_row(run.data, run.job.job_id, run.cls, store.reason)
+            _unusable_row(run.data, run.task.task_id, run.cls, store.reason)
             return {}
         held = run.firm.firm_base(run.cls)
         fmt, paper, pins = run.firm.data["format"], run.paper(), _load_pins()
@@ -404,7 +404,7 @@ def start(run: Any) -> dict[str, Any]:
         _save_pins(pins, store.rules)
         frozen = {"layout": layout, "rows": rows, "notes": _notes(rows)}
         run._put(STATE_KEY, frozen)
-        _record(run.data, run.job.job_id, run.cls, rows)
+        _record(run.data, run.task.task_id, run.cls, rows)
     run.rule_notes = list(frozen.get("notes") or [])
     layout = dict(frozen.get("layout") or {})
     if layout:
@@ -413,22 +413,29 @@ def start(run: Any) -> dict[str, Any]:
     return layout
 
 
-def _record(data: Path, job_id: str, cls: str, rows: list[dict[str, Any]]) -> None:
+def _record(data: Path, task_id: str, cls: str, rows: list[dict[str, Any]]) -> None:
     if not rows:
         return
     ts = time.strftime("%Y-%m-%dT%H:%M:%S")
     with (data / LEDGER).open("a", encoding="utf-8") as fh:
         for row in rows:
-            rec = {"action_type": "RULE_READ", "ts": ts, "job_id": job_id, "lane": "drafting", "doc_class": cls, **row}
+            rec = {
+                "action_type": "RULE_READ",
+                "ts": ts,
+                "task_id": task_id,
+                "work_kind": "drafting",
+                "doc_class": cls,
+                **row,
+            }
             fh.write(json.dumps(both_names.stored(rec), sort_keys=True) + "\n")
 
 
-def _unusable_row(data: Path, job_id: str, cls: str, reason: str) -> None:
+def _unusable_row(data: Path, task_id: str, cls: str, reason: str) -> None:
     rec = {
         "action_type": "RULE_STORE_UNUSABLE",
         "ts": time.strftime("%Y-%m-%dT%H:%M:%S"),
-        "job_id": job_id,
-        "lane": "drafting",
+        "task_id": task_id,
+        "work_kind": "drafting",
         "doc_class": cls,
         "reason": reason,
     }
@@ -437,21 +444,21 @@ def _unusable_row(data: Path, job_id: str, cls: str, reason: str) -> None:
 
 
 # ---- the daemon's half: the child cannot page, so root reads and pages ------------------
-def alert_unusable(d: Any, job_id: str) -> None:
+def alert_unusable(d: Any, task_id: str) -> None:
     """Before the child runs: a present-but-unusable store goes on SMD's desk."""
     from ..proof import watch
 
     store = layout_store.read(_spec_dir(), _problems)
     if store.status == layout_store.UNUSABLE:
-        watch.alert(d, job_id, UNUSABLE_CODE, store.reason)
+        watch.alert(d, task_id, UNUSABLE_CODE, store.reason)
 
 
-def alert_refused(d: Any, job_id: str) -> None:
-    """After the child runs: a value the job refused, by rule and key, ids only."""
+def alert_refused(d: Any, task_id: str) -> None:
+    """After the child runs: a value the task refused, by rule and key, ids only."""
     from ..proof import watch
 
     try:
-        lines = (d.task_dir(job_id) / "data" / LEDGER).read_text("utf-8").splitlines()
+        lines = (d.task_dir(task_id) / "data" / LEDGER).read_text("utf-8").splitlines()
     except (OSError, ValueError):
         return
     refused = []
@@ -463,7 +470,7 @@ def alert_refused(d: Any, job_id: str) -> None:
         if isinstance(row, dict) and row.get("refused"):
             refused.append(f"{row.get('rule_id')}:{row.get('key')}")
     if refused:
-        watch.alert(d, job_id, REFUSED_CODE, ",".join(refused))
+        watch.alert(d, task_id, REFUSED_CODE, ",".join(refused))
 
 
 def onto_base(path: Path, layout: dict[str, Any]) -> list[str]:

@@ -1,4 +1,4 @@
-"""A hand-over row the firm's workspace STAGED for SMD's check (bin/lib/work_health_owed.py ``_staged_line``).
+"""A handed row the firm's workspace STAGED for SMD's check (bin/lib/work_health_owed.py ``_staged_line``).
 ONE RULE: listed while the row is open and the workspace's, a MISS past an hour, and gone however it ends.
 Every value is invented."""
 
@@ -24,11 +24,11 @@ def _row(*, staged: datetime | None, taker: str = "workspace") -> dict:
     return {
         "id": OWED,
         "created_at": _stamp(NOW - timedelta(hours=2)),
-        "kind": "workspace_job_stopped",
+        "kind": "workspace_task_stopped",
         "request_ref": "<CAstaged@mail.firm.example>",
         "detail": "invented",
         "taker": taker,
-        "reason": "job_stopped",
+        "reason": "task_stopped",
         "deadline_at": _stamp(NOW + timedelta(hours=70)),
         "claimed_at": _stamp(NOW - timedelta(hours=2)),
         "staged_at": _stamp(staged) if staged else "",
@@ -36,7 +36,7 @@ def _row(*, staged: datetime | None, taker: str = "workspace") -> dict:
 
 
 def _items(*rows: dict, closed=None) -> list[wh.Item]:
-    return owed_wh.smd_owed_items(SEAT, [], CFG, NOW, closed, {"owed": list(rows), "owed_jobs": []})
+    return owed_wh.smd_owed_items(SEAT, [], CFG, NOW, closed, {"owed": list(rows), "owed_tasks": []})
 
 
 def test_a_staged_row_inside_the_hour_waits_on_the_check_and_is_no_miss() -> None:

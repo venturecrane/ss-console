@@ -5,13 +5,13 @@ Judicial Council form (DISC-001) is a PDF whose text layer is the printed blank
 form; the set number, the parties and the checkmarks are drawn on it, not
 typed into it. The finder's one read is a text read, so a form's set number,
 count and parties are not in what it reads, and requiring them stopped every
-job with a served form set. For a form candidate:
+task with a served form set. For a form candidate:
 
 * the count is the $0 pixel read's checked numbers (``served_papers.form_checked``),
   else the read's count when it gave one; neither: the set is HELD for SMD
-  (``drafted_by`` smd, no count) and the job drafts the other sets; only a
-  job with no other set to draft stops ``served_ambiguous``. 2026-11-30: a
-  served form whose checks the pixel read could not read stopped a whole job
+  (``drafted_by`` smd, no count) and the task drafts the other sets; only a
+  task with no other set to draft stops ``served_ambiguous``. 2026-11-30: a
+  served form whose checks the pixel read could not read stopped a whole task
   of text sets at the finder. The paid box read (``forms/read_stage.py``)
   cannot settle it: it uses the boxes only when the pixel read agrees;
 * the set number is the read's (``served_find`` checks it against the SET
@@ -21,7 +21,7 @@ job with a served form set. For a form candidate:
   form draft or response is on file (nothing shows an earlier form set);
   anything else is ``served_ambiguous`` for SMD, never a guess between numbers;
 * a party the read leaves empty comes from elsewhere (``served_parties.form_parties``):
-  the answering party from the job's record, the asking party from the text
+  the answering party from the task's record, the asking party from the text
   sets served with the form, else the record (``asking``);
 * a form set our side propounded is no candidate at all (``ours_form``).
 
@@ -137,7 +137,7 @@ def drafter(count: int | None, form_by_operator: bool = False) -> str:
 
 def switched(s: ServedSet, form_by_operator: bool) -> ServedSet:
     """The firm's form switch, applied once every set is found; a held set stays
-    SMD's (a job whose every set is held stops: ``served_holds.all_held``)."""
+    SMD's (a task whose every set is held stops: ``served_holds.all_held``)."""
     if s.set_type != "form_interrogatories" or s.held:
         return s
     return replace(s, drafted_by=drafter(s.request_count, form_by_operator))
@@ -175,10 +175,10 @@ def filing(peers: list[Peer], form_dates: list[str | None]) -> list[Peer]:
 def asking(read: str, peers: list[Peer], record: list[str]) -> tuple[str, str]:
     """(a form set's asking party, where it came from) when the form's text does
     not name it (its caption is drawn, not typed). 2026-11-21: a served form
-    whose job had no caption record stopped ``served_ambiguous`` though the
+    whose task had no caption record stopped ``served_ambiguous`` though the
     special interrogatories served with it named the propounding party.
 
-    In order: the text sets served with it (``filing``), else the job's caption
+    In order: the text sets served with it (``filing``), else the task's caption
     record, else the read's value for SMD to confirm. The sets served with it
     must name one party, and the record must agree with it; any disagreement,
     or no source at all, is ``Unresolved``: never a pick."""

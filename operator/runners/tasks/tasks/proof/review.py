@@ -1,9 +1,9 @@
-"""The independent pre-delivery review, lane-agnostic: findings, the model call,
+"""The independent pre-delivery review, kind-agnostic: findings, the model call,
 the record, the hold and the release.
 
-Generalized from ``drafting/review.py`` (the 2026-10-12 2030.050 lesson) so
-every lane that hands prose or legal judgement to a firm reviews it the same
-way. A lane supplies three things: its code findings (``checks`` plus its own),
+Generalized from the drafting task's own review (the 2026-10-12 2030.050 lesson; removed 2026-12-31) so
+every kind of work that hands prose or legal judgement to a firm reviews it the same
+way. A kind of work supplies three things: its code findings (``checks`` plus its own),
 its adversarial prompt, and the material (sources and the output as it would be
 delivered). This module grades, records and decides.
 
@@ -11,7 +11,7 @@ HOLDS COME FROM A CLOSED LIST. Our own gates refusing legitimate work was 21% of
 every defect recorded on the A&P seat (fixes ledger, 2026-10-13). A reviewer
 that could hold on any concern it wrote would be the next such gate. So a model
 finding holds only when it is graded MUST-FIX, cites where it is, AND names one
-of the lane's ``hold_checks`` (the numbered checks its prompt defines as
+of the kind's ``hold_checks`` (the numbered checks its prompt defines as
 MUST-FIX-capable). Anything else is downgraded to SHOULD-FIX and rides into the
 attorney notes, where a person reads it. Code findings hold as graded: code
 only grades MUST-FIX where it has settled the question.
@@ -21,7 +21,7 @@ THE HOLD IS RESUMABLE TWO WAYS, never a dead end:
 * ``redo`` the review (the resume names the ``review`` stage) after the content
   is fixed: a fresh review, paid once more;
 * ``release`` (``--release-review``, an SMD act through the root-only
-  ``*_task_resume`` verb, audited by the broker): the job files as it stands,
+  ``*_task_resume`` verb, audited by the broker): the task files as it stands,
   with every finding, the released ones included, in the attorney notes, and
   the record says who released past what.
 """
@@ -61,7 +61,7 @@ class ReviewIncomplete(RuntimeError):
     never filed. ``retry``: the call returned without a verdict for a reason a
     later call can clear (no VERDICT line, a pause, an empty stop), as opposed
     to a refusal, a truncation at the ceiling, or a caller's own defect; the
-    chronology lane exits infrastructure on it (stages/review.py)."""
+    chronology kind of work exits infrastructure on it (stages/review.py)."""
 
     def __init__(self, msg: str, *, retry: bool = False) -> None:
         super().__init__(msg)
@@ -137,7 +137,7 @@ def run_model(
     with a larger output budget when it stopped at ``max_tokens``, never the
     identical request. Raises ``ReviewTruncated`` when the output ran out at
     the ceiling (the caller may split), ``ReviewIncomplete`` otherwise. The
-    stage name is ``review`` so the job's ledger prices it apart."""
+    stage name is ``review`` so the task's ledger prices it apart."""
     holds = tuple(hold_checks)
     budget: int | None = max_tokens
     stop = ""
@@ -165,9 +165,9 @@ def run_model(
     raise ReviewIncomplete(f"the pre-delivery review did not complete (stop {stop or 'none'})", retry=stop != "refusal")
 
 
-def save(data: Path, findings: list[Finding], *, model: str = "", lane: str = "") -> dict[str, Any]:
+def save(data: Path, findings: list[Finding], *, model: str = "", work_kind: str = "") -> dict[str, Any]:
     out = {
-        "work_kind": lane,
+        "work_kind": work_kind,
         "model": model,
         "at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         "must_fix": sum(f.grade == MUST for f in findings),
@@ -245,13 +245,13 @@ def notes_section(rec: dict[str, Any] | None, heading: str = "Independent review
 
 
 RELEASE_MARKER = "release-review.json"
-# SMD's ``redo_review``, left in the job dir by ``resume.start_run``: the next
+# SMD's ``redo_review``, left in the task dir by ``resume.start_run``: the next
 # attempt forgets the recorded review and reviews afresh (paid once more).
 REDO_MARKER = "redo-review.json"
 
 
 def release_requested(task_dir: Path) -> str | None:
-    """SMD's release, as the daemon left it in the job dir for this attempt
+    """SMD's release, as the daemon left it in the task dir for this attempt
     (``resume.start_run``): the reason, or None. The daemon writes the marker
     only from a root-only ``*_task_resume`` carrying ``release_review``; the
     child never writes it."""
@@ -270,9 +270,9 @@ def gate(data: Path, task_dir: Path, *, consume_redo: bool = True) -> tuple[str,
     pending release: ``("passed"|"released"|"held"|"missing", record)``.
 
     A redo marker (``REDO_MARKER``) is consumed first: the record is forgotten
-    and the marker unlinked, so this attempt returns ``missing`` and the lane
+    and the marker unlinked, so this attempt returns ``missing`` and the kind of work
     reviews afresh. Consuming it here keeps a later attempt from forgetting a
-    review it has just paid for. ``consume_redo=False``: the lane applies the
+    review it has just paid for. ``consume_redo=False``: the kind of work applies the
     redo itself (the chronology reviews once per client and a joint matter has
     several; ``stages/review._consume_redo``)."""
     redo = Path(task_dir) / REDO_MARKER

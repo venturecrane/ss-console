@@ -1,7 +1,7 @@
-"""The negotiation watch's slot taken by the firm's workspace: which seat rows make one the work runner's
+"""The negotiation watch's slot taken by the firm's workspace: which seat rows make one the workspace's
 (candidates.py, ``NEGOTIATION``), and one slot claim per workspace (ops-coordinator-take ONE_AT_A_TIME).
 
-A workspace that does not list ``negotiation_offers`` is offered nothing for the lane, whatever its seat's
+A workspace that does not list ``negotiation_offers`` is offered nothing for the kind of work, whatever its seat's
 rows say. Every row here is made up."""
 
 from __future__ import annotations
@@ -20,7 +20,7 @@ KIND = "negotiation_offers"
 HOLD = "lane_unproven: negotiation-watch"
 TAKEN = "workrunner: taken by the firm's workspace (negotiation-watch)"
 
-WAIT = "01HNWWWWWWWWWWWWWWWWWWWWWW"  # held unrun on the seat: its lane proof revoked
+WAIT = "01HNWWWWWWWWWWWWWWWWWWWWWW"  # held unrun on the seat: its kind proof revoked
 MINE = "01HNMMMMMMMMMMMMMMMMMMMMMM"  # already the workspace's: RUNNING with a workrunner reason
 OLD = "01HNKKKKKKKKKKKKKKKKKKKKKK"  # run by the old route
 DONE = "01HNDDDDDDDDDDDDDDDDDDDDDD"  # delivered by the old route
@@ -29,18 +29,18 @@ FRESH = "01HNFFFFFFFFFFFFFFFFFFFFFF"  # noted a minute ago
 BACK = "01HNBBBBBBBBBBBBBBBBBBBBBB"  # taken, then given back to wait
 
 
-def _n(ts: str, row: str, job: str, **md: object) -> dict[str, object]:
-    return {"ts": ts, "action_type": f"NEGOTIATION_TASK_{row}", "metadata": json.dumps({"job_id": job, **md})}
+def _n(ts: str, row: str, task: str, **md: object) -> dict[str, object]:
+    return {"ts": ts, "action_type": f"NEGOTIATION_TASK_{row}", "metadata": json.dumps({"job_id": task, **md})}
 
 
-def _submitted(ts: str, job: str) -> dict[str, object]:
+def _submitted(ts: str, task: str) -> dict[str, object]:
     """The broker's submission row (negotiation_verbs ``_submit``): no state key."""
-    return _n(ts, "SUBMITTED", job, trigger="scheduled", requested_by="admin@firm.example", request_ref="scheduled:x")
+    return _n(ts, "SUBMITTED", task, trigger="scheduled", requested_by="admin@firm.example", request_ref="scheduled:x")
 
 
-def _state(ts: str, row: str, job: str, reason: str | None) -> dict[str, object]:
-    """A record of the job's state (negotiation_verbs ``_record``): it carries ``state`` and ``reason``."""
-    return _n(ts, row, job, state=row.lower(), reason=reason, cents=0, stage=None, notices=0)
+def _state(ts: str, row: str, task: str, reason: str | None) -> dict[str, object]:
+    """A record of the task's state (negotiation_verbs ``_record``): it carries ``state`` and ``reason``."""
+    return _n(ts, row, task, state=row.lower(), reason=reason, cents=0, stage=None, notices=0)
 
 
 ROWS = [
@@ -86,8 +86,8 @@ def _candidates(tmp: Path, rows: list[dict[str, object]], workrunner: list[str])
     ).stdout.splitlines()
 
 
-def _line(job: str) -> str:
-    return f"CAND\tacme-law\tops-acme-law\t{job}\t{KIND}\tworkrunner_queued"
+def _line(task: str) -> str:
+    return f"CAND\tacme-law\tops-acme-law\t{task}\t{KIND}\tworkrunner_queued"
 
 
 def test_a_waiting_slot_is_offered_and_the_workspaces_own_again_and_nothing_else(tmp_path: Path) -> None:
@@ -96,7 +96,7 @@ def test_a_waiting_slot_is_offered_and_the_workspaces_own_again_and_nothing_else
     assert _candidates(tmp_path, ROWS, [KIND]) == sorted([_line(WAIT), _line(MINE), _line(BACK)])
 
 
-def test_a_workspace_without_the_kind_switched_on_is_offered_nothing_for_the_lane(tmp_path: Path) -> None:
+def test_a_workspace_without_the_kind_switched_on_is_offered_nothing_for_the_work_kind(tmp_path: Path) -> None:
     assert _candidates(tmp_path, ROWS, []) == []
     assert _candidates(tmp_path, ROWS, ["medical_chronology", "discovery_response"]) == []
 

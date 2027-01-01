@@ -1,24 +1,24 @@
 """The store of paid page text in SMD's work digest.
 
-Every job lane reads a firm's pages through one store (wave 5,
+Every kind of work reads a firm's pages through one store (wave 5,
 ``runners/tasks/tasks/matter/store.py``): a page a model already read the same
 way is served from it instead of paid for again. A store that is off, or one
 that does not serve what it holds, looks exactly like a store working on new
-files, and the cost shows up only as a bill. So each job that read a page
+files, and the cost shows up only as a bill. So each task that read a page
 reports ``page_store`` on its final audit row
 (``workspace_broker/page_store_meta.py``: ``{store, hits, misses, repeats}``,
-counts only), and this module turns those rows into two digest lines per lane:
+counts only), and this module turns those rows into two digest lines per kind of work:
 
-* ``page_store_off``: the lane's newest such job ran with the store OFF (the
+* ``page_store_off``: the kind's newest such task ran with the store OFF (the
   seat's page-store env var did not reach the child), so every page is paid
   for again.
-* ``page_store_cold``: a job among the lane's last ``page_store_cold_tasks``
+* ``page_store_cold``: a task among the kind's last ``page_store_cold_tasks``
   (work-health.yaml, 3) that read pages paid again for a page the store
   already held read the same way (``repeats``: its page file was there and was
-  not served, so a miss the store could have served). Hits alone prove nothing: most pages a lane reads are new
-  (the litigation lane serves a repeat file whole before any page is asked
-  for, the chronology seeds an update from the delivered job first), so a
-  run of jobs with no hit is a healthy seat, and only a repeat miss is not.
+  not served, so a miss the store could have served). Hits alone prove nothing: most pages a kind reads are new
+  (the litigation kind of work serves a repeat file whole before any page is asked
+  for, the chronology seeds an update from the delivered task first), so a
+  run of tasks with no hit is a healthy seat, and only a repeat miss is not.
 
 Pure: rows, the contract and a clock in, items out.
 """
@@ -33,14 +33,14 @@ ENDED = ("DELIVERED", "HELD", "FAILED")
 
 
 def _runs(rows: list[dict]) -> dict[str, list[tuple[datetime, str, dict]]]:
-    """{lane: [(when, job id, page_store)]}, oldest first, one per job (its last row)."""
+    """{lane: [(when, task id, page_store)]}, oldest first, one per task (its last row)."""
     by_task: dict[tuple[str, str], tuple[datetime, str, dict]] = {}
     for ts, row in stamped(rows):
         entry = task_entry(row)
         if entry is None or entry[1] not in ENDED:
             continue
         md = meta(row)
-        store, task_id = md.get("page_store"), md.get("job_id")
+        store, task_id = md.get("page_store"), md.get("task_id")
         if not isinstance(store, dict) or store.get("store") not in ("on", "off") or not isinstance(task_id, str):
             continue
         by_task[(entry[0], task_id)] = (ts, task_id, store)
@@ -58,7 +58,7 @@ def _count(store: dict, key: str) -> int:
 def page_store_items(seat: str, rows: list[dict], cfg: Config, now: datetime) -> list[Item]:
     out: list[Item] = []
     for work_kind, runs in _runs(rows).items():
-        label = cfg.lanes[work_kind].label if work_kind in cfg.lanes else work_kind
+        label = cfg.work_kinds[work_kind].label if work_kind in cfg.work_kinds else work_kind
         ts, task_id, store = runs[-1]
         if store["store"] == "off":
             out.append(
@@ -67,10 +67,10 @@ def page_store_items(seat: str, rows: list[dict], cfg: Config, now: datetime) ->
                     "page_store_off",
                     f"{work_kind}:{task_id}:page_store_off",
                     ts,
-                    f"The {label} job that ended {hhmm(ts)} read pages with the page store off, so every page "
+                    f"The {label} task that ended {hhmm(ts)} read pages with the page store off, so every page "
                     "it read was paid for again.",
-                    "Check that the seat's boot exported the page store's dir (seat-layout tasks_textcache) and that the lane's child got it "
-                    "(seat-checks <lane>-page-store-dir-child-only; python -m jobs.textcache stats on the seat).",
+                    "Check that the seat's boot exported the page store's dir (seat-layout tasks_textcache) and that the kind's child got it "
+                    "(seat-checks <kind>-page-store-dir-child-only; python -m jobs.textcache stats on the seat).",
                 )
             )
             continue
@@ -85,7 +85,7 @@ def page_store_items(seat: str, rows: list[dict], cfg: Config, now: datetime) ->
                     "page_store_cold",
                     f"{work_kind}:{task_id}:page_store_cold",
                     ts,
-                    f"The {label} job that ended {hhmm(ts)} paid again for {_count(store, 'repeats')} page(s) "
+                    f"The {label} task that ended {hhmm(ts)} paid again for {_count(store, 'repeats')} page(s) "
                     "the page store already held, read the same way.",
                     "Run python -m jobs.textcache stats on the seat: a repeat miss means a stored page was not "
                     "served (a page refused or unreadable in the store, or its writes went quiet).",

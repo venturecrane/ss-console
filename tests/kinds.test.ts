@@ -30,7 +30,7 @@ import {
 } from '../scripts/kinds'
 
 const WORK_KINDS: WorkKind[] = parseWorkKinds(`
-lanes:
+work_kinds:
   medchron: { skill: medical-chronology-maintainer, request_card: true }
   drafting: { skill: document-drafter, request_card: true }
   litigation: { skill: litigation-status, scheduled: true, request_card: true }

@@ -102,7 +102,7 @@ def _emit(emit, client, *, tool, result, args=None, session="sess-1", call_id="c
         ({"readable": True, "windowRequired": True, "pageCount": 52}, ("ok", None)),
         ({"readable": False, "reason": "window_too_large"}, ("ok", None)),
         ({"status": "filed", "created": True}, ("ok", None)),
-        ({"accepted": True, "job_id": "j1"}, ("ok", None)),
+        ({"accepted": True, "task_id": "j1"}, ("ok", None)),
     ],
 )
 def test_outcome_v3_shapes_raw_fenced_and_enveloped(emit, payload, expected):
@@ -273,7 +273,7 @@ def test_hook_stamps_split_a_block_from_a_timeout(emit):
         emit,
         FakeD1Client(),
         tool="mcp_smokeball_create_memo",
-        result='{"error": "pre_tool_call callback timed out; hermes-smd-trust is still running"}',
+        result='{"error": "pre_tool_call plugin \'hermes-smd-trust\' timed out or is still running"}',
         hook_status="blocked",
         hook_error_type="plugin_block",
     )

@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 
 from bin.lib.fleet import cli, ids
-from bin.lib.fleet.build import ImageExtractor, dockerfile_arg, lane_inputs, required_env_from_arrays
+from bin.lib.fleet.build import ImageExtractor, dockerfile_arg, work_kind_inputs, required_env_from_arrays
 from bin.lib.fleet.d1 import D1, FleetStore
 from bin.lib.fleet.fly import classify_deploy, digest_from_build_output
 from bin.lib.fleet.r2 import R2
@@ -244,7 +244,7 @@ def test_required_env_from_the_real_generated_arrays() -> None:
 
 
 def test_work_kind_inputs_digest_every_work_kind_schema() -> None:
-    assert set(lane_inputs(REPO)) == {"medchron", "demand", "drafting", "litigation"}
+    assert set(work_kind_inputs(REPO)) == {"medchron", "demand", "drafting", "litigation"}
 
 
 def test_volume_id_prefers_the_attached_volume_over_an_orphan() -> None:
@@ -642,7 +642,7 @@ def test_cli_second_release_while_lease_held_exits_4() -> None:
     rel = release()
     store.insert_release(rel)
     store.lease_row = {"lease_name": "rollout", "holder": "other", "release_id": "img-zzzzzzzz", "expires_at": "2099"}
-    # The jobs bundle switch reads true (align_switch.py), so the 4 is the lease's refusal, not that one's.
+    # The tasks bundle switch reads true (align_switch.py), so the 4 is the lease's refusal, not that one's.
     ctx = cli.Ctx(REPO, ScriptRunner(Result(0, "true\n", "")), store, FakeR2(), FakeFly(), log=lambda m: None)  # type: ignore[arg-type]
     assert cli.main(["release", rel["release_id"]], ctx=ctx) == 4
     assert store.rollouts == {}
@@ -708,7 +708,7 @@ def _done(seat: str, ring: int):
 def _waves_args(only: str | None) -> object:
     import argparse
 
-    return argparse.Namespace(only=only, dry_run=False, parallel=1)
+    return argparse.Namespace(only=only, dry_run=False, parallel=1, past_hold=False)
 
 
 def test_cli_only_runs_beside_a_full_rollout_and_never_takes_the_fleet_lease() -> None:
@@ -761,7 +761,7 @@ def test_cli_dry_run_summary_claims_nothing_about_the_release() -> None:
     store.insert_release(rel)
     logs: list[str] = []
     ctx = cli.Ctx(REPO, ScriptRunner(), store, FakeR2(), FakeFly(), log=logs.append)  # type: ignore[arg-type]
-    args = argparse.Namespace(only="smd-guide", dry_run=True, parallel=1)
+    args = argparse.Namespace(only="smd-guide", dry_run=True, parallel=1, past_hold=False)
     assert cli._run_waves(ctx, args, rel, _done, "h") == 0  # type: ignore[arg-type]
     assert logs[-1] == "dry run: nothing deployed, nothing recorded"
     assert not any("not yet done" in line for line in logs)

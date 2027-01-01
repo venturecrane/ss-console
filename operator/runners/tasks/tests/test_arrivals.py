@@ -1,4 +1,4 @@
-"""arrivals: lane-scoped new-document detection shared by the runner lanes."""
+"""arrivals: kind-scoped new-document detection shared by the runner kinds of work."""
 
 from __future__ import annotations
 
@@ -62,10 +62,10 @@ def test_unparseable_cursor_raises_rather_than_replaying(tmp_path):
         A.arrivals(_Seat({"m1": [_f("a", "1")]}), "lit", ["m1"], data=tmp_path)
 
 
-@pytest.mark.parametrize("lane", ["", "Lit", "../x", "a/b"])
-def test_work_kind_name_is_a_plain_identifier(tmp_path, lane):
+@pytest.mark.parametrize("work_kind", ["", "Lit", "../x", "a/b"])
+def test_work_kind_name_is_a_plain_identifier(tmp_path, work_kind):
     with pytest.raises(A.ArrivalsError):
-        A.work_kind_dir(lane, tmp_path)
+        A.work_kind_dir(work_kind, tmp_path)
 
 
 def test_matter_id_cannot_escape_the_work_kind_dir(tmp_path):

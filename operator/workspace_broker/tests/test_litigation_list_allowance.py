@@ -1,7 +1,7 @@
 """The billing cycle's litigation status-list allowance, broker side
 (2026-10-24): the authored setting's reader, the count of DELIVERED status
 lists per cycle (``LitigationLedger.delivered_lists``), the root status view's
-``list_allowance`` the lane checks before a list starts, the cycle boundary on
+``list_allowance`` the kind checks before a list starts, the cycle boundary on
 the chronology skill's anchor, the hold reason's class, and root's
 ``over_allowance_ref`` that lets a quoted list run. Every name here is invented.
 """
@@ -90,7 +90,7 @@ _N = [0]
 
 
 def _row(db: str, created_at: str, state: str, report: str = "status") -> str:
-    """One job row at a chosen instant and state (the ledger's own transitions
+    """One task row at a chosen instant and state (the ledger's own transitions
     are covered elsewhere; here only what the count reads matters)."""
     _N[0] += 1
     task_id = f"01M5TEST{_N[0]:018d}"
@@ -132,7 +132,7 @@ def test_held_failed_unfinished_and_other_reports_never_count(tmp_path):
     assert verbs.list_allowance()["used"] == 0
     one = _row(db, "2026-10-16T09:00:00.000Z", "delivered")
     assert verbs.list_allowance()["used"] == 1
-    # the job asking is never counted against itself
+    # the task asking is never counted against itself
     assert verbs.list_allowance(exclude=one)["used"] == 0
 
 
@@ -219,6 +219,6 @@ def test_only_root_may_mark_a_list_quoted_and_the_mark_rides_the_row(tmp_path):
     assert bad["accepted"] is False and "over_allowance_ref" in bad["reason"]
     ok = _submit(broker, uid=0, pid=1, over_allowance_ref=VFY)
     assert ok["accepted"] is True
-    assert ledger.read(ok["job_id"])["over_allowance_ref"] == VFY
-    queued = (tmp_path / "queue" / f"{ok['job_id']}.json").read_text()
-    assert "over_allowance_ref" not in queued  # the runner's job file is unchanged
+    assert ledger.read(ok["task_id"])["over_allowance_ref"] == VFY
+    queued = (tmp_path / "queue" / f"{ok['task_id']}.json").read_text()
+    assert "over_allowance_ref" not in queued  # the runner's task file is unchanged

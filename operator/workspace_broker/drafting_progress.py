@@ -1,18 +1,18 @@
-"""Where a running drafting job is, on its ledger row (2026-11-24).
+"""Where a running drafting task is, on its ledger row (2026-11-24).
 
-A drafting job pulling about 500 files read cents 0 with ``updated_at`` frozen
-for 26 minutes: the row moved only when the job's state did, so ``ops-requests``
+A drafting task pulling about 500 files read cents 0 with ``updated_at`` frozen
+for 26 minutes: the row moved only when the task's state did, so ``ops-requests``
 and the hourly triage could not tell a long pull from a hung one. The runner's
 daemon now sends a PROGRESS NOTE while the child runs (``tasks.drafting.progress``):
 ``drafting_task_record`` in ``running`` carrying only ``NOTE_FIELDS``.
 
 * A note lands in ONE statement conditioned on ``state='running'``: it never
-  moves a row's state, and one in flight as the job ends cannot move a finished
+  moves a row's state, and one in flight as the task ends cannot move a finished
   row back (the medchron stage note's rule, ``medchron_progress``).
 * ``stage`` and ``progress`` ("n/N" files pulled) say where it is; the note
   bumps ``updated_at`` every time, at least every two minutes.
 * ``expected_finish`` and ``stage_seconds`` (each finished stage's seconds) stay
-  on the row after the job's run dir is wiped; an ending record may carry them
+  on the row after the task's run dir is wiped; an ending record may carry them
   too (``kept``), so the final timings survive.
 * ``moved``: whether the stage or the count changed. Only then does the broker
   write a ``DRAFTING_TASK_PROGRESS`` audit row, so the triage reads a frozen
@@ -90,11 +90,11 @@ _KEEP_SQL = {
 }
 
 
-def keep(conn: sqlite3.Connection, job_id: str, fields: dict[str, Any]) -> None:
+def keep(conn: sqlite3.Connection, task_id: str, fields: dict[str, Any]) -> None:
     """An ending record's timings and expected finish, on the row, in the same
     transaction as the record."""
     for col, value in kept(fields):
-        conn.execute(_KEEP_SQL[col], (value, job_id))
+        conn.execute(_KEEP_SQL[col], (value, task_id))
 
 
 _NOTE_SQL = (
@@ -104,7 +104,7 @@ _NOTE_SQL = (
 )
 
 
-def apply_note(ledger: Any, job_id: str, fields: dict[str, Any]) -> dict[str, Any]:
+def apply_note(ledger: Any, task_id: str, fields: dict[str, Any]) -> dict[str, Any]:
     """A note in ONE statement that cannot move a row's state. The row after,
     with ``prev_state`` (a note is not a transition) and ``moved``."""
     stage = _text(_STAGE_RE, "stage", fields["stage"])
@@ -112,20 +112,20 @@ def apply_note(ledger: Any, job_id: str, fields: dict[str, Any]) -> dict[str, An
     extra = dict(kept(fields))
     conn = ledger._connect()
     try:
-        before = conn.execute("SELECT stage, progress FROM drafting_tasks WHERE id=?", (job_id,)).fetchone()
+        before = conn.execute("SELECT stage, progress FROM drafting_tasks WHERE id=?", (task_id,)).fetchone()
         cur = conn.execute(
             _NOTE_SQL,
-            (stage, progress, ledger._now(), extra.get("expected_finish"), extra.get("stage_seconds_json"), job_id),
+            (stage, progress, ledger._now(), extra.get("expected_finish"), extra.get("stage_seconds_json"), task_id),
         )
         conn.commit()
         landed = cur.rowcount == 1
-        row = conn.execute("SELECT * FROM drafting_tasks WHERE id=?", (job_id,)).fetchone()
+        row = conn.execute("SELECT * FROM drafting_tasks WHERE id=?", (task_id,)).fetchone()
     finally:
         conn.close()
     if row is None:
-        raise ValueError(f"no such job {job_id}")
+        raise ValueError(f"no such task {task_id}")
     if not landed:
-        raise ValueError(f"job {job_id} is {row['state']}; a progress note lands only on a running job")
+        raise ValueError(f"task {task_id} is {row['state']}; a progress note lands only on a running task")
     moved = before is None or (before["stage"], before["progress"]) != (stage, progress)
     return {**dict(row), "prev_state": "running", "moved": moved}
 

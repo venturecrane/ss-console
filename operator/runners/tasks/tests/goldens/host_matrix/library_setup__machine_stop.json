@@ -66,7 +66,7 @@
         "metadata": {
           "attempt": 1,
           "code": "task_stopped",
-          "detail": "failed (failed): no_verdict: the runner exited -15 without a verdict; the requester was not told (by design: SMD only, while the lane is refined)",
+          "detail": "failed (failed): no_verdict: the runner exited -15 without a verdict; the requester was not told (by design: SMD only, while the kind of work is refined)",
           "task_id": "<ULID1>",
           "work_kind": "drafting"
         },
@@ -113,9 +113,9 @@
           "TASKS_PRICING_JSON": "<TMP>/seat/pricing.json",
           "TASKS_SEAT": "client"
         },
-        "job_id": "<ULID1>",
-        "lane": "drafting",
-        "pidfile": "<TMP>/seat/run/drafting-child.pid"
+        "pidfile": "<TMP>/seat/run/drafting-child.pid",
+        "task_id": "<ULID1>",
+        "work_kind": "drafting"
       }
     ],
     "daemon": {
@@ -134,12 +134,12 @@
       }
     },
     "job_files": {
-      "drafting-tasks/<ULID1>/job.json": "{\n \"attorney_named\": null,\n \"document_class\": \"memo\",\n \"kind\": \"library_setup\",\n \"library_matter_number\": \"OPS-LIBRARY\",\n \"live\": true,\n \"message_ref\": \"<setup-1@firm.example>\",\n \"requester\": \"admin@firm.example\",\n \"setup_kind\": \"memo\",\n \"job_id\": \"<ULID1>\",\n \"slug\": \"example\"\n}"
+      "drafting-tasks/<ULID1>/job.json": "{\n \"attorney_named\": null,\n \"document_class\": \"memo\",\n \"kind\": \"library_setup\",\n \"library_matter_number\": \"OPS-LIBRARY\",\n \"live\": true,\n \"message_ref\": \"<setup-1@firm.example>\",\n \"requester\": \"admin@firm.example\",\n \"setup_kind\": \"memo\",\n \"task_id\": \"<ULID1>\",\n \"slug\": \"example\"\n}"
     },
     "log": [
-      "WARNING tasks.daemon drafting job <ULID1>: Machine stopping; asked it to checkpoint",
-      "ERROR tasks.daemon drafting job <ULID1> still running <N>s after the stop request; terminating it (resume covers it)",
-      "WARNING tasks.daemon drafting job <ULID1>: proof alert job_stopped raised (failed (failed): no_verdict: the runner exited -15 without a verdict; the requester was not told (by design: SMD only, while the lane is refined))"
+      "WARNING tasks.daemon drafting task <ULID1>: Machine stopping; asked it to checkpoint",
+      "ERROR tasks.daemon drafting task <ULID1> still running <N>s after the stop request; terminating it (resume covers it)",
+      "WARNING tasks.daemon drafting task <ULID1>: proof alert task_stopped raised (failed (failed): no_verdict: the runner exited -15 without a verdict; the requester was not told (by design: SMD only, while the kind of work is refined))"
     ],
     "readers": {
       "busy_probe": {
@@ -162,7 +162,7 @@
           ],
           "turns": []
         },
-        "reasons": ["drafting-heartbeat.json: running job <ULID1>"]
+        "reasons": ["drafting-heartbeat.json: running task <ULID1>"]
       },
       "fleet_facts_lane_counts": {
         "queued": 0,
@@ -242,7 +242,7 @@
         },
         "request": {
           "action": "drafting_task_status",
-          "job_id": "<ULID1>"
+          "task_id": "<ULID1>"
         }
       },
       {
@@ -272,8 +272,8 @@
         "request": {
           "action": "drafting_task_record",
           "fields": {},
-          "job_id": "<ULID1>",
-          "state": "running"
+          "state": "running",
+          "task_id": "<ULID1>"
         }
       },
       {
@@ -306,8 +306,8 @@
             "cents": 0,
             "reason": "no_verdict: the runner exited -15 without a verdict"
           },
-          "job_id": "<ULID1>",
-          "state": "failed"
+          "state": "failed",
+          "task_id": "<ULID1>"
         }
       },
       {
@@ -350,7 +350,7 @@
         },
         "request": {
           "action": "drafting_task_status",
-          "job_id": "<ULID1>"
+          "task_id": "<ULID1>"
         }
       },
       {
@@ -361,10 +361,10 @@
         "request": {
           "action": "delivery_proof_alert",
           "attempt": 1,
-          "code": "job_stopped",
-          "detail": "failed (failed): no_verdict: the runner exited -15 without a verdict; the requester was not told (by design: SMD only, while the lane is refined)",
-          "job_id": "<ULID1>",
-          "lane": "drafting"
+          "code": "task_stopped",
+          "detail": "failed (failed): no_verdict: the runner exited -15 without a verdict; the requester was not told (by design: SMD only, while the kind of work is refined)",
+          "task_id": "<ULID1>",
+          "work_kind": "drafting"
         }
       }
     ]
@@ -389,7 +389,7 @@
       }
     },
     "job_files": {
-      "drafting-tasks/<ULID1>/job.json": "{\n \"attorney_named\": null,\n \"document_class\": \"memo\",\n \"kind\": \"library_setup\",\n \"library_matter_number\": \"OPS-LIBRARY\",\n \"live\": true,\n \"message_ref\": \"<setup-1@firm.example>\",\n \"requester\": \"admin@firm.example\",\n \"setup_kind\": \"memo\",\n \"job_id\": \"<ULID1>\",\n \"slug\": \"example\"\n}"
+      "drafting-tasks/<ULID1>/job.json": "{\n \"attorney_named\": null,\n \"document_class\": \"memo\",\n \"kind\": \"library_setup\",\n \"library_matter_number\": \"OPS-LIBRARY\",\n \"live\": true,\n \"message_ref\": \"<setup-1@firm.example>\",\n \"requester\": \"admin@firm.example\",\n \"setup_kind\": \"memo\",\n \"task_id\": \"<ULID1>\",\n \"slug\": \"example\"\n}"
     },
     "log": [],
     "readers": {
@@ -474,7 +474,7 @@
       }
     },
     "job_files": {
-      "drafting-tasks/<ULID1>/job.json": "{\n \"attorney_named\": null,\n \"document_class\": \"memo\",\n \"kind\": \"library_setup\",\n \"library_matter_number\": \"OPS-LIBRARY\",\n \"live\": true,\n \"message_ref\": \"<setup-1@firm.example>\",\n \"requester\": \"admin@firm.example\",\n \"setup_kind\": \"memo\",\n \"job_id\": \"<ULID1>\",\n \"slug\": \"example\"\n}"
+      "drafting-tasks/<ULID1>/job.json": "{\n \"attorney_named\": null,\n \"document_class\": \"memo\",\n \"kind\": \"library_setup\",\n \"library_matter_number\": \"OPS-LIBRARY\",\n \"live\": true,\n \"message_ref\": \"<setup-1@firm.example>\",\n \"requester\": \"admin@firm.example\",\n \"setup_kind\": \"memo\",\n \"task_id\": \"<ULID1>\",\n \"slug\": \"example\"\n}"
     },
     "log": [],
     "readers": {

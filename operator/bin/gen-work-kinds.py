@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Generate every job-lane output from operator/contracts/work-kinds.yaml, and the copies of what still
-takes a job queued on a seat (operator/bin/lib/work_kind_takers_gen.py).
+"""Generate every kind output from operator/contracts/work-kinds.yaml, and the copies of what still
+takes a task queued on a seat (operator/bin/lib/work_kind_takers_gen.py).
 
 The outputs are COMMITTED (each tree on a seat imports its own copy) and CI
-asserts they are in sync (operator/bin/tests/test_job_lanes_generation.py).
+asserts they are in sync (operator/bin/tests/test_task_work_kinds_generation.py).
 
 Usage (from operator/):
     python3 bin/gen-work-kinds.py            # write every output
@@ -43,7 +43,7 @@ def main(argv: list[str]) -> int:
         )
         return 1
     if check:
-        print("job lane outputs in sync")
+        print("kind of work outputs in sync")
     return 0
 
 

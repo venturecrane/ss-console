@@ -70,9 +70,9 @@ def _run(monkeypatch, capsys, broker: FakeBroker | None) -> dict:
 
 
 def test_a_queued_run_submits_the_scheduled_form_and_wakes_nothing(monkeypatch, capsys) -> None:
-    broker = FakeBroker({"ok": True, "accepted": True, "job_id": "01JOB"})
+    broker = FakeBroker({"ok": True, "accepted": True, "task_id": "01JOB"})
     out = _run(monkeypatch, capsys, broker)
-    assert out == {"wakeAgent": False, "status": "negotiation_task_queued", "job_id": "01JOB"}
+    assert out == {"wakeAgent": False, "status": "negotiation_task_queued", "task_id": "01JOB"}
     submit, row = broker.requests
     assert submit == {"action": "negotiation_task_submit", "envelope": {"trigger": "scheduled"}}
     assert row["action"] == "suppressed_wake_append"
@@ -83,7 +83,7 @@ def test_a_queued_run_submits_the_scheduled_form_and_wakes_nothing(monkeypatch, 
     ("reason", "status"),
     [
         (
-            "this slot's scheduled run already queued negotiation job 01X; nothing new was queued",
+            "this slot's scheduled run already queued negotiation task 01X; nothing new was queued",
             "already_queued_this_slot",
         ),
         ("the weekday negotiation watch is not enabled on this seat; nothing was queued", "not_enabled"),

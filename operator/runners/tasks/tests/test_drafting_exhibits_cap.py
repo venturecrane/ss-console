@@ -1,8 +1,8 @@
-"""The exhibit job cap (Captain, 2026-12-02): a job that builds exhibits runs
+"""The exhibit task cap (Captain, 2026-12-02): a task that builds exhibits runs
 under the firm's ``response_scope.exhibits.job_cap_usd`` in place of
 ``budget.per_job_cap_usd``; the responses' spend counts inside it, so the
-rule is "this job's cap is the exhibit cap", never an amount on top. Every
-other job keeps the ordinary cap. Checked with the real ``limits.Limits``;
+rule is "this task's cap is the exhibit cap", never an amount on top. Every
+other task keeps the ordinary cap. Checked with the real ``limits.Limits``;
 every figure is invented."""
 
 from __future__ import annotations
@@ -41,7 +41,7 @@ def _run(m: K.Matter, tmp_path: Path, body: dict[str, Any], cap_cents: int | Non
     limits = Limits(cap_usd=ORDINARY, monthly_budget_usd=750.0, usd_per_scanned_page=0.012, usd_per_audit_claim=0.0)
     return SimpleNamespace(
         data=m.data, firm=SimpleNamespace(data=body, model=lambda _s: "claude-sonnet-5-5"), log=logs.append,
-        logs=logs, job=SimpleNamespace(matter_id="m-1", task_dir=task_dir, cap_cents=cap_cents),
+        logs=logs, task=SimpleNamespace(matter_id="m-1", task_dir=task_dir, cap_cents=cap_cents),
         _json=lambda _name: K.FACTS, budget=SimpleNamespace(refresh=lambda: 0.0, cap_usd=ORDINARY),
         pricing=None, limits=limits, doorway=None,
     )  # fmt: skip
@@ -64,7 +64,7 @@ def _price(tmp_path, monkeypatch, *, responses: float, exhibits: float, cap: Any
 
 
 def test_a_12_usd_exhibit_task_runs_under_a_25_cap(tmp_path, monkeypatch):
-    """FALSIFIER: without the exhibit cap the job's 12 USD is over its 10 (next test)."""
+    """FALSIFIER: without the exhibit cap the task's 12 USD is over its 10 (next test)."""
     m, run, priced = _price(tmp_path, monkeypatch, responses=2.0, exhibits=10.0, cap=25)
     assert priced is not None and priced[S.CAP_FIELD] == 25.0 and S.held(m.data) is None, run.logs
     assert run.limits.cap_usd == 25.0 and run.budget.cap_usd == 25.0
@@ -76,7 +76,7 @@ def test_a_12_usd_exhibit_task_runs_under_a_25_cap(tmp_path, monkeypatch):
     with pytest.raises(LimitHold) as h:
         run.limits.check_each_call(25.0, "the responses")
     assert h.value.setting == "per_job_cap_usd"
-    # A later process of the job (a restart, a release pause) reads it back.
+    # A later process of the task (a restart, a release pause) reads it back.
     again = _run(m, tmp_path, _firm(25))
     S.resume_cap(again)
     assert again.limits.cap_usd == 25.0 and again.budget.cap_usd == 25.0
@@ -110,7 +110,7 @@ def test_a_12_usd_exhibit_task_holds_its_exhibits_under_no_exhibit_cap(tmp_path,
 
 
 def test_a_task_with_no_exhibits_to_build_at_12_usd_still_holds_at_10(tmp_path, monkeypatch):
-    """The firm authored the exhibit cap, but this job builds none (the switch off)."""
+    """The firm authored the exhibit cap, but this task builds none (the switch off)."""
     m, run, priced = _price(tmp_path, monkeypatch, responses=12.0, exhibits=1.0, cap=25, build=False)
     assert priced is None and run.limits.cap_usd == ORDINARY and not (m.data / S.PRICE).exists()
     S.resume_cap(run)
@@ -127,7 +127,7 @@ def test_a_26_usd_exhibit_task_holds_before_spend_under_a_25_cap(tmp_path, monke
 
 
 def test_a_cap_smd_set_for_the_task_is_never_raised_by_the_exhibit_cap(tmp_path, monkeypatch):
-    """SMD's per-job cap (root's ``cap_cents``) governs; the exhibits fit under it or hold."""
+    """SMD's per-task cap (root's ``cap_cents``) governs; the exhibits fit under it or hold."""
     m, run, priced = _price(tmp_path, monkeypatch, responses=2.0, exhibits=10.0, cap=25, cap_cents=800)
     assert priced is None and run.limits.cap_usd == ORDINARY and S.held(m.data)
 

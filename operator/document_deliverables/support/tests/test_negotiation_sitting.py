@@ -20,14 +20,14 @@ import pytest
 from document_deliverables.runs.ports.worker import WorkerReply, WorkTask
 from document_deliverables.runs.standins.clock import SystemClock
 from document_deliverables.runs.standins.kit import standin_ports
-from document_deliverables.support import direct_model, negotiation_sitting, sitting_lanes, worker_cli
+from document_deliverables.support import direct_model, negotiation_sitting, sitting_work_kinds, worker_cli
 
 # The seat's deciding code reads the connector's layout of a Negotiation Details tab (pure modules).
 _CONNECTOR = str(Path(__file__).resolve().parents[3] / "connectors" / "smokeball")
 if _CONNECTOR not in sys.path:
     sys.path.append(_CONNECTOR)
 
-JOB = "01HZZZZZZZZZZZZZZZZZZZNEGO"
+TASK = "01HZZZZZZZZZZZZZZZZZZZNEGO"
 NEXT = "01HZZZZZZZZZZZZZZZZZZZNEG2"
 MATTER = "24-0007"
 OFFER_15 = "After review, Sample Mutual offers $15,000.00 to resolve all claims of your client."
@@ -89,7 +89,7 @@ PLAN = {
     "firm": {"domains": ["firmlaw.example"], "names": ["Example Law Group", "Pat Lawyer"]},
     "not_found": [],
 }  # fmt: skip
-ENVELOPE = {"kind": "negotiation", "job_id": JOB, "per_job_cap_usd": 10, "monthly_budget_usd": 100}
+ENVELOPE = {"kind": "negotiation", "task_id": TASK, "per_job_cap_usd": 10, "monthly_budget_usd": 100}
 
 
 def offer(doc: int = 1, **kw: Any) -> dict[str, Any]:
@@ -145,7 +145,7 @@ def seat_decides(plan: dict[str, Any], record: dict[str, Any], state: Path) -> l
 
 
 class Seat:
-    """The firm's seat, stood in: the lane's ops answered, every call kept in order; its writer decides on a
+    """The firm's seat, stood in: the kind's ops answered, every call kept in order; its writer decides on a
     dry run (``seat_decides``) and keeps what a confirm would enter."""
 
     def __init__(self, plan: dict[str, Any] | None = None) -> None:
@@ -196,13 +196,18 @@ class Readers:
         return WorkerReply(ok=True, usage_micros=1_000)
 
 
-def _lane() -> Any:
-    return next(lane for lane in sitting_lanes.LANE_JOBS if lane.lane == "negotiation")
+def _work_kind() -> Any:
+    return next(work_kind for work_kind in sitting_work_kinds.WORK_KIND_TASKS if work_kind.work_kind == "negotiation")
 
 
-def _run(tmp: Path, seat: Seat, readers: Readers, job: str = JOB) -> str:
-    return _lane().run(
-        job, home=tmp / job, seat=seat, make_worker=lambda: readers, cap_usd=50.0, envelope={**ENVELOPE, "job_id": job}
+def _run(tmp: Path, seat: Seat, readers: Readers, task: str = TASK) -> str:
+    return _work_kind().run(
+        task,
+        home=tmp / task,
+        seat=seat,
+        make_worker=lambda: readers,
+        cap_usd=50.0,
+        envelope={**ENVELOPE, "task_id": task},
     )
 
 
@@ -229,7 +234,7 @@ def test_an_offer_both_readers_list_is_planned_and_entered_and_the_lien_letter_r
     assert enters == [None, "d" * 64]
     record = seat.entered[0]["record"]
     assert set(record) == {"job", "asks", "seen", "cents", "documents", "matters"}
-    assert (record["job"], record["asks"]) == (JOB, "v5")
+    assert (record["job"], record["asks"]) == (TASK, "v5")
     assert record["documents"] == [
         {"file_id": "f-offer", "sha256": "a" * 64},
         {"file_id": "f-lien", "sha256": "b" * 64},
@@ -237,7 +242,7 @@ def test_an_offer_both_readers_list_is_planned_and_entered_and_the_lien_letter_r
     ((mid, reads),) = [(m["matter"], m["reads"]) for m in record["matters"]]
     assert mid == MATTER and len(reads) == 2
     assert reads[0]["events"] == [offer(sources=[{"file": "f-offer", "message": 0}])]
-    assert not (tmp_path / JOB / "inputs").exists()  # what was laid out left the workspace
+    assert not (tmp_path / TASK / "inputs").exists()  # what was laid out left the workspace
 
 
 def test_a_document_the_seat_could_not_read_goes_back_failed_and_is_never_read(tmp_path: Path) -> None:
@@ -269,16 +274,16 @@ def test_the_ending_line_says_how_many_papers_the_seat_could_not_read(
     count: int,
 ) -> None:
     """The whole driver as the workspace starts it; a seat on an earlier release gives no count."""
-    from document_deliverables.support import memory_ceiling, seat_calls, seat_job, worker_cli
+    from document_deliverables.support import memory_ceiling, seat_calls, seat_task, worker_cli
 
     seat = Seat({**PLAN, **plan})
     monkeypatch.setattr(seat_calls, "RealSeat", lambda *_a, **_k: seat)
     monkeypatch.setattr(worker_cli, "walled", lambda **_k: Readers(GOOD))
-    monkeypatch.setattr(memory_ceiling, "guard", lambda _job: None)
-    (tmp_path / JOB).mkdir()
-    (tmp_path / JOB / "negotiation-envelope.json").write_text(json.dumps(ENVELOPE))
-    assert seat_job.main([JOB, "--seat-app", "hermes-example", "--repo", ".", "--home", str(tmp_path)]) == 0
-    assert f"WORKRUNNER_END {JOB} delivered not_read={count} second=0" in capsys.readouterr().out
+    monkeypatch.setattr(memory_ceiling, "guard", lambda _task: None)
+    (tmp_path / TASK).mkdir()
+    (tmp_path / TASK / "negotiation-envelope.json").write_text(json.dumps(ENVELOPE))
+    assert seat_task.main([TASK, "--seat-app", "hermes-example", "--repo", ".", "--home", str(tmp_path)]) == 0
+    assert f"WORKRUNNER_END {TASK} delivered not_read={count} second=0" in capsys.readouterr().out
 
 
 def test_a_matters_tabs_and_earlier_letters_reach_the_readers_and_only_new_ones_the_record(tmp_path: Path) -> None:
@@ -325,12 +330,12 @@ def test_a_declared_stop_ends_the_slot_failed_and_the_next_slot_runs(tmp_path: P
     failing = Readers({1: "agent_failed", 2: lists(offer())})
     assert _run(tmp_path, seat, failing) == "could_not_work_failed"
     ends = [a for op, a in seat.calls if op == "negotiation_end"]
-    assert [(a["job"], a["code"]) for a in ends] == [(JOB, "work_failed")]
+    assert [(a["task"], a["code"]) for a in ends] == [(TASK, "work_failed")]
     assert seat.entered == [] and "negotiation_enter" not in seat.ops()  # nothing entered on a stop
     assert "read:2:1" not in failing.keys  # the slot stopped at the failed read
-    # The next slot is its own job: it runs, reads and delivers.
+    # The next slot is its own task: it runs, reads and delivers.
     nxt = Seat()
-    assert _run(tmp_path, nxt, Readers(GOOD), job=NEXT) == "delivered"
+    assert _run(tmp_path, nxt, Readers(GOOD), task=NEXT) == "delivered"
     assert [o["status"] for o in _entered(nxt) if o["file_id"] == "f-offer"] == ["enter"]
 
 
@@ -370,7 +375,7 @@ def test_without_direct_calls_no_read_runs_on_a_wall_whose_canary_has_not_passed
     assert asked == [[*worker_cli.WALLED_AGENT, "--canary-passed"]]
     says[0] = 0  # the canary passed since: the next slot runs on the walled agents, as before
     nxt, worker = Seat(), Walled()
-    assert _run(tmp_path, nxt, worker, job=NEXT) == "delivered" and worker.readers.keys
+    assert _run(tmp_path, nxt, worker, task=NEXT) == "delivered" and worker.readers.keys
 
 
 def test_with_direct_calls_the_canary_is_never_asked(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -418,9 +423,9 @@ def test_a_tab_that_moved_since_the_plan_ends_the_slot_failed_with_nothing_writt
 def test_the_firms_own_cap_lowers_the_kinds_ten_dollars_and_never_raises_it(
     tmp_path: Path, own: float | None, cap: int
 ) -> None:
-    from document_deliverables.support.lane_sitting import LaneSitting
+    from document_deliverables.support.work_kind_sitting import WorkKindSitting
 
-    s = LaneSitting(_lane(), JOB, tmp_path, Seat(), {**ENVELOPE, "per_job_cap_usd": own}, {})
+    s = WorkKindSitting(_work_kind(), TASK, tmp_path, Seat(), {**ENVELOPE, "per_job_cap_usd": own}, {})
     s.cap_micros = 10_000_000  # the kind's (kind.toml [cost]), as the driver sets it before the check
     assert negotiation_sitting.before_take(s, s.cap_micros) is None and s.cap_micros == cap
 
@@ -505,9 +510,11 @@ def test_past_the_firms_cap_the_slot_goes_on_only_under_the_seats_limits_proceed
     go on to its delivery; without it the slot stops at the cap. Either way its cap goes on its row."""
     seat, readers = Seat(), Readers(GOOD)
     env = {**ENVELOPE, "per_job_cap_usd": 0.001, **stamp}
-    end = _lane().run(JOB, home=tmp_path / JOB, seat=seat, make_worker=lambda: readers, cap_usd=50.0, envelope=env)
-    measured = [(a["lane"], a["job"], a["limits"]) for op, a in seat.calls if op == "measures"]
-    assert measured == [("negotiation", JOB, {"cap_cents": 0})]  # $0.001, in whole cents
+    end = _work_kind().run(
+        TASK, home=tmp_path / TASK, seat=seat, make_worker=lambda: readers, cap_usd=50.0, envelope=env
+    )
+    measured = [(a["work_kind"], a["task"], a["limits"]) for op, a in seat.calls if op == "measures"]
+    assert measured == [("negotiation", TASK, {"cap_cents": 0})]  # $0.001, in whole cents
     if stamp:
         assert end == "delivered" and len(readers.keys) == 2
     else:
@@ -532,7 +539,7 @@ def test_a_held_set_past_one_slot_is_paged_from_ids_alone_never_fetched_whole() 
     dry = Dry()
     slots = negotiation_check.held_slots(dry, None)
     assert [len(s) for s in slots] == [20, 5] and sum(slots, []) == [h["file_id"] for h in held]
-    assert dry.asked == [("negotiation_plan", {"job": negotiation_check.SYNTHETIC, "held": True})]
+    assert dry.asked == [("negotiation_plan", {"task": negotiation_check.SYNTHETIC, "held": True})]
 
 
 def test_held_ids_page_by_whole_matters_by_the_seats_own_max_docs_and_unknown_matters_go_together() -> None:
@@ -550,7 +557,7 @@ def test_held_ids_page_by_whole_matters_by_the_seats_own_max_docs_and_unknown_ma
 
 
 def test_the_capped_rehearsal_plans_exactly_the_files_named_and_runs_the_kind_on_the_stub(tmp_path: Path) -> None:
-    """``--dry --negotiation --files``: no held set read, no job home needed; the slot plans exactly the files
+    """``--dry --negotiation --files``: no held set read, no task home needed; the slot plans exactly the files
     named and the real kind runs on the stub worker, with no paid path open."""
     from document_deliverables.support import dry_sitting
 
@@ -562,7 +569,7 @@ def test_the_capped_rehearsal_plans_exactly_the_files_named_and_runs_the_kind_on
     )  # fmt: skip
     assert a.worker == "stub"
     line = dry_sitting.run_with_worker(a, seat)
-    assert seat.plan_reads() == [{"job": "dry-sitting-negotiation-1", "files": ["f-lien", "f-offer"]}]
+    assert seat.plan_reads() == [{"task": "dry-sitting-negotiation-1", "files": ["f-lien", "f-offer"]}]
     (slot,) = line["check"]["slots"]
     assert slot["files"] == ["f-lien", "f-offer"] and "stub" in line and seat.entered == []
     assert (out / "home" / "slot-1").is_dir() and (out / "slots.json").is_file()
@@ -601,14 +608,16 @@ def test_a_plan_read_that_timed_out_ends_the_slot_failed_and_the_next_slot_reads
     seat = PlanFails("timeout_expired")
     end = _run(tmp_path, seat, Readers({1: {}, 2: {}}))
     assert end == "next_slot:plan_timeout_expired"
-    assert [(a["job"], a["code"]) for op, a in seat.calls if op == "negotiation_end"] == [(JOB, "plan_timeout_expired")]
+    assert [(a["task"], a["code"]) for op, a in seat.calls if op == "negotiation_end"] == [
+        (TASK, "plan_timeout_expired")
+    ]
     assert "negotiation_release" not in seat.ops() and "negotiation_enter" not in seat.ops()
 
 
 @pytest.mark.parametrize("code", ["no_envelope", "not_waiting", "no_job", "no_lane", "bad_by", "refused"])
 def test_a_refused_plan_read_ends_the_slot_failed_with_its_fixed_code_and_is_held(tmp_path: Path, code: str) -> None:
     """A refusal is the seat saying no, not a wait: the claim is held for SMD with the refusal's fixed code
-    (never ``plan_plan_exit_2``), and the slot's row ends failed so the lane's next slot is not refused."""
+    (never ``plan_plan_exit_2``), and the slot's row ends failed so the kind's next slot is not refused."""
     seat = PlanFails(f"refused:{code}")
     end = _run(tmp_path, seat, Readers({1: {}, 2: {}}))
     assert end == f"could_not_plan_refused:{code}" and "exit" not in end
@@ -668,7 +677,7 @@ def test_a_slot_whose_seat_stayed_out_of_reach_ends_seat_unreachable_and_its_att
     tmp_path: Path,
 ) -> None:
     """Before: ``could_not_end:plan_seat_unreachable_...``, held and mailed, the work to a person. Now the ending
-    names the seat out of reach (bin/ops-finisher-claim's RERUN makes it attempt 2, nothing filed), nothing was
+    names the seat out of reach (bin/ops-coordinator-take's RERUN makes it attempt 2, nothing filed), nothing was
     entered or released, and attempt 2 on the same home, the seat back, delivers the slot."""
     down = SeatRestarting()
     end = _run(tmp_path, down, Readers({1: {}, 2: {}}))
@@ -733,7 +742,7 @@ def test_a_seat_on_another_release_is_never_read_for_and_the_next_slot_reads(tmp
 
 
 def _saved_case(tmp_path: Path, *answers: dict[str, Any]) -> Path:
-    from packs.law_ca.negotiation import batches, job
+    from packs.law_ca.negotiation import batches, task
 
     laid = negotiation_sitting.laid_out(PLAN)
     (only,) = batches.matters_of(laid["documents"])
@@ -741,7 +750,7 @@ def _saved_case(tmp_path: Path, *answers: dict[str, Any]) -> Path:
     index, case = [e for e, _t in batch], tmp_path / "case-1"
     (case / "inputs").mkdir(parents=True)
     for name, text in (
-        ("index.json", json.dumps(job._shown(index))), ("about.json", json.dumps(laid["about"])), *((e["file"], t) for e, t in batch)
+        ("index.json", json.dumps(task._shown(index))), ("about.json", json.dumps(laid["about"])), *((e["file"], t) for e, t in batch)
     ):  # fmt: skip
         (case / "inputs" / name).write_text(text)
     for n, said in enumerate(answers, start=1):
@@ -781,7 +790,7 @@ def test_three_saved_answers_are_checked_two_at_a_time_and_a_miss_is_counted(tmp
         negotiation_check.check(_saved_case(tmp_path / "one", lists()), {})
 
 
-def test_a_saved_answer_the_job_would_not_take_is_said_and_left_out(tmp_path: Path) -> None:
+def test_a_saved_answer_the_task_would_not_take_is_said_and_left_out(tmp_path: Path) -> None:
     from document_deliverables.support import negotiation_check
 
     case = _saved_case(tmp_path, lists(offer()), lists(offer()), lists()) / "case-1"

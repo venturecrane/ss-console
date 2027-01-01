@@ -1,11 +1,11 @@
-"""Who a chronology job is for, what kind it is, where it is (2026-11-19).
+"""Who a chronology task is for, what kind it is, where it is (2026-11-19).
 
 THE PROBLEM. A firm asked the Operator about a chronology that was running,
 and the status read could not say whose it was, whether it was a run or an
 update, or how far it had got: a running row carried 0 documents, 0 pages and
-0 cents, because the counts move only when the job's state does. The Operator
+0 cents, because the counts move only when the task's state does. The Operator
 filled the gap from memory. A second request for the same client, spelled
-another way, queued a second job beside the live one, because the duplicate
+another way, queued a second task beside the live one, because the duplicate
 rule compared the whole piece of work, and a different file list is a
 different piece of work. And an update's file list was computed in the
 model's prose ("listing minus coverage"), where it went wrong.
@@ -13,11 +13,11 @@ model's prose ("listing minus coverage"), where it went wrong.
 What lives here, each read or written by code the model does not steer:
 
 * ``kind_of``: ``run`` or ``update``, kept on the row at submit.
-* the stage note: the runner reports the stage a job has reached
+* the stage note: the runner reports the stage a task has reached
   (``tasks.medchron.progress``); it lands only on a running row.
-* ``with_clients``: the client names a job is for, from its kept units, never
+* ``with_clients``: the client names a task is for, from its kept units, never
   a date of birth.
-* ``same_person``: an active job on the matter for the same person and kind.
+* ``same_person``: an active task on the matter for the same person and kind.
 * ``update_files``: an update's new documents, from the firm's listing and the
   coverage record, in code.
 
@@ -63,7 +63,7 @@ _NOTE_SQL = "UPDATE medchron_tasks SET stage=?, updated_at=? WHERE id=? AND stat
 _NOTE_FINISH_SQL = "UPDATE medchron_tasks SET stage=?, expected_finish=?, updated_at=? WHERE id=? AND state='running'"
 
 
-def apply_note(ledger: Any, job_id: str, fields: dict[str, Any]) -> dict[str, Any]:
+def apply_note(ledger: Any, task_id: str, fields: dict[str, Any]) -> dict[str, Any]:
     """A stage note in ONE statement that cannot move a row's state: it lands
     only while the row is running, and a row that is not refuses it."""
     stage = check_note("stage", fields["stage"])
@@ -72,18 +72,18 @@ def apply_note(ledger: Any, job_id: str, fields: dict[str, Any]) -> dict[str, An
     try:
         if "expected_finish" in fields:
             finish = check_note("expected_finish", fields["expected_finish"])
-            cur = conn.execute(_NOTE_FINISH_SQL, (stage, finish, now, job_id))
+            cur = conn.execute(_NOTE_FINISH_SQL, (stage, finish, now, task_id))
         else:
-            cur = conn.execute(_NOTE_SQL, (stage, now, job_id))
+            cur = conn.execute(_NOTE_SQL, (stage, now, task_id))
         conn.commit()
         landed = cur.rowcount == 1
-        row = conn.execute("SELECT * FROM medchron_tasks WHERE id=?", (job_id,)).fetchone()
+        row = conn.execute("SELECT * FROM medchron_tasks WHERE id=?", (task_id,)).fetchone()
     finally:
         conn.close()
     if row is None:
-        raise ValueError(f"no such job {job_id}")
+        raise ValueError(f"no such task {task_id}")
     if not landed:
-        raise ValueError(f"job {job_id} is {row['state']}; a stage note lands only on a running job")
+        raise ValueError(f"task {task_id} is {row['state']}; a stage note lands only on a running task")
     return dict(row)
 
 
@@ -109,8 +109,8 @@ def dob_sources(envelope: dict[str, Any]) -> list[str]:
 def _person(unit: dict[str, Any]) -> tuple[str, str] | None:
     """(surname, dob), case and spaces folded: a middle name, a nickname, a
     title, "Surname, First" or a double space never makes one person two.
-    Twins share the key, so the refusal never claims the live job is this
-    client's: it names the job's own clients (``person_cover``)."""
+    Twins share the key, so the refusal never claims the live task is this
+    client's: it names the task's own clients (``person_cover``)."""
     sur = "".join(str(unit.get("surname") or "").split()).casefold()
     dob = str(unit.get("dob") or "").strip()
     return (sur, dob) if sur and dob else None
@@ -126,7 +126,7 @@ def _units(raw: Any) -> list[dict[str, Any]]:
 
 # An active row on the matter, with the duplicate rule's two exemptions for a
 # hold (``medchron_ledger._ACTIVE_TWIN_SQL``): superseded by a later delivery,
-# or past the held-job retention window. Written out, never composed.
+# or past the held-task retention window. Written out, never composed.
 _ACTIVE_ON_MATTER_SQL = (
     "SELECT j.id, j.state, j.kind, u.units_json FROM medchron_tasks j "
     "JOIN medchron_task_units u ON u.task_id = j.id "
@@ -140,11 +140,11 @@ _ACTIVE_ON_MATTER_SQL = (
 
 def person_cover(ledger: Any, envelope: dict[str, Any], stale_before: str) -> list[dict[str, Any]]:
     """Per client of the envelope, in its order: ``client_name`` and the
-    active job on this matter, of this kind, for a client with the same
+    active task on this matter, of this kind, for a client with the same
     surname and date of birth, as ``job_id`` / ``job_state`` with
-    ``job_clients``, the names that job was submitted for (None for all three
-    when no active job matches). The match is by surname and birth date, so
-    whose the job is is said from ``job_clients``, never assumed.
+    ``job_clients``, the names that task was submitted for (None for all three
+    when no active task matches). The match is by surname and birth date, so
+    whose the task is is said from ``job_clients``, never assumed.
 
     A row with no recorded kind (written before 2026-11-19) never matches:
     the work-digest rule still covers it, and guessing its kind could refuse
@@ -168,7 +168,7 @@ def person_cover(ledger: Any, envelope: dict[str, Any], stale_before: str) -> li
         out.append(
             {
                 "client_name": str(u.get("client_name") or ""),
-                "job_id": hit[0] if hit else None,
+                "task_id": hit[0] if hit else None,
                 "job_state": hit[1] if hit else None,
                 "job_clients": names,
             }
@@ -178,40 +178,40 @@ def person_cover(ledger: Any, envelope: dict[str, Any], stale_before: str) -> li
 
 def same_person(ledger: Any, envelope: dict[str, Any], stale_before: str) -> tuple[str, str] | None:
     """``(job_id, state)`` when EVERY client the envelope names already has an
-    active job (the first one's), or None. A request in which only some are
+    active task (the first one's), or None. A request in which only some are
     covered is not a duplicate: ``medchron_verbs`` refuses it naming which
     client matched and which did not, so the rest can be submitted alone."""
     cover = person_cover(ledger, envelope, stale_before)
-    if cover and all(c["job_id"] for c in cover):
-        return str(cover[0]["job_id"]), str(cover[0]["job_state"])
+    if cover and all(c["task_id"] for c in cover):
+        return str(cover[0]["task_id"]), str(cover[0]["job_state"])
     return None
 
 
-def _where(job_id: Any, state: Any) -> str:
+def _where(task_id: Any, state: Any) -> str:
     return {
-        "submitted": f"already queued as job {job_id} and has not started yet",
-        "running": f"already running as job {job_id}",
-        "held": f"already submitted as job {job_id}, which is HELD and waiting on a decision",
-    }.get(str(state), f"already submitted as job {job_id} (state {state})")
+        "submitted": f"already queued as job {task_id} and has not started yet",
+        "running": f"already running as job {task_id}",
+        "held": f"already submitted as job {task_id}, which is HELD and waiting on a decision",
+    }.get(str(state), f"already submitted as job {task_id} (state {state})")
 
 
 def duplicate_refusal(twin: tuple[str, str] | None, cover: list[dict[str, Any]]) -> dict[str, Any] | None:
     """The submit refusal for work already in flight, or None to go on.
 
     ``twin`` is the ledger's whole-request duplicate (the same work, or every
-    client already covered). ``cover`` says, per client, which active job is
+    client already covered). ``cover`` says, per client, which active task is
     theirs. When only SOME clients are covered nothing is queued either, and
-    the refusal names exactly which client matched which job and which did
+    the refusal names exactly which client matched which task and which did
     not (``uncovered_clients``), so the Operator submits those alone and says
     the truth about each: a covered client's chronology is under way, an
     uncovered client's is not until it is submitted."""
-    covered = [c for c in cover if c["job_id"]]
-    uncovered = [c["client_name"] for c in cover if not c["job_id"]]
-    # Matched by surname and birth date only, so the job is named with the
+    covered = [c for c in cover if c["task_id"]]
+    uncovered = [c["client_name"] for c in cover if not c["task_id"]]
+    # Matched by surname and birth date only, so the task is named with the
     # clients IT was submitted for, never asserted to be this request's client.
     each = "; ".join(
         f"a chronology for a client with the surname and date of birth of {c['client_name']} is "
-        f"{_where(c['job_id'], c['job_state'])} (submitted for {', '.join(c['job_clients'] or ['a client not recorded'])})"
+        f"{_where(c['task_id'], c['job_state'])} (submitted for {', '.join(c['job_clients'] or ['a client not recorded'])})"
         for c in covered
     )
     if twin is None:
@@ -232,7 +232,7 @@ def duplicate_refusal(twin: tuple[str, str] | None, cover: list[dict[str, Any]])
         "ok": True,
         "accepted": False,
         "reason": f"{reason}; nothing new was queued and the allowance was not charged twice",
-        "job_id": twin_id,
+        "task_id": twin_id,
         "job_state": twin_state,
     }
     if covered:
@@ -246,18 +246,18 @@ _CLIENTS_SQL = (
 )
 
 
-def with_clients(ledger: Any, jobs: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Each projected job with ``clients``: the names its kept units carry,
-    or (a job submitted before units were kept) the names its row recorded."""
+def with_clients(ledger: Any, tasks: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Each projected task with ``clients``: the names its kept units carry,
+    or (a task submitted before units were kept) the names its row recorded."""
     from . import medchron_identity
 
-    ids = [str(j["id"]) for j in jobs if j.get("id")]
+    ids = [str(j["id"]) for j in tasks if j.get("id")]
     if not ids:
-        return jobs
+        return tasks
     conn = ledger._connect()
     try:
         medchron_identity.ensure(conn)
-        # One literal query per job (at most twenty on a status read): no SQL is composed.
+        # One literal query per task (at most twenty on a status read): no SQL is composed.
         rows = [r for i in ids for r in conn.execute(_CLIENTS_SQL, (i,)).fetchall()]
     finally:
         conn.close()
@@ -265,7 +265,7 @@ def with_clients(ledger: Any, jobs: list[dict[str, Any]]) -> list[dict[str, Any]
     for task_id, keys, raw in rows:
         kept = [str(u["client_name"]) for u in _units(raw) if u.get("client_name")]
         names[str(task_id)] = kept or _keys(keys)
-    return [{**j, "clients": names.get(str(j.get("id")), [])} for j in jobs]
+    return [{**j, "clients": names.get(str(j.get("id")), [])} for j in tasks]
 
 
 def _keys(raw: Any) -> list[str]:

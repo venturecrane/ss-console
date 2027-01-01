@@ -1,8 +1,8 @@
-"""Submitting a job: every request gets one, including one the Operator cannot do.
+"""Submitting a task: every request gets one, including one the Operator cannot do.
 
-The job row, its first run and "Got it." are one transaction, so a kill right
-after submit (crash point ``after_submit``) leaves either nothing or a job that
-will be answered. A ``submit_key`` makes a repeated submit return the same job,
+The task row, its first run and "Got it." are one transaction, so a kill right
+after submit (crash point ``after_submit``) leaves either nothing or a task that
+will be answered. A ``submit_key`` makes a repeated submit return the same task,
 which is what lets the caller retry after a kill. A kind with no loadable
 declaration is still recorded (version 0) and opens help when claimed (D16).
 """
@@ -39,7 +39,7 @@ def submit(
             found = conn.execute("SELECT id FROM jobs WHERE submit_key = ?", (submit_key,)).fetchone()
             if found is not None:
                 return int(found[0])
-        job_id = store.insert_job(
+        task_id = store.insert_task(
             conn,
             submit_key=submit_key,
             kind=kind,
@@ -52,6 +52,6 @@ def submit(
             cost_cap=cost_cap_micros if cost_cap_micros is not None else (known.decl.cap_micros if known else 0),
             now=now,
         )
-        responses.stage_got_it(conn, job_id, now=now)
-    crashpoint.hit("after_submit", job_id)
-    return job_id
+        responses.stage_got_it(conn, task_id, now=now)
+    crashpoint.hit("after_submit", task_id)
+    return task_id

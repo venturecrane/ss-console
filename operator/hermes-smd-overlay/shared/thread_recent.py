@@ -9,12 +9,16 @@ question he should never have been asked.
 Before an email-opened turn on a Graph seat, the reply plugin's ``pre_llm_call``
 asks the broker (``thread_recent``, gateway only; ss-console
 ``operator/workspace_broker/thread_recent.py``) for the messages this mailbox
-sent in that email's conversation (in-turn replies, SMD notes, job deliveries,
+sent in that email's conversation (in-turn replies, SMD notes, task deliveries,
 SMD's own replies), newest :data:`MAX_SHOWN`, each its time, the start of its
-text and its attachment names, and the drafting files delivered for a request in
-that thread. :func:`render` turns them into a short block the model reads with
+text and its attachment names, and the documents delivered for a request in
+that thread, by the seat or by the firm's workspace. :func:`render` turns them into a short block the model reads with
 the rule: never contradict them; if the thing asked is already done, say so in
 one line.
+
+What a message of ours said in full (``said``: only of one the broker's own record
+says it sent) goes to ``shared.firm_captions``, for the gates that ask what this
+turn has read. The block never shows it.
 
 Code builds the block; the model only reads it. A broker that cannot answer
 adds no block: the turn goes on exactly as before, and the relay's question
@@ -26,7 +30,7 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-from shared import inbound
+from shared import firm_captions, inbound
 from shared.silence import HAND_OVER
 from shared.tasks_client import TasksBrokerClient
 
@@ -42,8 +46,8 @@ HEADER = (
 )
 
 
-#: Under a delivered job: the email this turn answers, in that job's thread, is
-#: about that job (A&P 2026-12-03: a follow-up to a filed litigation status
+#: Under a delivered task: the email this turn answers, in that task's thread, is
+#: about that task (A&P 2026-12-03: a follow-up to a filed litigation status
 #: list was answered with a question asking whose cases were wanted).
 FOLLOW_UP = (
     "The email you are answering follows that delivery in its own thread. When it asks for a change to the "
@@ -60,10 +64,6 @@ MANY_FILED = (
     "is a new request, routed on its own. When the email asks for a change to one of these and does not say "
     "which, " + HAND_OVER
 )
-
-#: A delivery that recorded no file names (a records job, until 2026-12-25, sent the documents
-#: in its own message, which the lines above show).
-NO_FILE_NAMES = "the documents went out in the message listed above"
 
 
 def _when(at: str) -> str:
@@ -99,8 +99,11 @@ def render(answer: dict[str, Any] | None) -> str:
     if filed:
         lines.append("Delivered for a request in this thread:")
         for f in filed[-MAX_SHOWN:]:
-            names = ", ".join(str(n) for n in f.get("files") or [] if n) or NO_FILE_NAMES
-            lines.append(f"- {_when(f.get('at', ''))}: {', '.join(_target(f))}: {names}")
+            names = ", ".join(str(n) for n in f.get("files") or [] if n)
+            lines.append(
+                f"- {_when(f.get('at', ''))}: {', '.join(_target(f))}"
+                + (f": {names}" if names else "")
+            )
         lines.append(FOLLOW_UP if len({_target(f) for f in filed}) == 1 else MANY_FILED)
     if not lines:
         return ""
@@ -123,7 +126,14 @@ def context_for(session_id: str, user_message: Any, client: Any = None) -> str:
         if origin is None or not origin.conversation_id or not origin.message_id:
             return ""
         broker = client if client is not None else TasksBrokerClient()
-        return render(broker.thread_recent(origin.message_id))
+        firm_captions.note_sent(origin.message_id, [])
+        answer = broker.thread_recent(origin.message_id)
+        block = render(answer)
+        if block:
+            firm_captions.note_sent(
+                origin.message_id, [s.get("said") for s in answer.get("sent") or []]
+            )
+        return block
     except Exception as exc:  # noqa: BLE001 - no block is the old behaviour, never a failed turn
         logger.warning("thread_recent: no thread context this turn (%s)", type(exc).__name__)
         return ""
@@ -134,7 +144,6 @@ __all__ = [
     "HEADER",
     "MANY_FILED",
     "MAX_SHOWN",
-    "NO_FILE_NAMES",
     "context_for",
     "render",
 ]

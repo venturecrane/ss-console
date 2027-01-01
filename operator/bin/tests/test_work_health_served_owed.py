@@ -1,6 +1,6 @@
-"""The hourly triage lists a delivered response job while SMD still owes a served set.
+"""The hourly triage lists a delivered response task while SMD still owes a served set.
 
-The drafting lane raises one ``served_owed`` proof alert when a response job
+The drafting kind of work raises one ``served_owed`` proof alert when a response task
 delivers its Operator-drafted sets and lists others as "being prepared by us"
 (``runners/tasks/tasks/task_notes.tell_owed``). The broker writes it to the seat's
 audit ledger as a DELIVERY_PROOF_FAILED row, which work-health reads. It stays
@@ -24,7 +24,7 @@ from workspace_broker.server import Broker
 
 CFG = wh.load_config()
 SEAT = "example-seat"
-JOB = "01M73RVKPTYZP2A1CF3R5P0ERW"
+TASK = "01M73RVKPTYZP2A1CF3R5P0ERW"
 OWED = "1 set owed by SMD: Responses to Form Interrogatories, Set One"
 
 
@@ -45,7 +45,7 @@ def _rows(tmp_path: Path) -> list[dict]:
 
 def _proven(broker: Broker) -> None:
     files = [{"file_id": "f1", "size": 10, "sha256": "a" * 64}]
-    request = {"lane": "drafting", "job_id": JOB, "attempt": 1, "review": "released", "files": files}
+    request = {"work_kind": "drafting", "task_id": TASK, "attempt": 1, "review": "released", "files": files}
     delivery_proof.record_verb(broker, "delivery_proof_record", request, 1, 0)
 
 
@@ -62,22 +62,22 @@ def _at(monkeypatch, when: datetime) -> None:
 
 def test_an_owed_set_is_listed_until_smd_records_it_however_old(tmp_path, monkeypatch):
     """MUTATION: drop the served_owed branch and the line says NOT proven delivered,
-    or falls off after the ended-job window while the set is still owed."""
+    or falls off after the ended-task window while the set is still owed."""
     broker = _seat(tmp_path)
     _at(monkeypatch, T0)
-    delivery_proof.append_alert(broker, lane="drafting", job_id=JOB, code="served_owed", attempt=1, detail=OWED)
+    delivery_proof.append_alert(broker, work_kind="drafting", task_id=TASK, code="served_owed", attempt=1, detail=OWED)
     later = T0 + timedelta(hours=CFG.ended_task_hours + 48)
     (it,) = proof.delivery_proof_items(SEAT, _rows(tmp_path), CFG, later)
-    assert it.kind == "job_hand_step" and it.key.endswith(f"proof:{JOB}:served_owed")
+    assert it.kind == "job_hand_step" and it.key.endswith(f"proof:{TASK}:served_owed")
     assert "Responses to Form Interrogatories, Set One" in it.what and "NOT proven delivered" not in it.what
-    assert f"deliver_by_smd {JOB}" in it.todo
+    assert f"deliver_by_smd {TASK}" in it.todo
     _at(monkeypatch, later)
-    _proven(broker)  # SMD recorded it: deliver_by_smd --set writes the job's proof again
+    _proven(broker)  # SMD recorded it: deliver_by_smd --set writes the task's proof again
     assert proof.delivery_proof_items(SEAT, _rows(tmp_path), CFG, later + timedelta(minutes=1)) == []
 
 
 def test_an_owed_page_written_in_the_same_millisecond_as_its_proof_stays_listed(tmp_path, monkeypatch):
-    """The lane writes a delivered job's proof, THEN pages the sets still owed
+    """The kind of work writes a delivered task's proof, THEN pages the sets still owed
     (``drafting_work_kind`` settle/record then ``tell_owed``; ``served_deliver.apply_set``
     the same). Both can land in one millisecond, and the page is the newer row.
     A proof stamped the same instant is not a later record of the set.
@@ -85,29 +85,29 @@ def test_an_owed_page_written_in_the_same_millisecond_as_its_proof_stays_listed(
     broker = _seat(tmp_path)
     _at(monkeypatch, T0)
     _proven(broker)
-    delivery_proof.append_alert(broker, lane="drafting", job_id=JOB, code="served_owed", attempt=1, detail=OWED)
+    delivery_proof.append_alert(broker, work_kind="drafting", task_id=TASK, code="served_owed", attempt=1, detail=OWED)
     (it,) = proof.delivery_proof_items(SEAT, _rows(tmp_path), CFG, T0 + timedelta(minutes=1))
-    assert it.key.endswith(f"proof:{JOB}:served_owed")
+    assert it.key.endswith(f"proof:{TASK}:served_owed")
 
 
 def test_a_later_failure_of_the_same_task_never_replaces_the_owed_line(tmp_path):
     """FALSIFIER (final review, 11-19): the ledger kept only the last failure per
-    job, so a later code on the same job made the owed set vanish."""
+    task, so a later code on the same task made the owed set vanish."""
     broker = _seat(tmp_path)
-    delivery_proof.append_alert(broker, lane="drafting", job_id=JOB, code="served_owed", attempt=1, detail=OWED)
-    delivery_proof.append_alert(broker, lane="drafting", job_id=JOB, code="wake_lost", attempt=1, detail="x")
+    delivery_proof.append_alert(broker, work_kind="drafting", task_id=TASK, code="served_owed", attempt=1, detail=OWED)
+    delivery_proof.append_alert(broker, work_kind="drafting", task_id=TASK, code="wake_lost", attempt=1, detail="x")
     now = datetime.now(timezone.utc) + timedelta(minutes=1)
     keys = [i.key for i in proof.delivery_proof_items(SEAT, _rows(tmp_path), CFG, now)]
-    assert any(k.endswith(f"proof:{JOB}:served_owed") for k in keys), keys
+    assert any(k.endswith(f"proof:{TASK}:served_owed") for k in keys), keys
 
 
 FORM = "Responses to Form Interrogatories, Set One"
 REF = "<request@mail.firm.example>"
 
 
-def _job(*sets: dict) -> dict:
+def _task(*sets: dict) -> dict:
     return {
-        "id": JOB,
+        "id": TASK,
         "state": "delivered",
         "matter_number": "900301",
         "message_ref": REF,
@@ -124,16 +124,16 @@ FILED = {**PREPARING, "status": "filed", "document": "F.docx", "told": False, "r
 def test_an_owed_set_is_read_from_the_ledger_row_with_no_time_cutoff():
     """No audit row at all, a month later: the delivered row still says it is owed."""
     later = datetime(2026, 12, 15, tzinfo=timezone.utc)
-    (it,) = proof.delivery_proof_items(SEAT, [], CFG, later, owed_jobs=[_job(OPERATOR_SET, PREPARING)])
-    assert it.key.endswith(f"proof:{JOB}:served_owed:{FORM}") and "being prepared by us" in it.what
+    (it,) = proof.delivery_proof_items(SEAT, [], CFG, later, owed_tasks=[_task(OPERATOR_SET, PREPARING)])
+    assert it.key.endswith(f"proof:{TASK}:served_owed:{FORM}") and "being prepared by us" in it.what
 
 
 def test_a_filed_set_stays_listed_until_the_attorney_is_told():
     now = datetime.now(timezone.utc)
-    (it,) = proof.delivery_proof_items(SEAT, [], CFG, now, owed_jobs=[_job(OPERATOR_SET, FILED)])
+    (it,) = proof.delivery_proof_items(SEAT, [], CFG, now, owed_tasks=[_task(OPERATOR_SET, FILED)])
     assert it.key.endswith(":told") and f'Tell the attorney: {FORM}: filed as "F.docx"' in it.todo
     told = {**FILED, "told": True}
-    assert proof.delivery_proof_items(SEAT, [], CFG, now, owed_jobs=[_job(told)]) == []
+    assert proof.delivery_proof_items(SEAT, [], CFG, now, owed_tasks=[_task(told)]) == []
 
 
 def _sent(ts: str, ref: str) -> dict:
@@ -146,7 +146,7 @@ def test_a_reply_in_the_request_thread_after_the_record_tells_the_attorney():
     other = [_sent("2026-11-03T09:00:00Z", "<another@mail.firm.example>")]  # another thread
     after = [_sent("2026-11-03T09:00:00Z", REF)]
     for rows, listed in ((before, 1), (other, 1), (after, 0)):
-        got = proof.delivery_proof_items(SEAT, rows, CFG, now, owed_jobs=[_job(FILED)])
+        got = proof.delivery_proof_items(SEAT, rows, CFG, now, owed_tasks=[_task(FILED)])
         assert len(got) == listed, rows
 
 

@@ -18,13 +18,13 @@ import time
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from document_deliverables.support import chron_records, seat_job
+from document_deliverables.support import chron_records, seat_task
 from document_deliverables.support.sitting import results_of
 from document_deliverables.support.chron_doorway import receipts_of
 from document_deliverables.support.seat_home import keep_as_delivered, write_whole
 
 if TYPE_CHECKING:
-    from document_deliverables.support.seat_chron_job import Sitting
+    from document_deliverables.support.seat_chron_task import Sitting
 
 
 def record_of(s: Sitting) -> dict[str, Any] | str:
@@ -42,7 +42,7 @@ def record_of(s: Sitting) -> dict[str, Any] | str:
             # Each file proven by its read-back: its id, its size and its sha256, never by the day it was filed.
             size = r.get("bytes")
             sha = str(r.get("sha256") or "")
-            if r.get("in_flight") or not r.get("file_id") or not seat_job.SHA256.fullmatch(sha):
+            if r.get("in_flight") or not r.get("file_id") or not seat_task.SHA256.fullmatch(sha):
                 return "deliver_unproven_filing"
             if not isinstance(size, int) or isinstance(size, bool) or size <= 0:
                 return "deliver_unproven_filing"
@@ -69,7 +69,7 @@ def record_of(s: Sitting) -> dict[str, Any] | str:
         "covered": {"covered": cov["covered"], "uncovered": cov["uncovered"], "pulled": cov["pulled"]},
         "read": cov["read"],
         "cents": cents,
-        # Whether any of the job's agent runs billed the firm's key (the wrapper of an image from before the
+        # Whether any of the task's agent runs billed the firm's key (the wrapper of an image from before the
         # subscription path): the seat then requires its cost, as it always did.
         "metered": s.ran_metered(),
     }
@@ -163,12 +163,12 @@ def matter_rows(records: Path, prior: Any, covered: set[str], read: dict[str, se
 
 
 def deliver(s: Sitting) -> str:
-    """Every client finished: recorded once as the job's delivery (dry run, then the digest confirmed)."""
+    """Every client finished: recorded once as the task's delivery (dry run, then the digest confirmed)."""
     record = record_of(s)
     if isinstance(record, str):
         return record
     s.pages_read = sum(len(r["pages"]) for r in record["read"])
-    ask = {"job": s.job_id, "record": record, "update": s.update}
+    ask = {"task": s.task_id, "record": record, "update": s.update}
     dry = s.seat("chron_deliver", {**ask, "confirm": None})
     if dry.get("error") == "over_allowance_unapproved":
         # The seat counts more pages than it now allows (a cycle turned): the allowance wait, with its figures.
@@ -191,7 +191,7 @@ def mark_delivered(s: Sitting) -> str:
     try:
         shutil.rmtree(s.home / "cuts", ignore_errors=True)  # the pages cut for exhibits: they are on the matter
         keep_as_delivered(s.home)
-        write_whole(s.home / "delivered.json", json.dumps({"job": s.job_id, "at": time.time()}))
+        write_whole(s.home / "delivered.json", json.dumps({"job": s.task_id, "at": time.time()}))
     except OSError:
         return "delivered:not_marked"
     return "delivered"

@@ -1,7 +1,7 @@
-"""The firm's reply to the one fixed question a job asked, read from the Operator's mailbox for the firm's workspace.
+"""The firm's reply to the one fixed question a task asked, read from the Operator's mailbox for the firm's workspace.
 
-A job on the firm's workspace could ask the firm one question written by code from its kind's fixed list, an SMD
-note in the requester's own thread (that job was removed from the workspace on 2026-12-27; the thread read below
+A task on the firm's workspace could ask the firm one question written by code from its kind's fixed list, an SMD
+note in the requester's own thread (that task was removed from the workspace on 2026-12-27; the thread read below
 is also how the workspace reads any request's conversation). Two root-only verbs, each run by root's ``tasks.handover_seat`` command, which the
 workspace driver calls over the seat's own ssh (``document_deliverables/support/seat_answers.py``), carry the thread
 back:
@@ -10,12 +10,12 @@ back:
   asked (``since``), oldest first: who sent it, when, its own words (Graph's ``uniqueBody``, the part not
   quoted from earlier messages; the whole body when Graph gives none), its file attachments by id, name,
   type and size, and ``queued``: whether the seat already took that email as a request of its own (its
-  Message-ID is a job's ``request_ref`` in any lane's ledger). The thread is found through the reply
-  binding's own lookup (``reply_binding.request_email``), so the request is the Inbox message the job's reply
+  Message-ID is a task's ``request_ref`` in any kind's ledger). The thread is found through the reply
+  binding's own lookup (``reply_binding.request_email``), so the request is the Inbox message the task's reply
   binds to, and the requester is its sender.
   It also gives ``sent``, apart from ``messages``: every message this mailbox SENT in the thread after
   ``since`` (Sent Items, so a reply sent by hand with no audit row is there too), each with its recipients, so
-  the workspace can name the reply that answered a request (the quiet ending, ``handover_settle.py``). When
+  the workspace can name the reply that answered a request (the quiet ending, ``handed_settle.py``). When
   Sent Items could not be read in full, ``sent`` is absent, never an empty list that reads as "nothing sent".
 * ``firm_answer_file``: one file attachment's bytes, by message and attachment id, base64, with its sha256;
   an attachment that is not a file is refused by code. One answer carries at most ``MAX_FILE_BYTES`` (what one
@@ -25,8 +25,8 @@ back:
   against the file's own sha256 (``document_deliverables/support/seat_answers.py``). Over ``MAX_ATTACHMENT_BYTES``:
   ``file_too_large``, by code, and the lead is told the name and size.
 
-Nothing here writes: no row, no audit line, no log of the text. The text goes to the workspace's job home
-only, as the hand-over's thread does (``handover_mail.py``).
+Nothing here writes: no row, no audit line, no log of the text. The text goes to the workspace's task home
+only, as the handed request's thread does (``handed_mail.py``).
 """
 
 from __future__ import annotations
@@ -102,7 +102,7 @@ def _ref(value: Any) -> str:
     return str(value or "").strip().strip("<>").lower()
 
 
-#: Each lane's ledger of the requests it took as jobs, by table: the request email is ``request_ref``. An SMD
+#: Each kind's ledger of the requests it took as tasks, by table: the request email is ``request_ref``. An SMD
 #: note's row is not here: its ``request_ref`` is the email it answers, not a request of its own.
 WORK_KIND_REQUESTS = {
     "drafting_tasks": "SELECT request_ref FROM drafting_tasks",
@@ -110,15 +110,15 @@ WORK_KIND_REQUESTS = {
     "litigation_tasks": "SELECT request_ref FROM litigation_tasks",
     "medchron_tasks": "SELECT request_ref FROM medchron_tasks",
     "negotiation_tasks": "SELECT request_ref FROM negotiation_tasks",
-    # History: no job is written there since 2026-12-25. Read, so an email a job once took is not taken as new.
+    # History: no task is written there since 2026-12-25. Read, so an email a task once took is not taken as new.
     "records_tasks": "SELECT request_ref FROM records_tasks",
     "library_setup_tasks": "SELECT request_ref FROM library_setup_tasks",
 }
 
 
 def queued_refs(db_path: str) -> frozenset[str]:
-    """Every request email the seat took as a job of its own, in any lane (``LANE_REQUESTS``). A ledger that
-    cannot be read refuses: "could not tell" is never "not queued"."""
+    """Every request email the seat took as a task of its own, in any kind of work (``WORK_KIND_REQUESTS``). A ledger
+    that cannot be read refuses: "could not tell" is never "not queued"."""
     conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True, timeout=5.0)
     try:
         held = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}

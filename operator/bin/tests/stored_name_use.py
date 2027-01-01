@@ -1,10 +1,10 @@
 """Where a seat program uses a stored name in the spelling before, found by following what it read, not by its text.
 
-A program holds a field by its known name (``job_id``) on purpose, so the word alone says nothing. What says it is
-where the value came from. This follows, through assignments, loops and calls between the seat's own programs:
+The name before (``job_id``) is still said on purpose, on a socket and in a setting, so the word alone says nothing.
+What says it is where the value came from. This follows, through assignments, loops and calls between the seat's own programs:
 
 * what the seat stored: a row a query gave, a file's text, and the JSON or YAML inside either;
-* what a program made itself with a known name as a key, on its way to a query or a file.
+* what a program made itself with a name before as a key, on its way to a query or a file.
 
 Anything that has been through ``records_contract/both_names.py`` is followed no further. A request or an answer on a
 socket, a setting and an argument were never stored, so they are not followed at all: a name said only in a call is
@@ -33,8 +33,6 @@ _WORD = re.compile(r"'(" + "|".join(sorted(WORDS)) + r")[:%']")
 
 ROW, TEXT, SAID, MADE, WRITTEN, WORD = "row", "file text", "stored JSON", "made here", "made here, as text", "a word"
 _QUERY = {"execute", "executemany", "executescript"}
-#: What gives back a whole object under its known names, which must be said anew before it is stored again.
-_HEARS = {"fields", "file_fields", "row", "read_json", "read_text"}
 _WRITE = {"write_text", "write_bytes", "write"}
 _LOADS = {"loads", "load", "safe_load", "full_load"}
 #: A result that is no longer what was stored, whatever it was made from.
@@ -349,8 +347,6 @@ class Follow(ast.NodeVisitor):
         if name == "map" and args:  # ``map(both_names.stored_word, values)``
             meaning = self.seat.meaning(self.program, args[0]) or meaning
         here = (self.program.path, node.lineno)
-        if _is_both_names(meaning) and name in _HEARS:
-            return frozenset({Origin(MADE, *here, sql="what both_names heard")})
         if _is_both_names(meaning) or name in _PLAIN:
             return NONE
         if name in _QUERY and isinstance(node.func, ast.Attribute):

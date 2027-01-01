@@ -250,7 +250,7 @@ def test_without_the_pdf_library_a_cut_is_refused_as_unreadable_never_run_by_pop
 
 
 def test_each_client_cuts_into_its_own_folder_so_removing_one_never_takes_anothers(tmp_path: Path) -> None:
-    # One job's clients share its home; a client's exhibits step removes a cut once its exhibit is kept.
+    # One task's clients share its home; a client's exhibits step removes a cut once its exhibit is kept.
     from document_deliverables.support.chron_doorway import ChronDoorway
 
     records = _laid(tmp_path, "Shared Records.pdf", 4, 0)
@@ -338,9 +338,9 @@ def test_poppler_s_cut_of_the_pooled_shape_is_still_refused(tmp_path: Path) -> N
     assert refused.value.code == "cut_oversize" and list((tmp_path / "cuts").iterdir()) == []
 
 
-# -- a cut that fails is the page's, named in the notes, never the job's (review, 2026-12-07) -----------------
+# -- a cut that fails is the page's, named in the notes, never the task's (review, 2026-12-07) -----------------
 #
-# A failed cut was a plain ToolFailed, a RuntimeError the runner does not hand a step: the whole job went to
+# A failed cut was a plain ToolFailed, a RuntimeError the runner does not hand a step: the whole task went to
 # help as a runner defect and the page was never named. Each case below runs the Doorway's read through the
 # runner's own serve and the exhibits step's own cutting, so what the step sees is what the pipe gives it.
 
@@ -406,7 +406,7 @@ def test_a_truncated_source_reaches_the_step_as_a_refused_cut_and_its_pages_are_
     assert got == {"exhibits": [], "too_large": _unreadable("f1", [2, 5])}
 
 
-def test_without_the_pdf_library_each_cited_page_is_named_and_the_job_goes_on(
+def test_without_the_pdf_library_each_cited_page_is_named_and_the_task_goes_on(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     import builtins
@@ -424,7 +424,7 @@ def test_without_the_pdf_library_each_cited_page_is_named_and_the_job_goes_on(
     assert got == {"exhibits": [], "too_large": _unreadable("f1", [2, 5])}
 
 
-def test_a_photo_that_cannot_be_read_is_named_never_the_jobs_failure(tmp_path: Path) -> None:
+def test_a_photo_that_cannot_be_read_is_named_never_the_tasks_failure(tmp_path: Path) -> None:
     matter = tmp_path / "matter"
     matter.mkdir()
     (matter / "f4 Wound photo.JPG").write_bytes(b"\xff\xd8 not a picture")
@@ -441,7 +441,7 @@ class Unrenderable(FakeTools):
         raise chron_records.ToolFailed("pdftoppm exit 1")
 
 
-def test_a_page_that_cannot_be_rendered_reaches_the_step_as_a_refused_read_never_the_jobs_failure(
+def test_a_page_that_cannot_be_rendered_reaches_the_step_as_a_refused_read_never_the_tasks_failure(
     tmp_path: Path,
 ) -> None:
     from types import SimpleNamespace
@@ -600,7 +600,7 @@ print(peak() - before)
 
 
 def test_a_cut_from_a_pooled_scan_holds_one_pages_weight_in_memory_never_the_pool_per_page(tmp_path: Path) -> None:
-    """The workspace's driver was killed at 11 GB cutting a discovery job's exhibits (2026-12-09): each page
+    """The workspace's driver was killed at 11 GB cutting a discovery task's exhibits (2026-12-09): each page
     copied from a pooled scan carried the whole pool in memory. Twenty pages of a made-up pooled scan are cut
     in a process of their own; what the cut adds to its peak stays under the source's own size (before the
     fix it was the source's size once per page cut)."""

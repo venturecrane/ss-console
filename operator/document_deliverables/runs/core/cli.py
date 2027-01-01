@@ -33,7 +33,7 @@ def _registry(args: argparse.Namespace) -> Registry:
 
 def cmd_submit(args: argparse.Namespace) -> int:
     st = _store(args)
-    job_id = intake.submit(
+    task_id = intake.submit(
         st,
         _registry(args),
         kind=args.kind,
@@ -43,13 +43,17 @@ def cmd_submit(args: argparse.Namespace) -> int:
         now=SystemClock().now(),
         submit_key=args.submit_key,
     )
-    print(job_id)
+    print(task_id)
     return 0
 
 
 def cmd_signal(args: argparse.Namespace) -> int:
     signals.receive(
-        _store(args), job_id=args.job, idem_key=args.idem_key, payload=json.loads(args.payload), now=SystemClock().now()
+        _store(args),
+        task_id=args.task,
+        idem_key=args.idem_key,
+        payload=json.loads(args.payload),
+        now=SystemClock().now(),
     )
     return 0
 
@@ -72,21 +76,21 @@ def cmd_run(args: argparse.Namespace) -> int:
 
 def cmd_show(args: argparse.Namespace) -> int:
     st = _store(args)
-    row = store.job(st.conn, args.job)
+    row = store.task(st.conn, args.task)
     out = {k: row[k] for k in row.keys()}
-    out["events"] = events.types(st.conn, args.job)
+    out["events"] = events.types(st.conn, args.task)
     print(json.dumps(out, indent=2, sort_keys=True))
     return 0
 
 
 def cmd_purge_kept(args: argparse.Namespace) -> int:
-    print(kept.purge_job(Path(args.state_dir), args.job))
+    print(kept.purge_task(Path(args.state_dir), args.task))
     return 0
 
 
 def cmd_probe_kept(args: argparse.Namespace) -> int:
-    """Prints what remains of the job's kept files; non-zero while anything does."""
-    remaining = kept.probe_job(Path(args.state_dir), args.job)
+    """Prints what remains of the task's kept files; non-zero while anything does."""
+    remaining = kept.probe_task(Path(args.state_dir), args.task)
     print(remaining)
     return 1 if remaining else 0
 
@@ -106,7 +110,7 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--submit-key")
     s.set_defaults(func=cmd_submit)
     g = sub.add_parser("signal")
-    g.add_argument("--job", type=int, required=True)
+    g.add_argument("--task", "--job", type=int, required=True)
     g.add_argument("--idem-key", required=True)
     g.add_argument("--payload", required=True)
     g.set_defaults(func=cmd_signal)
@@ -116,11 +120,11 @@ def build_parser() -> argparse.ArgumentParser:
     r.add_argument("--level", default="handles")
     r.set_defaults(func=cmd_run)
     w = sub.add_parser("show")
-    w.add_argument("--job", type=int, required=True)
+    w.add_argument("--task", "--job", type=int, required=True)
     w.set_defaults(func=cmd_show)
     for name, func in (("purge-kept", cmd_purge_kept), ("probe-kept", cmd_probe_kept)):
         k = sub.add_parser(name)
-        k.add_argument("--job", type=int, required=True)
+        k.add_argument("--task", "--job", type=int, required=True)
         k.set_defaults(func=func)
     return ap
 

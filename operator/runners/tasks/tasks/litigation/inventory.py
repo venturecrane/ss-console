@@ -1,9 +1,9 @@
-"""`inventory`: which matters this job covers, who is responsible for each,
+"""`inventory`: which matters this task covers, who is responsible for each,
 and every file on each. $0, read-only.
 
 * The open matters come from the firm's matter list (``matter_statuses``,
   leads excluded), paged with Offset until a short page, the way the
-  statute-watch pull reads them; a listing that does not parse refuses the job
+  statute-watch pull reads them; a listing that does not parse refuses the task
   rather than passing a partial list for a whole one.
 * Scope is the envelope's, by ``people.in_scope`` (the rule the deadlines
   report shares): the staff ids responsible, the staff ids assisting
@@ -69,7 +69,7 @@ def by_stage(
 ) -> tuple[list[dict[str, Any]], list[dict[str, str]], dict[str, str]]:
     """(the matters in one of ``stages``, ``[{number, why}]`` for each whose
     stage could not be read, ``{matter id: stage name}`` for each read). Not one
-    read succeeding holds the job (``stage.NoStageRead``): never an empty list."""
+    read succeeding holds the task (``stage.NoStageRead``): never an empty list."""
     keep, bad = [], []
     named: dict[str, str] = {}
     for m in listed:
@@ -97,7 +97,7 @@ def left_scope(
 ) -> list[dict[str, str]]:
     """``[{number, why}]`` for each matter the last list carried that this one
     does not: its stage moved off the firm's list, or (on a whole-firm list) it
-    is no longer open. A matter outside this job's people scope, or whose stage
+    is no longer open. A matter outside this task's people scope, or whose stage
     could not be read (named under ``stage.UNREADABLE``), is not one."""
     on = {str(m["id"]) for m in kept}
     open_ids = {str(m["id"]): m for m in every}
@@ -114,7 +114,7 @@ def left_scope(
 def build(
     seat: Any,
     firm: LitigationFirm,
-    job: Any,
+    task: Any,
     data: Path,
     log: Callable[[str], None],
     tracked: set[str] | frozenset[str] = frozenset(),
@@ -124,15 +124,15 @@ def build(
     ``number_of``: a matter id's number as that list stored it."""
     rows = staff_rows(seat)
     roster = roster_of(rows)
-    scope = getattr(job, "people", None)
+    scope = getattr(task, "people", None)
     who = people.resolve(scope, rows, people.firm_roster(firm)) if scope is not None else ()
     ids = people.ids_of(who)
     every = open_matters(seat, list(firm.get("matter_statuses")))
-    people.check_roles_listed(job, (bool(m.get("originating_listed")) for m in every), len(every))
-    tags = people.staff_tags(job, _getter(seat), [m["id"] for m in every], data / people.TAGS_FILE)
-    roles_only = sum(1 for m in every if people.in_scope(m, job, ids))
+    people.check_roles_listed(task, (bool(m.get("originating_listed")) for m in every), len(every))
+    tags = people.staff_tags(task, _getter(seat), [m["id"] for m in every], data / people.TAGS_FILE)
+    roles_only = sum(1 for m in every if people.in_scope(m, task, ids))
     every = [{**m, "roles": people.with_staff_tags(m.get("roles"), tags.get(m["id"], ()))} for m in every]
-    listed = [m for m in every if people.in_scope(m, job, ids)]
+    listed = [m for m in every if people.in_scope(m, task, ids)]
     log(f"{len(listed)} open matters in scope")
     files_dir = data / "files"
     files_dir.mkdir(parents=True, exist_ok=True)

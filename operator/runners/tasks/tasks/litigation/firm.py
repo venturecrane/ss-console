@@ -2,8 +2,8 @@
 
 Delivered from the firm's vault (``vaults/<slug>/litigation/``) into
 ``$TASKS_LITIGATION_INPUTS`` by the entrypoint, root-owned and read-only to
-the job's uid. A schema miss DEFERS a litigation job once, then fails it
-``config_missing`` (the lane); every other lane keeps running.
+the task's uid. A schema miss DEFERS a litigation task once, then fails it
+``config_missing`` (the kind of work); every other kind of work keeps running.
 
 Everything firm-specific lives here and nowhere in product code: which file
 names read as court papers, the court's form numbers and what they mean, the

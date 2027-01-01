@@ -54,7 +54,7 @@ def test_the_rest_of_an_email_is_answered_before_or_after_its_cost(firm, cost_fi
     assert _cost(firm, ref, True)
     ops, db = firm.broker.msgraph, str(firm.broker.audit_db_path)
     refused = thread_answered.after_finish(
-        ops, "A", "handover_job", "x", UNANSWERED, CAP_THREAD, email=rb.GRAPH_ID, db_path=db
+        ops, "A", "handed_task", "x", UNANSWERED, CAP_THREAD, email=rb.GRAPH_ID, db_path=db
     )
     if cost_first:
         assert not refused

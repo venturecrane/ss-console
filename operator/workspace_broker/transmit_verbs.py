@@ -67,7 +67,7 @@ _OPS_AUDIT_KEYS: tuple[str, ...] = (
     # answered, the source message the ops verb fetched and vetted itself
     # (msgraph_ops.reply). What joins a reply the broker sent (a bound reply
     # writes no REPLY_SENT) to the request it answered: the overlay's no-reply
-    # net (shared/request_cards.py) and a reply in a hand-over row's thread
+    # net (shared/request_cards.py) and a reply in a handed request row's thread
     # after its claim (answered_since.py), 2026-12-15.
     "in_reply_to",
     # ``html_body_sha256``: html_canon.html_body_sha256 of the exact html the
@@ -222,7 +222,7 @@ def append_send_row(
     ``skill_name`` off the column on both halves, and a value parked in
     metadata would be a fourth place to look. Popped, so it never appears
     twice; omitted when empty, like ``matter_ref``. The dict the caller
-    passed is mutated on purpose: every caller hands over a literal.
+    passed is mutated on purpose: every caller hands a literal.
     """
     if broker.ledger is None:
         return ""
@@ -480,9 +480,9 @@ def msgraph(broker: BrokerContext, action: str, request: dict[str, Any], _pid: i
         raise ValueError(
             "msgraph transmit is not configured on this broker (needs SMD_MSGRAPH_CREDENTIAL_PATH and an audit ledger)"
         )
-    if request.get("for_job") is not None:
-        # SMD's review release of a reply that IS a job's reply (2026-11-06):
-        # recorded as that job's bound reply, atomically with the send.
+    if request.get("for_task") is not None:
+        # SMD's review release of a reply that IS a task's reply (2026-11-06):
+        # recorded as that task's bound reply, atomically with the send.
         # Imported here: reply_binding imports this module.
         from . import hand_reply
 
@@ -497,7 +497,7 @@ def msgraph(broker: BrokerContext, action: str, request: dict[str, Any], _pid: i
         if db_path and bound_replies.claimed_for_graph_id(str(db_path), str(payload.get("message_id") or "")):
             raise MsGraphRefused("that email has already had its bound reply; this reply would answer it twice")
         # The turn handed this email over: whoever has it sends its one reply (email_handed.hand_over_email).
-        if handover.handed(str(db_path) if db_path else None, str(payload.get("message_id") or "")):
+        if handed.handed(str(db_path) if db_path else None, str(payload.get("message_id") or "")):
             raise MsGraphRefused("that email was handed over; its reply is not this turn's to send")
         sent = promised(payload)
         words = f"{payload.get('comment') or ''}\n{_text_of(payload.get('html'))}"
@@ -505,7 +505,7 @@ def msgraph(broker: BrokerContext, action: str, request: dict[str, Any], _pid: i
         return sent
 
     # Imported here, as hand_reply is above: the module reads the overlay's classifier (promise_owed.py).
-    from . import handover, promise_owed, rule_said
+    from . import handed, promise_owed, rule_said
 
     # The owed row is written last before the vendor call, after the bound-reply check, so a refused reply owes nothing.
     promised = promise_owed.guarded(broker, action, request, ops.reply)

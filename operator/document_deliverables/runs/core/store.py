@@ -2,10 +2,10 @@
 the process lock and startup recovery.
 
 Every transition is one transaction holding the state change, its event and
-whatever rides with it. Every write on a claimed job carries
-``WHERE id=? AND lease_epoch=?``; zero rows means another owner took the job
+whatever rides with it. Every write on a claimed task carries
+``WHERE id=? AND lease_epoch=?``; zero rows means another owner took the task
 and raises LeaseLost. One runner process per database, held by flock: at
-startup, under the lock, every running job goes back to queued with its epoch
+startup, under the lock, every running task goes back to queued with its epoch
 bumped, so recovery never waits on a timer and there is no lease expiry.
 """
 
@@ -86,23 +86,23 @@ class Store:
             raise
 
 
-def job(conn: sqlite3.Connection, job_id: int) -> sqlite3.Row:
-    row = conn.execute("SELECT * FROM jobs WHERE id = ?", (job_id,)).fetchone()
+def task(conn: sqlite3.Connection, task_id: int) -> sqlite3.Row:
+    row = conn.execute("SELECT * FROM jobs WHERE id = ?", (task_id,)).fetchone()
     if row is None:
-        raise KeyError(f"no job {job_id}")
+        raise KeyError(f"no task {task_id}")
     return row
 
 
-def fence(conn: sqlite3.Connection, job_id: int, epoch: int) -> None:
-    """Prove the caller still holds the job's lease inside its transaction."""
-    cur = conn.execute("UPDATE jobs SET updated_at = updated_at WHERE id = ? AND lease_epoch = ?", (job_id, epoch))
+def fence(conn: sqlite3.Connection, task_id: int, epoch: int) -> None:
+    """Prove the caller still holds the task's lease inside its transaction."""
+    cur = conn.execute("UPDATE jobs SET updated_at = updated_at WHERE id = ? AND lease_epoch = ?", (task_id, epoch))
     if cur.rowcount != 1:
-        raise LeaseLost(f"job {job_id} is no longer at epoch {epoch}")
+        raise LeaseLost(f"task {task_id} is no longer at epoch {epoch}")
 
 
 def transition(
     conn: sqlite3.Connection,
-    job_id: int,
+    task_id: int,
     to: str,
     event: str,
     *,
@@ -113,26 +113,26 @@ def transition(
     bump_epoch: bool = False,
 ) -> int:
     """The one writer of jobs.state. Refuses anything not in states.TRANSITIONS. Returns the epoch after."""
-    row = conn.execute("SELECT state, lease_epoch FROM jobs WHERE id = ?", (job_id,)).fetchone()
+    row = conn.execute("SELECT state, lease_epoch FROM jobs WHERE id = ?", (task_id,)).fetchone()
     if row is None:
-        raise KeyError(f"no job {job_id}")
+        raise KeyError(f"no task {task_id}")
     current = int(row["lease_epoch"])
     if epoch is not None and current != epoch:
-        raise LeaseLost(f"job {job_id} is at epoch {current}, not {epoch}")
+        raise LeaseLost(f"task {task_id} is at epoch {current}, not {epoch}")
     states.check(row["state"], to, event, reason)
     bump = 1 if bump_epoch else 0
     cur = conn.execute(
         "UPDATE jobs SET state = ?, reason_code = ?, lease_epoch = lease_epoch + ?, updated_at = ? "
         "WHERE id = ? AND lease_epoch = ?",
-        (to, reason, bump, now, job_id, current),
+        (to, reason, bump, now, task_id, current),
     )
     if cur.rowcount != 1:
-        raise LeaseLost(f"job {job_id} moved during its transition")
-    events.append(conn, job_id, event, now, data)
+        raise LeaseLost(f"task {task_id} moved during its transition")
+    events.append(conn, task_id, event, now, data)
     return current + bump
 
 
-def insert_job(
+def insert_task(
     conn: sqlite3.Connection,
     *,
     submit_key: str | None,
@@ -146,7 +146,7 @@ def insert_job(
     cost_cap: int,
     now: float,
 ) -> int:
-    """Insert a queued job, its first run and its `submitted` event (the table's creation row)."""
+    """Insert a queued task, its first run and its `submitted` event (the table's creation row)."""
     states.check(states.NEW, "queued", "submitted", None)
     cur = conn.execute(
         "INSERT INTO jobs (submit_key, kind, kind_version, routine_id, reply_to, inputs_json, inputs_hash, state, "
@@ -164,40 +164,40 @@ def insert_job(
             now,
         ),
     )
-    job_id = int(cur.lastrowid or 0)
+    task_id = int(cur.lastrowid or 0)
     conn.execute(
-        "INSERT INTO runs (job_id, generation, cost_cap, started_at) VALUES (?, 1, ?, ?)", (job_id, cost_cap, now)
+        "INSERT INTO runs (job_id, generation, cost_cap, started_at) VALUES (?, 1, ?, ?)", (task_id, cost_cap, now)
     )
-    events.append(conn, job_id, "submitted", now, {"kind": kind})
-    return job_id
+    events.append(conn, task_id, "submitted", now, {"kind": kind})
+    return task_id
 
 
 def recover(store: Store, now: float) -> list[int]:
-    """Under the runner lock: every running job back to queued, epoch bumped, event `recovered`.
+    """Under the runner lock: every running task back to queued, epoch bumped, event `recovered`.
 
-    In the same transaction every call the job reserved and never settled
+    In the same transaction every call the task reserved and never settled
     becomes presumed spend: the kill may have come after the provider was paid.
     Doing it here, not when the step next asks the same call, means a retry that
     asks something different (risk 10) cannot leave the reservation behind.
     """
     with store.tx() as conn:
         ids = [int(r[0]) for r in conn.execute("SELECT id FROM jobs WHERE state = 'running' ORDER BY id")]
-        for job_id in ids:
-            transition(conn, job_id, "queued", "recovered", now=now, bump_epoch=True)
-            presume_reserved(conn, job_id)
+        for task_id in ids:
+            transition(conn, task_id, "queued", "recovered", now=now, bump_epoch=True)
+            presume_reserved(conn, task_id)
     return ids
 
 
-def presume_reserved(conn: sqlite3.Connection, job_id: int) -> None:
-    """Move every reserved, unsettled call of the job to presumed, in the calls, runs and the allowance."""
+def presume_reserved(conn: sqlite3.Connection, task_id: int) -> None:
+    """Move every reserved, unsettled call of the task to presumed, in the calls, runs and the allowance."""
     rows = conn.execute(
-        "SELECT id, generation, reserved FROM calls WHERE job_id = ? AND reserved > 0 AND settled IS NULL", (job_id,)
+        "SELECT id, generation, reserved FROM calls WHERE job_id = ? AND reserved > 0 AND settled IS NULL", (task_id,)
     ).fetchall()
     for call_id, generation, reserved in rows:
         conn.execute("UPDATE calls SET presumed = presumed + reserved, reserved = 0 WHERE id = ?", (call_id,))
         conn.execute(
             "UPDATE runs SET reserved = reserved - ?, presumed = presumed + ? WHERE job_id = ? AND generation = ?",
-            (reserved, reserved, job_id, generation),
+            (reserved, reserved, task_id, generation),
         )
         conn.execute(
             "UPDATE allowance SET reserved = reserved - ?, spent = spent + ? WHERE id = 1", (reserved, reserved)

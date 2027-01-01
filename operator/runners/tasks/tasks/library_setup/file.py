@@ -9,9 +9,9 @@ HOW. When the library already holds a file of that name, the made file is a NEW
 VERSION of it (``add_file_version``, sent only while the file is still at the
 version just read). Otherwise it is a new file (``add_file``). Then the file is
 read back by id: its version id must have moved and its bytes must be the made
-file's, or the filing is reported unproven and the job holds for SMD.
+file's, or the filing is reported unproven and the task holds for SMD.
 
-THE ONLY TWO WRITES. ``WriteLimited`` wraps the case system's client so the job
+THE ONLY TWO WRITES. ``WriteLimited`` wraps the case system's client so the task
 can call ``get``, ``download_file``, ``request`` (for the reads the library
 calls make), ``add_file`` and ``add_file_version``, and at most ONE write in
 all. Anything else raises before it reaches the case system.
@@ -43,7 +43,7 @@ class WriteLimited:
             return getattr(self._client, name)
         if name in WRITES:
             if self.writes:
-                raise WriteRefused("this job files one library file; a second write is refused")
+                raise WriteRefused("this task files one library file; a second write is refused")
 
             def write(*args: Any, **kwargs: Any) -> Any:
                 self.writes.append(name)
@@ -52,11 +52,11 @@ class WriteLimited:
             return write
         if name == "request":
             return self._read_request
-        raise WriteRefused(f"the library setup job may not call {name}")
+        raise WriteRefused(f"the library setup task may not call {name}")
 
     def _read_request(self, method: str, path: str, **kwargs: Any) -> Any:
         if method.upper() != "GET":
-            raise WriteRefused(f"the library setup job may not {method} {path}")
+            raise WriteRefused(f"the library setup task may not {method} {path}")
         return self._client.request(method, path, **kwargs)
 
 

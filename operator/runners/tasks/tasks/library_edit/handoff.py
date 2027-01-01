@@ -1,9 +1,9 @@
-"""A firm's edit, handed from the job to the root writer, in the root daemon,
+"""A firm's edit, handed from the task to the root writer, in the root daemon,
 after the child (design 2026-11-06, piece 4).
 
 The child made its draft in the firm's cleaned save and left the acceptance in
 its data folder (``library_edit.leave``), or left the code it refused the save
-for. This, after the child, for the drafting and demand lanes:
+for. This, after the child, for the drafting and demand kinds of work:
 
 * a REFUSED save pages SMD once (``library_edit_refused``, the code, the
   version; never a word of the file). The draft was made in the accepted copy.
@@ -19,11 +19,11 @@ for. This, after the child, for the drafting and demand lanes:
     firm's version, the case system's version id with the sha256 of the bytes
     kept, ``replaces`` the entry before it; nothing to say to anyone;
   - refused because the slot no longer holds the entry this one replaces:
-    another job found the same save first and its acceptance is the slot's
+    another task found the same save first and its acceptance is the slot's
     now (the intake's ``replaces`` check is the race's only arbiter; nothing
     is written twice). Logged, not paged;
   - anything else, or no answer: SMD is paged. The draft already filed was
-    made in the cleaned save, which passed the job's own check; the slot keeps
+    made in the cleaned save, which passed the task's own check; the slot keeps
     its entry, so the next draft considers the save again.
 
 Nothing here writes to the case system or sends a message to the firm.
@@ -74,10 +74,10 @@ def delivery_note(data_dir: Path) -> dict[str, Any] | None:
     return {"used": note.get("status") == "used", "code": str(note.get("code") or "")}
 
 
-def _page(d: Any, job_id: str, detail: str, code: str = CODE) -> None:
+def _page(d: Any, task_id: str, detail: str, code: str = CODE) -> None:
     from ..proof import watch
 
-    watch.alert(d, job_id, code, detail[:300])
+    watch.alert(d, task_id, code, detail[:300])
 
 
 def _wait(client: Any, run_id: str, clock: Any) -> dict[str, Any] | None:
@@ -97,22 +97,22 @@ def _wait(client: Any, run_id: str, clock: Any) -> dict[str, Any] | None:
         SLEEP(POLL_SECONDS)
 
 
-def _submit(d: Any, job_id: str, acc: dict[str, Any], data: bytes) -> str:
+def _submit(d: Any, task_id: str, acc: dict[str, Any], data: bytes) -> str:
     from ..broker_client import BrokerError
     from ..proof import watch
 
     client = watch._client(d)
     request = {
         "action": "library_edit_submit",
-        "lane": getattr(d, "WORK_KIND", ""),
-        "job_id": job_id,
+        "work_kind": getattr(d, "WORK_KIND", ""),
+        "task_id": task_id,
         "acceptance": acc,
         "data_b64": base64.b64encode(data).decode("ascii"),
     }
     try:
         run_id = str(client._request(request).get("run_id") or "")
     except BrokerError as exc:
-        logger.error("library edit for %s was not spooled: %s", job_id, exc)
+        logger.error("library edit for %s was not spooled: %s", task_id, exc)
         run_id = ""
     if not run_id:
         return "not_spooled"
@@ -127,7 +127,7 @@ def _submit(d: Any, job_id: str, acc: dict[str, Any], data: bytes) -> str:
 
 
 def _done(data_dir: Path, name: str = EDIT_JSON) -> None:
-    """Handled once: a resumed job's next child leaves its own, or none."""
+    """Handled once: a resumed task's next child leaves its own, or none."""
     try:
         (Path(data_dir) / name).replace(Path(data_dir) / f"{name}.handed")
     except OSError as exc:
@@ -136,20 +136,20 @@ def _done(data_dir: Path, name: str = EDIT_JSON) -> None:
 
 def hand_over(
     d: Any,
-    job_id: str,
+    task_id: str,
     *,
     names: tuple[str, str] = (EDIT_JSON, EDIT_DOCX),
     code: str = CODE,
     what: str = "the firm's saved version",
 ) -> str:
     """After the child: page a refusal, hand a used save to the root writer.
-    Returns what happened, for the log; never raises: a lane must not lose its
-    job to this. A lane proof run's twin hands nothing over and pages nothing.
-    ``names``, ``code``, ``what``: the same hand-over for a version code wrote
+    Returns what happened, for the log; never raises: a kind of work must not lose its
+    task to this. A kind proof run's twin hands nothing over and pages nothing.
+    ``names``, ``code``, ``what``: the same handoff for a version code wrote
     with the firm's layout rules in it (``drafting/layout_into_library``)."""
     from ..proof import watch
 
-    data_dir = d.task_dir(job_id) / "data"
+    data_dir = d.task_dir(task_id) / "data"
     doc = read(data_dir, names[0])
     if doc is None:
         return ""
@@ -157,20 +157,20 @@ def hand_over(
     if watch.in_proof_run(d):
         return "proof_run"
     try:
-        return _hand_over(d, job_id, data_dir, doc, (names[1], code, what))
-    except Exception:  # logged with its trace; the job's own record stands
-        logger.exception("library edit for %s could not be handed over", job_id)
+        return _hand_over(d, task_id, data_dir, doc, (names[1], code, what))
+    except Exception:  # logged with its trace; the task's own record stands
+        logger.exception("library edit for %s could not be handed", task_id)
         return "error"
 
 
-def _hand_over(d: Any, job_id: str, data_dir: Path, doc: dict[str, Any], how: tuple[str, str, str]) -> str:
+def _hand_over(d: Any, task_id: str, data_dir: Path, doc: dict[str, Any], how: tuple[str, str, str]) -> str:
     docx_name, code, what = how
     note, acc = doc["note"], doc.get("acceptance")
     version = str(note.get("version") or "")
     if note.get("status") != "used" or not isinstance(acc, dict):
         _page(
             d,
-            job_id,
+            task_id,
             f"{what} {version} was not used: {note.get('code')}; the draft was made in the accepted copy",
             code,
         )
@@ -182,11 +182,11 @@ def _hand_over(d: Any, job_id: str, data_dir: Path, doc: dict[str, Any], how: tu
     if not data or len(data) > MAX_BYTES:
         outcome = "made_file_missing" if not data else "made_file_too_large"
     else:
-        outcome = _submit(d, job_id, acc, data)
+        outcome = _submit(d, task_id, acc, data)
     if outcome in INSTALLED or outcome == "already_replaced":
-        logger.info("library edit for %s: %s (version %s)", job_id, outcome, version)
+        logger.info("library edit for %s: %s (version %s)", task_id, outcome, version)
     else:
-        _page(d, job_id, f"{what} {version} was used in the draft and not accepted: {outcome}", code)
+        _page(d, task_id, f"{what} {version} was used in the draft and not accepted: {outcome}", code)
     return outcome
 
 

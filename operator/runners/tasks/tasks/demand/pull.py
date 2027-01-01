@@ -1,4 +1,4 @@
-"""`pull`: the matter's documents onto the job's disk, email bodies included, with
+"""`pull`: the matter's documents onto the task's disk, email bodies included, with
 the privilege wall applied by sender and recipient before anything is read. $0.
 
 Three things the chronology pull does not do, each from the 2026-09-24 incident:
@@ -73,7 +73,7 @@ def select(docs: list[dict[str, Any]], paths: dict[str, str], firm: DemandFirm) 
 # ---- the wall ------------------------------------------------------------------
 # The wall itself (addresses, ``wall_reason``, the printed email's header lines)
 # lives in the records contract, so the law pack's demand kind applies the same
-# rule (``records_contract/wall.py``); the names below are what this lane's
+# rule (``records_contract/wall.py``); the names below are what this kind's
 # callers and tests reach it by.
 addresses = contract_wall.addresses
 wall_reason = contract_wall.wall_reason
@@ -98,8 +98,8 @@ def printed_email_wall(text: str, firm: DemandFirm, client: set[str]) -> str | N
 
 
 # ---- the pull ------------------------------------------------------------------
-# One downloader for every lane (``tasks/matter/pull.py``); the names below are
-# what this lane's callers and tests reach it by.
+# One downloader for every kind of work (``tasks/matter/pull.py``); the names below are
+# what this kind's callers and tests reach it by.
 fetch_all = matter_pull.fetch_all
 _retryable = matter_pull.retryable
 _refused = matter_pull.refused
@@ -230,7 +230,7 @@ def run(
 ) -> dict[str, Any]:
     """The pull, end to end. Returns the corpus rows and the wall's report;
     raises PullError when a file a retry could fix is still not pulled.
-    ``progress``: keep the pull's n of N in ``data`` (the drafting lane)."""
+    ``progress``: keep the pull's n of N in ``data`` (the drafting kind of work)."""
     data.mkdir(parents=True, exist_ok=True)
     docs = seat.list_files(matter_id)
     folders = seat.folder_tree(matter_id)
@@ -245,7 +245,8 @@ def run(
     if retry:
         raise PullError(f"{len(retry)} of {len(rows)} documents are not pulled for a reason a retry can fix")
     refused = [str(r.get("name")) for r in rows if not r.get("ok") and _refused(r)]
-    absent = [str(r.get("name")) for r in rows if not r.get("ok") and not _refused(r)]
+    too_large = [str(r.get("name")) for r in rows if matter_pull.too_large(r)]
+    absent = [str(r.get("name")) for r in rows if not r.get("ok") and not _refused(r) and not matter_pull.too_large(r)]
     mail = split_emails(rows, data, firm, client_emails)
     files = [
         {**r, "kind": "file"} for r in rows if r.get("ok") and r.get("path") and (r.get("ext") or "").lower() != ".msg"
@@ -255,6 +256,7 @@ def run(
         "selected": len(targets),
         "absent_from_storage": absent,
         "refused_by_smokeball": refused,
+        "too_large_to_fetch": too_large,
         "emails_kept": sum(1 for k in mail["kept"] if k["kind"] == "email_body"),
         "emails_walled": [{"name": w["name"], "reason": w["reason"]} for w in mail["walled"]],
         "emails_unreadable": mail["unreadable"],

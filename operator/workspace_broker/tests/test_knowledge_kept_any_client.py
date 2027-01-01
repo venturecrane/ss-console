@@ -18,8 +18,8 @@ from test_rule_retire_by_smd import _install, seat  # noqa: F401 - pytest finds 
 from test_staff_rules import ADMIN, ATTORNEY, FIRM, PARALEGAL, SECOND, roster  # noqa: F401 - the autouse roster too
 
 from workspace_broker import (
-    handover_return,
-    handover_settle,
+    handed_return,
+    handed_settle,
     person_purge,
     preference_purge,
     rule_reach,
@@ -55,7 +55,7 @@ def office(seat, tmp_path, monkeypatch) -> Kept:
     monkeypatch.setenv("SMD_CUSTOMER_YAML_PATH", str(desk.broker.customer_path))
     owed = desk.hand("<CAnotice@mail.firm.example>", "notice", talk="TALK-NOTICE")
     file = {"file_id": MADE, "name": "Notice.docx", "bytes": 900, "sha256": "b" * 64, "person": LEE}
-    handover_return.deliver(desk.db, None, owed, "new_document", [file], [], message="Hi Lee,\n\nIt is filed.")
+    handed_return.deliver(desk.db, None, owed, "new_document", [file], [], message="Hi Lee,\n\nIt is filed.")
     return desk
 
 
@@ -102,7 +102,7 @@ def test_a_correction_of_a_notice_teaches_the_person_it_was_made_for(office, by)
 
 
 def test_two_changes_nobody_spoke_of_are_learned_for_the_staff_member_too(office) -> None:
-    first = office.keep("", NOTICE, evidence=[{"kind": "edit", "file": MADE}], kinds=["notice"])
+    first = office.keep("", NOTICE, evidence=[office.change(MADE, "Lee Marsh")], kinds=["notice"])
     assert office.store() == {}
     said = office.mail(LEE, NOTICE_SAID)
     office.keep(said, NOTICE, NOTICE_SAID, answer=f"same_as {first}", evidence=[{"kind": "said", "file": MADE}],
@@ -158,7 +158,7 @@ def test_a_persons_removal_takes_what_the_brokers_database_keeps_of_them_and_nob
         assert smd_owed.record(office.db, lambda _row: "a-1", smd_owed.KIND_RULE, f"<CA{by}>", told)
     file = {"file_id": "F-702", "name": "Letter.docx", "bytes": 900, "sha256": "c" * 64, "person": DANA}
     owed = office.hand("<CAletter@mail.firm.example>", "letter", talk="TALK-LETTER")
-    handover_return.deliver(office.db, None, owed, "new_document", [file], [], message="Hi Dana,\n\nIt is filed.")
+    handed_return.deliver(office.db, None, owed, "new_document", [file], [], message="Hi Dana,\n\nIt is filed.")
     (tmp_path / "volume" / "audit").mkdir(parents=True)
     copy = tmp_path / "volume" / "audit" / "audit.db"
     with sqlite3.connect(office.db) as src, sqlite3.connect(copy) as dst:
@@ -257,7 +257,7 @@ def test_a_reader_no_longer_listed_leaves_out_that_one_rule_and_the_rest_stand(o
 
 def test_the_seat_keeps_the_person_a_delivered_file_was_made_for(office) -> None:
     proven = {"file_id": "F-1", "name": "a.docx", "bytes": 3, "sha256": "c" * 64, "person": LEE, "attorney": "Lee"}
-    [kept] = handover_settle.files([proven])
+    [kept] = handed_settle.files([proven])
     assert (kept["person"], kept["attorney"]) == (LEE, "Lee")
 
 

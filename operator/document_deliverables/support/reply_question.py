@@ -19,16 +19,16 @@ check.json. A text recorded as asking is refused by every later check of it, rea
 record is never replaced by an unread one; once any reply of a row was found asking, only a reply with a clean read
 of its exact text goes out, and one that cannot be read is :data:`CLOSED`, SMD's. The disagreement is bounded:
 each refusal for asking is a send-back of the row (``sent``, whatever the text); past check_questions ``REFUSALS``
-the next is :data:`BOUND` (``fixable`` false), which the monitor takes to SMD with the sentences (bin/ops-monitor
+the next is :data:`BOUND` (``fixable`` false), which the Supervisor takes to SMD with the sentences (bin/ops-supervisor
 ``to_smd``): nothing filed or sent, no more paid.
 
 A text never read waits as the facts do: :data:`NOT_READ` (``fixable`` false: nothing filed or sent, the lead not
-sent back, tried again next tick, handover_from_worker) until the check is set aside, on a row where no reply was
+sent back, tried again next tick, handed_from_worker) until the check is set aside, on a row where no reply was
 ever found asking (verify_wait's bound passed:
 ``verify_unreached``; or ``verify_crashed``); then it is filed and sent unread, with the note :data:`UNREAD` in
 check.json and the cause in the record. A purse with no room for it is that note at once (``Question.unread``),
 never a wait: undelivered work is the worse miss. A changed reply is read again; the reply restaged after a new
-email is read the same way (handover_from_worker ``restage_message``).
+email is read the same way (handed_from_worker ``restage_message``).
 
 NOT ASKED. An empty message (the seat words its own sentence), and the one reply that may ask, which code can
 prove: an answer that files nothing on a row with no case set and no finish begun, whose last case search found no
@@ -107,7 +107,7 @@ def _plain(line: str) -> str:
 
 def acts(home: Path) -> set[str]:
     """The seat's own act lines in this row's seat note (row_tools ``thread`` lays it out), each as one line."""
-    from document_deliverables.support.handover_job import SEAT_NOTE_FILE
+    from document_deliverables.support.handed_task import SEAT_NOTE_FILE
 
     try:
         note = (home / "inputs" / "request" / SEAT_NOTE_FILE).read_text(encoding="utf-8")
@@ -137,7 +137,7 @@ def no_match(home: Path) -> bool:
 def may_ask(ctx: Ctx) -> bool:
     """The one reply that may ask: an answer that files nothing, on a row with no case set, no finish begun, and a
     last case search that found none."""
-    from document_deliverables.support.handover_staged import FINISH_HOME
+    from document_deliverables.support.handed_staged import FINISH_HOME
 
     r = ctx.result
     return (r.get("form") == "answer" and not r.get("files") and not ctx.row.get("matter_id")
@@ -318,7 +318,7 @@ def guard(home: Path, row: dict[str, Any], result: dict[str, Any], notes: list[d
 
 
 def main(argv: list[str] | None = None) -> int:
-    """``python -m document_deliverables.support.reply_question say``: the words for a reply that asks (bin/ops-monitor's
+    """``python -m document_deliverables.support.reply_question say``: the words for a reply that asks (bin/ops-supervisor's
     resume after a restaged reply was refused)."""
     print(ASKS_SAY if (sys.argv[1:] if argv is None else argv)[:1] == ["say"] else NOT_READ_SAY)
     return 0

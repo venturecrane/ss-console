@@ -1,6 +1,6 @@
-"""A work run's inputs on disk (2026-12-06, a practice job filled a small disk twice): a source's files are
+"""A work run's inputs on disk (2026-12-06, a practice task filled a small disk twice): a source's files are
 laid out as hard links, not copies, and the run's folder is gone once its reply is settled; an OS error
-while serving one job's call is that job's obstacle, never the runner's end."""
+while serving one task's call is that task's obstacle, never the runner's end."""
 
 from __future__ import annotations
 
@@ -34,31 +34,31 @@ def test_a_runs_inputs_are_links_to_the_source_and_its_folder_goes_once_settled(
     (source / "records.pdf").write_bytes(b"%PDF the record")
     seen: list[bool] = []
 
-    def job(task: Any) -> WorkerReply:
+    def run(task: Any) -> WorkerReply:
         laid = Path(task["inputs_dir"]) / "matter" / "records.pdf"
         seen.append(os.stat(laid).st_ino == os.stat(source / "records.pdf").st_ino)
         (Path(task["out_dir"]) / "draft.docx").write_bytes(b"PK draft")
         return WorkerReply(ok=True, usage_micros=0)
 
     rt.ports.doorway = _Folder(source)  # type: ignore[assignment]
-    rt.ports.worker = StandinWorker(job)
-    job_id = submit(rt, "paper", {"topic": "t", "length": "l"})
-    run = steps.begin_attempt(rt, claim(rt, job_id), "survey")
+    rt.ports.worker = StandinWorker(run)
+    task_id = submit(rt, "paper", {"topic": "t", "length": "l"})
+    run = steps.begin_attempt(rt, claim(rt, task_id), "survey")
     reads = [{"source": "matter_files", "query": {}, "as": "matter"}]
     reply = work._run(rt, run, "1:1:survey:k:abc", {"brief": "b", "reads": reads, "timeout_s": 60}, 0)
     assert seen == [True]  # the same file, not a copy
     assert [f["name"] for f in reply.content["files"]] == ["draft.docx"]  # kept before the folder went
-    assert not any((rt.state_dir / "work" / str(job_id)).iterdir())
+    assert not any((rt.state_dir / "work" / str(task_id)).iterdir())
 
 
-def test_an_os_error_in_one_jobs_call_opens_its_help_and_the_runner_goes_on(tmp_path: Path, monkeypatch: Any) -> None:
+def test_an_os_error_in_one_tasks_call_opens_its_help_and_the_runner_goes_on(tmp_path: Path, monkeypatch: Any) -> None:
     rt = make_runtime(tmp_path)
     broken = submit(rt, "paper", {"topic": "broken", "length": "l"})
     fine = submit(rt, "quick_answer", {"question": "fine"})
     real = steps.ctx_read
 
     def read(rt_: Runtime, run: Any, target: str, query: dict[str, Any]) -> Any:
-        if run.job_id == broken:
+        if run.task_id == broken:
             raise OSError(errno.ENOSPC, "No space left on device", "/home/ops/workrunner/x/matter.pdf")
         return real(rt_, run, target, query)
 
@@ -68,8 +68,8 @@ def test_an_os_error_in_one_jobs_call_opens_its_help_and_the_runner_goes_on(tmp_
     deadline = time.monotonic() + 60
     try:
         while (
-            store.job(rt.store.conn, broken)["state"] != "waiting_help"
-            or store.job(rt.store.conn, fine)["state"] != "finished"
+            store.task(rt.store.conn, broken)["state"] != "waiting_help"
+            or store.task(rt.store.conn, fine)["state"] != "finished"
         ):
             assert time.monotonic() < deadline, "the jobs never reached their endings"
             runner.tick()  # an OSError escaping here would fail the test
@@ -81,7 +81,7 @@ def test_an_os_error_in_one_jobs_call_opens_its_help_and_the_runner_goes_on(tmp_
 
 
 class _Failing:
-    """An outside receiver whose act for one job fails with ``err``."""
+    """An outside receiver whose act for one task fails with ``err``."""
 
     def __init__(self, inner: Any, broken: str, err: BaseException) -> None:
         self.inner, self.broken, self.err = inner, broken, err
@@ -96,7 +96,7 @@ class _Failing:
 
 
 def _two_papers(tmp_path: Path, err: BaseException) -> tuple[Runtime, int]:
-    """Two paper jobs to their filing, the first one's act failing with ``err``; returns (rt, broken)."""
+    """Two paper tasks to their filing, the first one's act failing with ``err``; returns (rt, broken)."""
     rt = make_runtime(tmp_path)
     rt.ports.library.seed("report", ("example-report-1",))  # type: ignore[attr-defined]
     broken = submit(rt, "paper", {"topic": "broken", "length": "l"})
@@ -107,8 +107,8 @@ def _two_papers(tmp_path: Path, err: BaseException) -> tuple[Runtime, int]:
     deadline = time.monotonic() + 30
     try:
         while (
-            store.job(rt.store.conn, broken)["state"] != "waiting_help"
-            or store.job(rt.store.conn, fine)["state"] != "finished"
+            store.task(rt.store.conn, broken)["state"] != "waiting_help"
+            or store.task(rt.store.conn, fine)["state"] != "finished"
         ):
             assert time.monotonic() < deadline, "the jobs never reached their endings"
             runner.tick()
@@ -118,16 +118,16 @@ def _two_papers(tmp_path: Path, err: BaseException) -> tuple[Runtime, int]:
     return rt, broken
 
 
-def test_a_disk_fault_while_the_tick_sends_an_act_is_that_jobs_defect_not_a_skipped_phase(rt: Runtime) -> None:
+def test_a_disk_fault_while_the_tick_sends_an_act_is_that_tasks_defect_not_a_skipped_phase(rt: Runtime) -> None:
     """The tick's own sending phase meets a receiver that fails on its own disk (its record unreadable): the
-    fault is that job's, raised as its defect (help, io_failed:<errno>), never swallowed as a phase with no
-    job to blame, which left the act pending and the runner never idle."""
+    fault is that task's, raised as its defect (help, io_failed:<errno>), never swallowed as a phase with no
+    task to blame, which left the act pending and the runner never idle."""
     from document_deliverables.runs.core import effects
     from document_deliverables.runs.core.runner import defect_detail
     from document_deliverables.runs.core.runtime import RunnerDefect
 
-    job_id = submit(rt, "paper", {"topic": "t", "length": "l"})
-    site = effects.ActSite(job_id, 1, "file", "h" * 16, ("file_note",))
+    task_id = submit(rt, "paper", {"topic": "t", "length": "l"})
+    site = effects.ActSite(task_id, 1, "file", "h" * 16, ("file_note",))
     with rt.store.tx() as conn:
         effects.stage_acts(rt, conn, site, [{"key": "file_note", "target": "notes", "payload": {}}], now=rt.now())
 
@@ -141,14 +141,14 @@ def test_a_disk_fault_while_the_tick_sends_an_act_is_that_jobs_defect_not_a_skip
         raised: BaseException | None = None
     except RunnerDefect as exc:
         raised = exc
-    assert isinstance(raised, RunnerDefect) and raised.job_id == job_id
+    assert isinstance(raised, RunnerDefect) and raised.task_id == task_id
     assert defect_detail(raised) == "io_failed:EIO"
 
 
 def test_an_act_its_receiver_cannot_do_or_know_is_unknown_at_once_and_help_is_asked_once(tmp_path: Path) -> None:
     from document_deliverables.runs.ports.errors import NotSupported
 
-    rt, broken = _two_papers(tmp_path, NotSupported("the job's folder is not known"))
+    rt, broken = _two_papers(tmp_path, NotSupported("the task's folder is not known"))
     conn = rt.store.conn
     codes = [r[0] for r in conn.execute("SELECT stop_code FROM help_requests WHERE job_id = ?", (broken,))]
     states = [r[0] for r in conn.execute("SELECT state FROM effects WHERE job_id = ? AND act = 'act'", (broken,))]

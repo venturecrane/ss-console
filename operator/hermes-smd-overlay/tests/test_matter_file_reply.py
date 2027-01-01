@@ -406,8 +406,8 @@ def lane(monkeypatch, tmp_path):
     )
     monkeypatch.setattr(mod, "_broker_request", broker)
     # The in-turn stage tool is withdrawn (ADR 0102 amendment 4; the seat refuses
-    # it, test_records_lane_overlay.py). These tests keep the staging, hold and
-    # review machinery it shares with the records lane's review sweeper covered.
+    # it, test_records_work_kind_overlay.py). These tests keep the staging, hold and
+    # review machinery it shares with the records kind's review sweeper covered.
     monkeypatch.setattr(mod, "IN_TURN_STAGING", True)
 
     def send_reply(message_id, comment, *, html="", session_id="", matter_ref=None, **kw):
@@ -458,7 +458,7 @@ def _draft(
     )
 
 
-def test_lane_staff_request_gets_its_files_in_two_replies(lane) -> None:
+def test_work_kind_staff_request_gets_its_files_in_two_replies(lane) -> None:
     mod, d1, sent, spool, broker = lane
     _email()
     told = _stage_call(mod, spool, [(f"R{i}.pdf", _pdf(i + 1)) for i in range(5)])
@@ -475,14 +475,14 @@ def test_lane_staff_request_gets_its_files_in_two_replies(lane) -> None:
     assert mfr.staged("s1") is None
 
 
-def test_lane_a_reply_with_nothing_staged_carries_no_files(lane) -> None:
+def test_work_kind_a_reply_with_nothing_staged_carries_no_files(lane) -> None:
     mod, _d1, sent, _spool, _b = lane
     _email()
     _draft(mod)
     assert sent and "attachments" not in sent[0]
 
 
-def test_lane_an_outsider_on_the_reply_roster_gets_no_files(lane) -> None:
+def test_work_kind_an_outsider_on_the_reply_roster_gets_no_files(lane) -> None:
     mod, d1, sent, spool, broker = lane
     _email(sender="outsider@else.example")
     told = _stage_call(mod, spool, [("R.pdf", _pdf(1))])
@@ -505,7 +505,7 @@ def test_work_kind_no_email_this_turn_stages_nothing(lane) -> None:
     assert "no email opened this turn" in told and broker.calls == 0
 
 
-def test_lane_files_never_ride_a_reply_to_a_later_email(lane) -> None:
+def test_work_kind_files_never_ride_a_reply_to_a_later_email(lane) -> None:
     mod, _d1, sent, spool, _b = lane
     _email(message_id="m1")
     _stage_call(mod, spool, [("R.pdf", _pdf(1))])
@@ -532,7 +532,7 @@ def test_lane_files_never_ride_a_reply_to_a_later_email(lane) -> None:
         )
 
 
-def test_lane_a_reply_naming_another_matter_carries_no_file(lane) -> None:
+def test_work_kind_a_reply_naming_another_matter_carries_no_file(lane) -> None:
     mod, _d1, sent, spool, _b = lane
     _email()
     _stage_call(mod, spool, [("R.pdf", _pdf(1))])
@@ -541,7 +541,7 @@ def test_lane_a_reply_naming_another_matter_carries_no_file(lane) -> None:
     assert sent == [] and "different matter" in notice
 
 
-def test_lane_a_reply_with_files_is_never_queued_for_later(lane, monkeypatch) -> None:
+def test_work_kind_a_reply_with_files_is_never_queued_for_later(lane, monkeypatch) -> None:
     mod, _d1, sent, spool, _b = lane
     _email()
     _stage_call(mod, spool, [("R.pdf", _pdf(1))])
@@ -553,7 +553,7 @@ def test_lane_a_reply_with_files_is_never_queued_for_later(lane, monkeypatch) ->
     assert mod._HELD_STORE.has_pending_for_message("m1") is False
 
 
-def test_lane_a_tool_argument_can_never_carry_a_file(lane) -> None:
+def test_work_kind_a_tool_argument_can_never_carry_a_file(lane) -> None:
     """The model's own draft args naming attachments put nothing on the wire."""
     mod, _d1, sent, _spool, _b = lane
     _email()

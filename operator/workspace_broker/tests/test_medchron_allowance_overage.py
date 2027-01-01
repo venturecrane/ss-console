@@ -44,7 +44,7 @@ ALLOWANCE_HOLD = (
     "remain in the cycle ending Nov 14's allowance; the package was not started"
 )
 AUDIT_HOLD = "audit coverage: a live claim is not finally SUPPORTED; last output: GATE FAIL"
-CAP_HOLD = "per_job_cap_usd: this run's projected cost would exceed the job's cost cap before audit"
+CAP_HOLD = "per_job_cap_usd: this run's projected cost would exceed the task's cost cap before audit"
 APPROVAL = {"allowance_approved_pages": 200, "allowance_approved_by": "Scott"}
 
 
@@ -76,14 +76,14 @@ def _held_task(v, reason: str) -> str:
         "incident": {"date": "2026-01-15", "source": "administrator_request"},
         "requested_by": "admin@example.test",
     }
-    j = call(v, "medchron_task_submit", envelope=env)["job_id"]
-    call(v, "medchron_task_record", peer_uid=ROOT, job_id=j, state="running", fields={})
-    call(v, "medchron_task_record", peer_uid=ROOT, job_id=j, state="held", fields={"reason": reason, "pages": 10})
+    j = call(v, "medchron_task_submit", envelope=env)["task_id"]
+    call(v, "medchron_task_record", peer_uid=ROOT, task_id=j, state="running", fields={})
+    call(v, "medchron_task_record", peer_uid=ROOT, task_id=j, state="held", fields={"reason": reason, "pages": 10})
     return j
 
 
 def _resume(v, j, peer_uid=ROOT, **extra):
-    return call(v, "medchron_task_resume", peer_uid=peer_uid, job_id=j, reason="approved", redo=[], **extra)
+    return call(v, "medchron_task_resume", peer_uid=peer_uid, task_id=j, reason="approved", redo=[], **extra)
 
 
 def test_an_allowance_hold_still_refuses_a_plain_resume(verbs):
@@ -138,7 +138,7 @@ def test_an_approved_overage_is_root_only(verbs):
     assert not (queue / f".resume-{j}.json").exists()
 
 
-# -- a job the firm's workspace took (tasks.medchron.workspace_task, 2026-12-07) ------
+# -- a task the firm's workspace took (tasks.medchron.workspace_task, 2026-12-07) ------
 
 TAKEN = "workrunner: taken by the firm's workspace (medical-chronology-maintainer)"
 WAITS = "workrunner: waiting on page allowance approval: the matter's file is 1,200 pages, 1,000 remain"
@@ -155,12 +155,12 @@ def _last(db):
 
 
 def _record(v, j, state, **fields):
-    return call(v, "medchron_task_record", peer_uid=ROOT, job_id=j, state=state, fields=fields)
+    return call(v, "medchron_task_record", peer_uid=ROOT, task_id=j, state=state, fields=fields)
 
 
 def _waiting_task(v, matter: str = "m-2") -> str:
     """Taken by the workspace, then waiting on SMD's approval: RUNNING throughout."""
-    j = call(v, "medchron_task_submit", envelope=_env_of_matter(matter))["job_id"]
+    j = call(v, "medchron_task_submit", envelope=_env_of_matter(matter))["task_id"]
     _record(v, j, "running", reason=TAKEN)
     _record(v, j, "running", reason=WAITS)
     return j
@@ -168,7 +168,7 @@ def _waiting_task(v, matter: str = "m-2") -> str:
 
 def _back(v, j, **over):
     fields = {"reason": BACK, "allowance_overage": {"pages": 200, "by": "Scott"}, **over}
-    return call(v, "medchron_task_record", peer_uid=ROOT, job_id=j, state="running", fields=fields)
+    return call(v, "medchron_task_record", peer_uid=ROOT, task_id=j, state="running", fields=fields)
 
 
 def test_a_workspace_tasks_approval_keeps_it_running_and_is_billed(verbs):
@@ -176,7 +176,7 @@ def test_a_workspace_tasks_approval_keeps_it_running_and_is_billed(verbs):
     j = _waiting_task(v)
     assert _back(v, j)["job"]["state"] == "running"
     atype, meta = _last(db)
-    # A note on the running job, not a new start (``test_the_firm_sees_one_building_line...``).
+    # A note on the running task, not a new start (``test_the_firm_sees_one_building_line...``).
     assert atype == "MEDCHRON_TASK_PROGRESS" and meta["reason"] == BACK
     assert meta["allowance_overage_approved"] == {"pages": 200, "by": "Scott"}  # the resume's own record
     assert not (queue / f".resume-{j}.json").exists()  # no daemon woken
@@ -201,7 +201,7 @@ def test_the_firm_sees_one_building_line_however_often_the_workspace_records(ver
     rest MEDCHRON_TASK_PROGRESS (kept off the firm's feed). FALSIFIER: audit every running record under
     the state's own type and the firm reads that line six times."""
     v, db, _queue = verbs
-    j = call(v, "medchron_task_submit", envelope=_env_of_matter("m-7"))["job_id"]
+    j = call(v, "medchron_task_submit", envelope=_env_of_matter("m-7"))["task_id"]
     _record(v, j, "running", reason=TAKEN)
     for n, cents in enumerate((40, 90, 150)):
         _record(v, j, "running", stage=f"batch_{n}")  # the stage note alone writes no row, as before
@@ -224,11 +224,11 @@ FEED = {
 
 
 def replay(v, matter: str) -> str:
-    """A chronology the firm's workspace runs end to end, as the seat records it: submitted, the lane
+    """A chronology the firm's workspace runs end to end, as the seat records it: submitted, the kind
     gate's note, the take, three stage notes each with its cost, the allowance wait, SMD's approval back,
     a release, the take again, and the delivery."""
-    j = call(v, "medchron_task_submit", envelope=_env_of_matter(matter))["job_id"]
-    _record(v, j, "submitted", reason=NOTE)  # the lane gate's same-state note (work_kind_proof.py)
+    j = call(v, "medchron_task_submit", envelope=_env_of_matter(matter))["task_id"]
+    _record(v, j, "submitted", reason=NOTE)  # the kind gate's same-state note (work_kind_proof.py)
     _record(v, j, "running", reason=TAKEN)
     for n, cents in enumerate((40, 90, 150)):
         _record(v, j, "running", stage=f"batch_{n}")
@@ -243,7 +243,7 @@ def replay(v, matter: str) -> str:
 
 
 def test_the_firm_sees_one_started_and_one_building_line_for_a_whole_workspace_chronology(verbs):
-    """FALSIFIER: write the lane gate's note as MEDCHRON_TASK_SUBMITTED, or the take after a release as
+    """FALSIFIER: write the kind gate's note as MEDCHRON_TASK_SUBMITTED, or the take after a release as
     MEDCHRON_TASK_RUNNING, and the firm reads "Started" or "Is building" twice for one chronology."""
     v, db, _queue = verbs
     replay(v, "m-9")
@@ -267,7 +267,7 @@ def test_the_firm_sees_one_started_and_one_building_line_for_a_whole_workspace_c
 def test_a_cleared_work_kind_note_is_a_note_too(verbs):
     """The gate clears its note when the kind is proven again (reason ""): a note, never a second start."""
     v, db, _queue = verbs
-    j = call(v, "medchron_task_submit", envelope=_env_of_matter("m-10"))["job_id"]
+    j = call(v, "medchron_task_submit", envelope=_env_of_matter("m-10"))["task_id"]
     _record(v, j, "submitted", reason=NOTE)
     _record(v, j, "submitted", reason="")
     _record(v, j, "running")
@@ -279,7 +279,7 @@ def test_a_cleared_work_kind_note_is_a_note_too(verbs):
 def test_an_old_route_running_record_keeps_its_running_row(verbs):
     """The old route's start writes MEDCHRON_TASK_RUNNING whatever came before, exactly as it did."""
     v, db, _queue = verbs
-    j = call(v, "medchron_task_submit", envelope=_env_of_matter("m-8"))["job_id"]
+    j = call(v, "medchron_task_submit", envelope=_env_of_matter("m-8"))["task_id"]
     _record(v, j, "running")
     _record(v, j, "running")  # a daemon restart's second start of the same attempt
     assert _types(db) == ["MEDCHRON_TASK_SUBMITTED", "MEDCHRON_TASK_RUNNING", "MEDCHRON_TASK_RUNNING"]
@@ -288,7 +288,7 @@ def test_an_old_route_running_record_keeps_its_running_row(verbs):
 @pytest.mark.parametrize(
     ("over", "match"),
     [
-        ({"reason": "resumed"}, "keeps the job in the workspace"),
+        ({"reason": "resumed"}, "keeps the task in the workspace"),
         ({"allowance_overage": {"pages": 0, "by": "Scott"}}, "positive integer"),
         ({"allowance_overage": {"pages": 5, "by": " "}}, "who approved"),
         ({"allowance_overage": 5}, "an object"),
@@ -314,7 +314,7 @@ def test_an_old_route_hold_takes_no_workspace_approval(verbs, hold):
 
 def test_a_workspace_approval_needs_the_wait(verbs):
     v, _db, _queue = verbs
-    j = call(v, "medchron_task_submit", envelope=_env_of_matter("m-3"))["job_id"]
+    j = call(v, "medchron_task_submit", envelope=_env_of_matter("m-3"))["task_id"]
     _record(v, j, "running", reason=TAKEN)
     with pytest.raises(ValueError, match="does not wait in the workspace"):
         _back(v, j)
@@ -324,7 +324,7 @@ def test_a_workspace_approval_is_root_only(verbs):
     v, _db, _queue = verbs
     j = _waiting_task(v)
     with pytest.raises(PermissionError):
-        call(v, "medchron_task_record", peer_uid=AGENT_UID, job_id=j, state="running",
+        call(v, "medchron_task_record", peer_uid=AGENT_UID, task_id=j, state="running",
              fields={"reason": BACK, "allowance_overage": {"pages": 200, "by": "Scott"}})  # fmt: skip
 
 
@@ -332,7 +332,7 @@ def test_running_goes_back_to_submitted_only_off_a_workspace_take(verbs):
     """The release edge: a ``workrunner`` row, back to its task_for_workspace note."""
     v, db, _queue = verbs
     note = {"reason": "task_for_workspace: medical-chronology-maintainer"}
-    k = call(v, "medchron_task_submit", envelope=_env_of_matter("m-4"))["job_id"]
+    k = call(v, "medchron_task_submit", envelope=_env_of_matter("m-4"))["task_id"]
     _record(v, k, "running")
     with pytest.raises(ValueError, match="illegal transition running -> submitted"):
         _record(v, k, "submitted", **note)
@@ -341,7 +341,7 @@ def test_running_goes_back_to_submitted_only_off_a_workspace_take(verbs):
         _record(v, k, "submitted", reason="back")
     out = _record(v, k, "submitted", **note)
     assert out["job"]["state"] == "submitted"
-    # Its own row, never a second submission: a SUBMITTED row with no request on it blanked the job's
+    # Its own row, never a second submission: a SUBMITTED row with no request on it blanked the task's
     # request in the miss collector (bin/lib/miss_derive.py) and showed the firm a second "Started".
     atype, meta = _last(db)
     assert atype == "MEDCHRON_TASK_RELEASED"
@@ -357,18 +357,18 @@ def test_the_status_read_marks_the_work_runners_delivery_for_the_seats_reply(ver
     ours, old = _waiting_task(v, "m-5"), _waiting_task(v, "m-6")
     _record(v, ours, "delivered", delivery={"files": [], "by": "workrunner"}, **delivered)
     _record(v, old, "delivered", delivery={"files": []}, **delivered)
-    assert call(v, "medchron_task_status", job_id=ours)["job"]["reply_in_code"] is True
-    assert "reply_in_code" not in call(v, "medchron_task_status", job_id=old)["job"]
+    assert call(v, "medchron_task_status", task_id=ours)["job"]["reply_in_code"] is True
+    assert "reply_in_code" not in call(v, "medchron_task_status", task_id=old)["job"]
 
 
 def test_debit_now_dates_only_a_work_runner_tasks_own_records(verbs, monkeypatch):
-    """A work-runner job's spend and delivery are dated for their debit at the record;
+    """A workspace task's spend and delivery are dated for their debit at the record;
     an old-route row is never re-dated (its debit stays on its created cycle)."""
     from workspace_broker import medchron_ledger
 
     v, _db, _queue = verbs
-    ours = call(v, "medchron_task_submit", envelope=_env_of_matter("m-7"))["job_id"]
-    old = call(v, "medchron_task_submit", envelope=_env_of_matter("m-8"))["job_id"]
+    ours = call(v, "medchron_task_submit", envelope=_env_of_matter("m-7"))["task_id"]
+    old = call(v, "medchron_task_submit", envelope=_env_of_matter("m-8"))["task_id"]
     created = v._db.read(ours)["created_at"]
     _record(v, ours, "running", reason=TAKEN)
     _record(v, old, "running")
@@ -394,6 +394,7 @@ def _env_of_matter(matter: str) -> dict:
 
 @pytest.mark.parametrize("name", ["MEDCHRON_JOB_RELEASED", "MEDCHRON_TASK_RELEASED"])
 def test_a_release_is_found_under_its_older_name_and_todays(tmp_path, name):
+    one = "01J" + "0" * 22 + "A"
     db = tmp_path / "a.db"
 
     class Ledger(WorkspaceRelease):
@@ -402,6 +403,6 @@ def test_a_release_is_found_under_its_older_name_and_todays(tmp_path, name):
 
     with sqlite3.connect(db) as conn:
         conn.execute("CREATE TABLE audit_log (action_type TEXT, metadata TEXT)")
-        conn.execute("INSERT INTO audit_log VALUES (?, ?)", (name, '{"job_id": "one"}'))
-    assert Ledger().was_released("one") is True
-    assert Ledger().was_released("two") is False
+        conn.execute("INSERT INTO audit_log VALUES (?, ?)", (name, json.dumps({"task_id": one})))
+    assert Ledger().was_released(one) is True
+    assert Ledger().was_released(one[:-1] + "B") is False

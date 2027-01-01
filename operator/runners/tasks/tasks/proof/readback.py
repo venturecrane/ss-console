@@ -1,8 +1,8 @@
 """The far end, re-read: every filed file found by name in its folder, at its
 byte count, then DOWNLOADED by its file id and its sha256 compared with the
-bytes this job built.
+bytes this task built.
 
-One implementation for every lane. Before this the lanes read back at four
+One implementation for every kind of work. Before this the kinds of work read back at four
 depths: litigation downloaded and hashed (``litigation/deliver.py``), the
 chronology, demand and drafting compared name and size only
 (``stages/upload.py``), so a file the vendor stored truncated or swapped at the
@@ -17,10 +17,10 @@ as missing on a large matter.
 Two different failures, kept apart on purpose:
 
 * ``ReadbackShort``: a name never appeared at its size after the retries. The
-  file may still be materializing; the job fails RESUMABLE and the resume reads
-  again (it never resends: the lanes' intent rows forbid that).
+  file may still be materializing; the task fails RESUMABLE and the resume reads
+  again (it never resends: the kinds' intent rows forbid that).
 * ``ReadbackMismatch``: the file is there and its bytes are not ours. That is
-  wrong content on the firm's matter, never a lag; the job fails and SMD is
+  wrong content on the firm's matter, never a lag; the task fails and SMD is
   alerted with the file named in the ledger row.
 """
 

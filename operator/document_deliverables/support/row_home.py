@@ -2,7 +2,7 @@
 it is (:func:`row_kind`), the pages read of its matter (:func:`chronology_record`), a file it saves (:class:`File`).
 
 Its own module so the chronology's accuracy check (result_bar.py), which every save of a chronology runs, loads none of
-the older route's code (result_check.py, handover_job.py, seat_job.py); those import these from here. Import nothing of
+the older route's code (result_check.py, handed_task.py, seat_task.py); those import these from here. Import nothing of
 theirs here: tests/test_result_bar.py fails when the check loads one of them again.
 """
 
@@ -15,10 +15,10 @@ from typing import Any
 
 from records_contract import filing_check
 
-#: Where ``list`` and ``fetch`` lay the case's files out, apart from ``run_job``'s ``<home>/matter`` (a file).
+#: Where ``list`` and ``fetch`` lay the case's files out, apart from ``run_task``'s ``<home>/matter`` (a file).
 CASE_FILES = "case-files"
 #: The seat's document class -> the pack's kind that does it. A class whose kind the pack does not
-#: hold ends the job ``kind_not_built:<class>``, which the claim holds and the tick mails: never a skip.
+#: hold ends the task ``kind_not_built:<class>``, which the claim holds and the tick mails: never a skip.
 KIND_OF = {
     "discovery_response": "discovery_responses",
     "discovery_set": "discovery_set",
@@ -30,9 +30,9 @@ KIND_OF = {
     "pleadings_chart": "pleadings_chart",
     "osc_response": "osc_response",
 }
-#: The lane's kind a row of a lane and no document class is (its library slots and runaway stop).
-LANE_KINDS = {"medchron": "medical_chronology", "demand": "demand_letter"}
-#: The firm's library slot of each demand variant: its base, examples and rules (jobs/library_setup).
+#: The pack's kind for a row with a kind of work and no document class (its library slots and runaway stop).
+TASK_KINDS = {"medchron": "medical_chronology", "demand": "demand_letter"}
+#: The firm's library slot of each demand variant: its base, examples and rules (tasks/library_setup).
 DEMAND_SLOT = "demand_letter.{variant}"
 DEMAND_VARIANTS = ("pre_suit", "litigation")
 
@@ -55,12 +55,12 @@ class File:
 
 
 def row_kind(row: dict[str, Any]) -> str:
-    """The pack's kind (packs/law_ca/kinds/<kind>) of a row's document: its document class's, else its lane's, ""
-    for neither. What its format check (result_check) reads, and its runaway stop after the lane's own
-    (handover_job ``kind_cap_usd``)."""
+    """The pack's kind (packs/law_ca/kinds/<kind>) of a row's document: its document class's, else its kind's, ""
+    for neither. What its format check (result_check) reads, and its runaway stop after the kind's own
+    (handed_task ``kind_cap_usd``)."""
     klass = str(row.get("document_class") or "")
-    lane = str((row.get("envelope") or {}).get("lane") or "")
-    return KIND_OF.get(klass, klass) if klass else LANE_KINDS.get(lane, "")
+    work_kind = str((row.get("envelope") or {}).get("work_kind") or "")
+    return KIND_OF.get(klass, klass) if klass else TASK_KINDS.get(work_kind, "")
 
 
 #: A matter prepare read (prepare_matter.py, the half-price reading): a chronology's page debit is made from it.
@@ -76,7 +76,7 @@ def matter_records(home: Path) -> Path:
 
 
 def chronology_record(home: Path, row: dict[str, Any], *, filed: bool = True) -> dict[str, Any] | str:
-    """The chronology's debit for a hand-over delivery that files a chronology document: the covered set and the
+    """The chronology's debit for a handed request delivery that files a chronology document: the covered set and the
     pages read of each covered matter file, as the seat records it (handover_return). ``{}`` for a row that is not
     a chronology, or a delivery that files nothing (an answer); ``{"chronology": {...}}`` for one; a code the lead
     can act on when nothing was read.
@@ -87,7 +87,7 @@ def chronology_record(home: Path, row: dict[str, Any], *, filed: bool = True) ->
     every page of it was read, by either route or both together; the matter listing
     (``row_tools list``, case-files/listing.json) names the rest as uncovered. The seat drops what an earlier delivery
     on the matter already covered, so the same pages are never paid twice."""
-    if not filed or str((row.get("envelope") or {}).get("lane") or "") != "medchron":
+    if not filed or str((row.get("envelope") or {}).get("work_kind") or "") != "medchron":
         return {}
     got = chronology_now(home)
     return got if isinstance(got, str) else {"chronology": got}
@@ -185,7 +185,7 @@ def _prepared_rows(home: Path, covered: set[str], read: dict[str, set[int]]) -> 
     if (records / chron_records.MANIFEST).is_file():
         from document_deliverables.support.chron_delivery import (
             matter_rows,
-        )  # it loads seat_job: only where prepare ran
+        )  # it loads seat_task: only where prepare ran
 
         return matter_rows(records, [], covered, read)
     rows = [{"file_id": f, "pages": sorted(read[f])} for f in sorted(covered)]
@@ -202,14 +202,14 @@ def _page_count(home: Path, fid: str) -> int | None:
     makes in an exhibit (tasks/drafting/exhibit_image.py; one, where no picture library is installed), else a PDF's by
     its bytes, whatever it is named; else None."""
     from document_deliverables.support.chron_records import IMAGES, is_pdf, pdf_pages
-    from document_deliverables.support.exhibit_check import jobs_module
+    from document_deliverables.support.exhibit_check import tasks_module
 
     found = sorted((home / CASE_FILES / "files").glob(f"{fid} *"))
     if not found:
         return None
     if is_pdf(found[0]):
         return pdf_pages(found[0])
-    count = jobs_module("drafting/exhibit_image.py").pages(found[0])
+    count = tasks_module("drafting/exhibit_image.py").pages(found[0])
     return count or (1 if found[0].suffix.lower() in IMAGES else None)
 
 

@@ -3,7 +3,7 @@
 A release restarts a seat only when a probe finds nothing running. An email
 forwarded after that probe starts a turn the stop then cuts off, and a cut-off
 turn is never run again (``shared/lost_turns.py``). So the poller forwards
-nothing while either file in the jobs run dir says the gateway is going:
+nothing while either file in the tasks run dir says the gateway is going:
 
 * ``quiesce`` carrying ``"workspace": true``. The release sets that flag only
   while nothing but the client workspace's own calls stands between it and the
@@ -18,7 +18,7 @@ nothing while either file in the jobs run dir says the gateway is going:
   alone, and that one need not carry the flag.
 
 Both carry an expiry. An expired, missing or unreadable one holds nothing, so a
-writer that died never stops a firm's mail. A seat with no job lanes has no run
+writer that died never stops a firm's mail. A seat with no kinds of work has no run
 dir and is never held.
 
 NO WINDOW BETWEEN THE CHECK AND THE PROBE. A forward already under way when the

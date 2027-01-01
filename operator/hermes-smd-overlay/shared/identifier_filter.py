@@ -80,6 +80,7 @@ import enum
 import re
 from collections.abc import Iterable
 from dataclasses import dataclass, field
+from decimal import Decimal, InvalidOperation
 
 from records_contract import dashes
 
@@ -258,7 +259,17 @@ _DATE_STRPTIME_FORMATS: tuple[str, ...] = (
 #:
 #: Wider is the safe direction here: a figure this misses is simply not
 #: exempted, and stays blocked.
-MONEY_RE = re.compile(r"\$\s*\d[\d,]*(?:\.\d{1,2})?")
+#: A magnitude is part of its figure: "$3 million" is no source for "$3" or "$3 billion".
+_MAGNITUDES = {
+    **dict.fromkeys(("hundred",), 100),
+    **dict.fromkeys(("k", "thousand", "grand"), 10**3),
+    **dict.fromkeys(("m", "mm", "mn", "mil", "mill", "million", "millions"), 10**6),
+    **dict.fromkeys(("b", "bn", "billion", "billions"), 10**9),
+    **dict.fromkeys(("t", "tn", "trillion", "trillions"), 10**12),
+}
+_MAGNITUDE = rf"[ \t\xa0-]?({'|'.join(sorted(_MAGNITUDES, key=len, reverse=True))})(?![A-Za-z0-9])"
+_MAGNITUDE_RE = re.compile(_MAGNITUDE, re.IGNORECASE)
+MONEY_RE = re.compile(rf"\$\s*\d[\d,]*(?:(?:\.\d+)?(?:{_MAGNITUDE})+|\.\d{{1,2}})?", re.IGNORECASE)
 
 
 def canon_money(raw: str) -> str:
@@ -266,17 +277,20 @@ def canon_money(raw: str) -> str:
 
     ``$41,515.00``, ``$ 41515``, and ``$41,515`` are the same amount and must
     compare equal — a draft that writes a figure without the cents it was read
-    with has not fabricated anything. Returns ``""`` for anything unparseable,
+    with has not fabricated anything. So are ``$3 million`` and ``$3,000,000``,
+    ``$40k`` and ``$40,000``. Returns ``""`` for anything unparseable,
     and an empty canonical never matches, so a parse failure withholds the
     exemption rather than granting it.
     """
-    digits = raw.replace("$", "").replace(",", "").replace(" ", "").strip()
+    digits = _MAGNITUDE_RE.sub("", raw).replace("$", "").replace(",", "").replace(" ", "").strip()
     if not digits:
         return ""
     try:
-        value = float(digits)
-    except ValueError:
+        value = Decimal(digits)
+    except InvalidOperation:
         return ""
+    for magnitude in _MAGNITUDE_RE.findall(raw):
+        value *= _MAGNITUDES[magnitude.lower()]
     # Normalize the cents tail so 41515, 41515.0 and 41515.00 collapse together,
     # while 41515.50 stays distinct from 41515.05.
     return f"{value:.2f}".rstrip("0").rstrip(".")

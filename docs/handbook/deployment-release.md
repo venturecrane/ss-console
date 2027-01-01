@@ -362,6 +362,16 @@ For each seat, in order, every step recorded in D1 `fleet_rollouts`:
   hold with who, when and why. On 2026-10-30 ashton-price sat held while
   several sessions waited for it to lift, and the hold named only the laptop
   login, so nobody could say whose it was.
+- **Releasing to a held seat.** Never lift the hold to do it: the run that
+  starts every 5 minutes can take the seat first, for the newest version
+  (2026-12-31: a client's seat got a version nobody had approved for it). Give
+  the exact version and go past the hold, which stays on for every other run:
+  `fleet release <id> --only <seat> --past-hold`, or `--skills <version>` or
+  `--bundle <version>` in place of the id. By hand from GitHub, tick
+  `past_hold` beside the seat on `release-tick`. `latest` is refused.
+  Do not cancel a run once it has started on a seat: the update already sent to
+  Fly still lands, and the pause on new work stands for up to 30 minutes. Once
+  the seat is up again, `fleet unquiesce <seat>` ends the pause.
 - **Preflight.** The release's required env must all be on the seat (secret
   names or rendered `[env]`); a staged secret the release does not declare is
   refused (`fly deploy` would apply it); a kind of document work
@@ -453,7 +463,7 @@ For each seat, in order, every step recorded in D1 `fleet_rollouts`:
   idle and deploys, and the task resumes from that point once the marker is cleared after the
   verdict (and after any rollback). A paused task counts as idle only for a release whose
   fingerprint for its kind equals the one it paused under; for any other release it is busy
-  ("paused job ... would resume on changed lane code") and that release waits and skips the seat.
+  ("paused job ... would resume on changed kind code") and that release waits and skips the seat.
   There is no new clock and nothing is ever killed: a task the seat does not pause within the usual
   idle wait is left running and the seat is skipped as `waiting_idle`, with the reason "<kind>: the
   seat did not pause it in <n>s (no safe point reached, its code changes in this release, or the
@@ -502,7 +512,7 @@ For each seat, in order, every step recorded in D1 `fleet_rollouts`:
   `bundle alignment: on (...)`, and the pointer moves as in the tick. Off: the
   switch is a decision someone made, so every path (the tick, the urgent run, a
   laptop) deploys the image with the pointer untouched, logs
-  `bundle alignment: OFF (switch off): image released without moving the jobs bundle`,
+  `bundle alignment: OFF (switch off): image released without moving the tasks bundle`,
   and each such seat's `fleet_rollouts` detail begins with the same words,
   which `fleet status` and the pager show. Cannot be read, with such a seat in
   the run: it refuses (exit 4) and names the command to run instead;
@@ -723,7 +733,8 @@ the image (about 6 minutes), then run `release-tick` by hand (Actions, Run
 workflow; it works from a phone) and pick the seat. That release goes to the one
 seat now, with no ring order and no bake, and a client seat does not wait for
 its release twin. The seat's self-test still judges it,
-a failure still rolls it back, a hold is still honored, and a running client task
+a failure still rolls it back, a hold is still honored unless `past_hold` is
+ticked with an exact release id, and a running client task
 is still waited for, up to 30 minutes. It runs in its own lane per seat, so it
 never queues behind a tick, and the tick later skips the seat as done.
 
@@ -812,9 +823,8 @@ Three lanes, depending on what the seat runs and what main holds.
   `SS_ALLOW_DIVERGENT_SOURCE=1 operator/bin/fleet build`. That image is never
   `latest` (`_image_release` in `operator/bin/lib/fleet/cli.py` takes only
   images built from main), so the controller cannot roll it to other rings.
-  With the seat idle (`fleet busy <seat>`), release it in one chained command
-  so the hold always comes back, even when the release fails:
-  `fleet unhold <seat> && fleet release <id> --only <seat>; fleet hold <seat> --reason "<the hold's reason>" --until "<its lift-when, as fleet status shows it>"`.
+  With the seat idle (`fleet busy <seat>`), release it with the hold left on:
+  `fleet release <id> --only <seat> --past-hold`.
   Read back `fleet status` (the hotfix image, a green heartbeat, held again)
   and record the lane in the release notes. The lane closes at the held
   change's promotion, and that promotion must use a main build that contains
@@ -940,6 +950,13 @@ which it can undo is in its capabilities file as `stored_names`, and the tool
 compares that with every image the seat was ever on. The old folder names
 stay as links, because a task's saved files name their own folder in full.
 
+An image can also be too new for a seat that was stopped for a long time. Once an
+image stops carrying those moves it says so in the same place (`reads_from`), and
+a release, a rollback or a `provision-customer.sh --build` that would take a seat
+straight from the older names to it is refused. The refusal names the release to
+take first. Start the seat on its own image, release that one to it with
+`--only` (and `--past-hold` when it is held), then release as usual. No image says it yet.
+
 **Putting a seat back by hand on an image from before 2026-12-31.** Put the
 skills back first, then the image: the older image does not have the tools the
 newer skills name, and the release refuses that order the other way round. Then
@@ -952,7 +969,7 @@ the tree once, binds it at `/run/smd-tasks`, and writes the regular-file count
 before and after the move to `/opt/data/tasks/volume-epoch.state`. When both
 names exist it never merges them. An old tree that holds directories only (what an R1 boot leaves
 when its task workers never started) is removed with `rmdir` and the boot goes on; an
-old tree that holds any file means no task worker boots, one `JOBS VOLUME REFUSED`
+old tree that holds any file means no task worker boots, one `TASKS VOLUME REFUSED`
 line is logged, and the self-test fails until a root hand leaves exactly one
 tree. The self-test asserts the result at every boot and every hour
 (`operator/templates/seat-checks.sh`): `jobs-volume-old-tree-holds-no-files`,
@@ -1215,9 +1232,10 @@ suite never touches a client seat or a client-visible address
      `WEBHOOK_SECRET_AGENTMAIL__<SLUG>`, the signing secret of that webhook.
      The webhook secret has no fallback: provisioning refuses without it
      (`operator/bin/lib/stage-agentmail.sh`).
-  5. **A clone of the engagements repository**, at `~/dev/engagements` or
+  5. **A fresh clone of the engagements repository**, at `~/dev/engagements` or
      wherever `SS_ENGAGEMENTS_DIR` points: provisioning refuses when it is
-     missing (`operator/bin/lib/firm-config-currency.sh`). Run
+     missing (`operator/bin/lib/firm-config-currency.sh`). The laptop keeps no
+     standing copy, so clone it for the task and delete it afterwards. Run
      `reprovision.sh` from a clean checkout of current main; with `--build`,
      a dirty tree or one behind origin/main is refused
      (`operator/bin/lib/build-source-guard.sh`).
@@ -1264,8 +1282,8 @@ the new name and deletes.
    `operator/customers/ap-staging/<kind>/` in `venturecrane/engagements`
    (medchron `firm.yaml`; demand, drafting and litigation
    `<kind>-firm.yaml` with what each pins), in A&P's shape with fictional
-   content: pilot-smokeball's fictional exemplars where engagements has them,
-   never an A&P document (Law 15). Merge to engagements main.
+   content, never an A&P document (Law 15). Settings only: document formats and
+   examples go in the twin's Document Library. Merge to engagements main.
    Probe: `git -C ~/dev/engagements show origin/main:operator/customers/ap-staging/medchron/firm.yaml >/dev/null && echo ok`,
    once per kind. The medchron config is what the self-test count turns on: A&P
    runs 101 checks, smd-staging 92, and the 9 between them are the medchron

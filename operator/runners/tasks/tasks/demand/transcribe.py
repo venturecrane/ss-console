@@ -12,7 +12,7 @@ set of rules for an illegible token.
 Two pages whose image is byte for byte the same are read once and the reading
 is written to both (``repeats.ImageTwins``). A doorway whose ``batch_stages``
 names ``vision`` sends the pages through the provider's batch queue at half
-the price; a page still in the queue when the wait ends stops the job
+the price; a page still in the queue when the wait ends stops the task
 resumably, and the resume collects it from the queue unpaid.
 
 Memory is bounded by a page count, never by the file (2026-12-09: rendering
@@ -130,8 +130,8 @@ class _Store:
     written from it, never paid again; a fresh reading is kept (raw: the
     merge removes its handwriting field as from a fresh one)."""
 
-    def __init__(self, lane: str, model: str, matter_id: str, log: Callable[[str], None], record_to: Path | None):
-        self.store = page_store_mod.from_env(lane, log=log, record_to=record_to)
+    def __init__(self, work_kind: str, model: str, matter_id: str, log: Callable[[str], None], record_to: Path | None):
+        self.store = page_store_mod.from_env(work_kind, log=log, record_to=record_to)
         self.method = matter_paid.method(matter_policy.DEMAND, model).version
         self.matter = matter_id
         self._shas: dict[str, str] = {}
@@ -265,7 +265,7 @@ def run(
     concurrency: int,
     *,
     matter_id: str = "",
-    lane: str = "demand",
+    work_kind: str = "demand",
     record_to: Path | None = None,
     only: frozenset[str] | None = None,
 ) -> list[str]:
@@ -274,13 +274,13 @@ def run(
     when a limit stops it, leaving every finished page checkpointed. A page
     the store holds (``matter/store``, on when the seat names it) is written
     from it; ``matter_id`` is what a fresh reading is kept for (none: nothing
-    is kept), ``record_to`` the job's ``page_store.json``. ``only``: just these
+    is kept), ``record_to`` the task's ``page_store.json``. ``only``: just these
     documents, early (the drafting finder's scans, ``served_plan``); their pages
     are checkpointed as any page is, so the full run later pays nothing for
     them, and ``transcribed.json`` is left for that run to write."""
     rows = _rows(data, only)
     (data / "partial").mkdir(parents=True, exist_ok=True)
-    st = _Store(lane, model, matter_id, log, record_to)
+    st = _Store(work_kind, model, matter_id, log, record_to)
     want = _wanted(data, rows, st, matter_id)
     log(f"transcribe: {len(want)} page(s) to render and read, one at a time")
     pending = _Reader(data, st, doorway, model, log, matter_id).read(want, concurrency)

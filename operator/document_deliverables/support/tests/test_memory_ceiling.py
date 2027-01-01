@@ -1,6 +1,6 @@
-"""A job past its memory ceiling stops with a named ending, never a silent kernel kill (2026-12-09).
+"""A task past its memory ceiling stops with a named ending, never a silent kernel kill (2026-12-09).
 
-A workspace driver grew to 11 GB cutting a discovery job's exhibits and the kernel killed it with no ending
+A workspace driver grew to 11 GB cutting a discovery task's exhibits and the kernel killed it with no ending
 ("rc=137 no driver line"). The made-up driver here grows in steps; the ceiling stops it, its ending printed.
 """
 
@@ -14,7 +14,7 @@ from typing import Any
 
 import pytest
 
-from document_deliverables.support import memory_ceiling, seat_job
+from document_deliverables.support import memory_ceiling, seat_task
 
 ROOT = Path(__file__).resolve().parents[3]
 
@@ -35,7 +35,7 @@ def test_a_driver_past_its_ceiling_prints_the_named_ending_and_is_stopped() -> N
     done = subprocess.run(  # noqa: S603 - this interpreter and a fixed made-up driver
         [sys.executable, "-c", _GROWING],
         capture_output=True, text=True, timeout=60, env={**os.environ, "PYTHONPATH": str(ROOT)},
-        start_new_session=True,  # its own process group, as bin/ops-workrunner-run starts the driver
+        start_new_session=True,  # its own process group, as bin/ops-coordinator-run starts the driver
     )  # fmt: skip
     ends = [line for line in done.stdout.splitlines() if line.startswith("WORKRUNNER_END ")]
     assert ends[-1:] == ["WORKRUNNER_END JOB1 memory_ceiling not_read=0 second=0"]
@@ -73,15 +73,15 @@ def test_the_group_is_every_process_of_the_drivers_group_read_from_proc(tmp_path
     assert memory_ceiling.group_rss(10, proc=tmp_path) == 150 * page
 
 
-def test_the_driver_starts_the_guard_for_its_job(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+def test_the_driver_starts_the_guard_for_its_task(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     started: list[str] = []
-    monkeypatch.setattr(memory_ceiling, "guard", lambda job, **_: started.append(job))
+    monkeypatch.setattr(memory_ceiling, "guard", lambda task, **_: started.append(task))
 
-    def ran(job_id: str, **_: Any) -> str:
+    def ran(task_id: str, **_: Any) -> str:
         return "delivered"
 
-    monkeypatch.setattr(seat_job, "run_job", ran)
+    monkeypatch.setattr(seat_task, "run_task", ran)
     monkeypatch.setattr("document_deliverables.support.seat_calls.RealSeat", lambda *a, **k: None)
-    job = "01M9E4DAE4XK8806PC35Q27SHN"
-    assert seat_job.main([job, "--seat-app", "hermes-x", "--repo", str(tmp_path), "--home", str(tmp_path)]) == 0
-    assert started == [job]
+    task = "01M9E4DAE4XK8806PC35Q27SHN"
+    assert seat_task.main([task, "--seat-app", "hermes-x", "--repo", str(tmp_path), "--home", str(tmp_path)]) == 0
+    assert started == [task]

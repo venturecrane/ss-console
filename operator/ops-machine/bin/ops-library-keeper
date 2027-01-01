@@ -7,7 +7,7 @@
 # Off unless this workspace's workspaces.json entry says workrunner.stock_keeper: true: then it exits at once.
 # A pass completed in the last 20 hours exits in under a second with no seat call, so the hourly line costs
 # nothing once a day's pass is done. A pass runs at most 20 minutes an invocation and resumes on the next, so
-# ops-idle-stop sees it as a job while it runs (no program of it is on the idle list) and stops the Machine an
+# ops-idle-stop sees it as a task while it runs (no program of it is on the idle list) and stops the Machine an
 # hour after it ends. The keeper's own lock keeps a second invocation out.
 #
 # Test seams: OPS_REPO (the checkout), OPS_RUN (its launcher), OPS_PY (the python).
@@ -30,7 +30,7 @@ rm -f "$err"
 echo "$(date -u +%FT%TZ) rc=$rc ${out:0:400}${cls:+ ($cls)}"
 # Once a keeper pass is done, the reader pass: the first fill only, off and exiting at once unless
 # workspaces.json names its cap (workrunner.stock_reader), and never launching again once the fill is done; it runs
-# only when no lead and no job runs, on the client's key.
+# only when no lead and no task runs, on the client's key.
 case "$out" in
   *"stock keeper: fresh"*)
     said=$(OPS_REPO="$REPO" "$RUN" library-keeper reader "$HOME/workrunner" --seat-app "${OPS_SEAT_APP:-}" 2>/dev/null | tail -n 1)

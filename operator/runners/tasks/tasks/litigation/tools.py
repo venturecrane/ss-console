@@ -14,7 +14,7 @@ emails in full; everything else on request) and four tools:
   come from.
 
 The loop is interactive (never batched), one call at a time through the
-doorway (every call metered against the job's cap and the month's budget),
+doorway (every call metered against the task's cap and the month's budget),
 and capped at ``tool_iterations`` calls: a read that does not record its result
 inside the cap raises ``ReadIncomplete`` rather than returning a partial one.
 """
@@ -52,7 +52,7 @@ class MatterContext:
     log: Callable[[str], None] = print
     integrity: dict[str, str] = field(default_factory=dict)
     refs: dict[int, dict[str, Any]] = field(default_factory=dict)
-    #: The cross-job text cache (``textcache.TextCache``); None reads without it.
+    #: The cross-task text cache (``textcache.TextCache``); None reads without it.
     cache: Any = None
 
     def __post_init__(self) -> None:
@@ -91,6 +91,8 @@ class MatterContext:
         if fid in self.integrity:
             if self.integrity[fid] == fetch_mod.REFUSED:
                 return "Smokeball would not open this file (deleted or restricted since it was listed); do not treat it as absent."
+            if self.integrity[fid] == fetch_mod.TOO_LARGE:
+                return "This file is too large to open here; do not treat it as absent."
             return "This file entry exists in Smokeball but its content is missing (it cannot be opened)."
         cached = self.cached_text(fid)
         if cached is not None:

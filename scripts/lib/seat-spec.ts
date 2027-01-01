@@ -25,7 +25,7 @@
  *                 bundle guarantees (operator/templates/tasks-bundle-paths.txt,
  *                 ADR 0100 W5) count as provided, and the spec records them
  *                 under `bundles.jobs.provides`;
- *   lanes         for each kind of work whose firm inputs are staged, the digest of
+ *   kinds of work         for each kind of work whose firm inputs are staged, the digest of
  *                 the schema module those inputs are validated against,
  *                 checked against the image's lane-inputs.json.
  *

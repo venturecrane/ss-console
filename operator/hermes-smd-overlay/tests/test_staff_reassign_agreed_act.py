@@ -1,7 +1,7 @@
 """A yes to a list of cases, from the email that says it to the act's own record.
 
 The seat's real plugins (the establishment plugin reads the yes, the trust plugin takes the act and records how its call
-ended, the lanes plugin makes the call) against the broker's real verbs, act table and litigation ledger, each request
+ended, the tasks plugin makes the call) against the broker's real verbs, act table and litigation ledger, each request
 and answer as its JSON on the wire. Stood in for: what the reader says they meant, and the list a first run made.
 Every name, id and address is invented."""
 
@@ -79,7 +79,7 @@ class Seat:
         self.trust, self.enforce, _calls = _gate(
             monkeypatch, lambda e: {e.ActionClass.COMMITMENT: e.Ceiling.CONFIRM}
         )
-        self.lanes = load_plugin("hermes-smd-tasks").staff_reassign
+        self.work_kinds = load_plugin("hermes-smd-tasks").staff_reassign
         self.establishment = load_plugin("hermes-smd-establishment")
         monkeypatch.setattr(act_broker, "verdict", REAL_VERDICT)
         monkeypatch.setattr(broker_socket, "request", self._request)
@@ -107,21 +107,26 @@ class Seat:
             raise TimeoutError("timed out")
         return json.dumps(answer).encode() + b"\n"
 
-    def _record(self, job: str, state: str, **fields: Any) -> None:
-        req = {"action": "litigation_task_record", "job_id": job, "state": state, "fields": fields}
+    def _record(self, task: str, state: str, **fields: Any) -> None:
+        req = {
+            "action": "litigation_task_record",
+            "task_id": task,
+            "state": state,
+            "fields": fields,
+        }
         self.broker.handle(req, peer_pid=1, peer_uid=0)
 
     def _list(self) -> str:
-        task = submit.ask(self.broker)["job_id"]
+        task = submit.ask(self.broker)["task_id"]
         self._record(task, "running")
         self._record(task, "held", reason="awaiting_go: the list waits for a yes", plan=PLAN)
-        row = litigation_asks.ready(self.broker, self.job(task), "AAMkASK=")
+        row = litigation_asks.ready(self.broker, self.task(task), "AAMkASK=")
         self.act = row["ask_id"]
         self.email = litigation_asks.words(row, "America/Phoenix")
         return task
 
-    def job(self, job: str) -> dict[str, Any]:
-        return self.broker.litigation._db.read(job)
+    def task(self, task: str) -> dict[str, Any]:
+        return self.broker.litigation._db.read(task)
 
     def held(self) -> dict[str, Any]:
         return self.broker.establishment.pending.get(self.act)
@@ -155,7 +160,7 @@ class Seat:
         verdict = self.enforce.evaluate_tool_call(MOVE, args, "smd", session_id=SESSION)
         if verdict is not None:
             return verdict
-        result = self.lanes.staff_reassign_move(args, session_id=SESSION)
+        result = self.work_kinds.staff_reassign_move(args, session_id=SESSION)
         self.trust.on_post_tool_call(
             tool_name=MOVE, args=args, result=result, session_id=SESSION, status="ok"
         )
@@ -180,7 +185,7 @@ def test_a_yes_takes_the_act_moves_the_list_and_is_recorded_done(yes: Seat) -> N
     assert env["reassign"] == yes.held()["payload"]["reassign"]
     assert env["reassign"]["approved"]["cases"] == [submit.M1]
     assert yes.held()["act_state"] == "done"
-    assert yes.job(yes.first)["close_reason"] == litigation_asks.ENDED["approved"]
+    assert yes.task(yes.first)["close_reason"] == litigation_asks.ENDED["approved"]
     committed = [m for kind, m in audit_rows(yes.db) if kind == "ACT_COMMITTED"]
     assert [
         (m["proposal_id"], m["confirmed_by"], m["confirmed_message_id"]) for m in committed
@@ -195,8 +200,8 @@ def test_a_move_the_broker_refuses_leaves_the_act_open_and_smd_hears(yes: Seat) 
     other = {**submit.ASKED, "from": [{"name": "Sam Poe", "words": "Sam Poe's"}]}
     del other["leave"]
     text = "Move Sam Poe's cases to Dana Roe"
-    running = submit.ask(yes.broker, other, text, ref="<another@firm.example>")["job_id"]
-    spec = {**json.loads(yes.job(running)["reassign_json"]), "approved": {"cases": []}}
+    running = submit.ask(yes.broker, other, text, ref="<another@firm.example>")["task_id"]
+    spec = {**json.loads(yes.task(running)["reassign_json"]), "approved": {"cases": []}}
     conn = sqlite3.connect(yes.db)
     conn.execute(
         "UPDATE litigation_tasks SET reassign_json=? WHERE id=?", (json.dumps(spec), running)
@@ -205,7 +210,7 @@ def test_a_move_the_broker_refuses_leaves_the_act_open_and_smd_hears(yes: Seat) 
     conn.close()
     out = yes.call({"list": ""})
     assert out["accepted"] is False and "already underway" in out["reason"]
-    assert litigation_asks.is_open(yes.held()) and yes.job(yes.first)["state"] == "held"
+    assert litigation_asks.is_open(yes.held()) and yes.task(yes.first)["state"] == "held"
     assert [a.proposal_id for a in PENDING_ACTS.put_uncalled_again(SESSION)] == [yes.act]
 
 

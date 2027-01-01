@@ -1,6 +1,6 @@
 """A firm edits the look of its library file in Word, saves, and the next draft of
 that kind has it, with nobody at SMD doing anything (design 2026-11-06, piece 4;
-``jobs/library_edit``).
+``tasks/library_edit``).
 
 THE FIRM'S SAVE IN THESE TESTS IS CONSTRUCTED, NOT SAVED BY WORD: no file saved
 by real Word is in the repo. :func:`word_save` does to an accepted file what a
@@ -203,7 +203,7 @@ def test_a_prototypes_file_is_not_checkable_here():
     assert C.problems("demand_letter", "prototypes", b"", b"") == ["contract_not_checkable"]
 
 
-# ---- the drafting job: the second draft has the change -------------------------------------
+# ---- the drafting task: the second draft has the change -------------------------------------
 
 
 FONT = "Example Serif"
@@ -219,8 +219,8 @@ class Daemon:
         self.root, self.answers, self.sent, self.paged = root, answers, [], []
         self.clock = lambda: 0.0
 
-    def task_dir(self, job_id: str) -> Path:
-        return self.root / job_id
+    def task_dir(self, task_id: str) -> Path:
+        return self.root / task_id
 
     def _request(self, payload: dict) -> dict:
         self.sent.append(payload)
@@ -233,7 +233,9 @@ def daemon(tmp_path, monkeypatch):
 
     d = Daemon(tmp_path, {})
     monkeypatch.setattr(watch, "_client", lambda _d: d)
-    monkeypatch.setattr(watch, "alert", lambda _d, job_id, code, detail="", **k: d.paged.append((job_id, code, detail)))
+    monkeypatch.setattr(
+        watch, "alert", lambda _d, task_id, code, detail="", **k: d.paged.append((task_id, code, detail))
+    )
     monkeypatch.setattr(H, "SLEEP", lambda _s: None)
     return d
 
@@ -261,7 +263,7 @@ def test_a_used_save_is_handed_to_the_root_writer_and_nothing_pages(daemon, tmpl
     sub = daemon.sent[0]
     assert (
         sub["action"] == "library_edit_submit"
-        and sub["lane"] == "drafting"
+        and sub["work_kind"] == "drafting"
         and sub["acceptance"]["accepted_by"] == "firm_made"
     )
     assert daemon.paged == []

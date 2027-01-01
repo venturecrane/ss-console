@@ -272,6 +272,12 @@ RELAY = Decision(
             "keeps only a send _UNCONFIRMED.mark noted; proven in tests/test_reply_confirm.py",
         ),
         (
+            "firm_captions.money_read",
+            "adds the figures in that email and in what we had sent in its thread (2026-12-31); its result "
+            "reaches the recorded relay.gate_body as its allowed_money argument, and "
+            "tests/test_thread_counts_as_read.py proves it",
+        ),
+        (
             "firm_captions.quotable",
             "adds the captions the firm wrote in the email the reply answers (2026-12-15); "
             "it returns the register's captions unchanged in every case but those of "
@@ -438,9 +444,11 @@ SELECTION: tuple[str, ...] = (
     "tests/test_output_checklist_code_fixed.py",
     "tests/test_output_checklist_wired.py",
     "tests/test_pre_hook_blocks_recorded.py",
+    "tests/test_pre_tool_check_never_stalls.py",
     "tests/test_read_volume_gate_placement.py",
     "tests/test_recipient_aware_send.py",
     "tests/test_records_order_act.py",
+    "tests/test_refusal_values_stay_with_the_model.py",
     "tests/test_relay_fault_after_transmit.py",
     "tests/test_reply.py",
     "tests/test_reply_binding.py",

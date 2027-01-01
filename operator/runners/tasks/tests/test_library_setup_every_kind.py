@@ -1,4 +1,4 @@
-"""'Set up the document library' (2026-11-09): every kind the drafting job makes,
+"""'Set up the document library' (2026-11-09): every kind the drafting task makes,
 in ONE request, each made the way it can be (the marked plan where one exists and
 fits, else a styles base), the file each kind uses now, and a document the
 administrator points at by matter or by name. Every name, number and document is
@@ -21,7 +21,7 @@ import library_setup_testkit as kit
 from test_drafting_memo_base import _firm_memo
 
 from tasks.firmbase import hunt as H
-from tasks.library_setup import KINDS, LIBRARY, STYLES, accept as A, job as J, plan as P
+from tasks.library_setup import KINDS, LIBRARY, STYLES, accept as A, task as J, plan as P
 
 NOW = datetime(2026, 11, 9, tzinfo=timezone.utc)
 M1, M2 = "aaaaaaaa-0000-0000-0000-000000000001", "bbbbbbbb-0000-0000-0000-000000000002"
@@ -110,10 +110,10 @@ def _firm() -> Firm:
     )  # fmt: skip
 
 
-def _run(job: dict, client: Firm | None = None, **kw) -> tuple[dict, Firm]:
+def _run(task: dict, client: Firm | None = None, **kw) -> tuple[dict, Firm]:
     client = client or _firm()
     base = {"kind": "library_setup", "attorney_named": None, "live": True}
-    out = J.run({**base, **job}, client=client, switch=kit.switch(), now=NOW, pieces=FIRM, **kw)
+    out = J.run({**base, **task}, client=client, switch=kit.switch(), now=NOW, pieces=FIRM, **kw)
     return out, client
 
 
@@ -123,7 +123,7 @@ def _seat(tmp_path, monkeypatch):
     monkeypatch.setenv("SMD_SPEC_DIR", str(tmp_path / "spec"))
 
 
-# ---- the hunt knows every kind the drafting job makes -------------------------------------
+# ---- the hunt knows every kind the drafting task makes -------------------------------------
 
 
 @pytest.mark.parametrize(

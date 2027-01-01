@@ -1,36 +1,36 @@
-"""A held job the broker refuses a reply on arms no reply watch, and still reaches SMD.
+"""A held task the broker refuses a reply on arms no reply watch, and still reaches SMD.
 
 THE CAUSE (2026-12-11). ``watch.arm_reply_watch`` armed the 20-minute "did the
-requester hear back" watch for every held job except a chronology, but the
-broker refuses every reply on a held job of a silent kind (drafting and
+requester hear back" watch for every held task except a chronology, but the
+broker refuses every reply on a held task of a silent kind (drafting and
 litigation, ``workspace_broker/stop_note.SILENT_KINDS``: the firm is told
 nothing of a stop, Captain 2026-11-06). So each such hold paged
 ``reply_unproven`` for a reply nobody may send: 2 of 2 held drafting or
-litigation jobs since 2026-11-23.
+litigation tasks since 2026-11-23.
 
 THE RULES, each with the mutation that breaks it:
 
-1. A held job of a silent kind arms no reply watch and never pages
+1. A held task of a silent kind arms no reply watch and never pages
    ``reply_unproven``. Mutation: drop ``held_reply_refused`` from
    ``arm_reply_watch`` and the watch is armed and pages at the deadline.
-2. The hold is not made invisible: the same held job raised its own page to SMD
+2. The hold is not made invisible: the same held task raised its own page to SMD
    when it was recorded (drafting ``job_stopped``, litigation ``gate_held``).
-3. A delivered job of a silent kind keeps its watch, and still pages when no
+3. A delivered task of a silent kind keeps its watch, and still pages when no
    reply follows. Mutation: skip on the kind alone, not on ``held``.
 4. One list: the runner's silent kinds and the broker's ``SILENT_KINDS`` are the
    same generated constant (the parity test lives in
    workspace_broker/tests/test_drafting_stopped_notes.py, where the broker
    package imports).
 
-The job ids below are invented for this file (the 2 past jobs are not named).
+The task ids below are invented for this file (the 2 past tasks are not named).
 """
 
 from __future__ import annotations
 
-import test_drafting_lane as dl
-import test_litigation_lane as ll
+import test_drafting_work_kind as dl
+import test_litigation_work_kind as ll
 import test_litigation_stops as ls
-from litigation_testkit import JOB as LIT_TASK
+from litigation_testkit import TASK as LIT_TASK
 from tasks import work_kinds
 from tasks.proof import watch
 
@@ -46,12 +46,12 @@ def _codes(requests: list[dict]) -> list[str]:
     return [r["code"] for r in requests if r["action"] == "delivery_proof_alert"]
 
 
-def _after_deadline(lane) -> None:
+def _after_deadline(work_kind) -> None:
     """The DELIVER wake was consumed (``daemon.dispatch_wakes``), then the
     deadline passed and the watch was checked."""
-    now = lane.clock()
-    lane.clock = lambda: now + watch.REPLY_DEADLINE_SECONDS + 60.0
-    watch.check_reply_watches(lane)
+    now = work_kind.clock()
+    work_kind.clock = lambda: now + watch.REPLY_DEADLINE_SECONDS + 60.0
+    watch.check_reply_watches(work_kind)
 
 
 def _drafting(tmp_path, script):
@@ -71,7 +71,7 @@ def test_a_held_drafting_task_arms_no_watch_and_never_pages_reply_unproven(tmp_p
     _after_deadline(work_kind)
     codes = _codes(client.requests)
     assert "reply_unproven" not in codes
-    assert codes.count("job_stopped") == 1  # SMD still hears of the hold, once
+    assert codes.count("task_stopped") == 1  # SMD still hears of the hold, once
 
 
 def test_a_held_litigation_task_arms_no_watch_and_never_pages_reply_unproven(tmp_path):
@@ -94,27 +94,27 @@ def test_a_delivered_drafting_task_keeps_its_watch_and_pages_when_no_reply_follo
     assert work_kind.tick() == "delivered"
     watch.arm_reply_watch(work_kind, DRAFT_TASK)
     w = work_kind._daemon_state(DRAFT_TASK)["reply_watch"]
-    assert w["kind"] == "drafting_job" and w["state"] == "delivered"
+    assert w["kind"] == "drafting_task" and w["state"] == "delivered"
     _after_deadline(work_kind)
     assert _codes(client.requests).count("reply_unproven") == 1
 
 
-def test_a_watch_the_later_release_armed_asks_the_broker_in_this_ones_words(tmp_path):
-    """Put back from it, a seat holds a watch whose kind says task; the broker knows it as the job's."""
+def test_a_watch_the_release_before_armed_asks_the_broker_in_this_ones_words(tmp_path):
+    """A seat holds a watch armed before its release, whose kind says job; the broker knows it as the task's."""
     work_kind, client = _drafting(tmp_path, dl.RUNNER)
     assert work_kind.tick() == "delivered"
     watch.arm_reply_watch(work_kind, DRAFT_TASK)
     w = work_kind._daemon_state(DRAFT_TASK)["reply_watch"]
-    work_kind._write_state(DRAFT_TASK, reply_watch={**w, "kind": "drafting_task"})
+    work_kind._write_state(DRAFT_TASK, reply_watch={**w, "kind": "drafting_job"})
     _after_deadline(work_kind)
     asked = [r["kind"] for r in client.requests if r["action"] == "delivery_reply_status"]
-    assert asked and set(asked) == {"drafting_job"}
+    assert asked and set(asked) == {"drafting_task"}
 
 
 def test_the_silent_kinds_are_the_generated_list_and_only_those_work_kinds_skip(tmp_path):
     """Rule 4 (the runner's half): the skip reads the generated constant, so a
-    lane leaves the silence by one edit to operator/contracts/work-kinds.yaml."""
-    assert set(work_kinds.SILENT_STOP_TASK_KINDS) == {"drafting_job", "litigation_job"}
+    kind of work leaves the silence by one edit to operator/contracts/work-kinds.yaml."""
+    assert set(work_kinds.SILENT_STOP_TASK_KINDS) == {"drafting_task", "litigation_task"}
 
     class _D:
         WORK_KIND = ""

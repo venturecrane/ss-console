@@ -30,15 +30,15 @@ WHERE THE SIGNALS COME FROM (``review``), all counts, never content:
   window, and REPEAT ASKS: a thread in which one person sent at least
   ``help_state.REPEAT_ASK_PRIOR + 1`` emails (the same bar as the struggle
   line). Kind ``repeat_ask``.
-* the job ledgers, through the broker's read-only ``help_task_signals`` verb
-  (``operator/workspace_broker/help_signals.py``): held and failed jobs by lane
+* the task ledgers, through the broker's read-only ``help_task_signals`` verb
+  (``operator/workspace_broker/help_signals.py``): held and failed tasks by kind of work
   and hold class. A hold whose answer is the firm's (a record that names
   someone else, two possible chronologies, a person the staff list cannot
   settle) is kind ``held_identity_check``; a list request that matched no open
   matter is kind ``nothing_in_scope``. A hold or failure that is OURS (the
-  firm-safe ``smd_finishing`` family, a failed run, a lane awaiting proof) is
+  firm-safe ``smd_finishing`` family, a failed run, a kind of work awaiting proof) is
   counted and reported, and never treated as a person struggling: no tip can
-  fix our own fault. Distinct people for a job kind come from joining the job's
+  fix our own fault. Distinct people for a task kind come from joining the task's
   request ref to the request index's ``internet_message_id``.
 * the model's own notes (``help_state.NOTE_STRUGGLE_KINDS``), from
   ``help_events``, distinct people by salted hash.
@@ -378,7 +378,7 @@ def aggregate(
     failed: dict[str, int] = {}
     classes: dict[str, int] = {}
     for row in task_rows:
-        work_kind = str(row.get("lane") or "unknown")
+        work_kind = str(row.get("work_kind") or "unknown")
         bucket = failed if row.get("state") == "failed" else held
         bucket[work_kind] = bucket.get(work_kind, 0) + 1
         cls = row.get("hold_class")
@@ -486,10 +486,10 @@ def review(
         answer = task_reader(REVIEW_WINDOW_DAYS)
         found = answer.get("rows") if isinstance(answer, dict) else None
         if not isinstance(found, list):
-            raise ValueError("job signals carried no rows list")
+            raise ValueError("task signals carried no rows list")
         rows = [r for r in found if isinstance(r, dict)]
     except Exception:  # noqa: BLE001
-        logger.warning("help_review: job signals unreadable", exc_info=True)
+        logger.warning("help_review: task signals unreadable", exc_info=True)
         unreadable.append(SOURCE_TASKS)
     try:
         events = _read_events(target, since)

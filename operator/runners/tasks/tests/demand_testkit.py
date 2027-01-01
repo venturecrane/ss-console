@@ -1,4 +1,4 @@
-"""Synthetic fixtures for the demand job: a firm-inputs directory (with a
+"""Synthetic fixtures for the demand task: a firm-inputs directory (with a
 content-free house reference document built here, never a firm's file), a
 scripted model client, and a seat with matter fields.
 
@@ -170,10 +170,10 @@ LIBRARY = "0f0f0f0f-0000-4000-8000-000000000002"
 
 
 def task_doc(
-    job_id: str = "01DEMANDJOB0000000000000001", file_to: bool = False, cents: int = 0, deliverables=None
+    task_id: str = "01DEMANDJOB0000000000000001", file_to: bool = False, cents: int = 0, deliverables=None
 ) -> dict[str, Any]:
     return {
-        "job_id": job_id,
+        "task_id": task_id,
         "kind": "demand",
         "slug": "example",
         "matter": {"id": MATTER, "number": "100001"},
@@ -187,7 +187,7 @@ def task_doc(
     }
 
 
-def make_job(task_dir: Path, **kw: Any) -> Path:
+def make_task(task_dir: Path, **kw: Any) -> Path:
     task_dir.mkdir(parents=True, exist_ok=True)
     (task_dir / "job.json").write_text(json.dumps(task_doc(**kw)), encoding="utf-8")
     return task_dir

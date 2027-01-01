@@ -5,7 +5,7 @@ if SMD is certain to learn of it. The broker writes the record in its own databa
 same call (``workspace_broker/smd_owed.py``, verb ``smd_owed_record``), and the
 hourly triage lists it until SMD closes it. :func:`record` is True only when the
 broker said it was written; on False the caller has the whole email
-handed over (``shared.silence.HAND_OVER``).
+handed (``shared.silence.HAND_OVER``).
 
 Never raises.
 """
@@ -39,7 +39,7 @@ KIND_NOT_FULFILLED = "reply_not_fulfilled"
 #: Codes of a ``KIND_NOT_FULFILLED`` item: an act agreed to and not done, and one that may or may not have been.
 ACT_NOT_DONE = "act_not_done"
 ACT_OUTCOME_UNKNOWN = "act_outcome_unknown"
-#: A request with no reply and no job at the no-reply alarm, handed to the firm's workspace.
+#: A request with no reply and no task at the no-reply alarm, handed to the firm's workspace.
 KIND_NO_REPLY = "request_no_reply"
 #: An email its turn left to someone else (``hand_over_email``): the broker's row is the one holder of its reply.
 KIND_HANDED = "email_handed"
@@ -49,7 +49,7 @@ KIND_SEAT_NOTE = "seat_note"
 KIND_SEAT_TURN = "seat_turn"
 #: The seat answered an email the bound offered (``seat_answered``): the row the bound opened is closed.
 KIND_SEAT_ANSWERED = "seat_answered"
-#: A no-reply hand-over asked by a turn still reading (``workspace_broker/smd_owed.py`` ``record_verb``).
+#: A no-reply handed request asked by a turn still reading (``workspace_broker/smd_owed.py`` ``record_verb``).
 AT_READ_BOUND = "read_bound"
 
 
@@ -114,7 +114,7 @@ def record(
 
 
 def _matter(matter: Any) -> dict[str, Any]:
-    """The payload's ``matter`` for a hand-over row: the one matter the Operator's own turn
+    """The payload's ``matter`` for a handed request row: the one matter the Operator's own turn
     settled (``matter_gate.matter_ref_for``, a connector id), or nothing. Never a guess:
     anything but a non-empty id string is no matter. The number is the broker's to leave
     empty: the seat holds the id, and the workspace reads the matter by it."""
@@ -133,7 +133,7 @@ def owe_reply(
     request card, and sat 19 hours). The hourly triage lists it, and reminds the
     Captain at two hours, until SMD closes it. True only when the broker said it
     is recorded; False for a reply that owes nothing. ``matter``: the one matter
-    the turn settled, carried onto the hand-over row (None when unclear). ``rfc``: the answered email's RFC id,
+    the turn settled, carried onto the handed request row (None when unclear). ``rfc``: the answered email's RFC id,
     which the row is keyed on. Never raises."""
     if action_type != "REPLY_SENT" or not isinstance(metadata, dict):
         return False
@@ -175,8 +175,8 @@ def hand_over_no_reply(
     graph_id: str = "",
 ) -> bool:
     """Ask the broker to hand a request nothing answered to the firm's workspace
-    (``workspace_broker/handover.py``, reason ``no_reply``). True only when the
-    broker says its hand-over row is open; anything else (no broker, the reason
+    (``workspace_broker/handed.py``, reason ``no_reply``). True only when the
+    broker says its handed request row is open; anything else (no broker, the reason
     off on this seat, a refusal, a raise) is False, and the caller sends SMD the
     no-reply alarm as before. ``matter``: the one matter the thread's own replies
     named (``request_answers.thread_matters``), or None. ``at_bound``: asked by a
@@ -209,7 +209,7 @@ def hand_over_email(
             {"action": VERB, "kind": KIND_HANDED, **ids, "text": str(note), **_matter(matter)}
         )
     except Exception:  # noqa: BLE001 - asked again at the turn's end, and by the no-reply check
-        logger.warning("smd_owed: %s was not handed over", ids["request_ref"][-16:], exc_info=True)
+        logger.warning("smd_owed: %s was not handed", ids["request_ref"][-16:], exc_info=True)
         return False
     return isinstance(answer, dict) and answer.get("ok") is True and answer.get("smd_told") is True
 
@@ -230,24 +230,22 @@ def _hand_over(
                 **bound,
             }
         )
-    except Exception:  # noqa: BLE001 - not handed over means SMD's alarm goes out, never a crash
-        logger.warning(
-            "smd_owed: the no-reply request %s was not handed over", ref[-16:], exc_info=True
-        )
+    except Exception:  # noqa: BLE001 - not handed means SMD's alarm goes out, never a crash
+        logger.warning("smd_owed: the no-reply request %s was not handed", ref[-16:], exc_info=True)
         return None
     return isinstance(answer, dict) and answer.get("ok") is True and answer.get("handed") is True
 
 
 def seat_note(request_ref: Any, text: str, send: Any = None) -> bool:
     """The seat's turn on an email the workspace has is over: its closing text, if any, goes on that email's open
-    hand-over row (``envelope.seat_notes``, a later text after the first) for the workspace lead's one reply, and
+    handed request row (``envelope.seat_notes``, a later text after the first) for the workspace lead's one reply, and
     the row stops waiting on the turn. True only when the broker says the row has it. Never raises."""
     return _seat(KIND_SEAT_NOTE, request_ref, "noted", send, text=str(text))
 
 
 def seat_turn_open(request_ref: Any, send: Any = None) -> bool:
-    """The seat holds email ``request_ref`` for the workspace (a lane's handed answer, ``shared.whole_email``): the
-    email's row marks the seat's turn open, so the lead's reply waits for its note. The only way a lane's hand-over
+    """The seat holds email ``request_ref`` for the workspace (a kind's handed answer, ``shared.whole_email``): the
+    email's row marks the seat's turn open, so the lead's reply waits for its note. The only way a kind's handed request
     is marked: the broker never marks one on its own guess. True only when the broker marked it. Never raises."""
     return _seat(KIND_SEAT_TURN, request_ref, "open", send)
 
@@ -273,8 +271,8 @@ def _seat(kind: str, request_ref: Any, key: str, send: Any, **extra: Any) -> boo
 
 def open_page(send: Any = None) -> dict[str, Any]:
     """The seat's ``smd_owed`` runtime read: every open owed item, every
-    delivered drafting job with a served set still owed, with no lookback, and
-    each email whose hand-over lately ended, and when (``finished``)
+    delivered drafting task with a served set still owed, with no lookback, and
+    each email whose handed request lately ended, and when (``finished``)
     (broker ``smd_owed_open``). ``unavailable`` when the broker could not be
     read, so the triage never takes "could not look" for "nothing owed"."""
     empty: dict[str, Any] = {"entries": [], "owed_tasks": [], "cursor": None}

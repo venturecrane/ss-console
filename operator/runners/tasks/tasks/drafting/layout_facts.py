@@ -1,10 +1,10 @@
-"""What a drafting job reads before the order of precedence is decided
+"""What a drafting task reads before the order of precedence is decided
 (``layout_precedence.Facts``), and the one call ``library_pick`` makes.
 
-Read at the moment the job's Word file is chosen, once per job run: the rules
-this job lays (frozen at job start by ``firm_rules.start``), when each was said
+Read at the moment the task's Word file is chosen, once per task run: the rules
+this task lays (frozen at task start by ``firm_rules.start``), when each was said
 (``rule_times``), the firm's written-down layout, what the accepted file says
-(``layout_props``), what the copy it replaces said when this job is the one that
+(``layout_props``), what the copy it replaces said when this task is the one that
 met the firm's save, and the slot's earlier versions from the installed ledger.
 Nothing here writes. No model call.
 """
@@ -20,7 +20,7 @@ from .firm_rules import STATE_KEY, _spec_dir
 
 
 def frozen_rules(run: Any) -> dict[str, tuple[str, Any]]:
-    """key -> (rule id, value) of each rule value this job lays, later winning."""
+    """key -> (rule id, value) of each rule value this task lays, later winning."""
     frozen = run._state().get(STATE_KEY)
     rows = frozen.get("rows") if isinstance(frozen, dict) else None
     out: dict[str, tuple[str, Any]] = {}
@@ -40,9 +40,9 @@ def _chain(spec: Any, file_id: str) -> tuple[tuple[str, str], ...]:
 
 
 def facts(run: Any, res: Any, replaced: bytes | None) -> LP.Facts | None:
-    """The facts for this job's accepted file, or None when nothing is accepted
+    """The facts for this task's accepted file, or None when nothing is accepted
     (the order then decides nothing and the record is as it was). ``replaced``:
-    the copy the firm's save replaces, only for the job that met the save."""
+    the copy the firm's save replaces, only for the task that met the save."""
     f = res.file
     if res.status != RESOLVED or f is None or res.data is None:
         return None
@@ -65,9 +65,9 @@ def facts(run: Any, res: Any, replaced: bytes | None) -> LP.Facts | None:
     )
 
 
-def for_job(run: Any, res: Any, replaced: bytes | None) -> LP.Precedence | None:
+def for_task(run: Any, res: Any, replaced: bytes | None) -> LP.Precedence | None:
     got = facts(run, res, replaced)
     return LP.decide(got) if got is not None else None
 
 
-__all__ = ["facts", "for_job", "frozen_rules"]
+__all__ = ["facts", "for_task", "frozen_rules"]

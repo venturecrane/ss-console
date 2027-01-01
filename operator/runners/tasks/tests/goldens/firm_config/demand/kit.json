@@ -164,10 +164,10 @@
       "__path": "<TMP>/inputs"
     },
     "variant": {
-      "raises": "DemandConfigError: no demand variant selected for this job"
+      "raises": "DemandConfigError: no demand variant selected for this task"
     },
     "variant_name": {
-      "raises": "DemandConfigError: no demand variant selected for this job"
+      "raises": "DemandConfigError: no demand variant selected for this task"
     }
   },
   "mutations": {
@@ -444,7 +444,15 @@
       ]
     },
     "inputs :: missing": {
-      "problems": ["inputs: required section missing or not a map"]
+      "problems": [
+        "models: unknown section (closed key set)",
+        "selection: unknown section (closed key set)",
+        "premise: unknown section (closed key set)",
+        "format: unknown section (closed key set)",
+        "variants: unknown section (closed key set)",
+        "delivery: unknown section (closed key set)",
+        "levers: unknown section (closed key set)"
+      ]
     },
     "inputs :: unknown_sibling": {
       "problems": ["inputs.zz_unknown_key: expected {path, sha256} with a 64-hex sha256"]

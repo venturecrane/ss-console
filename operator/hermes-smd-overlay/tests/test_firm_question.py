@@ -315,7 +315,7 @@ def test_a_statement_goes_on(relay: Any) -> None:
 
 
 def test_past_the_cap_the_model_is_told_to_hand_the_email_over(relay: Any) -> None:
-    """2026-12-30: silence is the hand-over, so the person is sent no holding line."""
+    """2026-12-30: silence hands the email, so the person is sent no holding line."""
     origin = _Origin()
     origin.message_id = "AAMkCAPPED="
     for _ in range(firm_question.MAX_REDRAFTS + 1):
@@ -556,7 +556,7 @@ def test_the_follow_up_rule_reads_the_same_in_the_block_and_the_redraft() -> Non
 def test_two_deliverables_in_the_thread_are_not_guessed_between() -> None:
     """FALSIFIER: with a brief and a list both filed in one thread, the block
     told the turn the email was about "that delivery" and to never ask which,
-    so it picked one. Two targets: the email is handed over
+    so it picked one. Two targets: the email is handed
     unless the email names which."""
     brief = {
         "at": "2026-12-03T20:30:00Z",
@@ -586,21 +586,36 @@ def test_two_deliverables_in_the_thread_are_not_guessed_between() -> None:
     )
 
 
-def test_a_delivery_with_no_file_names_points_at_the_message_above() -> None:
-    """FALSIFIER: a records delivery (it records no file names) rendered "no
-    file names recorded", which reads as nothing sent. It points at the
-    message the documents went out in."""
+def test_a_delivery_with_no_file_names_says_nothing_of_where_they_went() -> None:
+    """FALSIFIER: it read "the documents went out in the message listed above", which no record said."""
     records = {
         "at": "2026-12-03T20:37:00Z",
         "document": "documents from the matter's file",
-        "matter": "",
+        "matter": "900417",
         "files": [],
     }
     block = thread_recent.render({**LIST_DELIVERED, "filed": [records]})
-    assert (
-        "documents from the matter's file: the documents went out in the message listed above"
-        in block
-    )
+    assert "- 2026-12-03 20:37 UTC: documents from the matter's file, matter 900417\n" in block
+    assert "went out" not in block
+
+
+def test_what_the_workspace_delivered_is_listed_one_line_each_and_no_more_than_five() -> None:
+    """A turn asked about work the workspace delivered in the thread reads what was made and on which matter; a long
+    thread shows its newest five."""
+    filed = [
+        {
+            "at": f"2026-12-31T1{n}:05:00Z",
+            "document": "discovery_response",
+            "matter": "900417",
+            "files": [f"Responses {n}.docx", f"Exhibit {n}.pdf"],
+        }
+        for n in range(7)
+    ]
+    lines = thread_recent.render({"accepted": True, "sent": None, "filed": filed}).splitlines()
+    assert [ln for ln in lines if ln.startswith("- ")] == [
+        f"- 2026-12-31 1{n}:05 UTC: discovery response, matter 900417: Responses {n}.docx, Exhibit {n}.pdf"
+        for n in range(2, 7)
+    ]
 
 
 def test_no_thread_no_block() -> None:

@@ -11,45 +11,45 @@
    this release about would ride it silently, so it is refused unless the
    release DECLARES it (`fleet build --declare-secret NAME`).
 
-3. WORK_KIND INPUTS. The runner lanes validate firm inputs staged in R2 against the
+3. KIND INPUTS. The runner kinds of work validate firm inputs staged in R2 against the
    image's schema modules. `fleet build` records a digest of those modules
    (lane-inputs.json). If the seat's current image recorded different digests,
-   or recorded none (an image from before fleet build), for a lane the seat
+   or recorded none (an image from before fleet build), for a kind of work the seat
    authors, the staged inputs were validated against another schema: refused,
    naming `operator/bin/reprovision.sh <slug>` (which re-validates and
    re-stages), unless --accept-kind-inputs, or unless a person DECLARED the
    change in the repo: operator/fleet/work-kind-inputs-accepted.yaml lists, per
-   commit the schema modules changed at (`since`), the lanes whose staged
+   commit the schema modules changed at (`since`), the kinds of work whose staged
    inputs still fit, with who and why. A declaration applies when the release
    was built at or after `since` and the seat's current image before it; the
    refusal becomes a note naming the call. That is the tick's path (it never
    passes --accept-kind-inputs, ADR 0096): a person's call, merged once and
    read from the checkout by every seat's preflight, instead of a hand release
    per seat or a laptop command. Added 2026-11-04 when ADR 0103 renamed the
-   runner's package and every lane's digest changed with its env names and
+   runner's package and every kind's digest changed with its env names and
    import lines while the schemas accepted exactly what they did; the tick
    halted at staging. The stage-*-inputs.sh files are
    NOT called from here: they are sourced fragments of provision-customer.sh
    that require its whole shell context and the engagements checkout, so
    driving them from a rollout would be a second provisioner.
 
-   Since 2026-11-05 the digest only says WHEN to look. For a lane whose digest
+   Since 2026-11-05 the digest only says WHEN to look. For a kind of work whose digest
    differs and no declaration covers, the release's own validator is asked
    about the seat's staged marker (work_kind_validate.LaneValidator: the marker from
    the vault, ``validate()`` from the runner tree at the release's commit). It
-   passes: the lane passes with a note and nobody declares anything. It finds
+   passes: the kind of work passes with a note and nobody declares anything. It finds
    problems: refused, by count. It could not be asked: the refusal above
    stands. Two harmless edits in two days (the rename; #3774's import line)
    each refused every seat on the bytes alone.
 
    A refusal that halted the release clears itself (2026-11-05): a rollout row
-   `failed` whose detail is nothing but lane refusals deployed nothing, so the
+   `failed` whose detail is nothing but kind refusals deployed nothing, so the
    tick keeps asking, on every run, whether the declarations now on main cover
-   every refused lane for that release and that seat's current image
+   every refused kind of work for that release and that seat's current image
    (``refused_lanes``, ``PreflightChecker.refusal_now_declared``). When they do,
    the seat is pending again and its ring rolls it, preflight passing with the
    declaration's note; until then, and for any other failure, the halt stands
-   for a person. Added when #3774 moved every lane's digest by one import line,
+   for a person. Added when #3774 moved every kind's digest by one import line,
    a hand release marked the client seat failed, and the declaration merged
    minutes later (#3775) could not move the halted release without a person
    running `fleet release <id> --only <seat>` from a laptop.
@@ -72,20 +72,20 @@ from .fly import Fly
 from .work_kind_validate import WorkKindValidator
 from .r2 import R2, image_key
 
-# lane -> what in vaults/<slug>/ shows the seat authors it: the one file of a
-# file lane, the prefix of a dir lane (operator/contracts/work-kinds.yaml).
+# kind of work -> what in vaults/<slug>/ shows the seat authors it: the one file of a
+# file kind of work, the prefix of a dir kind of work (operator/contracts/work-kinds.yaml).
 WORK_KIND_VAULT_MARKERS: dict[str, str] = {
-    lane: f"{lane}-firm.yaml" if lane in work_kinds.FIRM_INPUT_FILE_KINDS else f"{lane}/"
-    for lane in work_kinds.FIRM_INPUT_KINDS
+    work_kind: f"{work_kind}-firm.yaml" if work_kind in work_kinds.FIRM_INPUT_FILE_KINDS else f"{work_kind}/"
+    for work_kind in work_kinds.FIRM_INPUT_KINDS
 }
 
 
 ACCEPTED_WORK_KIND_INPUTS_PATH = "operator/fleet/work-kind-inputs-accepted.yaml"
 
 REFUSED_PREFIX = "preflight refused: "
-# One lane refusal as check_lanes words it (any of its three reasons); the seat slug ends it.
+# One kind refusal as check_lanes words it (any of its three reasons); the seat slug ends it.
 WORK_KIND_REFUSAL_RE = re.compile(
-    r"lane (?P<lane>[a-z]+): (?:the lane's firm-input schema changed|"
+    r"lane (?P<work_kind>[a-z]+): (?:the lane's firm-input schema changed|"
     r"the seat's current image recorded no lane-input digests|"
     r"the seat's staged inputs do not pass this release's validator"
     r"); re-stage with operator/bin/reprovision\.sh \S+"
@@ -93,13 +93,13 @@ WORK_KIND_REFUSAL_RE = re.compile(
 
 
 def refused_work_kinds(detail: str | None) -> set[str] | None:
-    """The lanes a rollout's ``preflight refused: ...`` detail names, when EVERY problem in it is a
-    lane-input refusal; None for anything else (an env or secret problem, a deploy or self-test
+    """The kinds a rollout's ``preflight refused: ...`` detail names, when EVERY problem in it is a
+    kind-input refusal; None for anything else (an env or secret problem, a deploy or self-test
     failure, a rollback), which stays a person's halt. The ledger note after `` | `` is ignored."""
     if not detail or not detail.startswith(REFUSED_PREFIX):
         return None
     body = detail[len(REFUSED_PREFIX) :].split(" | ", 1)[0]
-    work_kinds = {m.group("lane") for m in WORK_KIND_REFUSAL_RE.finditer(body)}
+    work_kinds = {m.group("work_kind") for m in WORK_KIND_REFUSAL_RE.finditer(body)}
     if not work_kinds:
         return None
     rest = WORK_KIND_REFUSAL_RE.sub("", body).replace(";", "").strip()
@@ -107,7 +107,7 @@ def refused_work_kinds(detail: str | None) -> set[str] | None:
 
 
 def accepted_work_kinds(declaration: dict[str, Any] | None) -> set[str]:
-    """The lanes a declaration covers: a set of lane keys, ``{"*"}`` for every lane, or an
+    """The kinds of work a declaration covers: a set of kind keys, ``{"*"}`` for every kind, or an
     empty set when there is no usable declaration."""
     if not isinstance(declaration, dict):
         return set()
@@ -119,10 +119,10 @@ def accepted_work_kinds(declaration: dict[str, Any] | None) -> set[str]:
     return set()
 
 
-def covers(declarations: list[dict[str, Any]], lane: str) -> dict[str, Any] | None:
+def covers(declarations: list[dict[str, Any]], work_kind: str) -> dict[str, Any] | None:
     for d in declarations:
         work_kinds = accepted_work_kinds(d)
-        if lane in work_kinds or "*" in work_kinds:
+        if work_kind in work_kinds or "*" in work_kinds:
             return d
     return None
 
@@ -210,32 +210,32 @@ def check_work_kinds(
     validated: Callable[[str], bool | None] | None = None,
 ) -> tuple[list[str], list[str]]:
     """``validated(lane)`` is the release's own validator asked about the seat's staged marker
-    (work_kind_validate.LaneValidator): True passes the lane with a note, False refuses it, None (it
+    (work_kind_validate.LaneValidator): True passes the kind with a note, False refuses it, None (it
     could not be asked) leaves the refusal this gate always gave."""
     problems, notes = [], []
-    for lane in authored:
-        want = (target or {}).get(lane)
-        have = (current or {}).get(lane)
+    for work_kind in authored:
+        want = (target or {}).get(work_kind)
+        have = (current or {}).get(work_kind)
         if want and have and want == have:
             continue
-        declaration = covers(declarations or [], lane) if want else None
+        declaration = covers(declarations or [], work_kind) if want else None
         if declaration is not None:
             notes.append(
-                f"lane {lane}: its firm-input digest differs from the seat's image; declared unchanged since "
+                f"lane {work_kind}: its firm-input digest differs from the seat's image; declared unchanged since "
                 f"{str(declaration['since'])[:8]} by {declaration.get('by', '?')} ({declaration.get('date', '?')}): "
                 f"{declaration.get('why', '')}"
             )
             continue
         if want and not have and isinstance(current, dict) and current:
-            # A lane the current image recorded other lanes' digests beside but
+            # A kind of work the current image recorded other kinds' digests beside but
             # never ran (casefile, 2026-10-26): no old-schema input can be read
             # by the new image, and its inputs were validated when staged.
-            notes.append(f"lane {lane}: new on this release; staged inputs taken as they are")
+            notes.append(f"lane {work_kind}: new on this release; staged inputs taken as they are")
             continue
-        verdict = validated(lane) if (validated is not None and want and not accept) else None
+        verdict = validated(work_kind) if (validated is not None and want and not accept) else None
         if verdict is True:
             notes.append(
-                f"lane {lane}: its schema module differs from the seat's image; the seat's staged marker passes "
+                f"lane {work_kind}: its schema module differs from the seat's image; the seat's staged marker passes "
                 "this release's own validator (the marker only: pinned files are checked when the lane boots)"
             )
             continue
@@ -246,7 +246,7 @@ def check_work_kinds(
             if not have
             else "the lane's firm-input schema changed"
         )
-        msg = f"lane {lane}: {why}; re-stage with operator/bin/reprovision.sh {seat}"
+        msg = f"lane {work_kind}: {why}; re-stage with operator/bin/reprovision.sh {seat}"
         (notes if accept else problems).append(msg + (" (accepted by --accept-kind-inputs)" if accept else ""))
     return problems, notes
 
@@ -274,35 +274,35 @@ class PreflightChecker:
             WorkKindValidator(ctx.runner, ctx.repo, ctx.r2),
         )
 
-    def authored_lanes(self, seat: str) -> list[str]:
+    def authored_work_kinds(self, seat: str) -> list[str]:
         out = []
-        for lane, marker in WORK_KIND_VAULT_MARKERS.items():
+        for work_kind, marker in WORK_KIND_VAULT_MARKERS.items():
             key = f"vaults/{ids.slug(seat)}/{marker}"
             present = self.r2.exists_prefix(key) if marker.endswith("/") else self.r2.head(key) is not None
             if present:
-                out.append(lane)
+                out.append(work_kind)
         return out
 
     def refusal_now_declared(
         self, seat: str, release: dict[str, Any], detail: str | None, current_sha: str | None
     ) -> bool:
-        """A `failed` rollout row of ``release`` on ``seat`` was a pure lane-input refusal, and every
-        refused lane is answered now: a declaration on disk covers it, or the seat's staged marker
+        """A `failed` rollout row of ``release`` on ``seat`` was a pure kind-input refusal, and every
+        refused kind is answered now: a declaration on disk covers it, or the seat's staged marker
         passes the release's validator (the firm's inputs were corrected and republished, or the
         validator could not be asked the first time). The tick may then retry the seat instead of
-        standing halted. False for any other failure, or while one lane is still unanswered."""
+        standing halted. False for any other failure, or while one kind is still unanswered."""
         work_kinds = refused_work_kinds(detail)
         if not work_kinds:
             return False
         sha = release.get("ss_console_sha")
         target_sha = str(sha) if sha else None
         declared = self.declarations.applying(target_sha, current_sha) if self.declarations is not None else []
-        for lane in sorted(work_kinds):
-            if covers(declared, lane) is not None:
+        for work_kind in sorted(work_kinds):
+            if covers(declared, work_kind) is not None:
                 continue
             if (
                 self.work_kind_validator is not None
-                and self.work_kind_validator.validates(seat, lane, target_sha) is True
+                and self.work_kind_validator.validates(seat, work_kind, target_sha) is True
             ):
                 continue
             return False
@@ -340,10 +340,10 @@ class PreflightChecker:
             seat,
             target_work_kinds,
             current_work_kinds,
-            self.authored_lanes(seat),
+            self.authored_work_kinds(seat),
             accept_work_kinds,
             declared,
-            (lambda lane: validator.validates(seat, lane, sha)) if validator is not None else None,
+            (lambda work_kind: validator.validates(seat, work_kind, sha)) if validator is not None else None,
         )
         problems += work_kind_problems
         return Preflight(not problems, problems, notes)

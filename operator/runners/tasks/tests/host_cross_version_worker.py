@@ -1,11 +1,11 @@
-"""One job host in its own interpreter, for the cross-version check
+"""One task host in its own interpreter, for the cross-version check
 (``test_host_cross_version.py``).
 
-``python host_cross_version_worker.py`` runs with ONE version of the jobs
+``python host_cross_version_worker.py`` runs with ONE version of the task
 runner first on ``PYTHONPATH`` (the merge-base tree's or this tree's). It
-builds the cell's lane exactly as ``host_matrix_cells.Run.build`` does, over
+builds the cell's kind of work exactly as ``host_matrix_cells.Run.build`` does, over
 the seat the test process set up (its run dir, its broker on the real unix
-socket, its wake gateway, its environment, inherited), and then ticks the lane
+socket, its wake gateway, its environment, inherited), and then ticks the kind of work
 once per line it reads on stdin:
 
     {"now": <seat clock>, "ending": <the child's ending>, "stopping": <bool>}
@@ -16,7 +16,7 @@ and answers one line per tick, after ``REPLY``:
 
 A worker that exits and a fresh one that takes over the same seat is a
 Machine restart; a fresh one on the other version is a release landing (or
-rolled back) between two ticks of a job.
+rolled back) between two ticks of a task.
 """
 
 from __future__ import annotations
@@ -44,7 +44,7 @@ class _Lines(logging.Handler):
 def _build(init: dict[str, Any], now: dict[str, float]) -> tuple[Any, Any, _Lines]:
     import pytest
     from host_matrix_kit import Launches, Seat, install_child, seed_random
-    from host_matrix_lanes import KITS
+    from host_matrix_work_kinds import KITS
 
     from tasks.broker_client import BrokerClient
     from tasks.daemon import Daemon
@@ -67,7 +67,7 @@ def _build(init: dict[str, Any], now: dict[str, float]) -> tuple[Any, Any, _Line
         child_uid=None,
         clock=lambda: now["t"],
     )
-    work_kind = KITS[init["lane"]].module().build_work_kind(d)
+    work_kind = KITS[init["work_kind"]].module().build_work_kind(d)
     work_kind.clock = lambda: now["t"]
     work_kind.child_uid = None
     work_kind.drain_seconds = 0.0

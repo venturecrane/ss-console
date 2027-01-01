@@ -1,17 +1,19 @@
 """The seat's matter record and the firm's privilege wall, read from the firm's workspace for a prepared matter.
 
 One read-only seat op, mixed into RealSeat (seat_calls.py) and asked again on a dropped connection like every
-read: ``matter_record`` ``{matter_id}``. It runs as root in the jobs venv on the seat, from the daemon's
-environment exactly as the demand lane's own ``inputs`` read does (tasks/demand/workspace_task.py), and answers:
+read: ``matter_record`` ``{matter_id}``. It runs as root in the tasks venv on the seat, from the daemon's
+environment exactly as a demand's task takes it (tasks/demand/workspace_task.py ``BINDING``), and answers:
 
-- ``record``: the matter record as every lane reads it (tasks/demand/facts.py ``read``: the matter number, the
+- ``record``: the matter record as every kind reads it (tasks/demand/facts.py ``read``: the matter number, the
   clients' names and email addresses, the insurer, the date of loss, the responsible attorney, defense counsel,
   and the claim number where the record carries one), each field null when the record does not give it;
 - ``privilege``: the firm's own authored privilege settings (``demand-firm.yaml`` ``privilege``: its email
-  domains and the consumer mailbox domains), or null when the seat has none.
+  domains and the consumer mailbox domains), or null when they were not read;
+- ``privilege_error``: why they were not read: ``missing`` when the seat holds no such file, else the error's name;
+  null when they were. SMD is told of either (prepare_matter.py), since every saved email is walled until it is mended.
 
 The prepared matter (prepare_matter.py) walls every saved email with these, by records_contract.wall
-``wall_reason``, the demand lane's rule. A seat that cannot answer (an image before this op) walls every saved
+``wall_reason``, the demand kind's rule. A seat that cannot answer (an image before this op) walls every saved
 email: fail closed. Never a write; nothing of the matter's files is read here.
 """
 
@@ -27,6 +29,9 @@ MATTER_RECORD_READS = frozenset({"matter_record"})
 FIELDS = ("matter_number", "client_name", "client_names", "client_emails", "insurer", "date_of_loss",
           "claim_number", "responsible_attorney", "defense_counsel")  # fmt: skip
 
+#: ``privilege_error`` when the seat holds no settings file.
+MISSING = "missing"
+
 RECORD_SCRIPT = """
 import json, sys
 from tasks import workspace_take as wt
@@ -38,17 +43,21 @@ fields = sys.argv[2].split(",")
 wt.daemon_env(wj.BINDING)
 got = facts.read(open_seat(seat_config.slug(on_missing="empty")), matter_id)
 record = {k: got.get(k) for k in fields}
+privilege, privilege_error = None, "missing"
 try:
-    firm = firm_mod.load(None)
-    privilege = {"firm_domains": list(firm.firm_domains), "consumer_domains": list(firm.consumer_domains)}
-except Exception:
-    privilege = None
+    if (firm_mod.resolve_dir(None) / firm_mod.CONFIG_NAME).is_file():
+        firm = firm_mod.load(None)
+        privilege = {"firm_domains": list(firm.firm_domains), "consumer_domains": list(firm.consumer_domains)}
+        privilege_error = None
+except Exception as exc:
+    privilege_error = type(exc).__name__
 try:
     from smokeball_connector.layout_tools import authored_timezone
     timezone = authored_timezone() or None
 except Exception:
     timezone = None
-print("@@SEAT@@" + json.dumps({"ok": True, "record": record, "privilege": privilege, "timezone": timezone,
+print("@@SEAT@@" + json.dumps({"ok": True, "record": record, "privilege": privilege,
+                               "privilege_error": privilege_error, "timezone": timezone,
                                "errors": [str(e) for e in got.get("errors") or []]}))
 """
 
@@ -66,4 +75,4 @@ class MatterRecordOps:
         return got
 
 
-__all__ = ["FIELDS", "MATTER_RECORD_READS", "MatterRecordOps", "RECORD_SCRIPT"]
+__all__ = ["FIELDS", "MISSING", "MATTER_RECORD_READS", "MatterRecordOps", "RECORD_SCRIPT"]

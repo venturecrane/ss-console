@@ -3,7 +3,7 @@
 
 THE RULE THE BROKER ENFORCES (2026-10-07, a law-firm seat). A firm person gets Operator
 mail only if they were From, To or Cc on the request the send answers, or the
-firm authored them for the job sending it (a LANE), or SMD originated the work
+firm authored them for the task sending it (a LANE), or SMD originated the work
 and they are an admin. Outside recipients are unchanged. The broker reads the
 request's participants out of the mailbox itself; what it needs from this
 process is WHICH request, and that is the part the model must never choose.
@@ -12,9 +12,9 @@ WHERE AN ANCHOR COMES FROM, and nowhere else:
 
 * this turn's prompt-carried email (``SESSION_INBOUND_ORIGIN.bound_this_turn``),
   never the sticky session origin and never an address-keyed guess;
-* a job's completion wake: the job id the gateway's wake named
-  (``shared.turn_sources``); the broker resolves the job's request email and
-  requires its From to be the job's requester;
+* a task's completion wake: the task id the gateway's wake named
+  (``shared.turn_sources``); the broker resolves the task's request email and
+  requires its From to be the task's requester;
 * a rule row: ``{"kind": "rule", "proposal_id": ...}``, resolved by the broker to
   the origin it recorded when the row was created;
 * a held send: the anchor captured when it was held (``shared.pending_send``),
@@ -103,12 +103,12 @@ def turn_anchor(session_id: str | None = None) -> Anchor | None:
         return origin_anchor(origin)
     wake = TURN_SOURCES.wake_task(resolved)
     if wake is not None:
-        return {"kind": wake[0], "job_id": wake[1]}
+        return {"kind": wake[0], "task_id": wake[1]}
     return None
 
 
 def message_origin(session_id: str | None = None) -> Anchor | None:
-    """This turn's own EMAIL as an anchor, or None (a job wake is not one).
+    """This turn's own EMAIL as an anchor, or None (a task wake is not one).
 
     What a broker row records as the request it was created from (a rule, an
     operations request, an act), so a later letter about it anchors there."""
@@ -169,7 +169,7 @@ def routine_turn_lane(session_id: str | None = None) -> str | None:
 
     TRUST: the lane trusts the cron store as an operator-controlled channel, the
     trade ``spec_gate._routine_skill`` names. The model cannot write it: the
-    ``cronjob`` tool is CODE_EXECUTION, which no seat that opts in authors. A job
+    ``cronjob`` tool is CODE_EXECUTION, which no seat that opts in authors. A task
     an operator creates under a managed name rides that skill's lane, which
     admits only the seat's rostered addresses. Opt-in, so a seat that authors no
     ``recipients`` (every law-firm seat) is unchanged. Never raises: a failure
@@ -195,7 +195,7 @@ def routine_turn_lane(session_id: str | None = None) -> str | None:
                 return skill_lane(routine.skill)
         return None
     except Exception:  # noqa: BLE001 - no lane is the safe answer on the send path
-        logger.warning("send_anchor: routine turn lane unresolved", exc_info=True)
+        logger.warning("send_anchor: routine turn kind of work unresolved", exc_info=True)
         return None
 
 

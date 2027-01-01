@@ -2,7 +2,7 @@
 
 The replay is the evidence the fence is safe to ship (plan section 6), so it is
 held to the same standard as the fence: the happy paths pass, the incident is
-refused, and each path is pinned to the anchor and lane the new overlay would
+refused, and each path is pinned to the anchor and kind the new overlay would
 pass.
 """
 
@@ -26,7 +26,7 @@ _spec.loader.exec_module(replay)
 fence = replay.load_fence(None)
 
 ALICE, BRUNO, DANA, SCOTT = "alice@firm.example", "bruno@firm.example", "dana@firm.example", "scott@smd.services"
-JOB = "01M4BXJ2DYY5ARPXSMG869YMCR"
+TASK = "01M4BXJ2DYY5ARPXSMG869YMCR"
 
 YAML = f"""
 scope:
@@ -106,14 +106,14 @@ def test_the_incident_is_refused_naming_the_attorney(seat, held, table) -> None:
     """A chronology's held wake emailed the requester AND an attorney who was
     not on her request (a law-firm seat, 2026-10-07)."""
     conn = _conn()
-    conn.execute("INSERT INTO medchron_jobs VALUES (?,?,?)", (JOB, ALICE, "<jobreq@firm.example>"))
+    conn.execute("INSERT INTO medchron_jobs VALUES (?,?,?)", (TASK, ALICE, "<jobreq@firm.example>"))
     if table == "medchron_tasks":  # a renamed seat: the old name is a view until it goes, and here it is gone
         conn.execute("ALTER TABLE medchron_jobs RENAME TO medchron_tasks")
-    _row(conn, "2026-10-07T21:22:03Z", held, {"job_id": JOB})
+    _row(conn, "2026-10-07T21:22:03Z", held, {"task_id": TASK})
     _row(conn, "2026-10-07T21:22:13Z", "TOOL_CALL_COMPLETED", {"session_id": "20261007_212208_x"})
     _send(conn, "2026-10-07T21:23:15Z", [ALICE, BRUNO], session="20261007_212208_x")
     (v,) = _verdicts(conn, seat, FakeMail())
-    assert v.path == "task_wake:medchron_job" and v.anchor == {"kind": "medchron_job", "job_id": JOB}
+    assert v.path == "task_wake:medchron_task" and v.anchor == {"kind": "medchron_task", "task_id": TASK}
     assert v.decision == "participants" and v.refused == [BRUNO]
 
 

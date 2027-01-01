@@ -1,4 +1,4 @@
-"""`jobs litigate --rehearse <report.json>`: the real job on the real seat,
+"""`tasks litigate --rehearse <report.json>`: the real task on the real seat,
 minus every effect.
 
 What a rehearsal guarantees, each pinned by a test:
@@ -6,10 +6,10 @@ What a rehearsal guarantees, each pinned by a test:
 * **No write to the firm's system.** The seat is wrapped read-only: a
   ``create_folder`` or ``add_file`` raises before any request is made, and the
   walk stops before ``file`` (and ``report``) in any case.
-* **No broker call.** The runner never speaks to the broker; a rehearsal job
+* **No broker call.** The runner never speaks to the broker; a rehearsal task
   dir that has no ``job.json`` gets a synthetic one (scope all, nothing to
-  file to, this month's spend 0), so the lane is not involved at all.
-* **No touch of the lane's state.** The state dir is ``--state-dir`` or, when
+  file to, this month's spend 0), so the kind of work is not involved at all.
+* **No touch of the kind's state.** The state dir is ``--state-dir`` or, when
   none is given, ``<task_dir>/rehearsal-state``; never the volume's. It is
   seeded ONCE from ``<inputs>/baseline/`` (never overwritten), and nothing is
   committed to it: ``report`` does not run.
@@ -64,8 +64,8 @@ class RehearsalError(RuntimeError):
 
 
 class OfflineSeat:
-    """No seat at all (a laptop replay of a copied job dir): every listing,
-    mint and write raises, so a replay reads only what the job dir holds."""
+    """No seat at all (a laptop replay of a copied task dir): every listing,
+    mint and write raises, so a replay reads only what the task dir holds."""
 
     writes_refused = 0
 
@@ -106,7 +106,7 @@ def ensure_task(task_dir: Path, slug: str, staff_ids: list[str]) -> None:
     task_dir.mkdir(parents=True, exist_ok=True)
     doc = {
         "kind": "litigation",
-        "job_id": SYNTHETIC_TASK_ID,
+        "task_id": SYNTHETIC_TASK_ID,
         "trigger": "request",
         "requester": "rehearsal@rehearsal.invalid",
         "message_ref": "rehearsal",
@@ -169,11 +169,11 @@ class RehearsalRun(LitigationRun):
                 return ReadOnlySeat(seat_factory())
             from ..seat import open_seat
 
-            return ReadOnlySeat(open_seat(self.job.slug))
+            return ReadOnlySeat(open_seat(self.task.slug))
 
         super().__init__(task_dir, seat_factory=read_only, **kw)
         if self.state.resolve() == manifest.state_dir().resolve():
-            raise RehearsalError("rehearsal: refused; the state dir is the lane's own (pass --state-dir)")
+            raise RehearsalError("rehearsal: refused; the state dir is the kind's own (pass --state-dir)")
         self.report_path = Path(report_path)
         self.read_limit = read_limit
         self.kept_readings_only = offline or read_limit == 0
@@ -183,7 +183,7 @@ class RehearsalRun(LitigationRun):
         self.page_store.read_only, self.page_store.record_to = (
             True,
             None,
-        )  # a rehearsal writes no page and no job record
+        )  # a rehearsal writes no page and no task record
         self._ocr_lock = threading.Lock()
 
     def _ocr(self, png: bytes) -> str:
@@ -265,7 +265,7 @@ class RehearsalRun(LitigationRun):
         for name in REHEARSAL_STAGES:
             self._stage(name, getattr(self, f"_{name}"))
             if name == "inventory" and not self._matters():
-                raise LitigationHold("scope_empty: no open litigation matters are in this job's scope")
+                raise LitigationHold("scope_empty: no open litigation matters are in this task's scope")
         report = build_report(self)
         c, g, par = report["counts"], report["gates"], report["parity"]
         return Verdict(

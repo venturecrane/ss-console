@@ -1,24 +1,24 @@
 """A HOLD-AND-CHECK of the negotiation watch over the seat's held documents, at no cost, writing nothing.
 
-    python -m document_deliverables.support.seat_job --dry --negotiation --held [<job_id>] --seat-app hermes-<slug>
+    python -m document_deliverables.support.seat_task --dry --negotiation --held [<task_id>] --seat-app hermes-<slug>
         --repo <checkout> --out <dir> [--worker stub|subscription|walled]
-    python -m document_deliverables.support.seat_job --dry --negotiation --files <id,id,...> --seat-app hermes-<slug>
+    python -m document_deliverables.support.seat_task --dry --negotiation --files <id,id,...> --seat-app hermes-<slug>
         --repo <checkout> --out <dir> [--worker stub|subscription|walled]
 
 The bar before the kind is switched on (docs/plans/document-deliverables/remaining-kinds.md, "Negotiation"): the held
 documents, three times, against the two-reader answer key kept in the firm's workspace. Each run here is the
-real slot's own code (the lane's row in sitting_lanes.py, the real kind, the real runner) behind dry_sitting
+real slot's own code (the kind's row in sitting_work_kinds.py, the real kind, the real runner) behind dry_sitting
 ``DrySeat``, and the seat's own writer deciding in its dry run (``enter_by_workspace --dry-run``, which
 writes nothing): every other write is logged as the command it would have sent, never sent.
 
 PAGED, NEVER READ WHOLE. The held set is first read as ids alone (``plan_by_workspace --held --ids-only``:
-each held file's id, its matter and its counters from the lane's state, nothing fetched from Smokeball), and
+each held file's id, its matter and its counters from the kind's state, nothing fetched from Smokeball), and
 each slot then plans only its own documents (``--files``). The held set fetched and read in one call (every
 held document's bytes and text) ran past the workspace's 900 s seat-call timeout three times on the firm's
 seat (2026-12-13), with no way to count the held set from outside: a call's size must be bounded by the
 slot, never by how much the seat happens to hold.
 
-A CAPPED REHEARSAL (``--files``) needs no held set and no job home: exactly the documents named, at most
+A CAPPED REHEARSAL (``--files``) needs no held set and no task home: exactly the documents named, at most
 one slot's worth (``SLOT``), planned and run through the real slot as one slot.
 
 SLOTS BY WHOLE MATTERS. The held set is read in slots of at most as many documents as a slot reads (the seat's own
@@ -33,19 +33,19 @@ What is written to ``<out>``:
 
 - ``outcomes.json``: every slot's dry-run outcome list as the seat printed it, concatenated in slot order;
 - ``slots.json``: each slot's file ids and the ending it reached, so a stopped slot is visible;
-- ``negotiation/<job>.json``: the staged record each slot sent to the writer's dry run.
+- ``negotiation/<task>.json``: the staged record each slot sent to the writer's dry run.
 
-SAVED ANSWERS THROUGH THE SEAT'S OWN CODE, for new instructions or new checks: no model call, no seat, no job,
+SAVED ANSWERS THROUGH THE SEAT'S OWN CODE, for new instructions or new checks: no model call, no seat, no task,
 nothing written anywhere.
 
     python -m document_deliverables.support.negotiation_check <folder> [--keys <keys.json>] [--text]
 
 A case is any folder under ``<folder>`` (or itself) that holds ``inputs/index.json``: what one call shows a reader,
-as the job lays it out (packs/law_ca/negotiation/job.py: ``index.json``, ``about.json`` and the texts the index
+as the task lays it out (packs/law_ca/negotiation/task.py: ``index.json``, ``about.json`` and the texts the index
 names), so one matter, no document in parts. Beside ``inputs``, at any depth, is each reader's answer, a
 ``lists*.json``. A case with more answers than an entry needs readers is checked once for every set of them; an
-answer the job would not take is a line of its own (``unusable``) and is left out. Each case goes through the
-job's own parser
+answer the task would not take is a line of its own (``unusable``) and is left out. Each case goes through the
+task's own parser
 (packs/law_ca/negotiation/reads.py), the seat's record (``enter_record``) and what the seat makes of it
 (``enter_outcomes``), every tab taken as one the Operator keeps. Printed, one JSON line each: every matter's
 rows entered and already there, the questions SMD would get with their reasons and how many emails the firm would
@@ -75,7 +75,7 @@ from pathlib import Path
 from typing import Any
 
 from document_deliverables.runs.ports.worker import Worker
-from document_deliverables.support import sitting_lanes
+from document_deliverables.support import sitting_work_kinds
 
 #: Documents per slot: as many as the seat plans for one (plan_by_workspace).
 SLOT = 20
@@ -85,7 +85,7 @@ SYNTHETIC = "dry-sitting-negotiation"
 def slots_of(documents: list[dict[str, Any]], most: int = SLOT) -> list[list[str]]:
     """The held documents' ids in slots of whole matters (the module's docstring says why), each matter's
     oldest first, matters in the order of their oldest document; a slot is filled up to ``most`` documents and
-    a matter with more is a slot of its own. A held id the lane's state names no matter for (``matter_id``
+    a matter with more is a slot of its own. A held id the kind's state names no matter for (``matter_id``
     "") is put with the others the state names none for."""
     matters: dict[str, list[dict[str, Any]]] = {}
     for doc in sorted(documents, key=lambda d: str(d.get("saved") or "")):  # stable: a tie keeps the given order
@@ -100,11 +100,11 @@ def slots_of(documents: list[dict[str, Any]], most: int = SLOT) -> list[list[str
     return slots
 
 
-def held_slots(dry: Any, job_id: str | None = None) -> list[list[str]]:
+def held_slots(dry: Any, task_id: str | None = None) -> list[list[str]]:
     """The held set's slots from its ids alone (``--held --ids-only``: nothing fetched), by whole matters as
     ``slots_of`` makes them, each at most the seat's own ``max_docs`` (a larger matter excepted). The order
     within a slot is the seat's, oldest first, when the slot plans its files."""
-    held = dry.inner("negotiation_plan", {"job": job_id or SYNTHETIC, "held": True})
+    held = dry.inner("negotiation_plan", {"task": task_id or SYNTHETIC, "held": True})
     if not held.get("ok") or not isinstance(held.get("held"), list):
         raise SystemExit(
             f"the seat's held set could not be read as ids ({held.get('error') or 'no held list'}): "
@@ -130,23 +130,23 @@ def hold_and_check(
     out: Path,
     make_worker: Callable[[], Worker],
     cap_usd: float,
-    job_id: str | None = None,
+    task_id: str | None = None,
     files: list[str] | None = None,
 ) -> dict[str, Any]:
     """The held set (or, with ``files``, exactly those documents) through the real slot behind ``dry`` (a
     DrySeat), a slot at a time, each slot planning only its own documents; ``outcomes.json`` and
     ``slots.json`` written, and the slots returned."""
-    paged = given_slots(files) if files is not None else held_slots(dry, job_id)
-    lane = next(row for row in sitting_lanes.LANE_JOBS if row.lane == "negotiation")
+    paged = given_slots(files) if files is not None else held_slots(dry, task_id)
+    work_kind = next(row for row in sitting_work_kinds.WORK_KIND_TASKS if row.work_kind == "negotiation")
     slots, outcomes = [], []
     for n, ids in enumerate(paged, start=1):
-        job = job_id or f"{SYNTHETIC}-{n}"
+        task = task_id or f"{SYNTHETIC}-{n}"
         dry.negotiation_files, dry.negotiation_outcomes = ids, None
-        env = {"kind": "negotiation", "job_id": job}
+        env = {"kind": "negotiation", "task_id": task}
         home = out / "home" / f"slot-{n}"
-        ending = lane.run(job, home=home, seat=dry, make_worker=make_worker, cap_usd=cap_usd, envelope=env)
+        ending = work_kind.run(task, home=home, seat=dry, make_worker=make_worker, cap_usd=cap_usd, envelope=env)
         outcomes.extend(dry.negotiation_outcomes or [])
-        slots.append({"slot": n, "job": job, "files": ids, "ending": ending})
+        slots.append({"slot": n, "task": task, "files": ids, "ending": ending})
     (out / "outcomes.json").write_text(json.dumps(outcomes, indent=1), encoding="utf-8")
     (out / "slots.json").write_text(json.dumps(slots, indent=1), encoding="utf-8")
     return {"slots": slots, "outcomes": len(outcomes), "documents": sum(len(s["files"]) for s in slots)}
@@ -206,7 +206,7 @@ def _tabs(shown: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 
 def _answers(case: Path, index: list[dict[str, Any]]) -> tuple[list[tuple[str, Any]], list[dict[str, Any]]]:
-    """(each answer saved in the case, by its path there, as the job takes it; a line for each it would not take)."""
+    """(each answer saved in the case, by its path there, as the task takes it; a line for each it would not take)."""
     from packs.law_ca.negotiation import reads
 
     good, bad = [], []

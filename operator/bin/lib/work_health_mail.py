@@ -221,7 +221,7 @@ def render(
         for it in seat_old:
             seen = state[state_key(it.key)].first
             # A new line names the id in its To do; an earlier one has none, and closing it needs the id.
-            ref = f"; job {it.job}" if it.job and it.job not in it.what else ""
+            ref = f"; job {it.task}" if it.task and it.task not in it.what else ""
             lines.append(f"  {it.what} (open {span(now - seen)}{ref})")
         lines.append("")
     lines += _footer(seats, gaps, now, resolved, footnoted)
@@ -256,7 +256,7 @@ def render_all_clear(
     footnoted: Optional[dict[str, int]] = None,
 ) -> tuple[str, str]:
     lines = [
-        "Nothing needs attention: no request waiting on a reply, no stuck, held or failed job, "
+        "Nothing needs attention: no request waiting on a reply, no stuck, held or failed task, "
         "no missed or silent scheduled run, no failing connection, no new error.",
         "",
         *_footer(seats, gaps, now, None, footnoted or {}),

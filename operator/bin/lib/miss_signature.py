@@ -5,11 +5,11 @@ delivered and corrected, none clean. Each miss was found by a person reading a
 day of ledger rows, and causes called fixed came back. The loop that catches
 that by code is ``operator/bin/miss-collect.py``; this module is its unit.
 
-THE CAUSE IS THE SIGNATURE: (lane, kind, event, stage, code, sub). There is no
+THE CAUSE IS THE SIGNATURE: (kind of work, kind, event, stage, code, sub). There is no
 mapping from a signature to a hand-named cause, and no model anywhere. Where
 one code covers several different causes (``audit_unrepaired`` covers four
 repair-guard refusals and three hold rules; ``stopped_by_smd`` covers every
-reason a person stops a job), the stopping site emits a SUB-CODE from the
+reason a person stops a task), the stopping site emits a SUB-CODE from the
 closed registry in ``operator/contracts/miss-signatures.yaml``. A sub the
 registry does not hold for that code is dropped (the signature then reads
 ``x`` there), never kept: the registry is the whole vocabulary.
@@ -22,11 +22,11 @@ A FIX names its signature: the commit carries the line ``Miss-fixed: <slug>``
 finds the newest such commit on main (:func:`fix_commit`). Nobody types a
 ``fixed_in``.
 
-ON THE SEAT. A release id is ``img:<commit>`` and, when a jobs bundle is
+ON THE SEAT. A release id is ``img:<commit>`` and, when a tasks bundle is
 mounted, ``+jobs:<yyyymmddHHMM>-<commit[:8]>`` (``scripts/ci-publish-bundle.sh``
 line 49 builds the version from the bundle's own commit, so it resolves). A
 fix is on the seat when it is an ancestor of the image commit, or when every
-path it changed is a jobs bundle path (``.github/operator-bundle-paths.txt``)
+path it changed is a tasks bundle path (``.github/operator-bundle-paths.txt``)
 and it is an ancestor of the bundle commit. ``unknown`` is never read as
 "older" or "newer": :func:`contains` answers None.
 """
@@ -41,11 +41,13 @@ from typing import Any, Callable, Optional
 
 import yaml
 
+from bin.lib.seat_names import kept_code
+
 REGISTRY = Path(__file__).resolve().parents[2] / "contracts" / "miss-signatures.yaml"
 BUNDLE_PATHS = Path(__file__).resolve().parents[3] / ".github" / "operator-bundle-paths.txt"
 UNKNOWN_RELEASE = "unknown"
 EMPTY = "x"
-SIG_FIELDS = ("lane", "kind", "event", "stage", "code", "sub")
+SIG_FIELDS = ("work_kind", "kind", "event", "stage", "code", "sub")
 #: What a request's ending can be, besides delivered clean.
 EVENTS = frozenset({"stop", "held", "refused", "helped", "added_dropped", "corrected", "unrecorded"})
 FIX_TRAILER = "Miss-fixed:"
@@ -53,12 +55,12 @@ FIX_TRAILER = "Miss-fixed:"
 NEW_SUB = "new"
 #: The code of a reason that opens with no code (``run_record.code_of``).
 UNCODED = "uncoded"
-#: The ``codes`` key whose codes any lane may end with (the shared daemon,
-#: limits, proof watch and verdict plumbing every lane runs on).
+#: The ``codes`` key whose codes any kind of work may end with (the shared daemon,
+#: limits, proof watch and verdict plumbing every kind of work runs on).
 ANY_WORK_KIND = "any"
 
 TOKEN = {
-    "lane": re.compile(r"\A[a-z][a-z0-9_]{0,31}\Z"),
+    "work_kind": re.compile(r"\A[a-z][a-z0-9_]{0,31}\Z"),
     "kind": re.compile(r"\A[a-z][a-z0-9_.]{0,63}\Z"),
     "stage": re.compile(r"\A[a-z0-9][a-z0-9_-]{0,47}\Z"),
     "code": re.compile(r"\A[a-z][a-z0-9_.-]{0,47}\Z"),
@@ -74,13 +76,13 @@ Ancestor = Callable[[str, str], Optional[bool]]
 
 @dataclass
 class Miss:
-    lane: str
+    work_kind: str
     kind: str
     event: str
     stage: str = ""
     code: str = ""
     sub: str = ""
-    job: str = ""
+    task: str = ""
     request: str = ""
     release: str = UNKNOWN_RELEASE
     at: str = ""
@@ -92,8 +94,9 @@ class Miss:
 
     @property
     def slug(self) -> str:
-        """The signature as one token: the cause's id, its file name, its fix trailer."""
-        return "--".join(self.fields)
+        """The signature as one token: the cause's id, its file name, its fix trailer. Reports and commits already say
+        it, so its code is in the word they say (:func:`kept_code`)."""
+        return "--".join(kept_code(said) if name == "code" else said for name, said in zip(SIG_FIELDS, self.fields))
 
 
 def clean(field_name: str, value: Any) -> str:
@@ -124,8 +127,8 @@ class Registry:
         v = clean("sub", value)
         return v if v and v in self.sub_codes.get(code, frozenset()) else ""
 
-    def known(self, lane: str, code: str, sub: str = "") -> bool:
-        """A KNOWN cause: its code is listed for its lane or is a sub-coded code,
+    def known(self, work_kind: str, code: str, sub: str = "") -> bool:
+        """A KNOWN cause: its code is listed for its kind of work or is a sub-coded code,
         and the classifier did not call it new. Anything else is a NEW CAUSE.
         ``uncoded`` is never known: a reason with no leading code is a plain
         sentence no site has named, which is exactly a new cause (review r30 M3)."""
@@ -133,7 +136,7 @@ class Registry:
             return False
         return (
             code in self.sub_codes
-            or code in self.codes.get(lane, frozenset())
+            or code in self.codes.get(work_kind, frozenset())
             or code in self.codes.get(ANY_WORK_KIND, frozenset())
         )
 
@@ -142,9 +145,9 @@ class Registry:
         return code in self.sub_codes and not sub
 
     def replay_for(self, miss: Miss) -> Optional[dict[str, Any]]:
-        """The registered replay covering the miss's lane, kind and stage, or None."""
+        """The registered replay covering the miss's kind of work, kind and stage, or None."""
         for r in self.replays:
-            if r.get("lane") != miss.lane or r.get("kind") not in ("*", miss.kind):
+            if r.get("work_kind") != miss.work_kind or r.get("kind") not in ("*", miss.kind):
                 continue
             stages = r.get("stages") or []
             if "*" in stages or (miss.stage and miss.stage in stages):
@@ -168,19 +171,23 @@ def load(path: Path = REGISTRY) -> Registry:
             raise RegistryError(f"sub_codes.{code}: {bad[0]!r} is not a sub token")
         subs[str(code)] = frozenset(values)
     codes: dict[str, frozenset[str]] = {}
-    for lane, values in (doc.get("codes") or {}).items():
-        if not TOKEN["lane"].match(str(lane)) or not isinstance(values, list):
-            raise RegistryError(f"codes.{lane}: needs a list of codes")
+    for work_kind, values in (doc.get("codes") or {}).items():
+        if not TOKEN["work_kind"].match(str(work_kind)) or not isinstance(values, list):
+            raise RegistryError(f"codes.{work_kind}: needs a list of codes")
         bad = [v for v in values if not (isinstance(v, str) and TOKEN["code"].match(v))]
         if bad:
-            raise RegistryError(f"codes.{lane}: {bad[0]!r} is not a code token")
-        codes[str(lane)] = frozenset(values)
+            raise RegistryError(f"codes.{work_kind}: {bad[0]!r} is not a code token")
+        codes[str(work_kind)] = frozenset(values)
     means = {str(c): {str(k): str(v) for k, v in ((e or {}).get("means") or {}).items() if k in subs[str(c)]}
              for c, e in (doc.get("sub_codes") or {}).items()}  # fmt: skip
     words, words_none = _words(doc.get("sub_codes") or {}, subs)
     replays = []
     for r in doc.get("replays") or []:
-        if not (isinstance(r, dict) and TOKEN["lane"].match(str(r.get("lane"))) and isinstance(r.get("module"), str)):
+        if not (
+            isinstance(r, dict)
+            and TOKEN["work_kind"].match(str(r.get("work_kind")))
+            and isinstance(r.get("module"), str)
+        ):
             raise RegistryError(f"replays: malformed entry {str(r)[:60]}")
         replays.append(r)
     return Registry(subs, replays, codes, {c: m for c, m in means.items() if m}, words, words_none)
@@ -213,7 +220,7 @@ def _regex(code: Any, pattern: Any) -> re.Pattern[str]:
 
 
 def release_parts(release: str) -> tuple[Optional[str], Optional[str]]:
-    """(image commit, jobs bundle commit prefix), each None when absent."""
+    """(image commit, tasks bundle commit prefix), each None when absent."""
     rel = release or ""
     img = _IMG.match(rel)
     tasks = _TASKS.search(rel)
@@ -229,7 +236,7 @@ def _bundle_globs(path: Path = BUNDLE_PATHS) -> list[str]:
 
 
 def in_bundle(paths: list[str], globs: list[str]) -> bool:
-    """Every path is a jobs bundle path (``dir/**`` or an exact file)."""
+    """Every path is a tasks bundle path (``dir/**`` or an exact file)."""
 
     def one(p: str) -> bool:
         return any(p.startswith(g[:-2]) if g.endswith("/**") else p == g for g in globs)

@@ -264,7 +264,7 @@ def test_row_tools_save_writes_the_mark_the_pictures_look_for(home: Path, monkey
     assert vp.LEAD_HEAD.match((home / "pages" / "fid-s" / "2.txt").read_text())
 
 
-def test_every_render_waits_for_the_jobs_runners_one_render_lock(home: Path) -> None:
+def test_every_render_waits_for_the_tasks_runners_one_render_lock(home: Path) -> None:
     import threading
 
     from tasks.stages.page_images import RENDER_LOCK  # pyright: ignore[reportMissingImports] - the task runner

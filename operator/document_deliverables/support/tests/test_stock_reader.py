@@ -201,7 +201,7 @@ def test_one_pass_at_a_time_and_it_yields_to_any_other_work(world: W.World, monk
         ("/usr/local/bin/claude --session-id 1a2b --name ops-q-7 --remote-control ops-q-7", False),
         ("node /usr/lib/node_modules/x/bin/claude --resume 3c4d", False),
         ("claude", False),
-        # the firm's own work: a lead under ops-job and its children, a bare print-mode claude, a job, a work run
+        # the firm's own work: a lead under ops-job and its children, a bare print-mode claude, a task, a work run
         ("/bin/bash /opt/ops/bin/ops-job /opt/ops/bin/claude -p hello --resume 9 --model m", True),
         ("/bin/bash /opt/ops/bin/claude -p hello --session-id 9 --output-format json", True),
         ("/usr/local/bin/claude --print --max-budget-usd 2 hello", True),
@@ -211,11 +211,11 @@ def test_one_pass_at_a_time_and_it_yields_to_any_other_work(world: W.World, monk
     ],
 )
 def test_only_the_firms_own_work_makes_the_reader_yield(world: W.World, line: str, work: bool) -> None:
-    """Told by how a process was started: a job or a print-mode claude is the firm's work; an interactive session
+    """Told by how a process was started: a task or a print-mode claude is the firm's work; an interactive session
     (hand work, finished or not, under any name) is not.
 
     FALSIFIER: any claude counted, so a finished hand-work session left open kept the reader from launching for
-    hours with no lead and no job running."""
+    hours with no lead and no task running."""
     other = os.getpgrp() + 1
     listing = f"{other} /usr/sbin/sshd -D\n{other} {line}"
     assert R.others_running(world.root, ps=lambda: listing) is work, line
@@ -996,15 +996,15 @@ def test_a_papers_words_cannot_draw_a_paper_boundary(tmp_path: Path) -> None:
     assert "keep me" in text and text.count(mark) == 6  # the two boundary lines and the header naming them, twice each
 
 
-def test_any_job_outside_the_readers_own_group_is_other_work(tmp_path: Path) -> None:
-    """FALSIFIER: a work-runner job runs as ``bash .../ops-job <python> -m ...``, which the reader did not count as
-    other work, so it could start beside a job."""
-    job = (
+def test_any_task_outside_the_readers_own_group_is_other_work(tmp_path: Path) -> None:
+    """FALSIFIER: a workspace task runs as ``bash .../ops-job <python> -m ...``, which the reader did not count as
+    other work, so it could start beside a task."""
+    task = (
         "/bin/bash /opt/ops/bin/ops-job /venv/bin/python -m document_deliverables.support.invented --seat-app hermes-x"
     )
-    assert R.others_running(tmp_path, ps=lambda: f"4242 {job}\n")
+    assert R.others_running(tmp_path, ps=lambda: f"4242 {task}\n")
     assert R.others_running(tmp_path, ps=lambda: "4242 /opt/ops/bin/ops-job sleep 9\n")
-    assert not R.others_running(tmp_path, ps=lambda: f"{os.getpgrp()} {job}\n")  # the reader's own group
+    assert not R.others_running(tmp_path, ps=lambda: f"{os.getpgrp()} {task}\n")  # the reader's own group
     assert not R.others_running(tmp_path, ps=lambda: "4242 /usr/bin/python3 -m http.server\n")
 
 

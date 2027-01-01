@@ -1,11 +1,11 @@
 """The list of what would move, and the yes it waits for (2026-12-28).
 
-A staff reassignment's first run writes nothing. It ends held ``awaiting_go`` with its list on the job's row
+A staff reassignment's first run writes nothing. It ends held ``awaiting_go`` with its list on the task's row
 (``plan_json``). When its email goes out (``task_note_send``), the broker opens one pending act that carries that list by
 id (``act_staff_move``) and writes the email from the same list: every case number that moves, each case left alone with
 the request's own words, the tasks, and the events, those on another case or on none named as such. A yes queues a second
-job from the act (``litigation_moves``). A no, no answer in time, or a newer list for the same outgoing person ends the
-act and closes the job, and nothing moves.
+task from the act (``litigation_moves``). A no, no answer in time, or a newer list for the same outgoing person ends the
+act and closes the task, and nothing moves.
 
 THE LIST IS NEVER CUT SHORT. One too long to show whole in an email is not asked about: the email says so, and no act is
 opened. The two other ways a first run can stop (a colleague, or a case to keep to, that is not exactly one) are told
@@ -31,9 +31,9 @@ TOLD = frozenset({hold_class.AWAITING_GO, hold_class.CASE_UNRESOLVED, hold_class
 #: The longest list sent. A mail reader clips a message of about 100 KB, and a clipped list is not the whole list.
 MAX_LIST_BYTES = 80_000
 AUDIT_TYPE = "LITIGATION_TASK_FAILED"
-#: Why a list stopped waiting: the word on the audit row, and the sentence on the job's.
+#: Why a list stopped waiting: the word on the audit row, and the sentence on the task's.
 ENDED = {
-    "approved": "an administrator said yes; the move is its own job",
+    "approved": "an administrator said yes; the move is its own task",
     "declined": "an administrator said no; nothing was moved",
     "no_answer": "nobody answered in time; nothing was moved",
     "replaced": "a newer list for the same person replaced it; nothing was moved from this one",
@@ -47,7 +47,7 @@ def hold_of(row: dict[str, Any]) -> str:
 
 def asks(kind: str, row: dict[str, Any] | None) -> bool:
     """A held reassignment whose requester is written to. One that came with no list to show is an ordinary stop."""
-    if kind != "litigation_job" or not row or row.get("state") != "held" or row.get("report") != "reassign":
+    if kind != "litigation_task" or not row or row.get("state") != "held" or row.get("report") != "reassign":
         return False
     hold = hold_of(row)
     return hold in TOLD and (hold == hold_class.STAFF_UNRESOLVED or bool(row.get("plan_json")))
@@ -243,18 +243,18 @@ def is_open(act: dict[str, Any] | None) -> bool:
 
 
 def answers(broker: BrokerContext, row: dict[str, Any]) -> dict[str, Any] | None:
-    """The job a yes to this list queued."""
+    """The task a yes to this list queued."""
     verbs = broker.litigation
     return next(iter(verbs._db.reassignments("answering", row.get("ask_id"))), None) if verbs is not None else None
 
 
 def under_way(act: dict[str, Any] | None) -> bool:
-    """A yes was taken and no job answers it yet: neither over, nor open to another answer."""
+    """A yes was taken and no task answers it yet: neither over, nor open to another answer."""
     return bool(act and act.get("act_state") == "running")
 
 
 def end(broker: BrokerContext, row: dict[str, Any], why: str, by: str = "") -> None:
-    """Stop asking: the act is over if it was still open, and the held job is closed. Nothing is moved, unless a job
+    """Stop asking: the act is over if it was still open, and the held task is closed. Nothing is moved, unless a task
     already answers the act: then the list ends as approved, whatever else was said."""
     verbs, store = broker.litigation, broker.establishment
     if verbs is None:
@@ -269,7 +269,7 @@ def end(broker: BrokerContext, row: dict[str, Any], why: str, by: str = "") -> N
         return
     ref = verbs._audit(
         AUDIT_TYPE,
-        {"job_id": row["id"], "state": "failed", "prev_state": "held", "trigger": row["trigger"], "reason": "closed",
+        {"task_id": row["id"], "state": "failed", "prev_state": "held", "trigger": row["trigger"], "reason": "closed",
          "closed_by": "answer", "why": why},
     )  # fmt: skip
     verbs._db.close(row["id"], ENDED[why], str(ref))
@@ -281,7 +281,7 @@ def waiting(broker: BrokerContext) -> list[dict[str, Any]]:
 
 
 def settle(broker: BrokerContext) -> None:
-    """Close every list whose question is over: a no, no answer in time, or a yes whose job is queued."""
+    """Close every list whose question is over: a no, no answer in time, or a yes whose task is queued."""
     for row in waiting(broker):
         act = _act(broker, row["ask_id"])
         if not (is_open(act) or under_way(act)) or answers(broker, row):
@@ -301,7 +301,7 @@ def ready(broker: BrokerContext, row: dict[str, Any], request_email: str) -> dic
         {
             "payload": payload_of(spec, plan),
             "instructed_by": row["requester"],
-            "source_ref": f"litigation job {row['id']}",
+            "source_ref": f"litigation task {row['id']}",
             "origin": {"kind": "graph_message", "graph_message_id": request_email},
         }
     )
@@ -311,7 +311,7 @@ def ready(broker: BrokerContext, row: dict[str, Any], request_email: str) -> dic
 
 def sent(broker: BrokerContext, row: dict[str, Any], went: bool) -> None:
     """After the send. A list that went is the only one open: the one it changes, and any other for the same outgoing
-    person, end. A list nobody was shown leaves no question open, and a reply that asks nothing closes its job."""
+    person, end. A list nobody was shown leaves no question open, and a reply that asks nothing closes its task."""
     verbs = broker.litigation
     if went and not row.get("ask_id"):
         end(broker, row, "told")
@@ -330,11 +330,11 @@ def sent(broker: BrokerContext, row: dict[str, Any], went: bool) -> None:
 
 
 def answered(db_path: str, act_id: str) -> bool:
-    """A job was queued on this act's yes."""
+    """A task was queued on this act's yes."""
     conn = sqlite3.connect(db_path)
     try:
         return conn.execute("SELECT 1 FROM litigation_tasks WHERE answers_ask=?", (act_id,)).fetchone() is not None
-    except sqlite3.OperationalError:  # no lane on this seat, so no table and no job
+    except sqlite3.OperationalError:  # no kind of work on this seat, so no table and no task
         return False
     finally:
         conn.close()

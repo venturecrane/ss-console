@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Cross-version job folders: the merge-base's job host and this tree's carry
-each other's jobs across a restart, both directions.
+"""Cross-version task folders: the merge-base's task host and this tree's carry
+each other's tasks across a restart, both directions.
 
-WHY. A release restarts the jobs daemon between two ticks of any job, so the
-new host resumes job folders the old host wrote, and a roll back hands the new
+WHY. A release restarts the tasks daemon between two ticks of any task, so the
+new host resumes task folders the old host wrote, and a roll back hands the new
 host's folders to the old one. The host matrix goldens hold each version to
 the same behaviour within one process; this runs
 ``runners/tasks/tests/test_host_cross_version.py`` with the merge-base tree as
@@ -53,24 +53,21 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=(__doc__ or "").split("\n\n")[0])
     ap.add_argument("--base", required=True, help="the merge-base commit (the old version)")
     ap.add_argument("--python", help="a venv python with the runner's dependencies (default: build one with uv)")
-    ap.add_argument("--lanes", default="", help="only these lanes, comma-separated (default: the test's own list)")
+    ap.add_argument(
+        "--work-kinds", "--lanes", default="", help="only these lanes, comma-separated (default: the test's own list)"
+    )
     ap.add_argument("--workers", default="4", help="pytest-xdist workers")
     a = ap.parse_args(argv)
     gi = _integrity()
     with tempfile.TemporaryDirectory(prefix="hosts-xv-") as tmp:
-        released = gi.extract(a.base, Path(tmp) / "released")  # untouched: its own names for what it stores
-        old = gi.extract(a.base, Path(tmp) / "base")
-        gi.move_package(old)  # a base from before the package was renamed, under the names the test calls
-        gi.rename_words(old)
-        gi.settle_text(old)
+        released = gi.extract(a.base, Path(tmp) / "released")  # untouched: its own names, and its own test kit
         py = Path(a.python) if a.python else gi.runner_venv(OPERATOR, Path(tmp) / "venv")
         run_env = {
             **gi.code_path(OPERATOR),
-            "TASKS_CROSS_VERSION_OLD": str(old),
             "TASKS_CROSS_VERSION_AS_RELEASED": str(released),
         }
-        if a.lanes:
-            run_env["TASKS_CROSS_VERSION_KINDS"] = a.lanes
+        if a.work_kinds:
+            run_env["TASKS_CROSS_VERSION_KINDS"] = a.work_kinds
         cmd = [str(py), "-m", "pytest", "-c", "runners/tasks/pyproject.toml", *TESTS, "-q", "-p", "no:cacheprovider",
                "-n", a.workers]  # fmt: skip
         print("+", " ".join(cmd), f"(old version: {a.base})", flush=True)

@@ -1,4 +1,4 @@
-"""The words a DELIVERED job's reply says, rendered by code from the job's own
+"""The words a DELIVERED task's reply says, rendered by code from the task's own
 ledger row (and, for the chronology, the broker's allowance read), so the model
 relays them and never composes them (mechanism 4, ADR 0104).
 
@@ -98,10 +98,10 @@ SENTENCES: dict[str, dict[str, str]] = {
 _FIELD_NAMES = Formatter()
 
 
-def fill(table: dict[str, dict[str, str]], lane: str, key: str, **values: Any) -> str | None:
+def fill(table: dict[str, dict[str, str]], work_kind: str, key: str, **values: Any) -> str | None:
     """The sentence with every field filled, or None when any field is absent.
     A sentence is never rendered with a gap."""
-    text = table[lane][key]
+    text = table[work_kind][key]
     names = [f for _, f, _, _ in _FIELD_NAMES.parse(text) if f]
     if any(values.get(n) is None or str(values.get(n)).strip() == "" for n in names):
         return None
@@ -165,13 +165,13 @@ def compose(*paragraphs: str) -> str:
     return "\n\n".join(p for p in paragraphs if p)
 
 
-#: How a planned drafting job's reply lines begin (records_contract.order ``reply_lines``, checked on the seat
+#: How a planned drafting task's reply lines begin (records_contract.order ``reply_lines``, checked on the seat
 #: by tasks/drafting/deliver_by_smd.py before they are recorded): any other line is never said.
 COVERAGE_STARTS = ("This covers: ", "Not covered: ")
 
 
 def coverage(delivery: dict[str, Any]) -> str:
-    """Who a planned job's sets cover, and who not and why, in the planner's fixed words; "" for any other job."""
+    """Who a planned task's sets cover, and who not and why, in the planner's fixed words; "" for any other task."""
     found = delivery.get("coverage")
     said = [x for x in found if isinstance(x, str) and x.startswith(COVERAGE_STARTS)] if isinstance(found, list) else []
     return lines(*said)
@@ -211,7 +211,7 @@ REPORT_CALLED = {"deadlines": "deadlines report", "discovery12": "discovery brea
 
 def not_made(task: dict[str, Any]) -> str:
     """The reply's line for a task a program makes from its checked envelope, when it was not made."""
-    called = REPORT_CALLED.get(task["envelope"].get("report")) or work_kinds.KIND_EMAIL_LABEL[task["lane"]]
+    called = REPORT_CALLED.get(task["envelope"].get("report")) or work_kinds.KIND_EMAIL_LABEL[task["work_kind"]]
     return f"Not made: the {called}."
 
 
@@ -289,7 +289,7 @@ def _reassign(row: dict[str, Any]) -> str:
 
 
 def litigation(row: dict[str, Any]) -> str:
-    """A delivered litigation report's reply. The folder is the one the job
+    """A delivered litigation report's reply. The folder is the one the task
     was submitted to file into (``folder_name`` on the row since 2026-11-04);
     a row from before then omits it."""
     folder = str(row.get("folder_name") or "").strip() or None

@@ -38,9 +38,9 @@ REASONS = ["document_too_long", "gate_refused"]
 
 
 def _switch(at: Path) -> dict[str, object]:
-    """The hand-over switch as its readers take it, from either name of each key."""
+    """The handed request switch as its readers take it, from either name of each key."""
     said = yaml.safe_load(at.read_text(encoding="utf-8"))
-    return {new: both_names.switch(said, known) for new, known in both_names.SWITCHES.items()}
+    return {name: both_names.switch(said, name) for name in both_names.SWITCHES}
 
 
 class Seat:
@@ -113,13 +113,14 @@ echo "KINDS=$SMD_AUTHORED_KINDS"
         )
 
 
-REPLY = f"drafting_job:{TASK}:1:delivered"
+REPLY = f"drafting_task:{TASK}:1:delivered"
+REPLY_WAS = f"drafting_job:{TASK}:1:delivered"
 
 
 def _reply(seat: Seat, key: str) -> None:
     """The reply that tells the requester, sent once: claimed under the task, and entered in the Record."""
     assert bound_replies.claim(str(seat.db), key, "graph-1", REF, "s")
-    said = json.dumps({"reply_binding": key, "job_id": TASK, "lane": "drafting"})
+    said = json.dumps({"reply_binding": key, "task_id": TASK, "work_kind": "drafting"})
     LedgerWriter(str(seat.db)).append({"action_type": "CONFIRM_SEND_DISPATCHED", "actor": "t", "metadata": said})
 
 
@@ -147,8 +148,8 @@ def seat(tmp_path: Path) -> Seat:
     conn.close()
     _reply(s, REPLY)
     with sqlite3.connect(s.db) as conn:  # in the spelling of the release before, which nothing after rewrites
-        conn.execute("UPDATE bound_replies SET binding_key = ?", (REPLY,))
-        conn.execute("UPDATE audit_log SET metadata = ?", (json.dumps({"reply_binding": REPLY, "job_id": TASK}),))
+        conn.execute("UPDATE bound_replies SET binding_key = ?", (REPLY_WAS,))
+        conn.execute("UPDATE audit_log SET metadata = ?", (json.dumps({"reply_binding": REPLY_WAS, "job_id": TASK}),))
     conn.close()
     return s
 
@@ -159,7 +160,7 @@ def test_there_and_back_and_there_again(seat: Seat) -> None:
     before, shapes = seat.reads(0), []
     assert before["opened"] == ["the letter"]
     assert before["switch"] == {"handed_reasons": REASONS, "handed_options": ["exhibits"]}
-    assert before["record"] == [{"reply_binding": REPLY, "job_id": TASK}]
+    assert before["record"] == [{"reply_binding": REPLY, "task_id": TASK}]
     assert (before["replied"], before["again"]) == (True, False)
     for release in (THIS, BEFORE, THIS, BEFORE):
         log, side = seat.boot(release), release[1]
@@ -176,10 +177,10 @@ def test_what_this_release_wrote_is_read_by_the_one_before(seat: Seat) -> None:
     """The unseen half: a task and a reply that start after the move, then the seat is put back."""
     seat.boot(THIS)
     at = seat.folder(1)
-    env = both_names.read_json(at / "envelope.json") | {"prior_job_id": TASK}
+    env = both_names.read_json(at / "envelope.json") | {"prior_task_id": TASK}
     (at / "envelope.json").write_text(json.dumps(both_names.stored(env)))
     (at / "matter.json").write_text(
-        json.dumps(both_names.stored({"job_id": TASK, "files": [str(at / "data/raw/letter.txt")]}))
+        json.dumps(both_names.stored({"task_id": TASK, "files": [str(at / "data/raw/letter.txt")]}))
     )
     second = REPLY.replace(":1:", ":2:")
     _reply(seat, second)
@@ -191,7 +192,7 @@ def test_what_this_release_wrote_is_read_by_the_one_before(seat: Seat) -> None:
     conn.close()
     assert "job_id" not in (at / "envelope.json").read_text() + (at / "matter.json").read_text()
     now = seat.reads(1)
-    assert now["record"][1] == {"reply_binding": second, "job_id": TASK, "lane": "drafting"}  # type: ignore[index]
+    assert now["record"][1] == {"reply_binding": second, "task_id": TASK, "work_kind": "drafting"}  # type: ignore[index]
     seat.boot(BEFORE)
     assert seat.reads(0) == now
     seat.boot(THIS)

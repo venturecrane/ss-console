@@ -608,7 +608,7 @@ def list_matters(
         Offset=offset,
     )
     _attach_captions_to_list(client, resp)
-    # ss#2167 — the reply lane's membership binding. Measured 2026-08-10
+    # ss#2167 — the reply route's membership binding. Measured 2026-08-10
     # (vfy_01KZQ200CB8XE84E1M38PQ5WGB): get_matter does NOT fire on reply turns
     # (4/77 replies vs a 3/77 control), so party data from the single-matter read
     # never reaches 74% of sends. The router DOES resolve a sender by contact, and
@@ -1424,7 +1424,7 @@ def render_docx_template(
 ) -> Any:
     """Render a document TEMPLATE (markdown skeleton) to a real Word .docx and
     file it on a matter. This is the only path that produces a .docx: the
-    drafting lane otherwise delivers markdown, and a firm whose document library
+    drafting task otherwise delivers markdown, and a firm whose document library
     is Word cannot use markdown as a template.
 
     Supply ``skeleton_markdown`` as the skeleton's TEXT. You never encode
@@ -1632,7 +1632,7 @@ def render_docx_draft(
     marker you cannot source and do not delete one to make the draft look
     finished: an unresolved marker in front of the attorney is the point of the
     draft, and a letter that looks complete when it is not is the failure this
-    whole lane exists to prevent.
+    drafting tool exists to prevent.
 
     ``file_name`` gains a ``.docx`` suffix if it lacks one. ``folder_id`` is
     optional (matter root if omitted).
@@ -1796,7 +1796,9 @@ def get_memos_on_matter(matter_id: str, limit: int = 500, offset: int = 0) -> An
 
 @server.tool()
 def create_memo(matter_id: str, text: str) -> Any:
-    """Write a file note on a matter; classified INTERNAL_WRITE. The result
+    """Write a file note on a matter: something that happened, a fact a person
+    gave to record, or a routine's own note. A paper a person asked to have is a
+    document, never written here, even when they call it a memo. INTERNAL_WRITE. The result
     carries ``confirmed``: true when read back by id and matching, false on a
     proven mismatch, "unknown" when it could not be read back (do NOT write it
     again then; report the id as unconfirmed).

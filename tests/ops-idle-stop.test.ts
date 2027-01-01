@@ -231,7 +231,7 @@ describe('ops-idle-stop', () => {
     ],
   ])('%s is still busy', (_what, line, said) => {
     const r = run({ ps: [...REAL_IDLE_PS, line], lastBusyAgoSec: 70 * MIN })
-    expect(r.out).toContain(`busy: job running: ${said}`)
+    expect(r.out).toContain(`busy: task running: ${said}`)
     expect(r.stopRequested).toBe(false)
   })
 
@@ -241,11 +241,11 @@ describe('ops-idle-stop', () => {
       ps: [...IDLE_PS, '99 12 sha256sum sha256sum -c manifest'],
       lastBusyAgoSec: 70 * MIN,
     })
-    expect(r.out).toContain('busy: job running: 99 sha256sum')
+    expect(r.out).toContain('busy: task running: 99 sha256sum')
     expect(r.stopRequested).toBe(false)
   })
 
-  // 2026-12-16 to 12-23: the monitor's 5-minute tick starts in the same second as this script, was called a task
+  // 2026-12-16 to 12-23: the Supervisor's 5-minute tick starts in the same second as this script, was called a task
   // every time, and the Machine never stopped.
   const TICK_PS = [
     ...REAL_IDLE_PS,
@@ -264,9 +264,9 @@ describe('ops-idle-stop', () => {
     expect(r.stopRequested).toBe(true)
   })
 
-  it('a monitor still running after a minute is work: a lead, or an install', () => {
+  it('a Supervisor still running after a minute is work: a lead, or an install', () => {
     const r = run({ ...quiet, ps: TICK_PS, ages: { ...YOUNG, 51: 300 } })
-    expect(r.out).toContain('busy: job running: 51 ops-supervisor')
+    expect(r.out).toContain('busy: task running: 51 ops-supervisor')
     expect(r.stopRequested).toBe(false)
   })
 
@@ -293,7 +293,7 @@ describe('ops-idle-stop', () => {
         `51 1 ${script.slice(0, 15)} /bin/bash /opt/ops/bin/${script} ROW 1`,
       ]
       const said = run({ ...quiet, image: 'crontab', ps: at(name), ages: { 51: 1 } })
-      expect(said.out).toContain(`busy: job running: 51 ${name.slice(0, 15)}`)
+      expect(said.out).toContain(`busy: task running: 51 ${name.slice(0, 15)}`)
       expect(said.stopRequested).toBe(false)
       const tick = run({
         ...quiet,
@@ -306,15 +306,15 @@ describe('ops-idle-stop', () => {
   )
 
   it('with no crontab to read, or a schedule switched off, nothing is a tick: the Machine stays up', () => {
-    expect(run({ ...quiet, crontab: null, ps: TICK_PS, ages: YOUNG }).out).toContain('job running')
+    expect(run({ ...quiet, crontab: null, ps: TICK_PS, ages: YOUNG }).out).toContain('task running')
     const r = run({ ...quiet, off: 'ops-supervisor', ps: TICK_PS, ages: YOUNG })
-    expect(r.out).toContain('busy: job running: 51 ops-supervisor')
+    expect(r.out).toContain('busy: task running: 51 ops-supervisor')
   })
 
   // MUTATION: tell a tick by a script's path among the words alone, not by the process's own name too.
   it('a program that is handed a tick as a file is work, not the tick', () => {
     const ps = [...REAL_IDLE_PS, '51 1 vim vim /opt/ops/bin/ops-supervisor']
-    expect(run({ ...quiet, ps, ages: { 51: 1 } }).out).toContain('busy: job running: 51 vim')
+    expect(run({ ...quiet, ps, ages: { 51: 1 } }).out).toContain('busy: task running: 51 vim')
   })
 
   it('a program a schedule only happens to run is no tick of ours', () => {
@@ -325,7 +325,7 @@ describe('ops-idle-stop', () => {
 
   it('work beside a young tick is still busy', () => {
     const r = run({ ...quiet, ps: [...TICK_PS, '60 1 loop.sh /bin/bash loop.sh'], ages: YOUNG })
-    expect(r.out).toContain('busy: job running: 60 loop.sh')
+    expect(r.out).toContain('busy: task running: 60 loop.sh')
     expect(r.stopRequested).toBe(false)
   })
 
@@ -338,7 +338,7 @@ describe('ops-idle-stop', () => {
     }
   )
 
-  it('a request a person holds does not: the monitor does nothing for it', () => {
+  it('a request a person holds does not: the Supervisor does nothing for it', () => {
     const r = run({
       ...quiet,
       inbox: ['task-monitor-20270101T000000-1-ROWA.md', 'task-20270101T000000-1.md'],
@@ -381,7 +381,7 @@ describe('ops-idle-stop', () => {
       ps: [...IDLE_PS, '99 12 sha256sum sha256sum -c manifest'],
       lastBusyAgoSec: 70 * MIN,
     })
-    expect(busy.out).toContain('busy: job running: 99 sha256sum')
+    expect(busy.out).toContain('busy: task running: 99 sha256sum')
     const idle = run({ tmux: 'noserver', lastBusyAgoSec: 70 * MIN })
     expect(idle.out).toContain('idle 70m; requesting stop')
     expect(idle.stopRequested).toBe(true)
@@ -409,7 +409,7 @@ describe('ops-idle-stop', () => {
       ],
       lastBusyAgoSec: 70 * MIN,
     })
-    expect(r.out).toContain('busy: job running: 40 ops-library-kee')
+    expect(r.out).toContain('busy: task running: 40 ops-library-kee')
     expect(r.stopRequested).toBe(false)
   })
 

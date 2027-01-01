@@ -1,4 +1,4 @@
-"""What a medical chronology's runner job is given: the kind's inputs, from the seat as it reads now.
+"""What a medical chronology's runner task is given: the kind's inputs, from the seat as it reads now.
 
 ``matter``, ``ask`` (the request's own words from the seat's request index, else what the envelope says was
 asked), ``client_name`` and ``client_birth_date`` (the envelope's client, its date as YYYY-MM-DD),
@@ -6,7 +6,7 @@ asked), ``client_name`` and ``client_birth_date`` (the envelope's client, its da
 or also-known-as name; an empty list when it holds none), ``co_clients`` on a joint matter (the matter's
 other clients, each with their birth date and other names: their pages are theirs, not another patient's), ``pages_left`` (the cycle's pages left as the seat
 counts them, 0 or below once the cycle is past it), ``allowance_approved_pages`` (the overage pages SMD
-approved for this job, when any), ``treatment_gap_days`` (the seat's own threshold for a treatment gap, when
+approved for this task, when any), ``treatment_gap_days`` (the seat's own threshold for a treatment gap, when
 set), ``provider_aliases`` and ``provider_suffix`` (the firm's provider alias table and status suffix, when
 set: the exhibits group a provider's names by them), ``incident_date`` (the envelope's incident date, YYYY-MM-DD, when it has one) and ``revise`` (an update).
 """
@@ -17,7 +17,7 @@ import re
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
-    from document_deliverables.support.seat_chron_job import Sitting
+    from document_deliverables.support.seat_chron_task import Sitting
 
 
 def iso_date(dob: str) -> str:
@@ -95,7 +95,7 @@ def _key(name: object) -> str:
 
 
 def co_clients(s: Sitting, unit: dict[str, Any]) -> list[dict[str, Any]]:
-    """The matter's OTHER clients for this client's job, each ``{name, birth_date, other_names}``.
+    """The matter's OTHER clients for this client's task, each ``{name, birth_date, other_names}``.
 
     The envelope's other clients always (their birth dates as the envelope gives them, or the contact's);
     and the matter's other client contacts, read through the client record, only when this client's own

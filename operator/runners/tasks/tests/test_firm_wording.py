@@ -1,14 +1,14 @@
-"""A firm's confirmed wording rules reach what a job sends the model (tasks/firm_wording.py).
+"""A firm's confirmed wording rules reach what a task sends the model (tasks/firm_wording.py).
 
 The proofs, each able to fail:
 
-* with a stored rule for kind A, the compose instructions for a job of kind A
+* with a stored rule for kind A, the compose instructions for a task of kind A
   differ from the no-rule instructions by exactly that rule's block, and kind B's
   are byte-identical to no-rule; the same for the attorney;
-* with the seat switch off, every lane's instructions for every kind are byte
+* with the seat switch off, every kind's instructions for every kind are byte
   identical to the instructions the code built before rules were read (the
   reference builders below are that code, copied from the parent commit);
-* an untrustworthy store holds the job before anything is paid, switched on only.
+* an untrustworthy store holds the task before anything is paid, switched on only.
 
 Names are made up.
 """
@@ -64,7 +64,7 @@ def _store(spec_dir: Path, rules: list[dict[str, Any]]) -> None:
 # ---- the drafters, and the code they ran before this ----------------------------------------
 
 
-def _job(tmp_path: Path, name: str, kind: str, attorney: str | None) -> Path:
+def _task(tmp_path: Path, name: str, kind: str, attorney: str | None) -> Path:
     data = tmp_path / name
     data.mkdir()
     firm_wording.freeze(data, kind, attorney)
@@ -74,7 +74,7 @@ def _job(tmp_path: Path, name: str, kind: str, attorney: str | None) -> Path:
 EVERY_RULE = [_rule("a1a1a1a1", list(wording_rules_store.KINDS)), _rule("b2b2b2b2", ["memo"], ATTORNEY)]
 
 
-# ---- off: today's bytes, every lane and kind ------------------------------------------------
+# ---- off: today's bytes, every kind and document kind ------------------------------------------------
 
 
 def test_off_an_untrustworthy_store_is_not_even_read(tmp_path, monkeypatch, _spec_store):
@@ -89,13 +89,13 @@ def test_off_an_untrustworthy_store_is_not_even_read(tmp_path, monkeypatch, _spe
 
 def test_on_a_reader_scoped_rule_reaches_only_a_document_for_that_reader(tmp_path, monkeypatch, _spec_store):
     """A caller that passes no reader still selects none (a scoped rule never
-    leaks into a document that cannot say it is in scope); the lanes now pass
+    leaks into a document that cannot say it is in scope); the kinds of work now pass
     the registry's reader (piece 7), and the brief's mediator gets the rule."""
     scoped = {**_rule("aaaa0004", ["mediation_brief"]), "reader": "mediator"}
     _store(_spec_store, [scoped, _rule("aaaa0005", ["mediation_brief"])])
     _switch(tmp_path, monkeypatch, on=True)
     assert wording_rules_store.read(_spec_store).rules[0]["reader"] == "mediator"
-    data = _job(tmp_path, "job", "mediation_brief", None)
+    data = _task(tmp_path, "job", "mediation_brief", None)
     block = firm_wording.block_for(data)
     assert "aaaa0005" in block and "aaaa0004" not in block
     read = tmp_path / "for-the-mediator"
@@ -108,27 +108,27 @@ def test_on_a_reader_scoped_rule_reaches_only_a_document_for_that_reader(tmp_pat
 def test_on_the_selection_is_frozen_for_a_resumed_task(tmp_path, monkeypatch, _spec_store):
     _store(_spec_store, [_rule("a7a7a7a7", ["memo"])])
     _switch(tmp_path, monkeypatch, on=True)
-    data = _job(tmp_path, "job", "memo", None)
+    data = _task(tmp_path, "job", "memo", None)
     _store(_spec_store, [_rule("b8b8b8b8", ["memo"])])
     assert [r["rule_id"] for r in firm_wording.freeze(data, "memo", None)] == ["a7a7a7a7"]
     assert "a7a7a7a7" in firm_wording.block_for(data)
 
 
 def test_on_a_rule_retired_from_the_store_leaves_a_running_task_as_it_froze(tmp_path, monkeypatch, _spec_store):
-    """SMD's ``rule_retire_by_smd`` takes a duplicate out of the store while a job
-    runs: the running job keeps the rules it froze, the next job reads the store."""
+    """SMD's ``rule_retire_by_smd`` takes a duplicate out of the store while a task
+    runs: the running task keeps the rules it froze, the next task reads the store."""
     survivor, duplicate = _rule("c1c1c1c1", ["discovery_response"]), _rule("d2d2d2d2", ["discovery_response"])
     _store(_spec_store, [survivor, duplicate])
     _switch(tmp_path, monkeypatch, on=True)
-    running = _job(tmp_path, "running", "discovery_response", None)
+    running = _task(tmp_path, "running", "discovery_response", None)
     _store(_spec_store, [survivor])  # what the store holds after the retire
     assert [r["rule_id"] for r in firm_wording.frozen(running)] == ["c1c1c1c1", "d2d2d2d2"]
     assert [r["rule_id"] for r in firm_wording.freeze(running, "discovery_response", None)] == ["c1c1c1c1", "d2d2d2d2"]
-    nxt = _job(tmp_path, "next", "discovery_response", None)
+    nxt = _task(tmp_path, "next", "discovery_response", None)
     assert [r["rule_id"] for r in firm_wording.frozen(nxt)] == ["c1c1c1c1"]
 
 
-# ---- an untrustworthy store holds the job, switched on ----------------------------------------
+# ---- an untrustworthy store holds the task, switched on ----------------------------------------
 @pytest.mark.parametrize("tear", ["manifest", "digest", "schema"])
 def test_on_an_untrustworthy_store_raises_before_anything_is_paid(tmp_path, monkeypatch, _spec_store, tear):
     _store(_spec_store, [_rule("a9a9a9a9", ["memo"])])
@@ -150,7 +150,7 @@ def test_the_daemon_pages_an_untrustworthy_store_only_when_switched_on(tmp_path,
     from tasks.proof import watch
 
     seen: list[tuple[str, str]] = []
-    monkeypatch.setattr(watch, "alert", lambda d, job_id, code, detail="", **_k: seen.append((code, job_id)))
+    monkeypatch.setattr(watch, "alert", lambda d, task_id, code, detail="", **_k: seen.append((code, task_id)))
     _store(_spec_store, [_rule("aaaa0003", ["memo"])])
     (_spec_store / "manifest.json").write_text("{", "utf-8")
     _switch(tmp_path, monkeypatch, on=False)
@@ -162,12 +162,12 @@ def test_the_daemon_pages_an_untrustworthy_store_only_when_switched_on(tmp_path,
 
 # ---- read once more before the drafting step (Captain, 2026-12-08) ----------------------------
 def test_on_a_rule_recorded_after_the_freeze_binds_the_task_before_it_drafts(tmp_path, monkeypatch, _spec_store):
-    """FALSIFIER: a rule stated in the request's own email, recorded seconds after the job froze, reached
+    """FALSIFIER: a rule stated in the request's own email, recorded seconds after the task froze, reached
     that request only as plain text."""
     first = _rule("a1a1a1a1", ["discovery_set"])
     _store(_spec_store, [first])
     _switch(tmp_path, monkeypatch, on=True)
-    data = _job(tmp_path, "job", "discovery_set", ATTORNEY)
+    data = _task(tmp_path, "job", "discovery_set", ATTORNEY)
     stated = _rule("b2b2b2b2", ["discovery_set"], words="Never duplicate the form interrogatories.")
     other = _rule("c3c3c3c3", ["memo"])
     scoped = {**_rule("d4d4d4d4", ["discovery_set"]), "set_types": ["special_interrogatories"]}
@@ -183,7 +183,7 @@ def test_on_a_rule_recorded_after_the_freeze_binds_the_task_before_it_drafts(tmp
 def test_on_a_task_already_composing_keeps_its_rules(tmp_path, monkeypatch, _spec_store):
     _store(_spec_store, [_rule("a1a1a1a1", ["memo"])])
     _switch(tmp_path, monkeypatch, on=True)
-    data = _job(tmp_path, "job", "memo", None)
+    data = _task(tmp_path, "job", "memo", None)
     _store(_spec_store, [_rule("a1a1a1a1", ["memo"]), _rule("b2b2b2b2", ["memo"])])
     assert firm_wording.refresh(data, {"u1:compose": {"status": "done"}}) == []
     assert [r["rule_id"] for r in firm_wording.frozen(data)] == ["a1a1a1a1"]
@@ -192,5 +192,5 @@ def test_on_a_task_already_composing_keeps_its_rules(tmp_path, monkeypatch, _spe
 def test_off_nothing_is_read_again(tmp_path, monkeypatch, _spec_store):
     _store(_spec_store, [_rule("a1a1a1a1", ["memo"])])
     _switch(tmp_path, monkeypatch, on=False)
-    data = _job(tmp_path, "job", "memo", None)
+    data = _task(tmp_path, "job", "memo", None)
     assert firm_wording.refresh(data, {}) == [] and not (data / firm_wording.FILE).exists()

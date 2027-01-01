@@ -1,4 +1,4 @@
-"""The drafting job's broker verbs (drafting_verbs.py): each submit check in
+"""The drafting task's broker verbs (drafting_verbs.py): each submit check in
 order, the peer gates, the runner's record, the cents, and the resume marker.
 Each test fails if the line it defends is removed."""
 
@@ -120,10 +120,10 @@ def test_an_admin_request_is_queued_in_the_runners_shape_and_audited(seat) -> No
     broker, db, _, queue = seat
     out = submit(broker)
     assert out["accepted"] is True and out["document_class"] == "mediation_brief"
-    task = json.loads((queue / f"{out['job_id']}.json").read_text())
+    task = json.loads((queue / f"{out['task_id']}.json").read_text())
     assert task == {
         "kind": "drafting",
-        "task_id": out["job_id"],
+        "task_id": out["task_id"],
         "matter_id": MATTER,
         "matter_number": "900201",
         "document_class": "mediation_brief",
@@ -143,7 +143,7 @@ def test_an_admin_request_is_queued_in_the_runners_shape_and_audited(seat) -> No
 
 def test_a_seat_without_the_skill_queues_nothing(seat) -> None:
     """FALSIFIER: drop the listed-and-enabled check and a seat that never
-    switched the lane on queues paid work."""
+    switched the kind of work on queues paid work."""
     broker, _db, yaml_path, queue = seat
     yaml_path.write_text(NO_SKILL_YAML)
     out = submit(broker)
@@ -201,11 +201,11 @@ def test_a_second_draft_of_the_same_class_on_a_matter_refuses(seat) -> None:
     broker, *_ = seat
     first = submit(broker)
     out = submit(broker, request_ref="<another@mail.firm.example>")
-    assert out["accepted"] is False and out["job_id"] == first["job_id"]
+    assert out["accepted"] is False and out["task_id"] == first["task_id"]
     assert "already underway" in out["reason"]
     again = submit(broker)  # the same email, the same class
     assert again["accepted"] is False and "request email" in again["reason"]
-    # A different class on the same matter, even from the same email, is its own job.
+    # A different class on the same matter, even from the same email, is its own task.
     assert submit(broker, document_class="memo")["accepted"] is True
     assert submit(broker, matter={"id": OTHER_MATTER, "number": "900202"})["accepted"] is True
 
@@ -215,7 +215,7 @@ def test_a_spent_allowance_refuses(seat) -> None:
     broker, _db, yaml_path, _q = seat
     yaml_path.write_text(_yaml(allowance=1))
     first = submit(broker)
-    call(broker, "drafting_task_record", uid=0, job_id=first["job_id"], state="running", fields={"cents": 500})
+    call(broker, "drafting_task_record", uid=0, task_id=first["task_id"], state="running", fields={"cents": 500})
     out = submit(broker, matter={"id": OTHER_MATTER, "number": "900202"})
     assert out["accepted"] is False and "spent" in out["reason"]
 
@@ -257,7 +257,7 @@ def test_an_unconfigured_broker_refuses(seat) -> None:
 def test_the_runner_verbs_are_root_only(seat, action) -> None:
     broker, *_ = seat
     with pytest.raises(PermissionError):
-        call(broker, action, job_id="x", state="running", fields={}, reason="r")
+        call(broker, action, task_id="x", state="running", fields={}, reason="r")
 
 
 def test_submit_is_not_reachable_from_an_agent_uid_child(seat) -> None:
@@ -268,9 +268,9 @@ def test_submit_is_not_reachable_from_an_agent_uid_child(seat) -> None:
 
 def test_the_agent_sees_the_projection_and_root_the_row(seat) -> None:
     broker, *_ = seat
-    task = submit(broker)["job_id"]
-    agent = call(broker, "drafting_task_status", pid=9999, job_id=task)["job"]
-    root = call(broker, "drafting_task_status", pid=9999, uid=0, job_id=task)["job"]
+    task = submit(broker)["task_id"]
+    agent = call(broker, "drafting_task_status", pid=9999, task_id=task)["job"]
+    root = call(broker, "drafting_task_status", pid=9999, uid=0, task_id=task)["job"]
     assert "request_ref" not in agent and agent["document_class"] == "mediation_brief"
     assert root["request_ref"] == "<CA1x2y3z@mail.firm.example>"
     listed = call(broker, "drafting_task_status")["jobs"]
@@ -282,13 +282,13 @@ def test_the_agent_sees_the_projection_and_root_the_row(seat) -> None:
 
 def test_record_moves_the_row_and_the_projection_carries_the_report(seat) -> None:
     broker, db, *_ = seat
-    task = submit(broker)["job_id"]
-    call(broker, "drafting_task_record", uid=0, job_id=task, state="running", fields={})
+    task = submit(broker)["task_id"]
+    call(broker, "drafting_task_record", uid=0, task_id=task, state="running", fields={})
     out = call(
         broker,
         "drafting_task_record",
         uid=0,
-        job_id=task,
+        task_id=task,
         state="delivered",
         fields={
             "cents": 712,
@@ -299,7 +299,7 @@ def test_record_moves_the_row_and_the_projection_carries_the_report(seat) -> Non
             },
             # The runner sends this one top-level; it lands in the same report.
             "caption_discrepancies": [{"field": "case_number"}],
-            # The record fields the job corrected from the court's paper.
+            # The record fields the task corrected from the court's paper.
             "caption_corrections": [{"field": "plaintiff", "from": "A", "to": "B", "source_document": "C"}],
         },
     )
@@ -316,67 +316,69 @@ def test_record_moves_the_row_and_the_projection_carries_the_report(seat) -> Non
     assert meta["caption_discrepancies_count"] == 1
     assert meta["caption_corrections_count"] == 1 and "caption_corrections" not in meta
     # A later same-state note never erases the stored report.
-    note = call(broker, "drafting_task_record", uid=0, job_id=task, state="delivered", fields={"reason": "n"})
+    note = call(broker, "drafting_task_record", uid=0, task_id=task, state="delivered", fields={"reason": "n"})
     assert note["job"]["caption_discrepancies"] == [{"field": "case_number"}]
     with pytest.raises(ValueError):
-        call(broker, "drafting_task_record", uid=0, job_id=task, state="running", fields={})
+        call(broker, "drafting_task_record", uid=0, task_id=task, state="running", fields={})
 
 
 def test_allowance_reports_cents_classes_and_excludes_the_asking_task(seat) -> None:
     broker, _db, yaml_path, _q = seat
-    a = submit(broker)["job_id"]
-    b = submit(broker, matter={"id": OTHER_MATTER, "number": "900202"})["job_id"]
-    call(broker, "drafting_task_record", uid=0, job_id=a, state="running", fields={"cents": 300})
-    call(broker, "drafting_task_record", uid=0, job_id=b, state="running", fields={"cents": 450})
+    a = submit(broker)["task_id"]
+    b = submit(broker, matter={"id": OTHER_MATTER, "number": "900202"})["task_id"]
+    call(broker, "drafting_task_record", uid=0, task_id=a, state="running", fields={"cents": 300})
+    call(broker, "drafting_task_record", uid=0, task_id=b, state="running", fields={"cents": 450})
     full = call(broker, "drafting_allowance", uid=0)
     assert full["cents_used"] == 750 and full["used"] == 2 and full["remaining"] == 23
     assert full["unit"] == "drafts" and "mediation_brief" in full["enabled_classes"]
-    assert call(broker, "drafting_allowance", uid=0, exclude_job_id=b)["cents_used"] == 300
+    assert call(broker, "drafting_allowance", uid=0, exclude_task_id=b)["cents_used"] == 300
     yaml_path.write_text(_yaml(allowance=2))
-    assert call(broker, "drafting_allowance", uid=0, exclude_job_id=b)["remaining"] == 1
+    assert call(broker, "drafting_allowance", uid=0, exclude_task_id=b)["remaining"] == 1
 
 
 def test_resume_writes_the_marker_for_a_failed_task_only(seat) -> None:
     """Failed is our machinery and resumable; held is the file's or the
     request's, final, and never resumes."""
     broker, db, _y, queue = seat
-    task = submit(broker)["job_id"]
+    task = submit(broker)["task_id"]
     with pytest.raises(ValueError):
-        call(broker, "drafting_task_resume", uid=0, job_id=task, reason="fixed")
-    call(broker, "drafting_task_record", uid=0, job_id=task, state="failed", fields={"reason": "render"})
+        call(broker, "drafting_task_resume", uid=0, task_id=task, reason="fixed")
+    call(broker, "drafting_task_record", uid=0, task_id=task, state="failed", fields={"reason": "render"})
     with pytest.raises(ValueError):
-        call(broker, "drafting_task_resume", uid=0, job_id=task, reason="")
+        call(broker, "drafting_task_resume", uid=0, task_id=task, reason="")
     with pytest.raises(ValueError, match="requires by"):  # a resume is SMD's step, never nobody's
-        call(broker, "drafting_task_resume", uid=0, job_id=task, reason="renderer fixed")
-    assert call(broker, "drafting_task_resume", uid=0, job_id=task, reason="renderer fixed", by="pat")["queued"] is True
+        call(broker, "drafting_task_resume", uid=0, task_id=task, reason="renderer fixed")
+    assert (
+        call(broker, "drafting_task_resume", uid=0, task_id=task, reason="renderer fixed", by="pat")["queued"] is True
+    )
     marker = json.loads((queue / f".resume-{task}.json").read_text())
     assert marker == {"task_id": task, "reason": "renderer fixed", "by": "pat"}
     assert audit_types(db)[-1] == "DRAFTING_TASK_RESUME_REQUESTED"
-    held = submit(broker, document_class="memo")["job_id"]
-    call(broker, "drafting_task_record", uid=0, job_id=held, state="held", fields={"reason": "no pleadings"})
+    held = submit(broker, document_class="memo")["task_id"]
+    call(broker, "drafting_task_record", uid=0, task_id=held, state="held", fields={"reason": "no pleadings"})
     with pytest.raises(ValueError, match="not failed"):
-        call(broker, "drafting_task_resume", uid=0, job_id=held, reason="try again")
+        call(broker, "drafting_task_resume", uid=0, task_id=held, reason="try again")
 
 
 def test_a_new_request_after_a_held_task_is_accepted(seat) -> None:
     broker, *_ = seat
-    task = submit(broker)["job_id"]
-    call(broker, "drafting_task_record", uid=0, job_id=task, state="held", fields={"reason": "premise"})
+    task = submit(broker)["task_id"]
+    call(broker, "drafting_task_record", uid=0, task_id=task, state="held", fields={"reason": "premise"})
     out = submit(broker, request_ref="<followup@mail.firm.example>")
-    assert out["accepted"] is True and out["job_id"] != task
+    assert out["accepted"] is True and out["task_id"] != task
 
 
 def test_a_same_state_note_writes_no_audit_row(seat) -> None:
     broker, db, *_ = seat
-    task = submit(broker)["job_id"]
-    call(broker, "drafting_task_record", uid=0, job_id=task, state="running", fields={})
+    task = submit(broker)["task_id"]
+    call(broker, "drafting_task_record", uid=0, task_id=task, state="running", fields={})
     before = audit_types(db)
-    out = call(broker, "drafting_task_record", uid=0, job_id=task, state="running", fields={"reason": "wake lost"})
+    out = call(broker, "drafting_task_record", uid=0, task_id=task, state="running", fields={"reason": "wake lost"})
     assert out["job"]["reason"] == "wake lost" and audit_types(db) == before
 
 
 def test_the_demand_work_kind_is_untouched_by_a_drafting_submit(seat) -> None:
-    """The two lanes share the db file, never a table."""
+    """The two kinds of work share the db file, never a table."""
     broker, db, *_ = seat
     submit(broker)
     conn = sqlite3.connect(db)
@@ -420,10 +422,10 @@ def test_every_runner_reason_code_is_recorded_verbatim(seat, code) -> None:
     """The broker validates no reason code: the runner's `<code>: <sentence>`
     is stored and audited as written (the skill relays the sentence only)."""
     broker, db, *_ = seat
-    task = submit(broker)["job_id"]
+    task = submit(broker)["task_id"]
     reason = f"{code}: the sentence the reply relays"
     state = "held" if code in ("request_incomplete", "destination_mismatch") else "failed"
-    out = call(broker, "drafting_task_record", uid=0, job_id=task, state=state, fields={"reason": reason})
+    out = call(broker, "drafting_task_record", uid=0, task_id=task, state=state, fields={"reason": reason})
     assert out["job"]["reason"] == reason
     conn = sqlite3.connect(db)
     meta = json.loads(conn.execute("SELECT metadata FROM audit_log ORDER BY rowid DESC LIMIT 1").fetchone()[0])
@@ -446,7 +448,7 @@ def test_attachments_ride_into_the_runners_task_file(seat) -> None:
     a = _att(b"PK synthetic docx bytes")
     out = submit(broker, document_class="discovery_set", attachments=[a])
     assert out["accepted"] is True, out
-    task = json.loads((queue / f"{out['job_id']}.json").read_text())
+    task = json.loads((queue / f"{out['task_id']}.json").read_text())
     assert task["attachments"] == [a]
 
 
@@ -468,7 +470,7 @@ def test_malformed_attachments_refuse_the_submit(seat, bad, why) -> None:
 def test_a_request_without_attachments_queues_no_attachments_key(seat) -> None:
     broker, _db, _, queue = seat
     out = submit(broker)
-    assert "attachments" not in json.loads((queue / f"{out['job_id']}.json").read_text())
+    assert "attachments" not in json.loads((queue / f"{out['task_id']}.json").read_text())
 
 
 def test_every_refusal_carries_its_closed_code(seat) -> None:
@@ -486,7 +488,7 @@ def test_every_refusal_carries_its_closed_code(seat) -> None:
     assert submit(broker, request_ref="<another@mail.firm.example>")["code"] == "underway"
     again = submit(broker)
     assert again["code"] == drafting_verbs.REFUSAL_DUPLICATE_CODE and again["queued_matter_number"] == "900201"
-    # What the queued job is and where it stands, so the overlay's sentence is
+    # What the queued task is and where it stands, so the overlay's sentence is
     # true for it (review 2026-11-19); never its id in the reply.
     assert (again["queued_mode"], again["queued_state"]) == ("draft", "submitted")
     # The same email naming a second matter is the same key, and says which matter is queued.

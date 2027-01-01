@@ -63,12 +63,12 @@
   },
   "demand_task_record | root | empty": {
     "error": "ValueError",
-    "message": "demand_task_record requires job_id, a known state, and a fields object",
+    "message": "demand_task_record requires task_id, a known state, and a fields object",
     "ok": false
   },
   "demand_task_record | root | known job": {
     "error": "ValueError",
-    "message": "demand_task_record requires job_id, a known state, and a fields object",
+    "message": "demand_task_record requires task_id, a known state, and a fields object",
     "ok": false
   },
   "demand_task_rerun | gateway | empty": {
@@ -83,33 +83,13 @@
   },
   "demand_task_rerun | root | empty": {
     "error": "ValueError",
-    "message": "no such job ",
+    "message": "no such task ",
     "ok": false
   },
   "demand_task_rerun | root | known job": {
     "accepted": false,
     "ok": true,
-    "reason": "job 01KTJ0BX000000000000000001 is submitted; only a finished job is re-run"
-  },
-  "demand_task_resume | gateway | empty": {
-    "error": "PermissionError",
-    "message": "demand_task_resume is not permitted for this caller",
-    "ok": false
-  },
-  "demand_task_resume | gateway | known job": {
-    "error": "PermissionError",
-    "message": "demand_task_resume is not permitted for this caller",
-    "ok": false
-  },
-  "demand_task_resume | root | empty": {
-    "error": "ValueError",
-    "message": "demand_task_resume requires job_id",
-    "ok": false
-  },
-  "demand_task_resume | root | known job": {
-    "error": "ValueError",
-    "message": "demand_task_resume requires a reason: what was fixed, and why the done stages still hold",
-    "ok": false
+    "reason": "task 01KTJ0BX000000000000000001 is submitted; only a finished task is re-run"
   },
   "demand_task_status | gateway | empty": {
     "jobs": [

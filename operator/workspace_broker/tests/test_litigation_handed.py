@@ -16,8 +16,8 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from workspace_broker import (
-    handover,
-    handover_return,
+    handed,
+    handed_return,
     task_intake,
     task_measures,
     litigation_handed,
@@ -58,13 +58,13 @@ def _yaml(extra: str = "", **over: str) -> str:
 
 @pytest.fixture
 def handing(seat, monkeypatch):
-    """The seat with every report switched on and requests handed; ``on(False)`` turns the hand-over off."""
+    """The seat with every report switched on and requests handed; ``on(False)`` turns the handed request off."""
     broker, db, yaml_path, queue, firm = seat
     broker.audit_db_path = db
     yaml_path.write_text(_yaml())
     broker.litigation._now = lambda: datetime.now(timezone.utc)  # the ledgers date by the real clock
     state = {"on": True}
-    monkeypatch.setattr(handover, "switched_on", lambda: frozenset({handover.REQUEST}) if state["on"] else frozenset())
+    monkeypatch.setattr(handed, "switched_on", lambda: frozenset({handed.REQUEST}) if state["on"] else frozenset())
     return broker, db, yaml_path, queue, firm, lambda on: state.update(on=on)
 
 
@@ -95,7 +95,7 @@ def _handed(broker, db: str, n: int = 1, **over) -> str:
 
 
 def _record(broker, owed: str, state: str = "running", **fields) -> dict:
-    return lv.call(broker, "litigation_task_record", pid=1, uid=0, job_id=owed, state=state, fields=fields)
+    return lv.call(broker, "litigation_task_record", pid=1, uid=0, task_id=owed, state=state, fields=fields)
 
 
 def _lists(db: str, owed: str) -> list[dict]:
@@ -222,7 +222,7 @@ def test_the_month_counts_a_build_that_stopped_and_a_cost_told_late(handing) -> 
     _record(broker, _list(db, owed), stage="build")
     _record(broker, _list(db, owed), cents=900)
     assert _month(broker) == 900
-    assert handover.end_could_not(db, lambda _row: "row", owed, sorted(handover.COULD_NOT)[0]) is True
+    assert handed.end_could_not(db, lambda _row: "row", owed, sorted(handed.COULD_NOT)[0]) is True
     (task,) = _rows(db, "litigation_tasks")
     assert (task["id"], task["state"], task["cents"]) == (_list(db, owed), "failed", 900)
     _record(broker, _list(db, owed), "failed", cents=1300)
@@ -233,13 +233,13 @@ def test_an_end_whose_page_did_not_land_leaves_the_build_running(handing) -> Non
     broker, db, *_ = handing
     owed = _handed(broker, db)
     _record(broker, _list(db, owed), stage="build")
-    assert handover.end_could_not(db, lambda _row: None, owed, sorted(handover.COULD_NOT)[0]) is False
+    assert handed.end_could_not(db, lambda _row: None, owed, sorted(handed.COULD_NOT)[0]) is False
     (task,) = _rows(db, "litigation_tasks")
     assert task["state"] == "running" and task["reply_key"] is None
 
 
-def _used(broker, job: str = "") -> int:
-    return broker.litigation.list_allowance(job)["used"]
+def _used(broker, task: str = "") -> int:
+    return broker.litigation.list_allowance(task)["used"]
 
 
 def test_a_list_holds_its_place_in_the_allowance_from_its_first_build_to_its_end(handing) -> None:
@@ -254,10 +254,10 @@ def test_a_list_holds_its_place_in_the_allowance_from_its_first_build_to_its_end
     assert (_used(broker, two), _used(broker, one)) == (0, 1)
     _record(broker, two, stage="built")
     assert _used(broker, one) == 1  # built and not yet delivered
-    handover_return.deliver(db, None, second, "new_document", FILED, [], message="Attached is the list.")
+    handed_return.deliver(db, None, second, "new_document", FILED, [], message="Attached is the list.")
     assert _used(broker, one) == 1
     _record(broker, one, stage="running_0")
-    handover.end_could_not(db, lambda _row: "row", first, sorted(handover.COULD_NOT)[0])
+    handed.end_could_not(db, lambda _row: "row", first, sorted(handed.COULD_NOT)[0])
     assert _used(broker) == 1
 
 
@@ -268,7 +268,7 @@ def test_a_build_that_stopped_leaves_the_last_place_to_another_list(handing) -> 
     for n in range(4):
         owed = _handed(broker, db, n)
         _record(broker, _list(db, owed), stage="built")
-        handover_return.deliver(db, None, owed, "new_document", FILED, [], message="Attached is the list.")
+        handed_return.deliver(db, None, owed, "new_document", FILED, [], message="Attached is the list.")
     a, b = _list(db, _handed(broker, db, 8)), _list(db, _handed(broker, db, 9))
     _record(broker, a, stage="running_2")
     _record(broker, a, stage=litigation_handed.STOPPED)
@@ -295,8 +295,8 @@ def test_the_reply_carries_the_runs_counts_once(handing, report, counted, line) 
     owed = _handed(broker, db, **_of(report))
     _record(broker, _list(db, owed), stage="built", cents=5, **counted)
     said = "The list you asked for is saved."
-    assert handover_return.deliver(db, None, owed, "new_document", FILED, [], message=said)["delivered"] is True
-    again = handover_return.deliver(db, None, owed, "new_document", FILED, [], message=said)
+    assert handed_return.deliver(db, None, owed, "new_document", FILED, [], message=said)["delivered"] is True
+    again = handed_return.deliver(db, None, owed, "new_document", FILED, [], message=said)
     assert again["code"] == "already_delivered"
     assert _reply(db, owed) == f"{said}\n\n{line}"
     (task,) = _rows(db, "litigation_tasks")
@@ -312,7 +312,7 @@ def test_an_answer_says_no_counts_and_ends_the_build_failed(handing) -> None:
     broker, db, *_ = handing
     owed = _handed(broker, db)
     _record(broker, _list(db, owed), stage="built", matters_total=12)
-    handover_return.deliver(db, None, owed, "answer", [], [], message="No open case matches those names.")
+    handed_return.deliver(db, None, owed, "answer", [], [], message="No open case matches those names.")
     assert _reply(db, owed) == "No open case matches those names."
     assert _rows(db, "litigation_tasks")[0]["state"] == "failed"
 
@@ -320,9 +320,9 @@ def test_an_answer_says_no_counts_and_ends_the_build_failed(handing) -> None:
 def test_only_an_open_handed_request_opens_a_ledger_row(handing) -> None:
     broker, db, *_ = handing
     owed = _handed(broker, db)
-    handover_return.deliver(db, None, owed, "answer", [], [], message="Answered without a build.")
+    handed_return.deliver(db, None, owed, "answer", [], [], message="Answered without a build.")
     for task in (owed, "01M5TEST000000000000000000"):
-        with pytest.raises(ValueError, match="no such job"):
+        with pytest.raises(ValueError, match="no such task"):
             broker.litigation._db.record(task, "running", {"stage": "build"})
     assert _rows(db, "litigation_tasks") == []
 
@@ -340,7 +340,7 @@ CLIENT = "0a1b2c3d-1111-4222-8333-444455556666"
 
 
 def _memo(broker, n: int = 1) -> dict | None:
-    """A drafting submit of the same email, its lane's checks passed."""
+    """A drafting submit of the same email, its kind's checks passed."""
     env = {"request_ref": _ref(n), "requested_by": lv.ADMIN, "request_text": "And a memo, please.",
            "matter": {"id": CLIENT, "number": "2026-7"}, "document_class": "memo"}  # fmt: skip
     return task_intake.hand(broker, "drafting_task_submit", {"envelope": env})
@@ -371,14 +371,14 @@ def test_an_email_that_asks_for_two_lists_keeps_both_each_with_its_own_cost_and_
     assert _handed(broker, db, **_of("deadlines")) == owed
     _handed(broker, db)  # and the first ask once more
     assert _reports(db, owed) == ["status", "deadlines"] and len(_rows(db)) == 1 and lv.queued(queue) == []
-    row = handover_return.read_row(db, owed)
+    row = handed_return.read_row(db, owed)
     assert row["matter_id"] == lv.LIBRARY == _lists(db, owed)[0]["envelope"]["file_to_matter_id"]
     one, two = (b["id"] for b in _lists(db, owed))
     assert len({owed, one, two}) == 3
     _record(broker, one, stage="built", cents=300, matters_total=12)
     _record(broker, two, stage="built", cents=5, counts={"dates_ahead": 4})
     assert _month(broker) == 305
-    handover_return.deliver(db, None, owed, "new_document", FILED, [], message="Both are saved.")
+    handed_return.deliver(db, None, owed, "new_document", FILED, [], message="Both are saved.")
     said = _reply(db, owed)
     assert said.index("Matters covered: 12.") < said.index("A case can hold filed papers")
     assert [(j["id"], j["state"]) for j in _rows(db, "litigation_tasks")] == [(one, "delivered"), (two, "delivered")]
@@ -399,17 +399,17 @@ def test_both_lists_end_and_come_back_with_their_request(handing) -> None:
     _handed(broker, db, **_of("discovery12"))
     for b in _lists(db, owed):
         _record(broker, b["id"], stage="built")
-    code = sorted(handover.COULD_NOT)[0]
-    assert handover.end_could_not(db, lambda _row: None, owed, code) is False
+    code = sorted(handed.COULD_NOT)[0]
+    assert handed.end_could_not(db, lambda _row: None, owed, code) is False
     assert {j["state"] for j in _rows(db, "litigation_tasks")} == {"running"}
-    assert handover.end_could_not(db, lambda _row: "row", owed, code) is True
+    assert handed.end_could_not(db, lambda _row: "row", owed, code) is True
     assert {j["state"] for j in _rows(db, "litigation_tasks")} == {"failed"}
 
 
 @pytest.mark.parametrize("opened", ["memo", "no_reply", "read_bound", "added"])
 def test_a_list_whose_email_has_a_row_it_cannot_join_is_smds_once(handing, monkeypatch, opened) -> None:
     broker, db, _y, queue, _f, _on = handing
-    monkeypatch.setattr(handover, "switched_on", lambda: frozenset({handover.REQUEST, handover.NO_REPLY}))
+    monkeypatch.setattr(handed, "switched_on", lambda: frozenset({handed.REQUEST, handed.NO_REPLY}))
     if opened == "memo":
         assert _memo(broker)["handed_to_workspace"] is True
     elif opened == "no_reply":
@@ -428,29 +428,29 @@ def test_a_list_whose_email_has_a_row_it_cannot_join_is_smds_once(handing, monke
 
 def test_a_row_another_call_opened_meanwhile_leaves_the_list_to_smd(handing, monkeypatch) -> None:
     broker, db, _y, queue, _f, _on = handing
-    monkeypatch.setattr(handover, "switched_on", lambda: frozenset({handover.REQUEST, handover.NO_REPLY}))
+    monkeypatch.setattr(handed, "switched_on", lambda: frozenset({handed.REQUEST, handed.NO_REPLY}))
     real = smd_owed.record
 
     def beaten(path, append, kind, ref, *a, **k):
-        if kind == handover.KIND_JOB_REQUEST:
+        if kind == handed.KIND_JOB_REQUEST:
             real(path, None, smd_owed.KIND_NO_REPLY, ref, "nothing answered", page=False)
         return real(path, append, kind, ref, *a, **k)
 
     monkeypatch.setattr(smd_owed, "record", beaten)
     _smds(_ask(broker))
-    assert [r["reason"] for r in _held(db)] == [handover.NO_REPLY] and lv.queued(queue) == []
+    assert [r["reason"] for r in _held(db)] == [handed.NO_REPLY] and lv.queued(queue) == []
 
 
 def _claimed(db, owed) -> None:
-    handover_return.read_row(db, owed)
+    handed_return.read_row(db, owed)
 
 
 def _over(db, owed) -> None:
-    handover.end_could_not(db, lambda _row: "row", owed, sorted(handover.COULD_NOT)[0])
+    handed.end_could_not(db, lambda _row: "row", owed, sorted(handed.COULD_NOT)[0])
 
 
 def _answered(db, owed) -> None:
-    handover_return.deliver(db, None, owed, "answer", [], [], message="Here is the answer.")
+    handed_return.deliver(db, None, owed, "answer", [], [], message="Here is the answer.")
 
 
 @pytest.mark.parametrize("begun", [None, _claimed, _over, _answered])
@@ -495,7 +495,7 @@ def test_a_list_the_ledger_refuses_beside_a_row_is_smds(handing) -> None:
     on(False)
     assert _ask(broker)["accepted"] is True
     on(True)
-    assert "already queued" in _ask(broker)["reason"]  # no row: the seat's own job answers it, as today
+    assert "already queued" in _ask(broker)["reason"]  # no row: the seat's own task answers it, as today
     assert _memo(broker)["handed_to_workspace"] is True
     _smds(_ask(broker, **_of("deadlines")))
     assert _told(db) == ["litigation work"] and len(lv.queued(queue)) == 1

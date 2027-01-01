@@ -287,7 +287,7 @@ def test_an_own_upload_from_before_the_record_is_ours_and_leaves_the_owner_known
     assert not {"NEW1", "PRE1"} & set(world.submitted) and set(world.submitted) == W.EXPECTED
 
 
-def test_a_jobs_runner_delivery_is_ours_and_a_file_smd_added_by_hand_is_not(
+def test_a_tasks_runner_delivery_is_ours_and_a_file_smd_added_by_hand_is_not(
     world: W.World, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """FALSIFIER: the record read SMOKEBALL_WRITE rows alone; the task runner's filings are exempt from those
@@ -295,7 +295,7 @@ def test_a_jobs_runner_delivery_is_ours_and_a_file_smd_added_by_hand_is_not(
     a = W.ATTORNEYS[0]
     world.add("M01", "JR1", "Mediation Brief j.docx", W.brief(a, "j1"), "2026-08-01T00:00:00Z")
     world.add("M01", "ADD1", "Mediation Brief a.docx", W.brief(a, "a1"), "2026-08-02T00:00:00Z")
-    world.record([("d1", "2026-08-01T00:05:00Z", "", {"lane": "drafting", "files": [{"file_id": "JR1",
+    world.record([("d1", "2026-08-01T00:05:00Z", "", {"work_kind": "drafting", "files": [{"file_id": "JR1",
                   "sha256": W.sha(world.blobs["JR1"]), "size": 9}]})], "DELIVERY_PROVEN")  # fmt: skip
     world.record([("x1", "2026-08-02T00:05:00Z", "", {"added_files": [{"file_id": "ADD1"}]})], "MEDCHRON_TASK_ADDED")
     # the delivery shares its owner with every firm file after the record began: the owner cannot tell
@@ -320,7 +320,7 @@ def test_a_file_older_than_the_record_with_no_known_owner_is_never_stocked(
 ) -> None:
     """FALSIFIER: a file created before the record began read as firm_by_record when nothing could say whose it
     was. The record begins at the later of its writers' first rows (here the first delivery proof)."""
-    world.record([("d0", "2026-02-15T00:00:00Z", "", {"lane": "drafting", "files": []})], "DELIVERY_PROVEN")
+    world.record([("d0", "2026-02-15T00:00:00Z", "", {"work_kind": "drafting", "files": []})], "DELIVERY_PROVEN")
     assert _keeper(world, W.seat(world, monkeypatch)).run() == "ok"
     old = {f"B{a}{n}" for a in range(3) for n in (0, 1)}  # created 2026-01-10 and 2026-02-10
     assert all(_verdict(world, "mediation_brief", f)["ours_code"] == "before_record_owner_unknown" for f in old)
@@ -348,7 +348,7 @@ def test_a_staff_resave_of_operator_bytes_is_ours_and_the_firms_earlier_file_is_
         _write("r3", "2026-07-02T00:00:00Z", "POST", "/matters/M05/documents/files", "CP2"),
         _write("r4", "2026-07-02T00:00:01Z", "PUT", "/matters/M05/documents/files/CP2/content", "CP2", W.sha(theirs)),
     ])  # fmt: skip
-    # a lane that keeps only the sha256 of what it filed (no file id): its bytes are the Operator's too, under
+    # a kind of work that keeps only the sha256 of what it filed (no file id): its bytes are the Operator's too, under
     # either name the Record has for a delivery
     world.record([("m1", "2026-08-01T00:00:00Z", "", {"files": [{"name": "x", "sha256": W.sha(chron)}]})],
                  delivered)  # fmt: skip
@@ -722,7 +722,7 @@ def _shared_world(world: W.World) -> None:
     """The seat began (its first row of any kind) before the record (its first delivery proof); the Operator's
     one created file and a later file it did not create carry the same owner id: a firm member's login."""
     world.record([("s0", "2025-06-01T00:00:00Z", "", {"kind": "boot"})], "SEAT_STARTED")
-    world.record([("d0", "2026-02-15T00:00:00Z", "", {"lane": "drafting", "files": []})], "DELIVERY_PROVEN")
+    world.record([("d0", "2026-02-15T00:00:00Z", "", {"work_kind": "drafting", "files": []})], "DELIVERY_PROVEN")
     a = W.ATTORNEYS[0]
     world.add("M01", "OPC", "Mediation Brief op.docx", W.brief(a, "op"), "2026-03-01T00:00:00Z", "U-login")
     world.add("M02", "SHR", "Mediation Brief sh.docx", W.brief(a, "sh"), "2026-04-01T00:00:00Z", "U-login")
@@ -750,7 +750,7 @@ def test_verdicts_judged_under_the_old_rule_are_settled_again_without_a_download
     world: W.World, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """FALSIFIER: the cache kept 'cannot tell' for files a new input decides, until each was downloaded again."""
-    world.record([("d9", "2026-02-15T00:00:00Z", "", {"lane": "drafting", "files": []})], "DELIVERY_PROVEN")
+    world.record([("d9", "2026-02-15T00:00:00Z", "", {"work_kind": "drafting", "files": []})], "DELIVERY_PROVEN")
     seat = W.seat(world, monkeypatch)
     assert _keeper(world, seat).run() == "ok"
     old = {f"B{a}{n}" for a in range(3) for n in (0, 1)}
@@ -805,7 +805,7 @@ def test_every_batch_of_wanted_files_is_judged_not_only_the_first(
 
 
 def test_a_seat_whose_verdict_takes_fewer_inputs_still_judges(world: W.World, monkeypatch: pytest.MonkeyPatch) -> None:
-    """FALSIFIER: the workspace's judge script passed a verdict input the seat's older jobs package did not
+    """FALSIFIER: the workspace's judge script passed a verdict input the seat's older tasks package did not
     take, so every batch crashed with no answer."""
     from tasks.firmbase import uploader
 

@@ -60,12 +60,16 @@ def test_a_request_filed_or_closed_is_fine(tmp_path: Path) -> None:
     assert _look(tmp_path, lines) == ([], {})
 
 
-def test_a_scheduled_run_that_is_over_is_fine(tmp_path: Path) -> None:
-    assert _look(tmp_path, f"EIGHT {ROW} routine 9000 closed:routine_done -\n") == ([], {})
+@pytest.mark.parametrize("how", ["closed:routine_done", "closed:routine_failed"])
+def test_a_scheduled_run_that_is_over_is_the_seats_to_tell(tmp_path: Path, how: str) -> None:
+    """Read, no gap, and no line here: the seat's line on a failed one, which has its reason, is the one kept."""
+    items, gaps = _look(tmp_path, f"EIGHT {ROW} routine 9000 {how} -\n")
+    assert (items, gaps) == ([], {})
+    assert eight.once([_seat_line("job_failed", ROW), *items]) == [_seat_line("job_failed", ROW)]
 
 
-def _seat_line(kind: str, job: str) -> wh.Item:
-    return wh.item("example-firm", kind, f"lane:{job}", NOW, "the seat's line", "look", job=job)
+def _seat_line(kind: str, task: str) -> wh.Item:
+    return wh.item("example-firm", kind, f"lane:{task}", NOW, "the seat's line", "look", task=task)
 
 
 @pytest.mark.parametrize("line", [f"{3 * HOUR} open -", "60 person:routine_unfinished -"])
@@ -73,8 +77,8 @@ def _seat_line(kind: str, job: str) -> wh.Item:
 def test_a_scheduled_run_both_the_seat_and_the_workspace_list_is_one_line(
     tmp_path: Path, line: str, seat_kind: str
 ) -> None:
-    """A routine's row is the seat's own job. FALSIFIER: return what was found, and a stuck one is told twice an hour.
-    Another job's line, and the seat's line on the same job that is not about where it stands, stay."""
+    """A routine's row is the seat's own task. FALSIFIER: return what was found, and a stuck one is told twice an hour.
+    Another task's line, and the seat's line on the same task that is not about where it stands, stay."""
     (role,), _ = _look(tmp_path, f"EIGHT {ROW} routine {line}\n")
     others = [_seat_line(seat_kind, OTHER), _seat_line("reply_missing", ROW)]
     assert eight.once([_seat_line(seat_kind, ROW), *others, role]) == [*others, role]
@@ -89,7 +93,7 @@ def test_the_hourly_check_itself_keeps_the_one_line(tmp_path: Path, monkeypatch:
     monkeypatch.setattr(tasks, "items", lambda *a, **k: (items, gaps))
     out = [_seat_line("job_stuck", ROW), _seat_line("job_stuck", OTHER)]
     tasks.check(_repo(tmp_path), NOW, out, {})
-    assert [(i.kind, i.job) for i in out] == [("job_stuck", OTHER), (eight.STALLED_KIND, ROW)]
+    assert [(i.kind, i.task) for i in out] == [("job_stuck", OTHER), (eight.STALLED_KIND, ROW)]
 
 
 def test_an_open_request_that_has_not_moved_for_two_hours_is_an_item(tmp_path: Path) -> None:
@@ -194,13 +198,13 @@ def test_a_request_smd_closed_with_a_reason_is_no_longer_listed(tmp_path: Path) 
     given = "".join(f"EIGHT {r} confirm 60 person:still_wrong -\n" for r in (ROW, OTHER))
     kept = f"PREFERENCE {int(NOW.timestamp())} {ROW} not_kept\n"
     close("another-firm")
-    assert sorted((i.kind, i.job) for i in _look(tmp_path, given + kept)[0]) == [
+    assert sorted((i.kind, i.task) for i in _look(tmp_path, given + kept)[0]) == [
         (eight.GIVEN_KIND, ROW),
         (eight.GIVEN_KIND, OTHER),
         (prefs.KIND, ROW),
     ]
     close("example-firm")
-    assert [i.job for i in _look(tmp_path, given + kept)[0]] == [OTHER]
+    assert [i.task for i in _look(tmp_path, given + kept)[0]] == [OTHER]
     # One still open is listed all the same: closing it here stops nothing on the workspace.
     (still,) = _look(tmp_path, f"EIGHT {ROW} worker {3 * HOUR} open -\n")[0]
-    assert (still.kind, still.job) == (eight.STALLED_KIND, ROW)
+    assert (still.kind, still.task) == (eight.STALLED_KIND, ROW)

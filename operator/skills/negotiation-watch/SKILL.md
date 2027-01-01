@@ -51,7 +51,7 @@ The firm keeps each matter's demands and offers on its Negotiation Details tab
 up to date, with an email whenever a new offer is received.
 
 **This skill never reads a matter in the turn.** The work is a routine the seat
-queues on the firm's weekday schedule (the negotiation job). The firm's ops
+queues on the firm's weekday schedule (the negotiation task). The firm's ops
 workspace takes it, reads the new documents and decides each entry; the seat
 then enters each one and records each notice.
 
@@ -77,13 +77,20 @@ then enters each one and records each notice.
    next slot like an offer letter; when it does not, it is let go. A slot looks at
    300 emails at most, taken from the matters in turn, and the rest wait for the
    next. One that cannot be fetched is tried three times; one asked about three
-   times with no answer is read. **Coverage gap:** a scan,
+   times with no answer is read. A matter with a new document to read has its **earlier
+   emails that nobody ever looked at** asked the same question first: those saved in the
+   last 60 days, before the watch began looking at every email, each asked about once, the newest 40 of a
+   matter and 100 a slot at most, after the new ones. When one may, it is read with its
+   matter in the same slot, with the short papers saved within an hour of it. All the
+   looks of one day cost $7 at most: past that, new emails wait, nothing earlier is asked
+   about and the matter is read at once. **Coverage gap:** a scan,
    PDF or Word file saved under a generic name (for example "Scan_0042.pdf") is
    never read as new, so an offer made only there is neither entered nor announced.
    A slot reads 60 papers at most, the oldest saved first; the rest are read next.
 3. **Two readers, each alone, list what happened.** Each is given, one matter at
    a time, for every matter with a new document, the new documents, the matter's other
-   offer papers saved in the last 60 days and the emails saved within an hour of a new one (20 at most, none of them new) and the matter's tabs as they stand, and returns the finished list of every offer, demand and acceptance
+   offer papers saved in the last 60 days and the emails and short papers saved within an hour of a new one (20 at most), the earlier
+   emails step 2 found with the papers beside them (none of all these is new), and the matter's tabs as they stand, and returns the finished list of every offer, demand and acceptance
    with the words that show it, and what it set aside and why. The seat's code
    holds each entry to the papers (the quoted words, the amount in its words, the
    date in its words, the side against an email's sender, the tab and the row)
@@ -146,7 +153,7 @@ it is a guard, not a delivery limit.
 **When the broker words this reply.** If `reply_bind` returned `fixed_wording`, or the status read returned `reply_text` or `reply_texts`, the reply's whole body is that text, word for word (one of them, when there are several): no greeting, no sign-off, no sentence of your own, no changed word. The broker enforces this: the send refuses any other words, sends nothing, keeps the one reply unspent and quotes the text to send. Who hears, when to send nothing and when to stop stay as this section says; only its composing rules give way. If none of those keys came back, the broker has not worded this reply: compose it exactly as the rest of this section says.
 
 The runner wakes this skill with a task whose first line is "Run the
-negotiation-watch skill's DELIVER mode for negotiation job <id>." followed by
+negotiation-watch skill's DELIVER mode for negotiation task <id>." followed by
 `Kind: negotiation.`, `Trigger: scheduled.` and `Outcome:` (`notice` or `failed`).
 The wake is a pointer; the record is the fact.
 

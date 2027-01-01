@@ -4,18 +4,18 @@ command passes as ``filed``, and which of them a delivery vouches for.
 A sha vouches only when it is on a delivery made for a request in the answered
 email's thread (2026-12-02, review r39): a document filed on another matter, or
 for another request, is no evidence for this note's numbers. A delivery is a
-seat job's ``DELIVERY_PROVEN`` row, or a handed-over request's own record
+seat task's ``DELIVERY_PROVEN`` row, or a handed request's own record
 (``handed_deliveries``). There a sha vouches only while it is the newest
-recorded for its file over every hand-over's delivery: a version a later
+recorded for its file over every handed request's delivery: a version a later
 delivery, or SMD's correction (``handed_correct``), replaced vouches no more.
-The job's request email is placed in a thread by asking the seat's own
+The task's request email is placed in a thread by asking the seat's own
 mailbox which conversation it is in (``thread_of``: its Graph id, or its RFC
 id, to its ``conversationId``). Until 2026-12-04 it read the agent's request
 index (``seat_layout.REQUESTS_DB``), which the broker's uid cannot open on a seat
 (hermes 0700/0640): every hand-filed note with ``filed`` was refused as "not
 recorded as filed" on A&P that evening although its proof row existed. The
 mailbox is the authority the broker already reads for the answered email, and
-an agent-written store is no basis for the broker's check anyway. A job whose
+an agent-written store is no basis for the broker's check anyway. A task whose
 request the mailbox does not hold vouches for nothing; a mailbox that cannot
 be read raises ``ThreadUnreadable``, a refusal of its own, never "not filed".
 """
@@ -29,29 +29,29 @@ from typing import Any, Callable
 
 from records_contract import both_names
 
-from . import handover_correct, work_kinds
+from . import handed_correct, work_kinds
 
 #: The documents a reply note may cite as filed with it, and their text in all.
 MAX_FILED = 20
 MAX_FILED_CHARS = 2_000_000
 _SHA256 = re.compile(r"^[0-9a-f]{64}$")
 
-#: Each lane's job's request email: every lane's jobs are ``<lane>_jobs`` in
-#: the audit db, keyed ``id`` (the records lane's ``job_id``). The lanes are
+#: Each kind's task's request email: every kind's tasks are ``<kind>_jobs`` in
+#: the audit db, keyed ``id`` (the records kind's ``job_id``). The kinds of work are
 #: ``work_kinds.WORK_KINDS``, their one home (``work-kinds.yaml``).
-_TASKS_TABLE = {lane: f"{lane}_tasks" for lane in work_kinds.WORK_KINDS}
+_TASKS_TABLE = {work_kind: f"{work_kind}_tasks" for work_kind in work_kinds.WORK_KINDS}
 _IDENT = re.compile(r"^[a-z_]+$")
-#: The jobs table's key column, read from its own schema (``LaneLedger.ID``).
+#: The tasks table's key column, read from its own schema (``WorkKindLedger.ID``).
 _KEY_SQL = "SELECT name FROM pragma_table_info(?) WHERE pk=1"
 #: One unreadable row must not refuse every note: a row whose metadata is not
 #: JSON, or a files entry that is not an object, carries no sha.
 _PROVEN_SQL = (
-    f"SELECT {both_names.sql('lane', 'a.metadata')}, {both_names.sql('job_id', 'a.metadata')}, "  # noqa: S608 - the names are the contract's own
+    f"SELECT {both_names.sql('work_kind', 'a.metadata')}, {both_names.sql('task_id', 'a.metadata')}, "  # noqa: S608 - the names are the contract's own
     "CASE WHEN f.type='object' THEN json_extract(f.value,'$.sha256') END "
     "FROM audit_log a, json_each(CASE WHEN json_valid(a.metadata) THEN a.metadata ELSE '{}' END,'$.files') f "
     "WHERE a.action_type='DELIVERY_PROVEN'"
 )
-#: Every hand-over's delivery, with its request's email.
+#: Every handed request's delivery, with its request's email.
 _HANDED_SQL = (
     "SELECT d.files_json, d.delivered_at, o.request_ref "
     "FROM handed_deliveries d LEFT JOIN smd_owed o ON o.id = d.owed_id"
@@ -63,12 +63,12 @@ class FiledRefused(ValueError):
 
 
 class ThreadUnreadable(RuntimeError):
-    """The mailbox could not say which conversation a job's request email is
+    """The mailbox could not say which conversation a task's request email is
     in: "could not tell" is refused as itself, never as "not filed"."""
 
     def reason(self) -> str:
         return (
-            "the mailbox could not say which conversation the filing job's request email is in "
+            "the mailbox could not say which conversation the filing task's request email is in "
             f"({self}); nothing was recorded. Run it again; if it repeats, the mailbox read is failing"
         )
 
@@ -93,7 +93,7 @@ def filed_of(raw: Any) -> list[dict[str, str]]:
 
 
 def mailbox_thread(ops: Any) -> Callable[[str], str]:
-    """A job's request email's conversation id, read from this seat's mailbox
+    """A task's request email's conversation id, read from this seat's mailbox
     by its RFC id (``<...>``) or its Graph id; "" when the mailbox does not
     hold it as a received message. Raises ``ThreadUnreadable`` when it cannot look."""
     from . import msgraph_lookup
@@ -113,54 +113,54 @@ def mailbox_thread(ops: Any) -> Callable[[str], str]:
 
 
 def _proofs(audit_db: str, shas: set[str]) -> dict[str, set[tuple[str, str]]]:
-    """Each wanted sha's (lane, job_id) pairs from the delivery proofs."""
+    """Each wanted sha's (kind of work, task id) pairs from the delivery proofs."""
     out: dict[str, set[tuple[str, str]]] = {}
     conn = sqlite3.connect(f"file:{audit_db}?mode=ro", uri=True, timeout=5.0)
     try:
-        for lane, task_id, sha in conn.execute(_PROVEN_SQL):
+        for work_kind, task_id, sha in conn.execute(_PROVEN_SQL):
             key = str(sha or "").lower()
-            if key in shas and lane and task_id:
-                out.setdefault(key, set()).add((str(lane), str(task_id)))
+            if key in shas and work_kind and task_id:
+                out.setdefault(key, set()).add((str(work_kind), str(task_id)))
     finally:
         conn.close()
     return out
 
 
 def _select_ref(table: str, key: str) -> str:
-    """The job row's request_ref read. S608: the table is a declared lane's and
+    """The task row's request_ref read. S608: the table is a declared kind's and
     the key its own schema's, both checked plain identifiers; the id is bound."""
     return f"SELECT request_ref FROM {table} WHERE {key}=?"  # noqa: S608 - identifiers checked by the caller
 
 
-def _request_ref(conn: sqlite3.Connection, lane: str, job_id: str) -> str:
-    table = _TASKS_TABLE.get(lane)
+def _request_ref(conn: sqlite3.Connection, work_kind: str, task_id: str) -> str:
+    table = _TASKS_TABLE.get(work_kind)
     if table is None:
         return ""
     try:
         keys = [str(r[0]) for r in conn.execute(_KEY_SQL, (table,)).fetchall()]
         if len(keys) != 1 or not _IDENT.match(keys[0]) or not _IDENT.match(table):
             return ""  # no such table on this seat, or not one plain key
-        row = conn.execute(_select_ref(table, keys[0]), (job_id,)).fetchone()
+        row = conn.execute(_select_ref(table, keys[0]), (task_id,)).fetchone()
     except sqlite3.OperationalError:
-        return ""  # a lane not created on this seat has no jobs
+        return ""  # a kind of work not created on this seat has no tasks
     return str(row[0]) if row and row[0] else ""
 
 
 def _in_thread(
-    audit_db: str, jobs: set[tuple[str, str]], thread: str, thread_of: Callable[[str], str]
+    audit_db: str, tasks: set[tuple[str, str]], thread: str, thread_of: Callable[[str], str]
 ) -> set[tuple[str, str]]:
-    """The jobs whose request email is in ``thread``. ``thread_of`` raises
+    """The tasks whose request email is in ``thread``. ``thread_of`` raises
     ``ThreadUnreadable`` when the mailbox cannot be read."""
     audit = sqlite3.connect(f"file:{audit_db}?mode=ro", uri=True, timeout=5.0)
     try:
-        refs = {task: _request_ref(audit, *task) for task in jobs}
+        refs = {task: _request_ref(audit, *task) for task in tasks}
     finally:
         audit.close()
     return {task for task, ref in refs.items() if ref and thread_of(ref) == thread}
 
 
 def _handed_refs(audit_db: str, shas: set[str]) -> dict[str, set[str]]:
-    """Each wanted sha's request emails from the hand-overs' deliveries, where it
+    """Each wanted sha's request emails from the handed requests' deliveries, where it
     is the newest recorded for its file; {} on a seat that has made none (no such
     table). Two versions recorded at one time are both the newest."""
     conn = sqlite3.connect(f"file:{audit_db}?mode=ro", uri=True, timeout=5.0)
@@ -177,7 +177,7 @@ def _handed_refs(audit_db: str, shas: set[str]) -> dict[str, set[str]]:
             file_id, sha, at = (
                 str(f.get("file_id")),
                 str(f.get("sha256")),
-                handover_correct.recorded_at(f, delivered_at),
+                handed_correct.recorded_at(f, delivered_at),
             )
             held.append((file_id, sha, str(ref or "")))
             last, versions = newest.get(file_id, ("", set()))
@@ -201,7 +201,7 @@ def _entries(files_json: str) -> list[dict[str, Any]]:
 
 def unproven(audit_db: str | None, shas: list[str], thread: str, thread_of: Callable[[str], str]) -> list[str]:
     """The shas no delivery for a request in ``thread`` (the answered email's
-    conversation id) carries, a seat job's or a handed-over request's. Every sha
+    conversation id) carries, a seat task's or a handed request's. Every sha
     when ``thread`` is unknown or the audit db cannot be read (fail closed);
     ``ThreadUnreadable`` propagates."""
     if not shas:

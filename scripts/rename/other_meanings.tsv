@@ -17,6 +17,8 @@ operator/bin/lib/fleet/ordering.py	job	mixed	job	GitHub Actions job
 operator/bin/lib/fleet/remote_busy_probe.py	job	mixed	job, jobs	Hermes cron store entry
 operator/bin/lib/fleet/tick.py	lane	mixed	lane	release lane: the queue of fleet releases, or a hotfix branch's route
 operator/bin/lib/golden_diff.py	job	mixed	job	GitHub Actions job
+operator/bin/lib/miss_channel.py	lane	mixed	"lane"	a line of the queue file on smd-ops, whose reader (ops-triage, in the image) says lane
+operator/bin/lib/miss_fixes.py	lane	mixed	"lane"	a line of a report file on smd-ops: files already there say it
 operator/bin/lib/seat_callers/capture.py	job	all		number of parallel workers (--jobs)
 operator/bin/lib/seat_callers/inputs.py	job	mixed	job	GitHub Actions job
 operator/bin/lib/seat_callers/loader.py	job	mixed	job	GitHub Actions job
@@ -44,7 +46,7 @@ operator/bin/tests/test_ci_coverage_conformance.py	job	mixed	_job_runs, deploy_j
 operator/bin/tests/test_ci_coverage_conformance.py	lane	mixed	lane, test_the_urgent_one_seat_release_keeps_the_seat_safeguards_and_its_own_lane	a workflow concurrency queue
 operator/bin/tests/test_fleet_bundle_restart.py	lane	all		part of a made-up seat slug (lane-a)
 operator/bin/tests/test_fleet_bundles.py	lane	mixed	lane	part of a made-up seat slug
-operator/bin/tests/test_fleet_busy.py	job	mixed	job_id, jobs	Hermes cron store entry
+operator/bin/tests/test_fleet_busy.py	job	mixed	job_id, jobs, "job_id"	Hermes cron store entry
 operator/bin/tests/test_fleet_drain.py	lane	mixed	lane	part of a made-up seat slug
 operator/bin/tests/test_fleet_skills_tick.py	lane	mixed	lane	release lane: the queue of fleet releases, or a hotfix branch's route
 operator/bin/tests/test_fleet_tick.py	lane	mixed	lane, test_a_skills_or_bundle_step_yields_the_lane_when_a_newer_image_lands, test_latest_is_the_newest_image_built_from_main_never_a_hotfix_lane_image	release lane: the queue of fleet releases, or a hotfix branch's route
@@ -52,6 +54,7 @@ operator/bin/tests/test_golden_diff.py	job	all		GitHub Actions job
 operator/bin/tests/test_golden_integrity_families.py	job	all		GitHub Actions job
 operator/bin/tests/test_golden_moves.py	job	all		GitHub Actions job
 operator/bin/tests/test_guard_needs.py	job	all		GitHub Actions job
+operator/bin/tests/test_miss_collect.py	lane	mixed	"lane"	the lines and files on smd-ops that say lane, written out to prove they are heard
 operator/bin/tests/test_noqa_reasons.py	job	all		GitHub Actions job
 operator/bin/tests/test_participant_fence_replay.py	lane	all		the participant fence's authored send route (skill:<name>, escalation); names shared with workspace_broker/participant_fence.py
 operator/bin/tests/test_pip_audit_gate.py	job	all		GitHub Actions job
@@ -65,6 +68,7 @@ operator/bin/tests/test_settings_names_readers.py	job	mixed	job, jobs	thread-poo
 operator/bin/tests/test_skill_frontmatter.py	job	all		Hermes cron store entry (a Routine's schedule)
 operator/bin/tests/test_voice_profile.py	job	all		duty: what a piece of code is for
 operator/bin/tests/test_voice_survey_corpus.py	job	all		duty: what a piece of code is for
+operator/bin/tests/test_workflows_install_the_contract.py	job	all		a GitHub Actions job
 operator/bin/voice_profile.py	job	all		duty: what a piece of code is for
 operator/connectors/_contract/records_contract/providers.py	lane	all		a medical provider's row group in the chronology
 operator/connectors/_contract/tests/test_file_marks.py	job	mixed	JOB_ID	the id of a matter's file on the seat, not a task's id
@@ -89,6 +93,13 @@ operator/connectors/smokeball/tests/test_matter_resolution.py	lane	all		the scan
 operator/connectors/smokeball/tests/test_render_docx_draft.py	lane	all		traffic lane
 operator/connectors/smokeball/tests/test_vision_extraction.py	lane	all		the scanned-post reading route
 operator/customers/pilot-smokeball/seed/seed_data.py	lane	all		a theme of a seeded test matter (comments only)
+operator/document_deliverables/support/seat_litigation.py	job	mixed	"job"	the key the seat's own answer says, translated here
+operator/document_deliverables/support/tests/test_case_class.py	job	mixed	"job", "lane"	the keys of a kept case's miss.json, a file already written
+operator/document_deliverables/support/tests/test_finish_document.py	lane	mixed	"lane"	the key of dry-manifest.json, a file already written
+operator/document_deliverables/support/tests/test_firm_answer.py	job	mixed	"job"	the negotiation recipe's own input
+operator/document_deliverables/support/tests/test_litigation_state_read.py	job	mixed	"job"	the key the seat's own answer says
+operator/document_deliverables/support/tests/test_negotiation_sitting.py	job	mixed	"job"	the key of the negotiation recipe's own record
+operator/document_deliverables/support/tests/test_negotiation_state_read.py	job	mixed	"job"	the key the seat's own answer says
 operator/hermes-smd-overlay/__init__.py	job	all		ordinary English: a component's duty or purpose
 operator/hermes-smd-overlay/bootstrap/cron_materialize.py	job	all		entry in Hermes' cron store (a Routine's scheduler entry)
 operator/hermes-smd-overlay/bootstrap/seat_timezone.py	job	all		entry in Hermes' cron store (a Routine's scheduler entry)
@@ -97,8 +108,9 @@ operator/hermes-smd-overlay/bootstrap/translate.py	job	mixed	JOBS_FILE, _jobs, c
 operator/hermes-smd-overlay/bootstrap/validate.py	job	all		entry in Hermes' cron store (a Routine's scheduler entry)
 operator/hermes-smd-overlay/bootstrap/validate.py	lane	all		the reply path (answering an inbound email), as against the proactive send path
 operator/hermes-smd-overlay/establish_intake/intake.py	job	all		ordinary English: a component's duty or purpose
+operator/hermes-smd-overlay/firm_inputs_applier/__main__.py	lane	all		a set of firm inputs; one of them, the attorneys, is no kind of work
 operator/hermes-smd-overlay/firm_inputs_applier/applier.py	lane	all		a set of firm inputs; one of them, the attorneys, is no kind of work
-operator/hermes-smd-overlay/plugins/hermes-smd-audit/emit.py	job	mixed	cron_job_id, job_id, job_name	entry in Hermes' cron store (a Routine's scheduler entry)
+operator/hermes-smd-overlay/plugins/hermes-smd-audit/emit.py	job	mixed	cron_job_id, job_id, job_name, "job_id"	entry in Hermes' cron store (a Routine's scheduler entry)
 operator/hermes-smd-overlay/plugins/hermes-smd-audit/immutability.py	job	all		Cloudflare Logpush job (outside vendor)
 operator/hermes-smd-overlay/plugins/hermes-smd-calendar/__init__.py	lane	all		the send lane: the authored key a message goes out under (escalation, skill:<x>, space)
 operator/hermes-smd-overlay/plugins/hermes-smd-calendar/seat.py	lane	all		the send lane: the authored key a message goes out under (escalation, skill:<x>, space)
@@ -221,14 +233,15 @@ operator/hermes-smd-overlay/tests/test_no_stray_sweeper.py	lane	all		pytest fixt
 operator/hermes-smd-overlay/tests/test_outbound_send.py	lane	all		the send lane: the authored key a message goes out under (escalation, skill:<x>, space)
 operator/hermes-smd-overlay/tests/test_output_checklist_code_fixed.py	lane	all		the send lane: the authored key a message goes out under (escalation, skill:<x>, space)
 operator/hermes-smd-overlay/tests/test_participant_fence_anchor.py	job	mixed	jobs	entry in Hermes' cron store (a Routine's scheduler entry)
-operator/hermes-smd-overlay/tests/test_participant_fence_anchor.py	lane	mixed	anchor_and_lane, lane, rides_its_lane, roster_lane, routine_lane, routine_turn_lane, skill_lane	the send lane: the authored key a message goes out under (escalation, skill:<x>, space); only 'job lane' (test_every_job_lane_wake_anchors_o
+operator/hermes-smd-overlay/tests/test_participant_fence_anchor.py	lane	mixed	anchor_and_lane, lane, rides_its_lane, roster_lane, routine_lane, routine_turn_lane, skill_lane, "lane"	the send lane: the authored key a message goes out under (escalation, skill:<x>, space); only 'job lane' (test_every_job_lane_wake_anchors_o
 operator/hermes-smd-overlay/tests/test_partner_messages.py	lane	all		the send lane: the authored key a message goes out under (escalation, skill:<x>, space)
+operator/hermes-smd-overlay/tests/test_pause_stops_code_sends.py	lane	all		the send lane: the authored key a message goes out under (escalation, skill:<x>, space)
 operator/hermes-smd-overlay/tests/test_peer_memory.py	lane	all		learned per-person preference memory
 operator/hermes-smd-overlay/tests/test_prerendered_dispatch.py	job	all		entry in Hermes' cron store (a Routine's scheduler entry)
 operator/hermes-smd-overlay/tests/test_prerendered_dispatch.py	lane	all		the send lane: the authored key a message goes out under (escalation, skill:<x>, space)
 operator/hermes-smd-overlay/tests/test_recipient_aware_send.py	lane	all		the send / reply paths out of the seat
 operator/hermes-smd-overlay/tests/test_record_store_path_fence.py	job	all		entry in Hermes' cron store (a Routine's scheduler entry)
-operator/hermes-smd-overlay/tests/test_records_lane_overlay.py	lane	mixed	lane	pytest fixture `lane` (and test_lane_* names): the reply path set up end to end
+operator/hermes-smd-overlay/tests/test_records_work_kind_overlay.py	lane	mixed	lane	pytest fixture `lane` (and test_lane_* names): the reply path set up end to end
 operator/hermes-smd-overlay/tests/test_rep_desk.py	job	all		entry in Hermes' cron store (a Routine's scheduler entry)
 operator/hermes-smd-overlay/tests/test_reply.py	lane	all		the reply path (answering an inbound email), as against the proactive send path
 operator/hermes-smd-overlay/tests/test_reply_binding.py	lane	mixed	lane	pytest fixture `lane` (and test_lane_* names): the reply path set up end to end
@@ -238,7 +251,7 @@ operator/hermes-smd-overlay/tests/test_report_html_attach.py	lane	all		the send 
 operator/hermes-smd-overlay/tests/test_request_cards.py	job	mixed	job_count	entry in Hermes' cron store (a Routine's scheduler entry)
 operator/hermes-smd-overlay/tests/test_review_answered.py	lane	all		pytest fixture `lane` (and test_lane_* names): the reply path set up end to end
 operator/hermes-smd-overlay/tests/test_review_exit_once.py	lane	all		pytest fixture `lane` (and test_lane_* names): the reply path set up end to end
-operator/hermes-smd-overlay/tests/test_review_job.py	lane	mixed	lane	pytest fixture `lane` (and test_lane_* names): the reply path set up end to end
+operator/hermes-smd-overlay/tests/test_review_task.py	lane	mixed	lane	pytest fixture `lane` (and test_lane_* names): the reply path set up end to end
 operator/hermes-smd-overlay/tests/test_routine_change_audit.py	job	all		entry in Hermes' cron store (a Routine's scheduler entry)
 operator/hermes-smd-overlay/tests/test_rule_confirm.py	lane	all		the email channel
 operator/hermes-smd-overlay/tests/test_rule_request_loop.py	lane	mixed	lane	send lane; approval-answer path; email channel
@@ -267,6 +280,10 @@ operator/hermes-smd-overlay/tests_e2e/conftest.py	job	mixed	cronjob	GitHub Actio
 operator/hermes-smd-overlay/tests_e2e/test_guide_desk_rehearsal.py	job	all		entry in Hermes' cron store (a Routine's scheduler entry)
 operator/hermes-smd-overlay/tests_e2e/test_guide_desk_rehearsal.py	lane	all		the send lane: the authored key a message goes out under (escalation, skill:<x>, space)
 operator/hermes-smd-overlay/tests_e2e/test_guide_training_rehearsal.py	job	all		entry in Hermes' cron store (a Routine's scheduler entry)
+operator/ops-machine/tests/test_workrunner_agent_client_key.py	job	mixed	JOBS, "JOBS"	the walled run's folder, as the program in the workspace's image names it
+operator/ops-machine/tests/test_workrunner_agent_subscription.py	job	mixed	JOBS, "JOBS"	the walled run's folder, as the program in the workspace's image names it
+operator/ops-machine/tests/test_workrunner_chronology.py	job	mixed	"job"	the key of a claim's record, written by a program in the workspace's image
+operator/ops-machine/tests/test_workrunner_wall_and_mail.py	job	mixed	"job"	the key of a claim's record, written by a program in the workspace's image
 operator/packs/law_ca/chronology/provider_groups.py	lane	all		a medical provider's row group in the chronology
 operator/packs/law_ca/chronology/provider_merge.py	lane	all		a street-address word
 operator/packs/law_ca/tests/test_chronology_provider_exhibits.py	lane	all		a medical provider's row group in the chronology
@@ -304,14 +321,15 @@ operator/workspace_broker/bound_replies.py	job	mixed	handover_job	a whole reques
 operator/workspace_broker/casework_ledger.py	job	all		"Job 3": a numbered duty in a skill's instructions
 operator/workspace_broker/delivery_proof.py	job	mixed	handover_job	a whole request (the hand-over row, its id in job_id); the Product Definition says a request holds one or more tasks
 operator/workspace_broker/digest_ref.py	job	all		English: what a module is there to do
+operator/workspace_broker/drafting_usage_seat.py	lane	mixed	lanes, LANE_DRAFTING_COST	the send lane of the cost emails
 operator/workspace_broker/escalation_ledger.py	lane	all		a way of sending: the Operator drafts, a person sends
 operator/workspace_broker/establishment_constants.py	job	all		English: what the broker is there to do
 operator/workspace_broker/fixed_wording.py	job	mixed	handover_job	a whole request (the hand-over row, its id in job_id); the Product Definition says a request holds one or more tasks
-operator/workspace_broker/handover.py	job	mixed	KIND_JOB_REQUEST, job_request	a firm person's whole request handed to the workspace; it holds tasks (TASKS, tasks_of)
-operator/workspace_broker/handover_return.py	job	mixed	handover_job	a whole request (the hand-over row, its id in job_id); the Product Definition says a request holds one or more tasks
-operator/workspace_broker/handover_return.py	lane	mixed	lane	a whole hand-over row read from smd_owed, not a kind of work
-operator/workspace_broker/handover_settle.py	job	mixed	handover_job	a whole request (the hand-over row, its id in job_id); the Product Definition says a request holds one or more tasks
-operator/workspace_broker/job_intake.py	job	mixed	KIND_JOB_REQUEST	a firm person's whole request handed to the workspace; it holds tasks
+operator/workspace_broker/handed.py	job	mixed	KIND_JOB_REQUEST, job_request	a firm person's whole request handed to the workspace; it holds tasks (TASKS, tasks_of)
+operator/workspace_broker/handed_record.py	lane	mixed	_LANE	where an owed item pages (smd_owed)
+operator/workspace_broker/handed_return.py	job	mixed	handover_job	a whole request (the hand-over row, its id in job_id); the Product Definition says a request holds one or more tasks
+operator/workspace_broker/handed_return.py	lane	mixed	lane	a whole hand-over row read from smd_owed, not a kind of work
+operator/workspace_broker/handed_settle.py	job	mixed	handover_job	a whole request (the hand-over row, its id in job_id); the Product Definition says a request holds one or more tasks
 operator/workspace_broker/mailbox_keeper_mail.py	lane	all		send lane skill:mailbox-keeper (LANE, internal_lane)
 operator/workspace_broker/mailbox_keeper_verbs.py	lane	all		send lane skill:mailbox-keeper (LANE)
 operator/workspace_broker/msgraph_ops.py	lane	all		the reply path for email
@@ -323,30 +341,29 @@ operator/workspace_broker/person_orphans.py	job	all		SMD's hourly check, a sched
 operator/workspace_broker/recipient_policy.py	lane	all		the reply path for email
 operator/workspace_broker/rehearsal_fence.py	lane	all		send lane: the roster lane
 operator/workspace_broker/reply_binding.py	job	mixed	handover_job	a whole request (the hand-over row, its id in job_id); the Product Definition says a request holds one or more tasks
-operator/workspace_broker/reply_binding.py	lane	mixed	SCHEDULED_LANES, internal_lane, lane	send lane (skill:<name>), and the reply path; lane= given to delivery_proof.append_alert is the kind of work
+operator/workspace_broker/reply_binding.py	lane	mixed	SCHEDULED_LANES, internal_lane, lane, "lane"	send lane (skill:<name>), and the reply path; lane= given to delivery_proof.append_alert is the kind of work
 operator/workspace_broker/reply_text.py	job	mixed	handover_job	a whole request (the hand-over row, its id in job_id); the Product Definition says a request holds one or more tasks
 operator/workspace_broker/send_as_acts.py	lane	all		approval path: the send-as, act and emailed-code routes
 operator/workspace_broker/send_as_links.py	lane	all		approval path: a decision made by email, beside one made by link
 operator/workspace_broker/send_as_transport.py	lane	all		send lane: the staff send-as path
-operator/workspace_broker/smd_owed.py	job	mixed	KIND_JOB_REQUEST, job_id	holds the owed item's id, not a task's; a firm person's whole request handed to the workspace; it holds tasks
-operator/workspace_broker/smd_owed.py	lane	mixed	_LANE, lane	where an owed item pages: mostly "operator", which is no kind of work; other uses are the kind of work
+operator/workspace_broker/smd_owed.py	job	mixed	KIND_JOB_REQUEST	a firm person's whole request handed to the workspace; it holds tasks
+operator/workspace_broker/smd_owed.py	lane	mixed	_LANE, lane, "lane"	where an owed item pages: mostly "operator", which is no kind of work; other uses are the kind of work
 operator/workspace_broker/space_people.py	lane	all		send lane: the authored list of people a send may reach (skill:<name>, escalation, send_as, space)
+operator/workspace_broker/task_intake.py	job	mixed	KIND_JOB_REQUEST	a firm person's whole request handed to the workspace; it holds tasks
 operator/workspace_broker/tests/test_agentmail_calendar.py	lane	all		send lane skill:calendar
 operator/workspace_broker/tests/test_agentmail_send.py	lane	all		the reply path for email
 operator/workspace_broker/tests/test_broker_context.py	lane	all		send lane: staff send-as
-operator/workspace_broker/tests/test_demand_take.py	lane	mixed	test_the_release_edge_is_refused_for_a_demand_the_old_lane_runs	the seat's own runner, as against the workspace
+operator/workspace_broker/tests/test_drafting_limit_seat.py	lane	mixed	lanes, LANE_DRAFTING_COST	the send lane of the cost emails
 operator/workspace_broker/tests/test_drafting_revise_units_notes.py	lane	all		"the Word lane": the program path that rewrites Word files
 operator/workspace_broker/tests/test_drafting_stopped_notes.py	job	mixed	handover_job	a whole request (the hand-over row, its id in job_id); the Product Definition says a request holds one or more tasks
 operator/workspace_broker/tests/test_establishment.py	job	all		English: what root is there to do
-operator/workspace_broker/tests/test_handover_answered_since.py	job	mixed	handover_job	a whole request (the hand-over row, its id in job_id); the Product Definition says a request holds one or more tasks
-operator/workspace_broker/tests/test_handover_attach_reply.py	job	mixed	handover_job	a whole request (the hand-over row, its id in job_id); the Product Definition says a request holds one or more tasks
-operator/workspace_broker/tests/test_handover_chronology_debit.py	job	mixed	KIND_JOB_REQUEST	a firm person's whole request handed to the workspace; it holds tasks
-operator/workspace_broker/tests/test_handover_no_reply.py	job	mixed	handover_job	a whole request (the hand-over row, its id in job_id); the Product Definition says a request holds one or more tasks
-operator/workspace_broker/tests/test_handover_request_matter.py	lane	mixed	lane	a stand-in for a submit handler, a function
-operator/workspace_broker/tests/test_handover_return.py	job	mixed	handover_job	a whole request (the hand-over row, its id in job_id); the Product Definition says a request holds one or more tasks
-operator/workspace_broker/tests/test_handover_settle.py	job	mixed	handover_job	a whole request (the hand-over row, its id in job_id); the Product Definition says a request holds one or more tasks
-operator/workspace_broker/tests/test_job_intake_safeguards.py	job	mixed	KIND_JOB_REQUEST	a firm person's whole request handed to the workspace; it holds tasks
-operator/workspace_broker/tests/test_job_lane_lists.py	job	mixed	handover_job	a whole request (the hand-over row, its id in job_id); the Product Definition says a request holds one or more tasks
+operator/workspace_broker/tests/test_handed_answered_since.py	job	mixed	handover_job	a whole request (the hand-over row, its id in job_id); the Product Definition says a request holds one or more tasks
+operator/workspace_broker/tests/test_handed_attach_reply.py	job	mixed	handover_job	a whole request (the hand-over row, its id in job_id); the Product Definition says a request holds one or more tasks
+operator/workspace_broker/tests/test_handed_chronology_debit.py	job	mixed	KIND_JOB_REQUEST	a firm person's whole request handed to the workspace; it holds tasks
+operator/workspace_broker/tests/test_handed_no_reply.py	job	mixed	handover_job	a whole request (the hand-over row, its id in job_id); the Product Definition says a request holds one or more tasks
+operator/workspace_broker/tests/test_handed_request_matter.py	lane	mixed	lane	a stand-in for a submit handler, a function
+operator/workspace_broker/tests/test_handed_return.py	job	mixed	handover_job	a whole request (the hand-over row, its id in job_id); the Product Definition says a request holds one or more tasks
+operator/workspace_broker/tests/test_handed_settle.py	job	mixed	handover_job	a whole request (the hand-over row, its id in job_id); the Product Definition says a request holds one or more tasks
 operator/workspace_broker/tests/test_litigation_handed.py	job	mixed	KIND_JOB_REQUEST	a firm person's whole request handed to the workspace; it holds tasks
 operator/workspace_broker/tests/test_litigation_stopped_notes.py	job	mixed	handover_job	a whole request (the hand-over row, its id in job_id); the Product Definition says a request holds one or more tasks
 operator/workspace_broker/tests/test_litigation_take.py	lane	mixed	test_the_release_edge_is_refused_for_a_job_the_old_lane_runs	the seat's own runner, as against the workspace
@@ -360,8 +377,9 @@ operator/workspace_broker/tests/test_person_purge.py	job	all		SMD's hourly check
 operator/workspace_broker/tests/test_records_verbs.py	lane	mixed	_LANE	where an owed item pages, not a kind of work
 operator/workspace_broker/tests/test_rehearsal_fence.py	lane	all		send lane: skill:open-house-visitor-capture
 operator/workspace_broker/tests/test_removed_task_store.py	job	all		the retired background-task tables of ADR 0051 (jobs, idempotency_keys.job_id) and their removed job_* verbs; must keep the old names
-operator/workspace_broker/tests/test_smd_owed.py	lane	mixed	lane	where an owed item pages, not a kind of work
+operator/workspace_broker/tests/test_smd_owed.py	lane	mixed	lane, "lane"	where an owed item pages, not a kind of work
 operator/workspace_broker/tests/test_space_people_sends.py	lane	all		send lane: space
 operator/workspace_broker/tests/test_staff_rules.py	job	mixed	KIND_JOB_REQUEST, handover_job	a whole request (the hand-over row, its id in job_id); the Product Definition says a request holds one or more tasks; a firm person's whole 
+operator/workspace_broker/tests/test_task_intake_safeguards.py	job	mixed	KIND_JOB_REQUEST	a firm person's whole request handed to the workspace; it holds tasks
+operator/workspace_broker/tests/test_task_work_kind_lists.py	job	mixed	handover_job	a whole request (the hand-over row, its id in job_id); the Product Definition says a request holds one or more tasks
 operator/workspace_broker/transmit_verbs.py	lane	all		send lane passed to the participant fence (internal_lane)
-operator/bin/tests/test_workflows_install_the_contract.py	job	all		a GitHub Actions job

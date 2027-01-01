@@ -51,7 +51,7 @@ def test_handoff_route_rides_beside_the_mcp_route(monkeypatch):
 # the handoff prompt names the skill file (the 2026-10-28 pilot defect)
 # ---------------------------------------------------------------------------
 #
-# A job DELIVER wake ran on a webhook turn with no skill_view and no skill
+# A task DELIVER wake ran on a webhook turn with no skill_view and no skill
 # index, under a prompt that said only "using your skills exactly as their files
 # direct". The model guessed paths, read a skills root (refused), and wrote a
 # digest memo instead of sending the reply. Each test below fails on that prompt.
@@ -111,7 +111,7 @@ def test_the_handoff_prompt_authors_the_failure_branch_and_fences_the_digest_mem
     assert "If that file cannot be read, say so in one sentence and do nothing else" in prompt
     assert "no memo, no digest entry, no email" in prompt
     assert "Digest home in your instructions is for the daily needs-you digest only" in prompt
-    assert "never stands in for a job's DELIVER" in prompt
+    assert "never stands in for a task's DELIVER" in prompt
     # "Report through your authored channels" was the phrase that read as license to memo.
     assert "authored channels" not in prompt
 
@@ -119,7 +119,7 @@ def test_the_handoff_prompt_authors_the_failure_branch_and_fences_the_digest_mem
 def test_the_digest_home_section_says_it_is_never_a_deliver():
     section = _wh._digest_home_soul_section({"digest": {"home_matter_id": "ops-1"}})
     assert "holds the daily digest only" in section
-    assert "a job's DELIVER" in section
+    assert "a task's DELIVER" in section
 
 
 def test_the_named_skill_file_passes_both_read_fences_only_when_enabled(monkeypatch, tmp_path):
@@ -271,7 +271,7 @@ def test_submit_passes_include_file_ids_through(monkeypatch, authors_everything)
     class _Client:
         def submit(self, envelope):
             sent.update(envelope)
-            return {"accepted": True, "job_id": "01J", "state": "submitted"}
+            return {"accepted": True, "task_id": "01J", "state": "submitted"}
 
     monkeypatch.setattr(mod, "TasksBrokerClient", _Client)
     monkeypatch.setattr(mod.demand, "_origin", lambda _sid: ORIGIN)
@@ -302,7 +302,7 @@ def test_submit_omits_selection_when_not_given(monkeypatch, authors_everything):
     class _Client:
         def submit(self, envelope):
             sent.update(envelope)
-            return {"accepted": True, "job_id": "01J", "state": "submitted"}
+            return {"accepted": True, "task_id": "01J", "state": "submitted"}
 
     monkeypatch.setattr(mod, "TasksBrokerClient", _Client)
     monkeypatch.setattr(mod.demand, "_origin", lambda _sid: ORIGIN)

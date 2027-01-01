@@ -1,7 +1,7 @@
-"""`finalload final`: a delivered job's values into the lane's state, per group.
+"""`finalload final`: a delivered task's values into the kind's state, per group.
 
 Every name, number and date is invented. The stored state carries a discovery
-group and a sent-out date the source job did not read; both must survive.
+group and a sent-out date the source task did not read; both must survive.
 """
 
 from __future__ import annotations
@@ -43,7 +43,7 @@ STORED = {
     "discovery_propounded": [{"set": "Form Interrogatories, Set One", "date": "2026-05-01", "source": _src("f-d1")}],
     "discovery_served_on_client": [],
     "fields_read": ["case", "defendants", "discovery"],
-    "provenance": {"job_id": "OLD", "read_at": "2026-10-07"},
+    "provenance": {"task_id": "OLD", "read_at": "2026-10-07"},
 }
 
 
@@ -51,7 +51,7 @@ def _final() -> dict:
     m = copy.deepcopy(STORED)
     del m["provenance"]
     m["case_status"] = {"value": vocab.SETTLED_OWED, "detail": "notice of settlement — filed", "source": _src("f-s1")}
-    m["defendants"][0].pop("sent_for_service")  # this job did not read it
+    m["defendants"][0].pop("sent_for_service")  # this task did not read it
     m["defendants"][0]["status"] = vocab.ANSWERED
     m["defendants"][0]["answered"] = {"date": "2026-04-30", "source": _src("f-a1")}
     m["discovery_propounded"] = []  # not read on a court-only list
@@ -65,7 +65,7 @@ def _setup(tmp_path: Path, final: list | dict | None = None, stored: dict | None
     if stored is not None:
         manifest.commit(state, M1, stored, [{"id": "f-c1", "modified": "2026-03-03"}])
     (task / "data" / "files").mkdir(parents=True)
-    (task / "job.json").write_text(json.dumps({"job_id": "01NEWJOB"}))
+    (task / "job.json").write_text(json.dumps({"task_id": "01NEWJOB"}))
     (task / "data" / "state.json").write_text(json.dumps({"today": "2026-10-23"}))
     listing = [{"id": f, "modified": "2026-05-02T10:00:00"} for f in ("f-c1", "f-p1", "f-a1", "f-s1", "f-d1")]
     (task / "data" / "files" / f"{M1}.json").write_text(json.dumps(listing))
@@ -89,7 +89,7 @@ def test_groups_merge_and_what_the_task_did_not_read_is_kept(tmp_path):
     assert m["defendants"][0]["sent_for_service"]["date"] == "2026-03-20"  # kept
     assert m["discovery_propounded"] == STORED["discovery_propounded"]  # not carried, kept
     assert m["fields_read"] == ["case", "defendants", "discovery"]
-    assert m["provenance"] == {"job_id": "01NEWJOB", "read_at": "2026-10-23", "loaded_from": "final"}
+    assert m["provenance"] == {"task_id": "01NEWJOB", "read_at": "2026-10-23", "loaded_from": "final"}
     assert not {"overturns", "responsible", "integrity"} & set(m)
     assert m["case_status"]["detail"] == "notice of settlement, filed" and out["normalized"] == 1
     assert manifest.load_manifest(state, M1) == {
@@ -135,13 +135,13 @@ def test_nothing_replaced_advances_no_provenance_and_commits_no_manifest(tmp_pat
 
 
 def test_a_same_day_delivery_by_another_task_is_never_overwritten(tmp_path):
-    other = {**STORED, "provenance": {"job_id": "01OTHER", "read_at": "2026-10-23"}}
+    other = {**STORED, "provenance": {"task_id": "01OTHER", "read_at": "2026-10-23"}}
     state, fj, files = _setup(tmp_path, stored=other)
     before = _hash(state)
     assert finalload.load_final(state, fj, files)["skipped_newer"] == 1 and _hash(state) == before
-    same = {**STORED, "provenance": {"job_id": "01NEWJOB", "read_at": "2026-10-23"}}
+    same = {**STORED, "provenance": {"task_id": "01NEWJOB", "read_at": "2026-10-23"}}
     state2, fj2, files2 = _setup(tmp_path / "b", stored=same)
-    assert finalload.load_final(state2, fj2, files2)["loaded"] == 1  # the same job loads again
+    assert finalload.load_final(state2, fj2, files2)["loaded"] == 1  # the same task loads again
 
 
 def test_a_defendant_that_is_not_a_record_is_refused_not_a_crash(tmp_path):
@@ -163,7 +163,7 @@ def test_a_date_not_iso_is_refused(tmp_path):
 
 
 def test_newer_stored_state_is_not_touched(tmp_path):
-    newer = {**STORED, "provenance": {"job_id": "LATER", "read_at": "2026-10-30"}}
+    newer = {**STORED, "provenance": {"task_id": "LATER", "read_at": "2026-10-30"}}
     state, fj, files = _setup(tmp_path, stored=newer)
     before = _hash(state)
     out = finalload.load_final(state, fj, files)
@@ -184,7 +184,7 @@ def test_another_shape_is_refused_whole_and_the_cli_says_so(tmp_path, capsys):
     with pytest.raises(finalload.FinalShapeError):
         finalload.load_final(state, fj, files)
     assert finalload.main(["final", str(fj), str(files), str(state)]) == 2
-    assert "not a job's final.json" in json.loads(capsys.readouterr().out)["error"]
+    assert "not a task's final.json" in json.loads(capsys.readouterr().out)["error"]
 
 
 def test_the_cli_dry_run_prints_one_line(tmp_path, capsys):

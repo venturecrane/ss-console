@@ -1,6 +1,6 @@
 """The law pack's REAL medical_chronology kind on the fictional matter FX-0412, through the practice run.
 
-The records are the shared fixture (packs/law_ca/tests/fixtures/chronology, laid out as a job's records are),
+The records are the shared fixture (packs/law_ca/tests/fixtures/chronology, laid out as a task's records are),
 the doorway is the practice run's (case_folder.py, the seat driver's in shape), the runner is the real one,
 and only the agents are stand-ins: the kind builder's own correct reader, writer, checker, sorter and image
 reader (packs/law_ca/tests/chron_support.py), answering from the answer key. The score is held to key.json.
@@ -17,7 +17,7 @@ import pytest
 
 from packs.law_ca.tests import chron_support as kind
 from document_deliverables.runs.ports.worker import WorkerReply, WorkTask
-from document_deliverables.support import case_folder, rehearse_job
+from document_deliverables.support import case_folder, rehearse_task
 
 KEY = kind.KEY
 
@@ -97,7 +97,7 @@ def _case(tmp: Path, case: str) -> Path:
 
 
 def _run(tmp: Path, case: str) -> dict[str, Any]:
-    args = rehearse_job.build_parser().parse_args(
+    args = rehearse_task.build_parser().parse_args(
         ["--kind", "medical_chronology", "--case", str(_case(tmp, case)), "--out", str(tmp / "out"),
          "--state", str(tmp / "state"), "--pages-left", "1000", "--cap-usd", "450"]
     )  # fmt: skip
@@ -152,7 +152,7 @@ class EmptyOnce(KindAgents):
 
 
 def test_a_read_batch_that_left_nothing_is_read_once_more_and_the_chronology_finishes(tmp_path: Path) -> None:
-    args = rehearse_job.build_parser().parse_args(
+    args = rehearse_task.build_parser().parse_args(
         ["--kind", "medical_chronology", "--case", str(_case(tmp_path, "new")), "--out", str(tmp_path / "out"),
          "--state", str(tmp_path / "state"), "--pages-left", "1000", "--cap-usd", "450"]
     )  # fmt: skip
@@ -169,7 +169,7 @@ def test_a_read_again_the_cap_has_no_room_for_asks_the_firm_as_any_refused_run_d
     case = str(_case(tmp_path, "new"))
     # Room for the first read's ceiling (8 dollars) and the sorting before it, not for a second one once the
     # first has spent 30 cents.
-    args = rehearse_job.build_parser().parse_args(
+    args = rehearse_task.build_parser().parse_args(
         ["--kind", "medical_chronology", "--case", case, "--out", str(tmp_path / "out"),
          "--state", str(tmp_path / "state"), "--pages-left", "1000", "--cap-usd", "8.2"]
     )  # fmt: skip
@@ -182,6 +182,6 @@ def test_a_read_again_the_cap_has_no_room_for_asks_the_firm_as_any_refused_run_d
 
 @pytest.fixture(autouse=True)
 def _real_kind(monkeypatch: pytest.MonkeyPatch) -> None:
-    from document_deliverables.support import rehearse_job as rj
+    from document_deliverables.support import rehearse_task as rj
 
     monkeypatch.setattr(case_folder, "PACK_KINDS", rj.PACK_KINDS)

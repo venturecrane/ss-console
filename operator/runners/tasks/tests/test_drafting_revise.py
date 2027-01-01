@@ -154,8 +154,8 @@ def test_the_filed_docx_reads_back_into_markdown_that_prints_it(tmp_path, render
 def test_the_prior_tasks_markdown_wins_only_when_it_prints_the_filed_file(tmp_path, renderer) -> None:
     filed = renderer(BRIEF, tmp_path / "filed.docx")
     stale = BRIEF.replace("She still has pain.", "She has recovered.")
-    rec = prior.resolve(filed, [("prior_job", stale), ("prior_job2", BRIEF)], lambda md, p: renderer(md, p), tmp_path)
-    assert rec["source"] == "prior_job2" and rec["tried"][0].startswith("prior_job:")
+    rec = prior.resolve(filed, [("prior_task", stale), ("prior_job2", BRIEF)], lambda md, p: renderer(md, p), tmp_path)
+    assert rec["source"] == "prior_job2" and rec["tried"][0].startswith("prior_task:")
 
 
 def test_a_base_nothing_proves_stops_before_any_edit(tmp_path, renderer) -> None:
@@ -227,9 +227,9 @@ def _plan(tmp_path: Path, seat: VersionSeat) -> list[dict]:
     return out
 
 
-# ---- the envelope and the lane key ---------------------------------------------------------
+# ---- the envelope and the kind key ---------------------------------------------------------
 REVISE = {
-    "prior_job_id": "01JAAAAAAAAAAAAAAAAAAAAAAA",
+    "prior_task_id": "01JAAAAAAAAAAAAAAAAAAAAAAA",
     "folder_id": "folder-0001",
     "files": [{"role": "draft", "file_id": "draft-0001", "name": "Brief.docx", "size": 10, "sha256": "a" * 64}],
 }
@@ -242,7 +242,7 @@ def test_a_revision_waits_for_its_own_proof_run() -> None:
     assert key == "document-drafter.revise_mediation_brief" and work_kind_proof.KEY_RE.match(key)
 
 
-# ---- the whole job, off the seat -----------------------------------------------------------
+# ---- the whole task, off the seat -----------------------------------------------------------
 class RunSeat(VersionSeat):
     def matter_number(self, matter_id: str) -> str | None:
         from demand_testkit import MATTER

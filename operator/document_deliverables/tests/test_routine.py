@@ -9,12 +9,13 @@ import signal
 import subprocess
 import sys
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
 import pytest
 
+from bin.lib import work_health
 from bin.lib import work_health_workspace_eight as health
 
 from document_deliverables import coordinator, record, supervisor
@@ -27,7 +28,7 @@ from document_deliverables.tests.stand import APP, Wire, Stand, stand
 __all__ = ["stand"]  # the fixture
 SLOT, NAME = ROW[:-1] + "S", "watcher"
 #: Says it began, waits for the file "go", and then does what "go" says: "exit" leaves the seat's word as it was, any
-#: other word becomes it. It leaves the file a finished job's program leaves in its home.
+#: other word becomes it. It leaves the file a finished task's program leaves in its home.
 PROGRAM = """import os, pathlib, sys, time
 at, home = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2])
 with (at / "began").open("a") as f: f.write(f"{os.getpid()}\\n")
@@ -48,7 +49,7 @@ sys.exit(word == "unreachable")
 
 
 class Slot:
-    """One scheduled run on the stand's workspace, claimed as bin/ops-workrunner-run claims it."""
+    """One scheduled run on the stand's workspace, claimed as bin/ops-coordinator-run claims it."""
 
     def __init__(self, stand: Stand, patch: pytest.MonkeyPatch) -> None:
         self.stand, self.at, self.home = stand, stand.root / "slot", stand.home / "workrunner" / SLOT
@@ -141,16 +142,16 @@ def slot(stand: Stand, monkeypatch: pytest.MonkeyPatch) -> Any:
     until(lambda: not ready_made.running(made.home))
 
 
-@pytest.mark.parametrize("word", ["delivered", "failed"])
+@pytest.mark.parametrize(("word", "how"), [("delivered", "closed:routine_done"), ("failed", "closed:routine_failed")])
 def test_a_run_the_seat_calls_over_is_done_with_no_agent_no_reply_and_smd_not_told(
-    slot: Slot, capsys: pytest.CaptureFixture[str], word: str
+    slot: Slot, capsys: pytest.CaptureFixture[str], word: str, how: str
 ) -> None:
-    """FALSIFIER: go by the program's exit or the file it leaves, and a failed one is SMD's, or is called filed."""
+    """Its record says which. FALSIFIER: go by the program's exit or the file it leaves, and a failed one is SMD's, or is called filed."""
     slot.go(word)
     assert supervisor.look(slot.stand.place) and slot.started == [SLOT]
-    assert slot.coordinate(capsys) == "closed:routine_done" and len(slot.began()) == 1
+    assert slot.coordinate(capsys) == how and len(slot.began()) == 1
     assert slot.stand.place.open_rows() == [] and slot.told() == []
-    assert slot.rec.state["ended"] == "closed:routine_done" and not (slot.home / "worker-runs").exists()
+    assert slot.rec.state["ended"] == how and not (slot.home / "worker-runs").exists()
     assert "a word of error" in next((slot.home / "ready").glob("*.out")).read_text()
     slot.untouched()
 
@@ -350,7 +351,29 @@ def test_the_hourly_check_reads_a_routines_line(slot: Slot, capsys: pytest.Captu
     os.utime(slot.rec.dir / take.ROUTE, (time.time() - 7300,) * 2)
     assert said() == [health.STALLED_KIND]
     slot.go("failed")
-    assert slot.coordinate(capsys) == "closed:routine_done" and said() == []
+    assert slot.coordinate(capsys) == "closed:routine_failed" and said() == []
+
+
+def test_the_hourly_check_tells_a_failed_routine_once_from_the_seats_own_row(
+    slot: Slot, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The workspace's ending is read and says nothing twice: the one line is the seat's, which has the reason.
+    FALSIFIER: end it ``person:`` or ``stopped:``, and the workspace's line takes the seat's place, its reason lost."""
+    slot.go("failed")
+    assert slot.coordinate(capsys) == "closed:routine_failed"
+    now = datetime.now(timezone.utc)
+    reading = health.parse("\n".join(record.listed(slot.stand.place)))
+    assert reading and reading["refused"] == 0
+    assert [r["how"] for r in reading["requests"] if r["row"] == SLOT] == ["closed:routine_failed"]
+    rows = [
+        {"id": state, "ts": (now - timedelta(minutes=ago)).isoformat(), "action_type": f"NEGOTIATION_JOB_{state}", "skill_name": None,
+         "metadata": json.dumps({"task_id": SLOT, "trigger": "scheduled", "reason": reason})}
+        for ago, state, reason in ((9, "SUBMITTED", None), (1, "FAILED", "an_invented_reason"))
+    ]  # fmt: skip
+    seats = work_health.task_items("one", rows, work_health.load_config(), now)
+    ws = {"app": "ops-one", "seat": "one", "slug": "one"}
+    (told,) = [i for i in health.once([*seats, *health.items(ws, {"eight": reading}, now)]) if i.task == SLOT]
+    assert told.kind == "job_failed" and "an_invented_reason" in told.what
 
 
 def test_a_lead_on_a_request_can_neither_see_nor_start_it(slot: Slot) -> None:

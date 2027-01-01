@@ -88,8 +88,8 @@ const CHECK_REVIEW_LINE =
  * that kind is actually missing. This is the one place that path map lives.
  */
 export const WORK_KINDS = Object.keys(
-  parseYaml(readFileSync(resolve(CHECKOUT, 'operator/contracts/work-kinds.yaml'), 'utf8')).lanes ??
-    {}
+  parseYaml(readFileSync(resolve(CHECKOUT, 'operator/contracts/work-kinds.yaml'), 'utf8'))
+    .work_kinds ?? {}
 )
 const KIND_PATH_RE =
   /^operator\/(?:runners\/tasks\/tasks\/([a-z]+)(?:\/|_work_kind\.py$)|workspace_broker\/([a-z]+)_[^/]+\.py$|templates\/([a-z]+)\/)/

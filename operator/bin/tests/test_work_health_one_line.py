@@ -3,7 +3,7 @@
 Each test here is one fix the ops triage agent wrote against work-health
 between 2026-11-03 and 2026-11-12, as a fixture where the old code listed a
 line it should not have (or missed one) beside the nearest fixture where the
-line is still right. Every fixture is invented: the seat, the jobs, the people
+line is still right. Every fixture is invented: the seat, the tasks, the people
 and the times name nothing real.
 """
 
@@ -16,6 +16,8 @@ import sys
 import urllib.error
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+
+import pytest
 
 from bin.lib import work_health as wh
 from bin.lib import work_health_boot as boot
@@ -43,7 +45,7 @@ UTC = timezone.utc
 NOW = datetime(2026, 11, 16, 18, 0, tzinfo=UTC)
 CFG = wh.load_config(seats={})
 SEAT = "example-firm"
-JOB = "01KZZZZZZZZZZZZZZZZZZZZZZZ"[:16]  # not a ULID: start times come from the rows
+TASK = "01KZZZZZZZZZZZZZZZZZZZZZZZ"[:16]  # not a ULID: start times come from the rows
 PERSON = "requester@example-firm.test"
 
 
@@ -57,12 +59,12 @@ def _row(action: str, at: datetime, skill: str | None = None, row_id: str = "", 
     }
 
 
-def _job(lane: str, state: str, at: datetime, job_id: str = JOB, **md) -> dict:
-    return _row(f"{lane}_JOB_{state}", at, job_id=job_id, **md)
+def _task(work_kind: str, state: str, at: datetime, task_id: str = TASK, **md) -> dict:
+    return _row(f"{work_kind}_JOB_{state}", at, task_id=task_id, **md)
 
 
-def _proof(at: datetime, code: str, job_id: str = JOB, lane: str = "drafting") -> dict:
-    return _row("DELIVERY_PROOF_FAILED", at, job_id=job_id, lane=lane, code=code, detail="x")
+def _proof(at: datetime, code: str, task_id: str = TASK, work_kind: str = "drafting") -> dict:
+    return _row("DELIVERY_PROOF_FAILED", at, task_id=task_id, work_kind=work_kind, code=code, detail="x")
 
 
 def _kinds(items) -> list[str]:
@@ -162,13 +164,13 @@ def test_the_machine_list_reads_passing_and_down_since():
 # ---------------------------------------------------------------------------
 
 
-def _found(at: datetime, job_id: str = JOB) -> dict:
+def _found(at: datetime, task_id: str = TASK) -> dict:
     return _row(
         "CONFIRM_SEND_DISPATCHED",
         at,
         outcome="sent",
         lookup="ok",
-        reply_binding=f"drafting_job:{job_id}:1:delivered",
+        reply_binding=f"drafting_task:{task_id}:1:delivered",
     )
 
 
@@ -194,7 +196,7 @@ def _held_for_review(at: datetime, session: str = "s-1", to: str = PERSON) -> di
         message_id="m-1",
         review_id="rv-1",
         wake_kind="drafting",
-        wake_job_id=JOB,
+        wake_job_id=TASK,
         session_id=session,
     )
 
@@ -204,7 +206,7 @@ def _released(at: datetime, session: str = "s-1", to: str = PERSON) -> dict:
 
 
 def test_a_reply_released_from_review_is_the_reply_of_the_task_its_hold_named():
-    """FALSIFIER: the release's REPLY_SENT names no job, so reply_unproven stayed
+    """FALSIFIER: the release's REPLY_SENT names no task, so reply_unproven stayed
     listed 72 hours after the requester had the reply (triage, 2026-11-05)."""
     rows = [_held_for_review(NOW - timedelta(hours=3)), _proof(NOW - timedelta(hours=2, minutes=40), "reply_unproven")]
     assert _kinds(proof_wh.delivery_proof_items(SEAT, rows, CFG, NOW)) == ["job_failed"]
@@ -217,14 +219,14 @@ def test_a_reply_released_from_review_is_the_reply_of_the_task_its_hold_named():
 
 
 # ---------------------------------------------------------------------------
-# C: one job, one line, naming the real cause
+# C: one task, one line, naming the real cause
 # ---------------------------------------------------------------------------
 
 
 def test_a_proof_notice_written_with_the_tasks_failure_is_one_line():
     """FALSIFIER: the retention cleanup writes FAILED, then the notice a moment
     later; the proof line dropped only when FAILED came after it."""
-    failed = _job("DRAFTING", "FAILED", NOW - timedelta(hours=1), reason="review_held: wiped")
+    failed = _task("DRAFTING", "FAILED", NOW - timedelta(hours=1), reason="review_held: wiped")
     notice = _proof(NOW - timedelta(hours=1) + timedelta(seconds=2), "review_held")
     assert proof_wh.delivery_proof_items(SEAT, [failed, notice], CFG, NOW) == []
     long_after = _proof(NOW - timedelta(minutes=30), "review_held")
@@ -232,12 +234,12 @@ def test_a_proof_notice_written_with_the_tasks_failure_is_one_line():
 
 
 def test_the_heartbeats_copy_of_a_proof_failure_is_not_a_call_failure_line():
-    """FALSIFIER: ``proof:<code>`` shortfalls became "A drafting job call
-    failed", a second line for the job its proof line already names."""
+    """FALSIFIER: ``proof:<code>`` shortfalls became "A drafting task call
+    failed", a second line for the task its proof line already names."""
     proof = {
         "ts": (NOW - timedelta(hours=1)).isoformat(),
         "class": "failed",
-        "tool": "drafting_job",
+        "tool": "drafting_task",
         "code": "proof:reply_unproven",
     }
     items, _ = src.shortfall_items(SEAT, [proof], CFG, NOW, [])
@@ -267,78 +269,78 @@ def test_smd_rejecting_a_tasks_reply_is_one_line_that_says_so():
     rows = _rejected_task_rows()
     proof = proof_wh.delivery_proof_items(SEAT, rows, CFG, NOW)
     assert _kinds(proof) == ["job_failed"] and "SMD rejected its reply in review" in proof[0].what
-    assert proof[0].job == JOB
-    folded, _ = src.silent_run_items(SEAT, rows, CFG, NOW, frozenset({JOB}))
+    assert proof[0].task == TASK
+    folded, _ = src.silent_run_items(SEAT, rows, CFG, NOW, frozenset({TASK}))
     assert folded == []
-    # Without the job's line, the holds still stand on their own.
+    # Without the task's line, the holds still stand on their own.
     alone, _ = src.silent_run_items(SEAT, rows, CFG, NOW)
     assert _kinds(alone) == ["silent_run"]
 
 
 # ---------------------------------------------------------------------------
-# D: a job queued behind a lane it waits for is waiting, not stuck
+# D: a task queued behind a kind of work it waits for is waiting, not stuck
 # ---------------------------------------------------------------------------
 
 
 def test_a_negotiation_task_queued_behind_a_running_demand_task_is_not_stuck():
     """FALSIFIER: the 15 minute queue limit listed it stuck while the runner
     was correctly holding it behind the demand child (triage, 2026-11-04)."""
-    queued = _job("NEGOTIATION", "SUBMITTED", NOW - timedelta(minutes=40), job_id="NEG1")
+    queued = _task("NEGOTIATION", "SUBMITTED", NOW - timedelta(minutes=40), task_id="NEG1")
     demand = [
-        _job("DEMAND", "SUBMITTED", NOW - timedelta(minutes=50), job_id="DEM1"),
-        _job("DEMAND", "RUNNING", NOW - timedelta(minutes=49), job_id="DEM1"),
+        _task("DEMAND", "SUBMITTED", NOW - timedelta(minutes=50), task_id="DEM1"),
+        _task("DEMAND", "RUNNING", NOW - timedelta(minutes=49), task_id="DEM1"),
     ]
-    assert wh.job_items(SEAT, [queued, *demand], CFG, NOW) == []
-    assert _kinds(wh.job_items(SEAT, [queued], CFG, NOW)) == ["job_stuck"]
-    # The blocker past its own limit is caught, and the queued job is stuck too.
+    assert wh.task_items(SEAT, [queued, *demand], CFG, NOW) == []
+    assert _kinds(wh.task_items(SEAT, [queued], CFG, NOW)) == ["job_stuck"]
+    # The blocker past its own limit is caught, and the queued task is stuck too.
     hung = [
-        _job("DEMAND", "SUBMITTED", NOW - timedelta(hours=8), job_id="DEM1"),
-        _job("DEMAND", "RUNNING", NOW - timedelta(hours=7), job_id="DEM1"),
+        _task("DEMAND", "SUBMITTED", NOW - timedelta(hours=8), task_id="DEM1"),
+        _task("DEMAND", "RUNNING", NOW - timedelta(hours=7), task_id="DEM1"),
     ]
-    assert _kinds(wh.job_items(SEAT, [queued, *hung], CFG, NOW)) == ["job_stuck", "job_stuck"]
+    assert _kinds(wh.task_items(SEAT, [queued, *hung], CFG, NOW)) == ["job_stuck", "job_stuck"]
     # Once the blocker ends, the queue limit counts from its end.
-    ended = [*demand, _job("DEMAND", "DELIVERED", NOW - timedelta(minutes=5), job_id="DEM1")]
-    assert wh.job_items(SEAT, [queued, *ended], CFG, NOW) == []
-    ended_long_ago = [*demand[:2], _job("DEMAND", "DELIVERED", NOW - timedelta(minutes=20), job_id="DEM1")]
-    assert _kinds(wh.job_items(SEAT, [queued, *ended_long_ago], CFG, NOW)) == ["job_stuck"]
+    ended = [*demand, _task("DEMAND", "DELIVERED", NOW - timedelta(minutes=5), task_id="DEM1")]
+    assert wh.task_items(SEAT, [queued, *ended], CFG, NOW) == []
+    ended_long_ago = [*demand[:2], _task("DEMAND", "DELIVERED", NOW - timedelta(minutes=20), task_id="DEM1")]
+    assert _kinds(wh.task_items(SEAT, [queued, *ended_long_ago], CFG, NOW)) == ["job_stuck"]
 
 
 def test_a_chronology_queued_behind_a_running_chronology_is_not_stuck():
     """FALSIFIER: one request queued two chronologies; the second waited behind
-    the first in its own lane (one job at a time) and the 30 minute queue limit
+    the first in its own kind of work (one task at a time) and the 30 minute queue limit
     listed it stuck while the first was well inside its run limit (2026-11-17)."""
     first = [
-        _job("MEDCHRON", "SUBMITTED", NOW - timedelta(minutes=80), job_id="MED1"),
-        _job("MEDCHRON", "RUNNING", NOW - timedelta(minutes=79), job_id="MED1"),
+        _task("MEDCHRON", "SUBMITTED", NOW - timedelta(minutes=80), task_id="MED1"),
+        _task("MEDCHRON", "RUNNING", NOW - timedelta(minutes=79), task_id="MED1"),
     ]
-    second = _job("MEDCHRON", "SUBMITTED", NOW - timedelta(minutes=80), job_id="MED2")
-    assert wh.job_items(SEAT, [*first, second], CFG, NOW) == []
+    second = _task("MEDCHRON", "SUBMITTED", NOW - timedelta(minutes=80), task_id="MED2")
+    assert wh.task_items(SEAT, [*first, second], CFG, NOW) == []
     # The first past its own run limit is caught, and the second is stuck too.
     hung = [
-        _job("MEDCHRON", "SUBMITTED", NOW - timedelta(hours=14), job_id="MED1"),
-        _job("MEDCHRON", "RUNNING", NOW - timedelta(hours=13), job_id="MED1"),
+        _task("MEDCHRON", "SUBMITTED", NOW - timedelta(hours=14), task_id="MED1"),
+        _task("MEDCHRON", "RUNNING", NOW - timedelta(hours=13), task_id="MED1"),
     ]
-    old_second = _job("MEDCHRON", "SUBMITTED", NOW - timedelta(hours=14), job_id="MED2")
-    assert _kinds(wh.job_items(SEAT, [*hung, old_second], CFG, NOW)) == ["job_stuck", "job_stuck"]
+    old_second = _task("MEDCHRON", "SUBMITTED", NOW - timedelta(hours=14), task_id="MED2")
+    assert _kinds(wh.task_items(SEAT, [*hung, old_second], CFG, NOW)) == ["job_stuck", "job_stuck"]
     # Once the first ends (here held for review), the queue limit counts from its end.
-    held_now = [*first, _job("MEDCHRON", "HELD", NOW - timedelta(minutes=5), job_id="MED1")]
-    assert [i for i in wh.job_items(SEAT, [*held_now, second], CFG, NOW) if i.job == "MED2"] == []
-    held_long_ago = [*first, _job("MEDCHRON", "HELD", NOW - timedelta(minutes=45), job_id="MED1")]
-    late = [i for i in wh.job_items(SEAT, [*held_long_ago, second], CFG, NOW) if i.job == "MED2"]
+    held_now = [*first, _task("MEDCHRON", "HELD", NOW - timedelta(minutes=5), task_id="MED1")]
+    assert [i for i in wh.task_items(SEAT, [*held_now, second], CFG, NOW) if i.task == "MED2"] == []
+    held_long_ago = [*first, _task("MEDCHRON", "HELD", NOW - timedelta(minutes=45), task_id="MED1")]
+    late = [i for i in wh.task_items(SEAT, [*held_long_ago, second], CFG, NOW) if i.task == "MED2"]
     assert _kinds(late) == ["job_stuck"]
-    # A sibling that ran and ended before this job was queued does not excuse it.
+    # A sibling that ran and ended before this task was queued does not excuse it.
     before = [
-        _job("MEDCHRON", "SUBMITTED", NOW - timedelta(hours=3), job_id="MED0"),
-        _job("MEDCHRON", "RUNNING", NOW - timedelta(hours=3), job_id="MED0"),
-        _job("MEDCHRON", "DELIVERED", NOW - timedelta(hours=2), job_id="MED0"),
+        _task("MEDCHRON", "SUBMITTED", NOW - timedelta(hours=3), task_id="MED0"),
+        _task("MEDCHRON", "RUNNING", NOW - timedelta(hours=3), task_id="MED0"),
+        _task("MEDCHRON", "DELIVERED", NOW - timedelta(hours=2), task_id="MED0"),
     ]
-    assert _kinds(wh.job_items(SEAT, [*before, second], CFG, NOW)) == ["job_stuck"]
+    assert _kinds(wh.task_items(SEAT, [*before, second], CFG, NOW)) == ["job_stuck"]
 
 
 def test_a_work_kind_that_does_not_wait_for_another_is_still_held_to_its_queue_limit():
-    queued = _job("DRAFTING", "SUBMITTED", NOW - timedelta(minutes=40), job_id="DRF1")
-    demand = [_job("DEMAND", "RUNNING", NOW - timedelta(minutes=30), job_id="DEM1")]
-    assert _kinds(wh.job_items(SEAT, [queued, *demand], CFG, NOW)) == ["job_stuck"]
+    queued = _task("DRAFTING", "SUBMITTED", NOW - timedelta(minutes=40), task_id="DRF1")
+    demand = [_task("DEMAND", "RUNNING", NOW - timedelta(minutes=30), task_id="DEM1")]
+    assert _kinds(wh.task_items(SEAT, [queued, *demand], CFG, NOW)) == ["job_stuck"]
 
 
 # ---------------------------------------------------------------------------
@@ -416,6 +418,38 @@ def test_a_version_one_state_file_is_still_read():
     assert plan.new == [] and plan.state["version"] == mail.STATE_VERSION
 
 
+def test_a_state_file_the_release_before_wrote_still_knows_a_reported_item():
+    """The saved file holds a hash of each item's key and no name. A key that took its new words would match none of
+    the hashes already saved, and every open item would be mailed to SMD a second time after the release. So the keys
+    are spelled out here as the release before the rename wrote them, from a Record in that release's own names."""
+    failed = NOW - timedelta(hours=5)
+    task_id = "01KA0000000000000000000000"
+    ended = {"job_id": task_id, "lane": "drafting", "reason": "source_unread"}
+    rows = [
+        _row("DRAFTING_JOB_SUBMITTED", failed - timedelta(hours=1), **ended),
+        _row("DRAFTING_JOB_FAILED", failed, **ended),
+    ]
+    items = wh.task_items(SEAT, rows, CFG, NOW, revoked=set())
+    was = mail.state_key(f"example-firm|job_failed|drafting:{task_id}:FAILED:2")
+    seen = {"first": failed.isoformat(), "seen": failed.isoformat(), "seat": SEAT}
+    assert _kinds(items) == ["job_failed"]
+    assert _decide(items, {was: failed.isoformat()}).new == []
+    assert _decide(items, {"version": 2, "items": {was: seen}}).new == []
+    assert _decide(items, {"version": 2, "items": {"another": seen}}).new == items
+
+
+@pytest.mark.parametrize("said", ["job_stopped", "task_stopped"])
+def test_a_known_stop_is_no_new_item_after_the_release_or_a_put_back(said):
+    """MUTATION: key the line by today's word, and every stop SMD was already told of is mailed again, once after the
+    release and once after a put-back."""
+    task_id = "01KA0000000000000000000000"
+    row = _row("DELIVERY_PROOF_FAILED", NOW - timedelta(hours=5), task_id=task_id, work_kind="drafting", code=said)
+    (line,) = proof_wh.delivery_proof_items(SEAT, [row], CFG, NOW)
+    was = mail.state_key(f"example-firm|job_failed|proof:{task_id}:job_stopped")
+    assert mail.state_key(line.key) == was
+    assert _decide([line], {was: (NOW - timedelta(hours=5)).isoformat()}).new == []
+
+
 def _shortfalls(*ages_h: float) -> list[dict]:
     return [
         {"ts": (NOW - timedelta(hours=h)).isoformat(), "class": "failed", "tool": "mcp_smokeball_get_file", "code": "x"}
@@ -437,32 +471,32 @@ def test_a_call_failure_line_is_new_again_only_for_a_newer_hit():
 
 
 # ---------------------------------------------------------------------------
-# L, M: decided work is not open work, and an old job's start is not today
+# L, M: decided work is not open work, and an old task's start is not today
 # ---------------------------------------------------------------------------
 
 
 def test_a_task_smd_stopped_on_purpose_is_not_open_work():
     rows = [
-        _job("DRAFTING", "SUBMITTED", NOW - timedelta(hours=2)),
-        _job("DRAFTING", "FAILED", NOW - timedelta(hours=1), reason="stopped_by_smd: rehearsal over"),
+        _task("DRAFTING", "SUBMITTED", NOW - timedelta(hours=2)),
+        _task("DRAFTING", "FAILED", NOW - timedelta(hours=1), reason="stopped_by_smd: rehearsal over"),
     ]
-    assert wh.job_items(SEAT, rows, CFG, NOW) == []
+    assert wh.task_items(SEAT, rows, CFG, NOW) == []
 
 
 def test_a_closed_tasks_proof_failure_is_not_listed():
     proof = _proof(NOW - timedelta(hours=1), "review_held")
     assert _kinds(proof_wh.delivery_proof_items(SEAT, [proof], CFG, NOW)) == ["job_failed"]
-    assert proof_wh.delivery_proof_items(SEAT, [proof], CFG, NOW, {(SEAT, JOB)}) == []
+    assert proof_wh.delivery_proof_items(SEAT, [proof], CFG, NOW, {(SEAT, TASK)}) == []
 
 
 def test_an_old_task_closed_today_is_not_said_to_have_started_today():
-    """FALSIFIER: "started Nov 6" for jobs created in August: the window's
-    first row of an old job is its close."""
-    closed_today = [_job("DRAFTING", "FAILED", NOW - timedelta(hours=1), reason="review_held: x")]
-    (line,) = wh.job_items(SEAT, closed_today, CFG, NOW)
+    """FALSIFIER: "started Nov 6" for tasks created in August: the window's
+    first row of an old task is its close."""
+    closed_today = [_task("DRAFTING", "FAILED", NOW - timedelta(hours=1), reason="review_held: x")]
+    (line,) = wh.task_items(SEAT, closed_today, CFG, NOW)
     assert "ended" in line.what and "started" not in line.what
     ulid = "01K4" + "0" * 22  # a ULID minted in 2025
-    (line,) = wh.job_items(SEAT, [_job("DRAFTING", "FAILED", NOW - timedelta(hours=1), job_id=ulid)], CFG, NOW)
+    (line,) = wh.task_items(SEAT, [_task("DRAFTING", "FAILED", NOW - timedelta(hours=1), task_id=ulid)], CFG, NOW)
     assert f"started {wh.hhmm(wh.ulid_time(ulid))}" in line.what and wh.ulid_time(ulid).year == 2025
 
 

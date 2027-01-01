@@ -30,10 +30,10 @@ from typing import Any
 from records_contract import both_names
 
 from . import (
-    handover,
+    handed,
     delivered_record,
-    handover_return,
-    handover_settle,
+    handed_return,
+    handed_settle,
     medchron_ledger,
     msgraph_lookup,
     rule_said,
@@ -150,17 +150,17 @@ def administrator(broker: BrokerContext, sender: str) -> bool:
 
 
 def _thread(broker: BrokerContext, internet_id: str) -> list[tuple[dict[str, Any], bool]]:
-    """The hand-over rows of this email's thread, each with whether it holds the email itself. A row that ended
+    """The handed request rows of this email's thread, each with whether it holds the email itself. A row that ended
     because its email asked for nothing held no work."""
     if broker.msgraph is None:
         raise ForSmd("there is no mailbox to read the email's thread in")
     talks = msgraph_lookup.conversation_ids(broker.msgraph, internet_id)
-    conn = handover_return._connect(str(broker.audit_db_path))
+    conn = handed_return._connect(str(broker.audit_db_path))
     try:
         rows = conn.execute(
             "SELECT id, request_ref, conversation_id, document_class, matter_number, envelope_json FROM smd_owed "
             "WHERE reason != '' AND COALESCE(closed_why, '') NOT IN (?, ?)",
-            both_names.spellings(handover_settle.closed_why(handover_settle.nothing_asked.FORM)),
+            both_names.spellings(handed_settle.closed_why(handed_settle.nothing_asked.FORM)),
         ).fetchall()
     finally:
         conn.close()
@@ -169,15 +169,18 @@ def _thread(broker: BrokerContext, internet_id: str) -> list[tuple[dict[str, Any
 
 
 def _of_row(row: dict[str, Any], own_email: bool) -> set[str]:
-    """What each piece of work on a hand-over row makes: a document kind, else ``?`` and its work kind, else ``""``
+    """What each piece of work on a handed request row makes: a document kind, else ``?`` and its work kind, else ``""``
     (not known). The row an email of its own opened says nothing until a piece of work is on it."""
-    tasks, found = handover.tasks_of(task_intake._json(row["envelope_json"])), set()
-    for task in tasks:
-        klass = str(task.get("document_class") or (row["document_class"] if len(tasks) == 1 else "") or "")
-        work_kind = str(task.get("lane") or "")
-        known = klass.partition(".")[0] or (f"?{work_kind}" if work_kind else "")
-        found.add("demand_letter" if "demand" in (klass, work_kind) else known)
+    tasks = handed.tasks_of(task_intake._json(row["envelope_json"]))
+    found = {_of_task(task, row["document_class"] if len(tasks) == 1 else "") for task in tasks}
     return found - {""} if own_email else found
+
+
+def _of_task(task: dict[str, Any], alone: str = "") -> str:
+    """:func:`_of_row` of one piece of work. ``alone``: what its row makes, when it is the only one there."""
+    klass, work_kind = str(task.get("document_class") or alone or ""), str(task.get("work_kind") or "")
+    known = klass.partition(".")[0] or (f"?{work_kind}" if work_kind else "")
+    return "demand_letter" if "demand" in (klass, work_kind) else known
 
 
 def _slug(kind: Any) -> str:
@@ -222,6 +225,42 @@ def made_for(broker: BrokerContext, internet_id: str, files: list[str] | None = 
         said = set(delivered_record.people_of(db, [r["id"] for r, _ in _thread(broker, internet_id)]).values())
     names = {_named(broker, n) for n in said}
     return names.pop() if len(names) == 1 else ""
+
+
+def made_on(broker: BrokerContext, internet_id: str, owed_id: str) -> str:
+    """The one person every file this request delivered was made for; ``""`` when it says none or more than one, or
+    is no request of the email's own thread."""
+    if owed_id not in {str(r["id"]) for r, _ in _thread(broker, internet_id)}:
+        return ""
+    names = {_named(broker, n) for n in delivered_record.people_of(str(broker.audit_db_path), [owed_id]).values()}
+    return names.pop() if len(names) == 1 else ""
+
+
+def kinds_made(broker: BrokerContext, files: list[str] | None = None, owed_id: str = "") -> set[str]:
+    """What kind of document each of ``files`` was delivered as, or each file ``owed_id`` delivered: what its newest
+    delivery that says so says. ``""`` stands for one no delivery says."""
+    made: dict[str, str] = {}
+    for row in delivered_record.deliveries(str(broker.audit_db_path)):
+        tasks = handed.tasks_of(task_intake._json(row["envelope_json"]))
+        for f in row["files"] if owed_id in ("", row["owed_id"]) else ():
+            of = tasks if len(tasks) == 1 else [t for t in tasks if t.get("id") == f.get("task")]
+            kind = _slug(_of_task(of[0], row["document_class"] if len(tasks) == 1 else "")) if of else ""
+            file_id = str(f["file_id"])
+            made[file_id] = kind if wording_rules_store.KIND_SLUG.match(kind) else made.get(file_id, "")
+    return {made.get(f, "") for f in files} if files else set(made.values())
+
+
+def by_staff(broker: BrokerContext, names: Any) -> bool:
+    """Whether everybody a changed file names as having worked on it is one of the client's own people: on the roster,
+    or in the seat's ``users``. False when it names nobody, and for SMD's own people, who work for the client."""
+    said = {fold(n) for n in names} if isinstance(names, list) else set()
+    found, policy = _roster(), authored_policy(broker.customer_path)
+    ours = {fold(p.name) for p in found.people} if found is not None else set()
+    for u in _settings(broker).get("users") or ():
+        who = str(u.get("email") or "").strip().lower() if isinstance(u, dict) else ""
+        if who and policy.allows_reply_to(who) and who.partition("@")[2] != RECORDED_BY.partition("@")[2]:
+            ours |= {who, fold(u.get("full_name"))}
+    return bool(said) and said <= ours - {""}
 
 
 def whose(broker: BrokerContext, sender: str, internet_id: str, declared: Any) -> str | None:
@@ -290,7 +329,7 @@ def matter(broker: BrokerContext, internet_id: str, declared: Any) -> str:
         return ""
     on: set[str] = set()
     for row, _ours in _thread(broker, internet_id) if internet_id else ():
-        tasks = handover.tasks_of(task_intake._json(row["envelope_json"]))
+        tasks = handed.tasks_of(task_intake._json(row["envelope_json"]))
         on |= {str(t.get("matter_number") or row["matter_number"] or "") for t in tasks}
     if on - {""} != {said}:
         raise ForSmd("it is for one matter, and the work in the email's thread is not on that matter alone")
@@ -308,13 +347,16 @@ __all__ = [
     "administrator",
     "attorney_by_email",
     "attorney_by_name",
+    "by_staff",
     "covers",
     "declared",
     "email_of",
     "emails",
     "fold",
     "kinds",
+    "kinds_made",
     "made_for",
+    "made_on",
     "matter",
     "own",
     "owned",

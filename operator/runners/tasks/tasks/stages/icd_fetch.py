@@ -87,7 +87,7 @@ def vendor(dest: Path, fetch: Fetch = _http_fetch) -> dict:
 
 
 def run(sr: StageRun) -> int:
-    dest = icd_dir(sr.job.install_root)
+    dest = icd_dir(sr.task.install_root)
     if (dest / VERSION_FILE).is_file():
         sr.log(f"ICD tables present in {dest}")
         return 0

@@ -1,9 +1,9 @@
-"""A stopped litigation job pages SMD once and the firm is told nothing
+"""A stopped litigation task pages SMD once and the firm is told nothing
 (Captain, 2026-11-06: "we should know. the firm should not."; tasks/task_notes.py).
 
 THE RULES, each with the mutation that breaks it:
 
-1. A held or failed list raises ONE ``job_stopped`` alert naming the job, its
+1. A held or failed list raises ONE ``job_stopped`` alert naming the task, its
    state, its class and its reason, and saying the requester was not told; the
    daemon never asks the broker to send (no ``task_note_send``). Mutation: drop
    the ``task_notes.tell`` call in ``LitigationWorkKind._report`` and nothing pages.
@@ -19,8 +19,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import test_litigation_lane as ll
-from litigation_testkit import JOB
+import test_litigation_work_kind as ll
+from litigation_testkit import TASK
 from tasks import task_notes
 from tasks.proof import watch
 
@@ -36,7 +36,7 @@ print(json.dumps({"verdict": "held", "stage": "reassign", "cents": 0, "matters_t
 
 
 class RowClient(ll.FakeClient):
-    """The litigation lane's fake broker, with the ledger keeping each recorded
+    """The litigation kind's fake broker, with the ledger keeping each recorded
     state and reason (``task_notes.tell`` reads them back)."""
 
     def __init__(self) -> None:
@@ -48,7 +48,7 @@ class RowClient(ll.FakeClient):
         if req["action"] == "task_note_send":
             raise AssertionError("a litigation reply is never sent in code")
         if req["action"] == "litigation_task_record":
-            row = self.rows.setdefault(req["job_id"], {})
+            row = self.rows.setdefault(req["task_id"], {})
             row["state"] = req["state"]
             if "reason" in (req["fields"] or {}):
                 row["reason"] = req["fields"]["reason"]
@@ -62,7 +62,7 @@ def _work_kind(tmp_path: Path, script: str) -> tuple[ll.LitigationWorkKind, RowC
     return work_kind, client
 
 
-def _alerts(client: RowClient, code: str = "job_stopped") -> list[dict]:
+def _alerts(client: RowClient, code: str = "task_stopped") -> list[dict]:
     return [r for r in client.requests if r["action"] == "delivery_proof_alert" and r["code"] == code]
 
 
@@ -72,10 +72,10 @@ def test_a_failed_list_pages_smd_once_and_sends_nothing(tmp_path):
     ll._submit(work_kind, client)
     assert work_kind.tick() == "failed"
     (alert,) = _alerts(client)
-    assert alert["job_id"] == JOB and alert["lane"] == "litigation"
+    assert alert["task_id"] == TASK and alert["work_kind"] == "litigation"
     assert alert["detail"].startswith("failed (failed): no_verdict: the runner exited 3")
     assert alert["detail"].endswith(task_notes.NOT_TOLD)
-    assert work_kind._daemon_state(JOB)["wake"]["pending"] is True
+    assert work_kind._daemon_state(TASK)["wake"]["pending"] is True
 
 
 def test_a_held_list_that_paged_its_own_code_is_not_paged_twice(tmp_path):
@@ -102,7 +102,7 @@ def test_a_delivered_list_is_not_paged_and_a_lost_wake_sends_nothing(tmp_path):
     ll._submit(work_kind, client)
     assert work_kind.tick() == "delivered"
     assert _alerts(client) == []
-    watch.wake_lost(work_kind, JOB, "spawn_failed")
+    watch.wake_lost(work_kind, TASK, "spawn_failed")
     (lost,) = _alerts(client, "wake_lost")
     assert lost["detail"].endswith("nobody was told")
     assert _alerts(client) == []

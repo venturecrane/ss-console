@@ -1,10 +1,10 @@
-"""A job keeps the firm-inputs version it started on when the applier swaps the live one.
+"""A task keeps the firm-inputs version it started on when the applier swaps the live one.
 
 The seat's live inputs path is a symlink the root firm-inputs applier re-points
 when a firm's configuration is republished (overlay firm_inputs_applier).
-Demand and drafting read pinned files lazily, stage by stage, so every lane's
-``resolve_dir`` resolves the link ONCE and each lane hands its child the
-resolved path. FALSIFIER: drop ``pin`` from a lane's ``resolve_dir`` (or hand
+Demand and drafting read pinned files lazily, stage by stage, so every kind's
+``resolve_dir`` resolves the link ONCE and each kind of work hands its child the
+resolved path. FALSIFIER: drop ``pin`` from a kind's ``resolve_dir`` (or hand
 the child ``self.inputs_dir`` raw) and the read after the swap sees the new
 version.
 """
@@ -29,12 +29,12 @@ WORK_KIND_MODULES = {
 }
 
 
-def _versions(tmp_path: Path, lane: str) -> tuple[Path, Path, Path]:
-    a, b = tmp_path / f"{lane}.vaaaaaaaa", tmp_path / f"{lane}.vbbbbbbbb"
+def _versions(tmp_path: Path, work_kind: str) -> tuple[Path, Path, Path]:
+    a, b = tmp_path / f"{work_kind}.vaaaaaaaa", tmp_path / f"{work_kind}.vbbbbbbbb"
     for d, word in ((a, "old"), (b, "new")):
         d.mkdir()
         (d / "voice.md").write_text(word)
-    live = tmp_path / lane
+    live = tmp_path / work_kind
     os.symlink(a.name, live)
     return live, a, b
 
@@ -45,15 +45,15 @@ def _swap(live: Path, target: Path) -> None:
     os.replace(tmp, live)
 
 
-@pytest.mark.parametrize("lane", sorted(WORK_KIND_MODULES))
-def test_each_work_kind_resolves_the_live_link_once(tmp_path: Path, lane: str) -> None:
-    live, a, b = _versions(tmp_path, lane)
-    root = WORK_KIND_MODULES[lane].resolve_dir(str(live))
+@pytest.mark.parametrize("work_kind", sorted(WORK_KIND_MODULES))
+def test_each_work_kind_resolves_the_live_link_once(tmp_path: Path, work_kind: str) -> None:
+    live, a, b = _versions(tmp_path, work_kind)
+    root = WORK_KIND_MODULES[work_kind].resolve_dir(str(live))
     assert root == a.resolve()
     _swap(live, b)
-    # The job that resolved before the swap still reads its own version.
+    # The task that resolved before the swap still reads its own version.
     assert (root / "voice.md").read_text() == "old"
-    assert WORK_KIND_MODULES[lane].resolve_dir(str(live)) == b.resolve()
+    assert WORK_KIND_MODULES[work_kind].resolve_dir(str(live)) == b.resolve()
 
 
 def test_the_env_default_is_pinned_too(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

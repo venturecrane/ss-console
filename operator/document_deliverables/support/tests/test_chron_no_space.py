@@ -89,20 +89,20 @@ def test_a_full_volume_holds_the_sitting_and_the_next_goes_on_from_the_same_step
     rt.ports.doorway = door(tmp_path, _records(tmp_path), tools)
     if where == "before writing":
         _past_the_spare(monkeypatch, tools)
-    job_id = submit(rt, "paper", {"topic": "t", "length": "l"})
-    claimed = claim(rt, job_id, cursor="gather")
-    attempts = int(store.job(rt.store.conn, job_id)["attempt"])
+    task_id = submit(rt, "paper", {"topic": "t", "length": "l"})
+    claimed = claim(rt, task_id, cursor="gather")
+    attempts = int(store.task(rt.store.conn, task_id)["attempt"])
     run = steps.begin_attempt(rt, claimed, "gather")
     ask = {"name": "read", "args": {"target": target, "query": READS[target]}}
 
     assert executor.serve(rt, run, ask) == {"raise": "deferred", "detail": "no_space"}
     assert run.deferred == "no_space"
     assert work.on_deferred(rt, run) == "release"
-    job = store.job(rt.store.conn, job_id)
-    assert (str(job["state"]), str(job["cursor_step"]), int(job["attempt"])) == ("queued", "gather", attempts)
-    assert job_id in rt.out_of_time  # this sitting claims it no more
-    assert sitting_end.deferred_ending(rt.store.conn, job_id, "gather", "gather") == "no_space"
+    task = store.task(rt.store.conn, task_id)
+    assert (str(task["state"]), str(task["cursor_step"]), int(task["attempt"])) == ("queued", "gather", attempts)
+    assert task_id in rt.out_of_time  # this sitting claims it no more
+    assert sitting_end.deferred_ending(rt.store.conn, task_id, "gather", "gather") == "no_space"
 
-    tools.full = False  # SMD frees the volume; the next sitting claims the job where it was
-    again = steps.begin_attempt(rt, claim(rt, job_id), "gather")
+    tools.full = False  # SMD frees the volume; the next sitting claims the task where it was
+    again = steps.begin_attempt(rt, claim(rt, task_id), "gather")
     assert Path(executor.serve(rt, again, ask)["ok"]["path"]).is_file()

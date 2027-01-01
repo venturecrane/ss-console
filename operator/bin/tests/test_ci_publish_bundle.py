@@ -161,7 +161,7 @@ def _publish(tmp_path: Path, **env: str) -> tuple[subprocess.CompletedProcess[st
 
 
 def test_a_publish_writes_the_layout_and_then_the_layout_latest_pointer(tmp_path: Path) -> None:
-    """FALSIFIER: no layout-5/latest.json and a new-layout image on an old pointer
+    """FALSIFIER: no layout-6/latest.json and a new-layout image on an old pointer
     boots with no runner; write it before the D1 record and a seat can boot a
     version the controller never recorded."""
     proc, prefix, events = _publish(tmp_path)
@@ -169,13 +169,13 @@ def test_a_publish_writes_the_layout_and_then_the_layout_latest_pointer(tmp_path
     (manifest_path,) = prefix.glob("*.json")
     manifest_raw = manifest_path.read_bytes()
     manifest = json.loads(manifest_raw)
-    assert manifest["layout"] == 5 and manifest["name"] == "jobs" and manifest["ss_console_sha"] == AFTER
+    assert manifest["layout"] == 6 and manifest["name"] == "jobs" and manifest["ss_console_sha"] == AFTER
     # The seat orders its bundle against its image by this number (tasks-bundle-commit-probe.py).
     assert manifest["ss_console_seq"] == 2680
     # The words of customer.yaml this bundle's programs read; the config publisher
     # and `fleet release` ask it. FALSIFIER: drop the key and both refuse forever.
     assert manifest["settings_names"] == seat_config.SETTINGS_NAMES
-    latest = json.loads((prefix / "layout-5" / "latest.json").read_bytes())
+    latest = json.loads((prefix / "layout-6" / "latest.json").read_bytes())
     assert latest == {
         "version": manifest["version"],
         "manifest_key": f"fleet/bundles/jobs/{manifest['version']}.json",
@@ -187,7 +187,7 @@ def test_a_publish_writes_the_layout_and_then_the_layout_latest_pointer(tmp_path
         f"fleet/bundles/jobs/{v}.tar.zst",
         f"fleet/bundles/jobs/{v}.json",
         "record",
-        "fleet/bundles/jobs/layout-5/latest.json",
+        "fleet/bundles/jobs/layout-6/latest.json",
     ], events
 
 
@@ -218,7 +218,7 @@ def test_a_failed_record_writes_no_layout_latest(tmp_path: Path) -> None:
     proc, prefix, _events = _publish(tmp_path, FAIL_RECORD="1")
     assert proc.returncode != 0
     assert list(prefix.glob("*.json")), "the manifest went up before the record"
-    assert not (prefix / "layout-5" / "latest.json").exists()
+    assert not (prefix / "layout-6" / "latest.json").exists()
 
 
 @pytest.mark.parametrize("entry", ["tasks/.venv/bin/tasks", "connectors/smokeball/.venv/bin/smokeball-mcp"])
@@ -243,7 +243,7 @@ def _tarball_member(prefix: Path, member: str) -> bytes:
 
 def test_the_manifest_and_the_bundle_carry_the_same_work_kind_fingerprints(tmp_path: Path) -> None:
     """FALSIFIER: a seat reads the file, the release controller the manifest; if
-    they differ, the controller pauses a job the seat then refuses to resume."""
+    they differ, the controller pauses a task the seat then refuses to resume."""
     proc, prefix, _events = _publish(tmp_path)
     assert proc.returncode == 0, proc.stdout + proc.stderr
     (manifest_path,) = prefix.glob("*.json")

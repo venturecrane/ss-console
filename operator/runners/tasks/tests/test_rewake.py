@@ -1,4 +1,4 @@
-"""`jobs rewake`: one stopped DELIVER turn started again under a new id.
+"""`tasks rewake`: one stopped DELIVER turn started again under a new id.
 
 The A&P alert (2026-10-20) was held by the send check, nothing went,
 and re-arming its wake did nothing because the gateway drops a reused
@@ -17,15 +17,15 @@ from tasks.proof.watch import REPLY_DEADLINE_SECONDS
 from test_upload_daemon import _envelope, _FakeGate, _wake_daemon
 
 
-def _submit(d, broker, job_id):
+def _submit(d, broker, task_id):
     """A real request: it has a requester, so a reply is owed and watched."""
-    broker.rows[job_id] = {"state": "submitted"}
-    env = {**_envelope(job_id), "requested_by": "staff@example.com", "request_ref": "msg-1"}
-    (d.queue / f"{job_id}.json").write_text(json.dumps(env))
+    broker.rows[task_id] = {"state": "submitted"}
+    env = {**_envelope(task_id), "requested_by": "staff@example.com", "request_ref": "msg-1"}
+    (d.queue / f"{task_id}.json").write_text(json.dumps(env))
 
 
 def _stopped(tmp_path):
-    """A delivered job whose DELIVER turn ran and whose reply never showed."""
+    """A delivered task whose DELIVER turn ran and whose reply never showed."""
     gate = _FakeGate()
     d, broker = _wake_daemon(tmp_path, gate.url)
     now = [1_000_000.0]
@@ -118,7 +118,7 @@ def test_an_unknown_task_or_one_without_a_task_is_refused(tmp_path):
 # -- 2026-11-06: a thread SMD already answered gets no second completion ------
 
 ANSWERED = (
-    "drafting job 01A's thread already holds a reply sent from this mailbox after the job finished "
+    "drafting task 01A's thread already holds a reply sent from this mailbox after the task finished "
     "(an SMD hand reply counts); a second completion reply is refused and nothing was sent."
 )
 
@@ -141,7 +141,7 @@ def test_a_rewake_after_an_smd_reply_in_the_thread_is_refused_in_one_line(tmp_pa
     assert rewake.rewake(d.run_dir, "medchron", "01A", "scott", "why", False, clock=d.clock, thread=thread) == 1
     out = capsys.readouterr().out.strip().splitlines()
     assert out == [f"refused: {ANSWERED}"]
-    assert thread.asked == [("medchron_job", "01A")]
+    assert thread.asked == [("medchron_task", "01A")]
     assert d._daemon_state("01A")["wake"].get("resend") is None and "rewakes" not in d._daemon_state("01A")
 
 
@@ -164,7 +164,9 @@ def test_a_rewake_in_a_clear_thread_still_re_arms(tmp_path):
 def _cli_args(d):
     from types import SimpleNamespace
 
-    return SimpleNamespace(run_dir=str(d.run_dir), lane="medchron", job_id="01A", by="scott", why="why", again=False)
+    return SimpleNamespace(
+        run_dir=str(d.run_dir), work_kind="medchron", task_id="01A", by="scott", why="why", again=False
+    )
 
 
 def test_the_cli_asks_the_broker_about_the_thread(tmp_path, monkeypatch):
@@ -185,7 +187,7 @@ def test_the_cli_asks_the_broker_about_the_thread(tmp_path, monkeypatch):
     assert rewake._run(_cli_args(d)) == 1
     assert asked == [
         "/tmp/sock",
-        {"action": "delivery_reply_status", "kind": "medchron_job", "job_id": "01A", "thread": True},
+        {"action": "delivery_reply_status", "kind": "medchron_task", "task_id": "01A", "thread": True},
     ]
 
 
@@ -225,10 +227,10 @@ def test_the_cli_refuses_in_one_line_when_the_socket_cannot_be_reached(tmp_path,
 
 
 def _drafting_like(tmp_path, gate, answer):
-    """A daemon whose lane is drafting, so its DELIVER wake asks first."""
+    """A daemon whose kind of work is drafting, so its DELIVER wake asks first."""
     d, broker = _wake_daemon(tmp_path, gate.url)
     d.WORK_KIND = "drafting"
-    d.queue.mkdir(parents=True, exist_ok=True)  # the lane's own queue, by its name
+    d.queue.mkdir(parents=True, exist_ok=True)  # the kind's own queue, by its name
     calls = []
 
     def _request(req):
@@ -244,7 +246,7 @@ def _drafting_like(tmp_path, gate, answer):
 
 def test_a_drafting_deliver_wake_into_an_answered_thread_is_not_sent(tmp_path, caplog):
     """FALSIFIER: on origin/main the wake is posted and the completion turn
-    sends the job's reply after SMD's."""
+    sends the task's reply after SMD's."""
     gate = _FakeGate()
     d, broker, calls = _drafting_like(tmp_path, gate, {"checked": True, "answered": ANSWERED})
     _submit(d, broker, "01A")
@@ -253,7 +255,7 @@ def test_a_drafting_deliver_wake_into_an_answered_thread_is_not_sent(tmp_path, c
     d.tick()
     gate.close()
     assert gate.requests == []
-    assert [c["kind"] for c in calls] == ["drafting_job"]  # asked once, then closed
+    assert [c["kind"] for c in calls] == ["drafting_task"]  # asked once, then closed
     wake = d._daemon_state("01A")["wake"]
     assert wake["pending"] is False and wake["outcome"] == "refused: thread_answered"
     assert any("DELIVER wake not sent" in r.getMessage() for r in caplog.records)

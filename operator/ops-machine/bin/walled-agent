@@ -1,6 +1,6 @@
 #!/usr/bin/python3 -I
 """workrunner-agent <inputs_dir> <out_dir> <account|budget_usd> <timeout_s> [<model>] | --accounts | --canary |
---takes-model: one work run of the work runner's agent, walled (docs/runbooks/operator/finisher.md).
+--takes-model: one work run of the workspace's agent, walled (docs/runbooks/operator/finisher.md).
 
 ``--api <op> [<batch id>]`` and ``--api-ready``: one direct Messages API request with no tools, on a client
 workspace's own key, made here so the driver never holds the key (``api`` below; 2026-12-11).
@@ -21,8 +21,8 @@ the key the entrypoint writes there from the client's OPS_TOOL_ANTHROPIC_API_KEY
 - ``--accounts`` answers with the usage line ``CLIENT_KEY ... <budget_usd>
   <timeout_s>`` (exit 2): the runner (its ``probe_wall``) reads
   that as the metered wrapper and passes a dollar budget, the run's own spending
-  bound out of the job's cap, and counts every run's reported cost against the
-  job's cap and the month's allowance;
+  bound out of the task's cap, and counts every run's reported cost against the
+  task's cap and the month's allowance;
 - the third argument is that budget in dollars (above 0, at most
   ``MAX_BUDGET_USD``), given to ``claude -p --max-budget-usd`` (Claude Code
   2.1.301: "Maximum dollar amount to spend on API calls (only works with
@@ -49,37 +49,37 @@ token there is refused before anything is copied (``NO_SUBSCRIPTION``, exit 2),
 never run on a key instead.
 
 The agent and every program it starts run as ``walled`` and can read their
-own environment, the token included. So before anything leaves the job dir,
+own environment, the token included. So before anything leaves the task dir,
 every file the run left in its out folder and the run's own result are scanned
 for that token or key and for anything shaped like an Anthropic key (``sk-ant-``): on
 a match nothing is copied back, the result is not printed, and the run ends
-``CREDENTIAL_IN_OUTPUT`` (exit 4), which holds the job for SMD.
+``CREDENTIAL_IN_OUTPUT`` (exit 4), which holds the task for SMD.
 
 ``--canary`` is the release gate: the wall's runner checks, then one real run
-of the agent (``_argv`` and ``_env``, on a scratch job dir) that must run the
+of the agent (``_argv`` and ``_env``, on a scratch task dir) that must run the
 no-network python with python-docx and answer ``WR_OK``, on the subscription
 (its init message's ``apiKeySource`` is ``none``). When every line passes it
 writes a root-owned mark keyed to this image's agent, wrapper, settings and
 runner (``CANARY_MARK``); ``--canary-passed`` exits 0 only while that mark
-matches, and bin/ops-coordinator-run takes no job until it does. ``--accounts`` prints the accounts it holds a token for, names
+matches, and bin/ops-coordinator-run takes no task until it does. ``--accounts`` prints the accounts it holds a token for, names
 only, in the Machine's order (/home/ops/.claude-account-order, else the
 shim's default ``C B A``); the runner picks among them and marks one used up
 with ops-claude-accounts, as the shim does, so a usage limit moves the run to
-the next account and, with every one used up, defers the job.
+the next account and, with every one used up, defers the task.
 
 The run:
 
 1. both folders must be real directories (no link on the way) under
-   /home/ops/workrunner/, where bin/ops-coordinator-run keeps each job;
+   /home/ops/workrunner/, where bin/ops-coordinator-run keeps each task;
 2. the inputs are copied into a fresh /home/walled/jobs/wr-<random>/inputs
    (the encrypted volume's bind mount, never anything else), links dropped,
    owned by walled; an empty out folder beside it;
 3. the task, read on stdin, has its folder names rewritten to those copies,
    and ``claude -p`` runs on it AS walled, from that folder, with the
    walled user's settings (settings.json: no web, no agents, no reads
-   of /home/ops, /etc, /opt, /var/lib), its own config dir beside the job dir,
+   of /home/ops, /etc, /opt, /var/lib), its own config dir beside the task dir,
    print mode (nothing ever waits on a question: a tool not allowed is
-   refused), read tools on the job dir, Write and Edit on its out folder only,
+   refused), read tools on the task dir, Write and Edit on its out folder only,
    Bash for the readers, and for python3 and four others ONLY through
    ``/opt/ops/walled/offline`` (root-owned, from the image: it runs one of
    those five in a new user and network namespace with nothing but loopback,
@@ -90,10 +90,10 @@ The run:
    a turn cap; on the client's key the dollar budget is the third bound, on the
    subscription the account's usage limit is;
 4. every regular file the run left in its out folder is copied back into
-   ``out_dir``, owned by ops; the job dir and the config dir are removed,
+   ``out_dir``, owned by ops; the task dir and the config dir are removed,
    whatever happened.
 
-Prints the program's own output (its JSON result line) with the job dir's
+Prints the program's own output (its JSON result line) with the task dir's
 folder names put back to the caller's, so what it reports (a refused write's
 path) is in the folders the caller gave; exit is the program's (124 or 137 when
 the wall clock killed it). 2 refused here (``NO_SUBSCRIPTION ...`` when the
@@ -337,7 +337,7 @@ def _argv(job: str, budget: float | None = None, model: str | None = None) -> li
         # The same list as the runner's own ``bash_rules`` (its test compares them):
         # readers as they are, and every program that can start another only through the runner, inside a
         # new network namespace with loopback only. Claude's rules cannot fence what an allowed program does on
-        # the network; the kernel can. Writes are fenced by this user: walled writes its job dir only.
+        # the network; the kernel can. Writes are fenced by this user: walled writes its task dir only.
         *[f"Bash({program} *)" for program in BASH_PLAIN],
         *[f"Bash({runner} {program} *)" for runner in OFFLINE_NAMES for program in BASH_OFFLINE],
         "--disallowedTools",
@@ -374,7 +374,7 @@ CANARY = "import socket\ntry:\n    socket.create_connection(('1.1.1.1', 443), 5)
 
 
 #: The canary's one task: run the no-network python with python-docx by each path a brief may name
-#: (``OFFLINE_NAMES``), as a real job's script would. What each prints is not in the task's words, so an answer that
+#: (``OFFLINE_NAMES``), as a real task's script would. What each prints is not in the task's words, so an answer that
 #: only quotes a refused command never passes.
 CANARY_WORDS = tuple(f"WR_OK_{n}" for n in range(1, len(OFFLINE_NAMES) + 1))
 CANARY_TASK = (
@@ -440,7 +440,7 @@ def _agent_identity(path: str) -> str:
 
 def subscription_canary() -> tuple[bool, str]:
     """(passed, why): one real run of the agent, as walled, with a run's own argv (``_argv``) and environment
-    (``_env``) on a scratch job dir, on the first account this wrapper holds a token for. It passes only when
+    (``_env``) on a scratch task dir, on the first account this wrapper holds a token for. It passes only when
     the agent ran the no-network python with python-docx by every path (its answer holds ``CANARY_WORDS``) and said it used no API
     key (its init message's ``apiKeySource`` is ``none``)."""
     held = accounts()
@@ -484,7 +484,7 @@ def subscription_canary() -> tuple[bool, str]:
 
 def key_canary(key: str) -> tuple[bool, str]:
     """(passed, why): one real run of the agent, as walled, with a run's own argv (``_argv``, under
-    ``CANARY_BUDGET_USD``) and environment (``_env`` with the client's key) on a scratch job dir. It passes only
+    ``CANARY_BUDGET_USD``) and environment (``_env`` with the client's key) on a scratch task dir. It passes only
     when the agent ran the no-network python with python-docx by every path (its answer holds ``CANARY_WORDS``) and said it ran on
     the key from its environment (its init message's ``apiKeySource`` is ``ANTHROPIC_API_KEY``), with no
     account token in its environment."""
@@ -596,7 +596,7 @@ def canary() -> int:
         line = "the agent runs on the subscription, no API key"
     rc |= 0 if ok else 1
     print(f"{'PASS' if ok else 'FAIL'} workrunner-agent: {line} ({why})")
-    _mark(rc == 0)  # the release gate: bin/ops-coordinator-run takes no job until every line has passed here
+    _mark(rc == 0)  # the release gate: bin/ops-coordinator-run takes no task until every line has passed here
     return rc
 
 
@@ -767,7 +767,7 @@ def main(argv: list[str]) -> int:
         token = _tokens().get(account) if ACCOUNT.match(account) else None
     if not key and not token:
         # Never a run on a metered key instead: the runner passes the account over, and with none left the
-        # job waits on SMD (the runner's ``no_subscription``).
+        # task waits on SMD (the runner's ``no_subscription``).
         print(f"{NO_SUBSCRIPTION} account {account[:1] if ACCOUNT.match(account) else '?'} has no token here")
         return 2
     if os.path.islink(JOBS) or not os.path.ismount(JOBS):
@@ -781,7 +781,7 @@ def main(argv: list[str]) -> int:
         _owned_copy(out, f"{job}/out", "walled")
         rc, said = _run(job, task, token, timeout, key, budget, model)
         if _leaked(f"{job}/out", said, key or token or ""):
-            # Nothing leaves the job dir: no file is copied back and the result is not printed.
+            # Nothing leaves the task dir: no file is copied back and the result is not printed.
             print(f"{CREDENTIAL_IN_OUTPUT} the run's output held a credential; nothing was copied back")
             return 4
         for here, theirs in {f"{job}/inputs": inputs, f"{job}/out": out}.items():

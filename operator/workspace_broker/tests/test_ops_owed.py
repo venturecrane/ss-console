@@ -3,7 +3,7 @@
 The shapes come from two real asks on one seat, rebuilt with invented values:
 an ask answered nine minutes later by a note SMD sent in reply to the very email
 that asked, and an ask that was a follow-up email in the thread of a chronology
-job delivered two days later (the job recorded the earlier email by its RFC
+task delivered two days later (the task recorded the earlier email by its RFC
 Message-ID, the ask the later email by its Graph id). One got a false "nobody at
 SMD answered" letter; the other had to be closed by hand to stop it. The tests
 are on variations of those shapes, not on their values. All values are synthetic.
@@ -106,7 +106,7 @@ def _note(
         conn.close()
 
 
-def _job(broker: Broker, request_ref: str, at: float) -> None:
+def _task(broker: Broker, request_ref: str, at: float) -> None:
     conn = sqlite3.connect(broker.db_path)  # type: ignore[attr-defined]
     try:
         conn.execute(
@@ -238,7 +238,7 @@ def test_a_delivered_task_never_closes_it(tmp_path, same_email):
     still lands."""
     broker = _broker(tmp_path)
     pid = _ask(broker)
-    _job(broker, ASK_GRAPH_ID if same_email else EARLIER_RFC, time.time() + 60)
+    _task(broker, ASK_GRAPH_ID if same_email else EARLIER_RFC, time.time() + 60)
 
     _thread_pass(broker, _threads(BOTH))
     broker.establishment.sweep()
@@ -486,9 +486,9 @@ def test_two_asks_are_owed_separately_and_close_separately(tmp_path):
 
 
 def test_the_work_kind_tick_reads_the_thread_through_the_mailbox(tmp_path, monkeypatch):
-    """``handed_sweep`` (each lane daemon's minute tick) runs the thread half
+    """``handed_sweep`` (each kind daemon's minute tick) runs the thread half
     with the seat's mailbox: the lookup it is given is the mailbox's own."""
-    from workspace_broker import handover, msgraph_lookup
+    from workspace_broker import handed, msgraph_lookup
 
     broker = _broker(tmp_path)
     pid = _ask(broker)
@@ -503,7 +503,7 @@ def test_the_work_kind_tick_reads_the_thread_through_the_mailbox(tmp_path, monke
     mailbox = object()
     broker.msgraph = mailbox  # type: ignore[attr-defined]
 
-    handover._ops_reconcile(broker)  # type: ignore[arg-type]
+    handed._ops_reconcile(broker)  # type: ignore[arg-type]
 
     assert _row(broker, pid)["smd_closed_at"] is not None
     assert seen and all(ops is mailbox for ops, _ref in seen)
@@ -523,7 +523,7 @@ def test_a_request_whose_card_never_left_the_seat_stays_owed(tmp_path):
 
 
 def test_the_asks_own_step_waits_for_a_running_pass(tmp_path):
-    """A lane tick holding the pass (reading the mailbox) does not cost the ask
+    """A kind tick holding the pass (reading the mailbox) does not cost the ask
     its owed row: the ask's step waits for it, then writes the row."""
     import threading
 

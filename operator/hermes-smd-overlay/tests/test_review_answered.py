@@ -2,7 +2,7 @@
 closes quietly (2026-12-10, ``shared.review_answered``).
 
 THE FAILURE (fields only). A staff records request's reply was held for SMD's
-review. SMD answered the request by hand within the hour (a note job delivered
+review. SMD answered the request by hand within the hour (a note task delivered
 in the same thread); a day later
 the review ran out and SMD was paged "a reply did not go out". Every value
 here is invented."""
@@ -123,7 +123,7 @@ def _ledger(tmp_path, d1) -> None:
         )
 
 
-@pytest.mark.parametrize("by", ["reply_sent", "note_job"])
+@pytest.mark.parametrize("by", ["reply_sent", "note_task"])
 def test_an_answer_later_in_the_thread_closes_the_expiry_quietly(lane, tmp_path, by) -> None:  # noqa: F811
     """FALSIFIER: on origin/main the expiry writes matter_files_review_expired
     and the heartbeat pages "a reply did not go out", though a later reply in

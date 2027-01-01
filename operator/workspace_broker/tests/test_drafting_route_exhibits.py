@@ -1,7 +1,7 @@
-"""A reply about a delivery that filed exhibits is SMD's until the change lane applies it (review 2026-12-02).
+"""A reply about a delivery that filed exhibits is SMD's until the revision kind applies it (review 2026-12-02).
 
 The exhibit build files exhibit PDFs and their index beside a production
-response. Until the change lane calls ``tasks.drafting.exhibit_change``, a reply
+response. Until the revision kind calls ``tasks.drafting.exhibit_change``, a reply
 to such a delivery must not revise the responses alone and leave the filed
 exhibits as they were: it is held for SMD by name (``prior_exhibits_by_smd``),
 recorded as owed. A delivery with no exhibit (every firm with the build off)
@@ -27,16 +27,16 @@ from workspace_broker.drafting_verbs import REFUSAL_HAND_CODES, REFUSAL_OUR_CODE
 
 
 def _delivered(broker, writer, exhibits: bool) -> str:
-    jid = call(broker, "drafting_task_submit", envelope=_sets(ASKED))["job_id"]
-    call(broker, "drafting_task_record", pid=1, uid=0, job_id=jid, state="running", fields={})
+    jid = call(broker, "drafting_task_submit", envelope=_sets(ASKED))["task_id"]
+    call(broker, "drafting_task_record", pid=1, uid=0, task_id=jid, state="running", fields={})
     files = [{"name": n, "size": 3000 + i, "role": "draft"} for i, n in enumerate(NAMES)]
     if exhibits:
         files.append({"name": "Exhibit A.pdf", "size": 9000, "role": "exhibit"})
     proof = [{"file_id": f"file-{i:04d}", "size": f["size"], "sha256": "e" * 64} for i, f in enumerate(files)]
     writer.append({"action_type": "DELIVERY_PROVEN", "actor": "workspace-broker", "actor_role": "broker",
-                   "metadata": json.dumps({"lane": "drafting", "job_id": jid, "files": proof})})  # fmt: skip
+                   "metadata": json.dumps({"work_kind": "drafting", "task_id": jid, "files": proof})})  # fmt: skip
     fields = {"cents": 300, "folder_id": "folder-sets-0001", "delivery": {"files": files, "cents": 300}}
-    call(broker, "drafting_task_record", pid=1, uid=0, job_id=jid, state="delivered", fields=fields)
+    call(broker, "drafting_task_record", pid=1, uid=0, task_id=jid, state="delivered", fields=fields)
     return jid
 
 
@@ -58,5 +58,5 @@ def test_a_delivery_with_no_exhibit_is_revised_as_before(tmp_path) -> None:
     prior = _delivered(broker, writer, exhibits=False)
     out = call(broker, "drafting_task_submit", envelope=_sets(*REPLIES[0]))
     assert out["accepted"] and out["mode"] == "revise" and out["revise_of"] == prior
-    revise = json.loads((queue / f"{out['job_id']}.json").read_text())["revise"]
+    revise = json.loads((queue / f"{out['task_id']}.json").read_text())["revise"]
     assert [u["file_id"] for u in revise["units"]] == ["file-0000", "file-0001", "file-0002"]

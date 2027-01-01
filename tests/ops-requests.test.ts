@@ -116,8 +116,8 @@ def const(name, src):
     for n in ast.parse(open(os.path.join('operator', 'workspace_broker', src)).read()).body:
         if isinstance(n, ast.Assign) and n.targets[0].id == name: return ast.literal_eval(n.value)
 a.execute(const('CREATE_SQL', 'smd_owed.py'))
-for statement in const('COLUMNS', 'handover.py').values(): a.execute(statement)
-a.execute(const('CREATE_SQL', 'handover_return.py'))
+for statement in const('COLUMNS', 'handed.py').values(): a.execute(statement)
+a.execute(const('CREATE_SQL', 'handed_return.py'))
 for n, who in enumerate(${JSON.stringify(asks)}):
     r.execute("insert into requests values (?,?,?,?,'Ask',null,null,?,null,'Please.',null)", ('graph-%d' % n, '<%d@firm.example>' % n, ${noon('2026-12-28')} + n * 60, who + '@firm.example', 't%d' % n))
 def owed(id, ref, graph='', closed=None, why=None, taker='workspace', reason='request', env=None):
@@ -154,7 +154,7 @@ a.execute("create table smd_owed (id text)")
 r.execute("insert into requests values ('v1','i1',?, 'pat@firm.example','Ask',null,null,null,null,'Please.',null)", (${noon('2026-12-28')},))
 r.commit(); a.commit()`)
     const got = run('2026-12-28')
-    expect(got.stdout).toContain('could not look at the hand-overs')
+    expect(got.stdout).toContain('could not look at the handed requests')
     expect(got.stdout).not.toContain('NONE YET')
   })
 
@@ -212,14 +212,14 @@ r.commit()`)
     fs.rmSync(path.join(dir, 'audit.db'))
     const got = run('2026-11-10')
     expect(got.status).toBe(0)
-    expect(got.stdout).toContain('JOBS: could not look')
+    expect(got.stdout).toContain('TASKS: could not look')
   })
 
   it('names a table of a kind of work it does not know instead of skipping it', () => {
     seed(`${SCHEMA}
 a.execute("create table brandnew_jobs (id text, state text, created_at text)")
 a.commit()`)
-    expect(run('2026-11-10').stdout).toMatch(/NOT READ: lane table\(s\).*brandnew_jobs/)
+    expect(run('2026-11-10').stdout).toMatch(/NOT READ: kind table\(s\).*brandnew_jobs/)
   })
 
   it('names each held reply, its reason word, and when the same request was answered, even a day later', () => {

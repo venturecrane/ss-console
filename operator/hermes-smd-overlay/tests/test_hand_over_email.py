@@ -1,7 +1,7 @@
 """A turn leaves its email to someone else by one call, ``hand_over_email`` (2026-12-30).
 
-ONE HOLDER. The call opens the email's one hand-over row (``email_handed``) whatever other items the email has, puts the
-note on it, and closes the seat's own way to answer: a job, or an item SMD has, says that somebody is on one part of the
+ONE HOLDER. The call opens the email's one handed request row (``email_handed``) whatever other items the email has, puts the
+note on it, and closes the seat's own way to answer: a task, or an item SMD has, says that somebody is on one part of the
 email, never who sends its reply. Driven through the reply plugin's hooks, the request cards' tick and one real broker.
 Every value is invented.
 """
@@ -83,7 +83,7 @@ def _rows(broker) -> list[dict]:  # noqa: F811
 
 
 def _held(broker) -> dict:  # noqa: F811
-    """The email's one hand-over row, which the firm's workspace has."""
+    """The email's one handed request row, which the firm's workspace has."""
     (row,) = [r for r in _rows(broker) if r["reason"]]
     assert (row["request_ref"], row["taker"], row["closed_at"]) == (RFC, "workspace", None)
     return row
@@ -202,8 +202,8 @@ def test_the_part_smd_has_is_named_on_the_note_whatever_id_its_item_is_under(
 
 
 def test_a_reply_drafted_after_the_hand_over_is_not_sent(seat, broker) -> None:  # noqa: F811
-    """Fault 3, and the design's example 6: the turn hands over and then drafts "On it". Refused before the call, and
-    by the relay for a draft that was made all the same. FALSIFIER: keep the hand-over in a record of its own."""
+    """Fault 3, and the design's example 6: the turn hands the email and then drafts "On it". Refused before the call, and
+    by the relay for a draft that was made all the same. FALSIFIER: keep the handed request in a record of its own."""
     mod, sent = seat
     _mail()
     _call(mod)
@@ -228,7 +228,7 @@ def test_a_hand_over_the_broker_never_took_is_made_at_the_next_tick(
     beside,
 ) -> None:
     """Faults 4, 5 and 6: the broker is down at the call and at the turn's end, and something else stands beside the
-    email. FALSIFIER: read any of the three as the email being dealt with, and the part left is never handed over."""
+    email. FALSIFIER: read any of the three as the email being dealt with, and the part left is never handed."""
     mod, _sent = seat
     _mail()
     if beside == "an item SMD has":
@@ -277,7 +277,7 @@ def test_a_document_and_a_question_are_one_row_and_nothing_from_the_seat(
         RFC,
         "passed on at intake",
         page=False,
-        envelope={"lane": "drafting", "request_text": "Invented words."},
+        envelope={"work_kind": "drafting", "request_text": "Invented words."},
     )
     _call(mod)
     row = _held(broker)
@@ -391,7 +391,7 @@ def test_a_second_call_adds_to_the_first(seat, broker) -> None:  # noqa: F811
 
 
 def test_an_email_whose_hand_over_has_ended_goes_to_smd_with_the_note(seat, broker) -> None:  # noqa: F811
-    """One hand-over per email: what is left after it ended is SMD's, told once, never dropped."""
+    """One handed request per email: what is left after it ended is SMD's, told once, never dropped."""
     mod, _sent = seat
     _mail()
     _call(mod, note="The first part.")
@@ -461,7 +461,7 @@ def test_an_email_with_no_rfc_id_is_handed_over_under_the_mailboxs(seat, broker)
 
 
 def test_a_look_into_reply_and_the_hand_over_after_it_are_one_row(seat, broker) -> None:  # noqa: F811
-    """The reply's row was keyed on the mailbox's id and the hand-over's on the RFC id: two rows for one email.
+    """The reply's row was keyed on the mailbox's id and the handed request's on the RFC id: two rows for one email.
     FALSIFIER: send no RFC id from ``turn_over.owe_reply``."""
     mod, _sent = seat
     _mail()

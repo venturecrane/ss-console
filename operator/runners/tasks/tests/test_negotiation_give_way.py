@@ -1,4 +1,4 @@
-"""A stuck run of the negotiation watch gives way to the next slot, over the real broker verbs, ledger and lane:
+"""A stuck run of the negotiation watch gives way to the next slot, over the real broker verbs, ledger and kind:
 the old run is ended, the new one queued, SMD told once, and nothing the old program still sends enters an
 offer. Made-up matters, files and words only (``negotiation_ws_kit``).
 """
@@ -58,7 +58,7 @@ class Watch(Seat):
         return self.client._request({"action": "negotiation_task_submit", "envelope": {"trigger": "scheduled"}})
 
     def taken(self, day: int) -> str:
-        task = self.fire(day)["job_id"]
+        task = self.fire(day)["task_id"]
         self.take(task)
         return task
 
@@ -83,7 +83,7 @@ def seat(tmp_path, monkeypatch) -> Watch:
 def test_a_running_run_gives_way_and_smd_is_told_once(seat):
     old = seat.taken(7)
     out = seat.fire(8)
-    assert out["accepted"] is True and seat.row(out["job_id"])["state"] == "queued"
+    assert out["accepted"] is True and seat.row(out["task_id"])["state"] == "queued"
     assert seat.row(old)["state"] == "failed" and seat.row(old)["reason"].startswith("gave_way: ")
     assert [(o["kind"], o["request_ref"]) for o in seat.owed()] == [
         ("negotiation_run_stuck", "scheduled:2026-12-07T08")
@@ -93,9 +93,9 @@ def test_a_running_run_gives_way_and_smd_is_told_once(seat):
     again = seat.fire(8)  # the same slot's cron again: refused as today, and SMD is not told again
     assert again["accepted"] is False and "already queued" in again["reason"]
     assert len(seat.owed()) == len(seat.pages()) == 1
-    seat.lane.claim_next()
-    assert seat.lane._daemon_state(old)["finished_at"] and not (seat.queue / f"{old}.json").exists()
-    assert seat.row(out["job_id"])["state"] == "queued"
+    seat.work_kind.claim_next()
+    assert seat.work_kind._daemon_state(old)["finished_at"] and not (seat.queue / f"{old}.json").exists()
+    assert seat.row(out["task_id"])["state"] == "queued"
 
 
 def test_twice_in_a_row_is_one_item_for_each_ended_run(seat):
@@ -117,24 +117,24 @@ def test_an_item_that_could_not_be_written_is_written_at_the_next_slot(seat, mon
 
 
 def test_a_queued_run_the_workspace_never_took_gives_way_and_smd_is_told_once(seat):
-    first = seat.fire(7)["job_id"]
+    first = seat.fire(7)["task_id"]
     same = seat.fire(7)
     assert same["accepted"] is False and "already queued" in same["reason"]
     assert seat.row(first)["state"] == "queued" and seat.owed() == []
     out = seat.fire(8)
-    assert out["accepted"] is True and seat.row(out["job_id"])["state"] == "queued"
+    assert out["accepted"] is True and seat.row(out["task_id"])["state"] == "queued"
     assert seat.row(first)["state"] == "failed" and seat.row(first)["reason"].startswith("gave_way: ")
     assert [o["request_ref"] for o in seat.owed()] == ["scheduled:2026-12-07T08"]
     assert "never started by the workspace" in seat.owed()[0]["detail"] and len(seat.pages()) == 1
     with pytest.raises(Refused):  # a workspace that comes for it late
         seat.take(first)
-    seat.take(out["job_id"])
-    assert seat.lane.claim_next() != first and not (seat.queue / f"{first}.json").exists()
+    seat.take(out["task_id"])
+    assert seat.work_kind.claim_next() != first and not (seat.queue / f"{first}.json").exists()
     assert len(seat.owed()) == len(seat.pages()) == 1
 
 
 def test_the_seats_own_running_one_is_refused_as_before(seat):
-    first = seat.fire(7)["job_id"]
+    first = seat.fire(7)["task_id"]
     seat.ledger.record(first, "running", {"reason": "claimed by the seat's own route"})
     assert "already underway" in seat.fire(9)["reason"]
     assert seat.row(first)["state"] == "running" and seat.owed() == []
@@ -144,18 +144,18 @@ def test_the_old_program_still_alive_enters_nothing_and_the_new_run_enters_once(
     old = seat.taken(7)
     rec = seat.record(old, seat.plan(old, capsys), both(event([("f1", 0)], OFFER, "offer", 15000, "2026-10-05")))
     dry = seat.dry(old, rec, capsys)
-    new = seat.fire(8)["job_id"]
+    new = seat.fire(8)["task_id"]
     assert seat.enter(old, rec, capsys, dry=dry)[0] == REFUSED
     for act in (
-        lambda: wj.take(seat.lane, old, by="workrunner"),
-        lambda: wj.progress(seat.lane, old, by="workrunner", marker="reading"),
-        lambda: wj.release(seat.lane, old, by="workrunner"),
-        lambda: wj.end(seat.lane, old, by="workrunner", code="late"),
+        lambda: wj.take(seat.work_kind, old, by="workrunner"),
+        lambda: wj.progress(seat.work_kind, old, by="workrunner", marker="reading"),
+        lambda: wj.release(seat.work_kind, old, by="workrunner"),
+        lambda: wj.end(seat.work_kind, old, by="workrunner", code="late"),
     ):
         with pytest.raises(Refused):
             act()
     with pytest.raises(ValueError, match="gave way"):
-        seat.client.verbs._resume({"job_id": old, "reason": "x"})
+        seat.client.verbs._resume({"task_id": old, "reason": "x"})
     for state in ("running", "failed"):
         with pytest.raises(ValueError, match="never moves again"):
             seat.ledger.record(old, state, {"reason": "x"})
@@ -171,15 +171,15 @@ def test_a_slot_that_comes_while_the_old_confirm_plans_stops_its_first_write(sea
     old = seat.taken(7)
     rec = seat.record(old, seat.plan(old, capsys), both(event([("f1", 0)], OFFER, "offer", 15000, "2026-10-05")))
     dry = seat.dry(old, rec, capsys)
-    status, came = seat.lane.broker.status, []
+    status, came = seat.work_kind.broker.status, []
 
-    def late(job):
-        row = status(job)
-        if seat.lane._daemon_state(old).get("writing") and not came:
+    def late(task):
+        row = status(task)
+        if seat.work_kind._daemon_state(old).get("writing") and not came:
             came.append(seat.fire(8))  # between the read and the mark
         return row
 
-    monkeypatch.setattr(seat.lane.broker, "status", late)
+    monkeypatch.setattr(seat.work_kind.broker, "status", late)
 
     def broker(req, inner=seat.client._request):
         try:
@@ -201,7 +201,7 @@ def test_a_run_cut_short_while_entering_does_not_give_way_and_its_confirm_finish
     dry = seat.dry(old, rec, capsys)
     seat.sb.crash_on = 1
     assert seat.enter(old, rec, capsys, dry=dry)[0] == PARTWAY
-    wj.progress(seat.lane, old, by="workrunner", marker="entering_again")
+    wj.progress(seat.work_kind, old, by="workrunner", marker="entering_again")
     for day in (8, 9):
         out = seat.fire(day)
         assert out["accepted"] is False and "already underway" in out["reason"]
@@ -253,7 +253,7 @@ def test_the_next_slot_has_the_seat_finish_an_entering_run_and_then_runs(seat, c
     old, rec, dry, down = cut_short(seat, capsys, monkeypatch)
     down["on"] = False
     assert seat.fire(8)["accepted"] is False
-    seat.lane._later_slot_came()
+    seat.work_kind._later_slot_came()
     assert seat.row(old)["state"] == "delivered" and len(seat.sb.writes) == 2
     assert len(seat.notices(old)) == 2 and len(seat.wakes()) == 2  # one email an offer
     (new,) = queued(seat)
@@ -273,12 +273,12 @@ def test_while_the_client_system_is_down_the_run_stays_and_the_following_slot_fi
     tries, finish = [], workspace_write.finish
     monkeypatch.setattr(workspace_write, "finish", lambda *a: tries.append(a[1]) or finish(*a))
     for _ in range(3):  # one attempt a slot, not one a tick
-        seat.lane._later_slot_came()
+        seat.work_kind._later_slot_came()
     assert tries == [old] and seat.row(old)["reason"] == enter_apply.ENTERING
     assert len(seat.sb.writes) == 1 and seat.notices(old) == [] and queued(seat) == []
     down["on"] = False
     assert seat.fire(9)["accepted"] is False
-    seat.lane._later_slot_came()
+    seat.work_kind._later_slot_came()
     assert seat.row(old)["state"] == "delivered" and len(seat.sb.writes) == 2 and len(seat.notices(old)) == 2
     assert [seat.row(j)["request_ref"] for j in queued(seat)] == ["scheduled:2026-12-09T08"]
     assert len(seat.owed()) == len(seat.pages()) == 1
@@ -290,21 +290,21 @@ class Killed(BaseException):
 
 def lose_the_delivered_answer(seat, monkeypatch) -> None:
     """The next delivered record lands and its answer never arrives, once."""
-    real, lost = seat.lane.broker.record, []
+    real, lost = seat.work_kind.broker.record, []
 
-    def record(job, state, fields):
-        got = real(job, state, fields)
+    def record(task, state, fields):
+        got = real(task, state, fields)
         if state == "delivered" and not lost:
-            lost.append(job)
+            lost.append(task)
             raise BrokerError("no answer from the broker in time")
         return got
 
-    monkeypatch.setattr(seat.lane.broker, "record", record)
+    monkeypatch.setattr(seat.work_kind.broker, "record", record)
 
 
-def emails(seat, job: str) -> list[str]:
-    """The job's notices with a wake asked for, each once; the client system's rows are checked beside it."""
-    ids = [n["id"] for n in seat.notices(job)]
+def emails(seat, task: str) -> list[str]:
+    """The task's notices with a wake asked for, each once; the client system's rows are checked beside it."""
+    ids = [n["id"] for n in seat.notices(task)]
     wakes = seat.wakes()
     assert len(wakes) == len(set(wakes)) and set(wakes) <= set(ids)
     return wakes
@@ -315,7 +315,7 @@ def test_a_delivered_answer_lost_in_the_seats_finish_sends_every_email_once(seat
     down["on"] = False
     seat.fire(8)
     lose_the_delivered_answer(seat, monkeypatch)
-    seat.lane._later_slot_came()
+    seat.work_kind._later_slot_came()
     assert seat.row(old)["state"] == "delivered" and len(seat.notices(old)) == 2 and emails(seat, old) == []
 
     def away(_work_kind):
@@ -323,11 +323,11 @@ def test_a_delivered_answer_lost_in_the_seats_finish_sends_every_email_once(seat
 
     monkeypatch.setattr(enter_apply.plan_by_workspace, "open_seat", away)  # what is left needs nothing from it
     with caplog.at_level("INFO"):
-        seat.lane._later_slot_came()
+        seat.work_kind._later_slot_came()
     assert len(emails(seat, old)) == 2 and len(seat.sb.writes) == 2
     (new,) = queued(seat)
-    assert f"negotiation slot after {old}: accepted=True job={new}" in caplog.text
-    seat.lane._later_slot_came()  # a pass with nothing left writes none
+    assert f"negotiation slot after {old}: accepted=True task={new}" in caplog.text
+    seat.work_kind._later_slot_came()  # a pass with nothing left writes none
     assert len(emails(seat, old)) == 2 and queued(seat) == [new]
 
 
@@ -337,30 +337,30 @@ def test_the_daemon_killed_after_the_delivered_record_sends_every_email_once(sea
     old, _rec, _dry, down = cut_short(seat, capsys, monkeypatch)
     down["on"] = False
     seat.fire(8)
-    write = seat.lane._write_state
+    write = seat.work_kind._write_state
 
-    def killed(job, **fields):
-        ends = job == old and fields.get("state") == "delivered"
+    def killed(task, **fields):
+        ends = task == old and fields.get("state") == "delivered"
         if ends or (fields.get("notice") and len(seat.wakes()) == wakes_first):
             raise Killed
-        return write(job, **fields)
+        return write(task, **fields)
 
     with monkeypatch.context() as m:
-        m.setattr(seat.lane, "_write_state", killed)
+        m.setattr(seat.work_kind, "_write_state", killed)
         with pytest.raises(Killed):
-            seat.lane._later_slot_came()
+            seat.work_kind._later_slot_came()
     assert seat.row(old)["state"] == "delivered" and len(emails(seat, old)) == wakes_first
     sent = emails(seat, old)
     for nid in sent:  # the wakes written before the kill have gone out since: each email is sent
         write(nid, wake={"pending": False, "attempts": 1})
-    seat.lane._later_slot_came()
+    seat.work_kind._later_slot_came()
     assert set(emails(seat, old)) == {n["id"] for n in seat.notices(old)} - set(sent)  # the rest, and none again
     assert len(seat.sb.writes) == 2 and len(queued(seat)) == 1
 
 
 @pytest.mark.parametrize("cut", ["answer lost", "killed at its own state"])
 def test_the_workspaces_own_confirm_cut_after_the_delivered_record_loses_no_email(seat, capsys, monkeypatch, cut):
-    """No later slot came: the lane's next tick finishes the emails, and submits no slot nobody asked for."""
+    """No later slot came: the kind's next tick finishes the emails, and submits no slot nobody asked for."""
     old = seat.taken(7)
     rec = seat.record(old, seat.plan(old, capsys), both(event([("f1", 0)], OFFER, "offer", 15000, "2026-10-05")))
     dry = seat.dry(old, rec, capsys)
@@ -369,22 +369,22 @@ def test_the_workspaces_own_confirm_cut_after_the_delivered_record_loses_no_emai
         assert seat.enter(old, rec, capsys, dry=dry)[0] == PARTWAY
         assert emails(seat, old) == []
     else:
-        write = seat.lane._write_state
+        write = seat.work_kind._write_state
 
-        def killed(job, **fields):
-            got = write(job, **fields)
-            if job == old and fields.get("state") == "delivered":
+        def killed(task, **fields):
+            got = write(task, **fields)
+            if task == old and fields.get("state") == "delivered":
                 raise Killed
             return got
 
         with monkeypatch.context() as m:
-            m.setattr(seat.lane, "_write_state", killed)
+            m.setattr(seat.work_kind, "_write_state", killed)
             with pytest.raises(Killed):
                 seat.enter(old, rec, capsys, dry=dry)
         assert len(emails(seat, old)) == 1  # the wakes come before the state that says it ended
     monkeypatch.setattr(seat.client.verbs, "_now", lambda: datetime(2026, 12, 7, 20, tzinfo=timezone.utc))
-    seat.lane._later_slot_came()
-    seat.lane._later_slot_came()
+    seat.work_kind._later_slot_came()
+    seat.work_kind._later_slot_came()
     assert len(emails(seat, old)) == 1 and len(seat.sb.writes) == 1 and queued(seat) == []
     assert seat.enter(old, rec, capsys, dry=dry)[0] == DONE  # its confirm run again
     assert len(emails(seat, old)) == 1 and len(seat.sb.writes) == 1
@@ -401,7 +401,7 @@ def test_a_look_beside_the_confirm_never_loses_the_emails_of_one_that_then_dies(
     held = threading.Event(), threading.Event()
 
     def confirm():
-        with task_lock.held(seat.lane.task_dir(old)):
+        with task_lock.held(seat.work_kind.task_dir(old)):
             held[0].set()
             held[1].wait(10)
 
@@ -409,13 +409,13 @@ def test_a_look_beside_the_confirm_never_loses_the_emails_of_one_that_then_dies(
     other.start()
     assert held[0].wait(10)
     try:
-        seat.lane.claim_next()
+        seat.work_kind.claim_next()
         assert emails(seat, old) == [] and not (seat.queue / f"{old}.json").exists()
     finally:
         held[1].set()
         other.join()
-    seat.lane.claim_next()
-    seat.lane.claim_next()
+    seat.work_kind.claim_next()
+    seat.work_kind.claim_next()
     assert len(emails(seat, old)) == 1 and len(seat.sb.writes) == 1
 
 
@@ -426,7 +426,7 @@ def test_the_seat_never_finishes_a_run_while_its_own_confirm_writes_or_a_release
     held = threading.Event(), threading.Event()
 
     def confirm():
-        with task_lock.held(seat.lane.task_dir(old)):
+        with task_lock.held(seat.work_kind.task_dir(old)):
             held[0].set()
             held[1].wait(10)
 
@@ -434,16 +434,16 @@ def test_the_seat_never_finishes_a_run_while_its_own_confirm_writes_or_a_release
     other.start()
     assert held[0].wait(10)
     try:
-        seat.lane._later_slot_came()
+        seat.work_kind._later_slot_came()
         assert len(seat.sb.writes) == 1 and seat.row(old)["reason"] == enter_apply.FINISH
     finally:
         held[1].set()
         other.join()
     with monkeypatch.context() as m:
         m.setattr(quiesce, "active", lambda _work_kind: True)
-        seat.lane._later_slot_came()
+        seat.work_kind._later_slot_came()
         assert len(seat.sb.writes) == 1
-    seat.lane._later_slot_came()
+    seat.work_kind._later_slot_came()
     assert seat.row(old)["state"] == "delivered" and len(queued(seat)) == 1
 
 
@@ -452,7 +452,7 @@ def test_a_run_smd_stopped_is_not_finished(seat, capsys, monkeypatch):
     down["on"] = False
     seat.fire(8)
     monkeypatch.setattr(workspace_write.smd_stop, "read", lambda _jd: {"by": "smd"})
-    seat.lane._later_slot_came()
+    seat.work_kind._later_slot_came()
     assert len(seat.sb.writes) == 1 and seat.row(old)["reason"] == enter_apply.ENTERING
 
 
@@ -470,8 +470,8 @@ def test_the_seat_and_the_broker_name_the_three_reasons_alike():
 
 def test_the_work_kinds_tick_does_what_a_later_slot_left_it(seat, monkeypatch):
     came = []
-    monkeypatch.setattr(seat.lane, "_later_slot_came", lambda: came.append(1))
-    seat.lane.tick()
+    monkeypatch.setattr(seat.work_kind, "_later_slot_came", lambda: came.append(1))
+    seat.work_kind.tick()
     assert came == [1]
 
 
@@ -486,10 +486,10 @@ def test_the_emails_of_a_run_that_ended_long_ago_are_never_sent(seat, capsys, mo
     with sqlite3.connect(seat.tmp / "audit.db") as conn:
         conn.execute("UPDATE negotiation_tasks SET updated_at=?", (at,))
     for _ in range(3):
-        seat.lane.claim_next()
-    assert len(emails(seat, old)) == sent and seat.lane._daemon_state(old)["state"] == "delivered"
+        seat.work_kind.claim_next()
+    assert len(emails(seat, old)) == sent and seat.work_kind._daemon_state(old)["state"] == "delivered"
     assert [a["code"] for a in seat.client.alerts].count("wake_lost") == (0 if sent else 1)
-    assert (seat.lane._daemon_state(old)["reason"] == workspace_take.LATE) is (not sent)
+    assert (seat.work_kind._daemon_state(old)["reason"] == workspace_take.LATE) is (not sent)
     seat.enter(old, rec, capsys, dry=dry)  # its confirm run again
     assert len(emails(seat, old)) == sent and len(seat.sb.writes) == 1
 
@@ -499,23 +499,23 @@ def test_a_run_the_workspace_could_not_finish_ends_quietly_when_cut(seat, monkey
     """Its row ended and its state not written: closed as the uncut end closes it, nobody paged and no turn woken."""
 
     def ended(cut: bool) -> dict:
-        job = seat.taken(7 if cut else 8)
-        kept = seat.lane.task_dir(job) / plan_budget.CHECKPOINT
+        task = seat.taken(7 if cut else 8)
+        kept = seat.work_kind.task_dir(task) / plan_budget.CHECKPOINT
         kept.mkdir()
         with monkeypatch.context() as m:
             if cut:
-                m.setattr(seat.lane, "_write_state", lambda *_a, **_k: (_ for _ in ()).throw(Killed()))
+                m.setattr(seat.work_kind, "_write_state", lambda *_a, **_k: (_ for _ in ()).throw(Killed()))
             try:
-                wj.end(seat.lane, job, by="workrunner", code="plan_unread", cents=12)
+                wj.end(seat.work_kind, task, by="workrunner", code="plan_unread", cents=12)
             except Killed:
                 assert cut
         at = (datetime.now(timezone.utc) - timedelta(**ago)).strftime("%Y-%m-%dT%H:%M:%SZ")
         with sqlite3.connect(seat.tmp / "audit.db") as conn:
-            conn.execute("UPDATE negotiation_tasks SET updated_at=? WHERE id=?", (at, job))
+            conn.execute("UPDATE negotiation_tasks SET updated_at=? WHERE id=?", (at, task))
         for _ in range(2):
-            seat.lane._later_slot_came()
-        st = seat.lane._daemon_state(job)
-        assert st["finished_at"] and not kept.exists() and not (seat.queue / f"{job}.json").exists()
+            seat.work_kind._later_slot_came()
+        st = seat.work_kind._daemon_state(task)
+        assert st["finished_at"] and not kept.exists() and not (seat.queue / f"{task}.json").exists()
         return {k: st.get(k) for k in ("state", "reason", "wake")}
 
     assert ended(True) == ended(False) == {"state": "failed", "reason": "plan_unread", "wake": None}

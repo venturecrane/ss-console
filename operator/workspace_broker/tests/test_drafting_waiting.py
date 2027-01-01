@@ -55,12 +55,12 @@ def seat(tmp_path, monkeypatch):
     delivered: list[str] = []
 
     def route(envelope, revise_of, _uid):
-        # A change email in the thread revises the newest delivered job (the
+        # A change email in the thread revises the newest delivered task (the
         # route's own rule, ``drafting_route``); the broker names it when it
         # submits a waiting change.
         if envelope["request_ref"] == "<draft@mail.firm.example>":
             return None
-        return {"prior_job_id": revise_of or delivered[-1], "units": []}
+        return {"prior_task_id": revise_of or delivered[-1], "units": []}
 
     monkeypatch.setattr(broker.drafting, "_route", route)
     return broker, db, tmp_path / "q", delivered
@@ -76,12 +76,12 @@ def submit(broker, ref, text="Please change response 3."):
     return call(broker, "drafting_task_submit", envelope=env)
 
 
-def record(broker, job_id, *states):
+def record(broker, task_id, *states):
     for state in states:
         fields = {"folder_id": "f", "delivery": {"files": []}} if state == "delivered" else {}
         if state == "failed":
             fields = {"reason": "audit_unfinished: x"}
-        call(broker, "drafting_task_record", uid=0, job_id=job_id, state=state, fields=fields)
+        call(broker, "drafting_task_record", uid=0, task_id=task_id, state=state, fields=fields)
 
 
 def queued(queue: Path) -> dict[str, dict]:
@@ -89,13 +89,13 @@ def queued(queue: Path) -> dict[str, dict]:
 
 
 def first_revision_running(broker, delivered) -> str:
-    draft = submit(broker, "<draft@mail.firm.example>", "Please draft the responses.")["job_id"]
+    draft = submit(broker, "<draft@mail.firm.example>", "Please draft the responses.")["task_id"]
     record(broker, draft, "running", "delivered")
     delivered.append(draft)
     first = submit(broker, FIRST)
     assert first["accepted"] and first["mode"] == "revise", first
-    record(broker, first["job_id"], "running")
-    return first["job_id"]
+    record(broker, first["task_id"], "running")
+    return first["task_id"]
 
 
 def at(monkeypatch, ref):
@@ -145,7 +145,7 @@ def test_a_change_waiting_for_a_revision_that_failed_is_owed_and_runs_when_it_is
     record(broker, first, "failed")  # a second record of the same ending owes nothing twice
     assert len(smd_owed.open_items(db)["owed"]) == 1
     before = set(queued(queue))
-    assert call(broker, "drafting_task_resume", uid=0, job_id=first, reason="the audit is fixed", by="pat")["queued"]
+    assert call(broker, "drafting_task_resume", uid=0, task_id=first, reason="the audit is fixed", by="pat")["queued"]
     record(broker, first, "running", "delivered")
     (started,) = set(queued(queue)) - before
     assert queued(queue)[started]["message_ref"] == SECOND
@@ -157,7 +157,7 @@ def test_the_same_change_sent_twice_while_waiting_is_one_change(seat, monkeypatc
     first = first_revision_running(broker, delivered)
     at(monkeypatch, SECOND)
     a, b = submit(broker, SECOND), submit(broker, SECOND)
-    assert a["job_id"] == b["job_id"]
+    assert a["task_id"] == b["task_id"]
     assert len(drafting_waiting.waiting_on(broker.drafting.ledger, first)) == 1
 
 
@@ -175,7 +175,7 @@ def test_a_waiting_change_the_submit_refuses_is_owed_never_dropped(seat, monkeyp
 
 def test_a_change_owed_beside_a_task_smd_delivered_by_hand_is_never_made_twice(seat, monkeypatch) -> None:
     """Review 2026-12-02, finding 4: SMD's owed item says make the change by hand
-    and record the job delivered. FALSIFIER: submit it again on that delivery and
+    and record the task delivered. FALSIFIER: submit it again on that delivery and
     the same change is made twice."""
     broker, db, queue, delivered = seat
     first = first_revision_running(broker, delivered)
@@ -190,8 +190,8 @@ def test_a_change_owed_beside_a_task_smd_delivered_by_hand_is_never_made_twice(s
 
 
 def test_a_change_kept_after_its_task_ended_is_released_at_once(seat, monkeypatch) -> None:
-    """Review 2026-12-02, finding 1: the job ended between the broker reading it
-    and keeping the change. FALSIFIER: keep it without reading the job's state in
+    """Review 2026-12-02, finding 1: the task ended between the broker reading it
+    and keeping the change. FALSIFIER: keep it without reading the task's state in
     the same step and it waits for a release that already ran, forever."""
     broker, _db, queue, delivered = seat
     first = first_revision_running(broker, delivered)
@@ -208,7 +208,7 @@ def test_a_change_kept_after_its_task_ended_is_released_at_once(seat, monkeypatc
 
 
 def test_a_waiting_change_nothing_will_run_is_on_smds_list(seat, monkeypatch) -> None:
-    """Finding 1, the other half: a row whose job ended unreleased, or one past
+    """Finding 1, the other half: a row whose task ended unreleased, or one past
     ``STALE``, is listed with SMD's owed items. FALSIFIER: read only smd_owed and
     the change the firm was told would be made is invisible."""
     from datetime import datetime, timezone
@@ -221,7 +221,7 @@ def test_a_waiting_change_nothing_will_run_is_on_smds_list(seat, monkeypatch) ->
     late = datetime(2026, 12, 2, 6, 0, tzinfo=timezone.utc)  # 12 h 15 m after it was kept
     conn = broker.drafting.ledger._connect()
     try:
-        assert drafting_waiting.stranded(conn, soon) == []  # waiting on a running job, inside STALE
+        assert drafting_waiting.stranded(conn, soon) == []  # waiting on a running task, inside STALE
         (row,) = drafting_waiting.stranded(conn, late)
     finally:
         conn.close()
@@ -232,8 +232,8 @@ def test_a_waiting_change_nothing_will_run_is_on_smds_list(seat, monkeypatch) ->
 
 
 def test_a_waiting_change_whose_email_queued_its_own_task_is_done_not_owed(seat, monkeypatch) -> None:
-    """Review finding 3: the same email was also submitted as its own job. FALSIFIER:
-    owe the ``already_queued`` refusal and SMD is told of a change a job makes."""
+    """Review finding 3: the same email was also submitted as its own task. FALSIFIER:
+    owe the ``already_queued`` refusal and SMD is told of a change a task makes."""
     broker, db, _queue, delivered = seat
     first = first_revision_running(broker, delivered)
     at(monkeypatch, SECOND)
@@ -256,7 +256,7 @@ def test_a_waiting_change_refused_when_it_runs_is_owed_by_name(seat, monkeypatch
     monkeypatch.setattr(broker.drafting, "_submit", lambda *_a, **_k: refused)
     record(broker, first, "delivered")
     (owed,) = smd_owed.open_items(db)["owed"]
-    assert "allowance_spent" in owed["detail"] and f"waiting for job {first}" in owed["detail"]
+    assert "allowance_spent" in owed["detail"] and f"waiting for task {first}" in owed["detail"]
 
 
 def test_a_release_that_raises_after_the_record_is_finished_by_a_retried_record(seat, monkeypatch) -> None:
