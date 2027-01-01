@@ -25,6 +25,7 @@ from adapter.evidence import packet
 from bin.lib.seat_callers.capture import _brief, run_site
 from bin.lib.seat_callers.canon import Normaliser, digest
 from bin.lib.seat_callers.discover import SiteSpec, discover
+from bin.tests import answer_key_settings as key
 from bin.tests import settings_words as words
 from bin.tests import test_seat_limit_parity as parity
 from bootstrap.translate import translate_customer_yaml
@@ -44,6 +45,7 @@ def _id(path: Path) -> str:
 
 
 live = pytest.mark.parametrize("path", words.LIVE, ids=_id)
+every = pytest.mark.parametrize("path", words.EVERY, ids=key.name)
 
 
 def _spells_a_renamed_setting(site: SiteSpec) -> list[str]:
@@ -147,6 +149,64 @@ def test_a_level_in_the_new_words_is_not_read_as_unwritten(tmp_path, monkeypatch
     seat = parity.Seat(tmp_path, monkeypatch, parity.Case("", "", [persona]))
     assert seat.reader(parity.GATEWAY) == seat_limit.refused(parity.KIND) == parity.OK
     assert seat.gate_allows()
+
+
+# ------------------------------------------------------------- the answer key (answer_key_settings.py)
+
+
+def test_the_answer_key_holds_every_settings_file_and_no_other() -> None:
+    held, files = key.load(), sorted(key.name(path) for path in words.EVERY)
+    assert [sorted(held[part]) for part in ("seat", "boot", "portal")] == [files] * 3
+    assert all(set(rows) == set(key.KINDS) for rows in held["seat"].values())
+    assert all(set(row) == set(key.CHANGES) for rows in held["seat"].values() for row in rows.values())
+
+
+@every
+def test_what_a_seat_allows_is_the_answer_key(path: Path, tmp_path: Path, monkeypatch) -> None:
+    found: dict[str, dict[str, dict[str, str]]] = {}
+    for shape, spelled in key.shapes(path).items():
+        rows = found[shape] = {kind: {} for kind in key.KINDS}
+        for change in key.CHANGES:
+            folder = tmp_path / f"{shape}-{change}"
+            folder.mkdir()
+            for kind, row in key.answers(spelled, change, folder, monkeypatch).items():
+                rows[kind][change] = row
+    if key.WRITE:
+        key.save("seat", key.name(path), found["as written"])
+    held = key.load()["seat"][key.name(path)]
+    moved = [
+        f"{kind}, saved change {change}, {shape}:\n  key  {held[kind][change]}\n  now  {row}"
+        for shape, rows in found.items()
+        for kind, row_of in rows.items()
+        for change, row in row_of.items()
+        if row != held[kind][change]
+    ]
+    assert not moved, f"{path.parent.name}\n" + "\n".join(moved)
+
+
+@every
+def test_what_an_operator_boots_with_is_the_answer_key(path: Path, tmp_path: Path, monkeypatch) -> None:
+    found = {}
+    for shape, spelled in key.shapes(path).items():
+        (tmp_path / shape).mkdir()
+        found[shape] = key.boot(spelled, tmp_path / shape, monkeypatch)
+    if key.WRITE:
+        key.save("boot", key.name(path), found["as written"])
+    held = key.load()["boot"][key.name(path)]
+    moved = [
+        f"{shape}, {part}, {name}: key {held[part].get(name)}, now {now[part].get(name)}"
+        for shape, now in found.items()
+        for part in held
+        for name in sorted({*held[part], *now[part]})
+        if held[part].get(name) != now[part].get(name)
+    ]
+    moved += [
+        f"{shape}, {part}: the order changed"
+        for shape, now in found.items()
+        for part in held
+        if not moved and list(now[part]) != list(held[part])
+    ]
+    assert not moved, f"{path.parent.name}, generated files in {tmp_path}\n" + "\n".join(moved)
 
 
 # ------------------------------------------------------------- what Hermes is given

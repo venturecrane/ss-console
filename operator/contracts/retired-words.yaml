@@ -1,0 +1,526 @@
+# The words we have retired, what to say instead, and how many uses are left.
+#
+# Read by tests/retired-words.test.ts, which counts every tracked file, every
+# file's name and the console's database, and fails when a count rises or when
+# one fell and this table was not lowered. Never raise a number: reword the new
+# use. To lower the ones that fell, or to see where a word still is:
+#
+#   RETIRED_WORDS=lower npx vitest run tests/retired-words.test.ts
+#   RETIRED_WORDS="list Persona" npx vitest run tests/retired-words.test.ts
+#
+# A word's stored names go with it: `job_id`, `persona_slug`, `trust_ceiling`,
+# `handover_deliveries` and the rest are counted as the word they are made of.
+#
+# The words are the Product Definition's ("Words we've retired") and the code's
+# own (docs/plans/product-definition/). A use is counted once, under the first
+# entry here that fits it, so a phrase comes before the word inside it.
+#
+#   anywhere  counted wherever it is said, however it is joined: `job runner`,
+#             `job_runner`, `JobRunner`. For a word with one meaning.
+#   names     counted as a part of a longer name, and alone in code and strings;
+#             not alone in prose. For a word people also use in its plain sense.
+#   forms     regular expressions, for a word only its surroundings tell apart.
+#   only_in   the only places it is counted.
+words:
+  - word: Job runner
+    say: Document Deliverables System
+    count: 25
+    anywhere: [job runner]
+
+  - word: Work runner
+    say: Document Deliverables System, or the Coordinator when it is the component that takes a request
+    count: 1588
+    anywhere: [work runner]
+
+  - word: Trust ceiling
+    say: Permissions, or a permission's level
+    count: 442
+    anywhere: [trust ceiling]
+
+  - word: Hosted agent
+    say: The Operator
+    count: 205
+    anywhere: [hosted agent]
+
+  - word: Self-serve
+    say: The Operator, bought online
+    count: 58
+    forms:
+      - '\b[Ss]elf[- _]serve(?=[- _](?:[Oo]perator|SKU|sku|seat|version|product|subscri|purchase|tier|preset|agent|intake|customer|client\b|buyer|launch|config))'
+      - '(?<=presets/)self-serve'
+    told_apart: >-
+      Counted only before the thing sold (a self-serve Operator, seat, preset, purchase). What a client or a buyer
+      does for themselves (a self-serve switch, a self-serve checkout) is the ordinary use.
+
+  - word: Admin console
+    say: Admin portal
+    count: 17
+    anywhere: [admin console]
+
+  - word: The roles
+    say: The Document Deliverables System, or the component by name
+    count: 19
+    forms:
+      - '\b[Tt]he (?:five |six |eight )?roles\b(?! (?:a|an|the|on|of|that|they)\b)'
+      - '(?<=\b(?:workspace|system|System|components?|agents?)(?:''s|'')? )roles\b'
+    only_in:
+      - operator/document_deliverables/
+      - operator/ops-machine/
+      - operator/bin/lib/work_health*
+      - operator/contracts/document-kinds.yaml
+      - docs/plans/document-deliverables/
+      - docs/handbook/ops-machine.md
+      - docs/handbook/work-health.md
+      - docs/runbooks/operator/finisher.md
+    told_apart: >-
+      "The roles" is ordinary for a matter's parties, a document's roles in a delivery and who may open a page, so it
+      is counted only where the Document Deliverables System is written about, and not when what follows says whose.
+
+  - word: User Profile
+    say: Style or Relationships, whichever is meant
+    count: 7
+    anywhere: [user profile]
+
+  - word: Implementation
+    say: Onboarding
+    count: 33
+    forms:
+      - '\b[Ii]mplementation[- ]playbook'
+      - '\b(?:CLIENT-)?IMPLEMENTATION-PLAN'
+      - '\b[Ii]mplementation (?:fee|invoice|testing|phase|call)\b'
+      - '(?<=[''"`])implementation(?=[''"`])'
+      - '(?<=\b[Oo]perator )implementation\b'
+      - '\benterprise-implementation\b'
+    told_apart: >-
+      Code has implementations, and consulting work has an implementation phase. Counted only as the name of getting an
+      Operator ready: the playbook, the client's plan, the fee and its stored invoice type.
+
+  - word: Connection
+    say: Client system, credentials or communication channel
+    count: null
+    why_not: >-
+      Of its uses almost all are a network, database or mailbox connection, which is the right word. The few wrong ones
+      ("Connection state" on the admin page) have no form of their own.
+
+  - word: System, for the client's software
+    say: Client system
+    count: null
+    why_not: The same word, alone, is right for a system of ours. Only a reader can tell.
+
+  - word: Operator, for only the part at the seat
+    say: Operator Agent
+    count: null
+    why_not: The same word is right for the whole. Only a reader can tell.
+
+  - word: Persona
+    say: The Operator, its name, its Style, its Handbook or its Permissions, whichever is meant
+    count: 5272
+    anywhere: [persona]
+
+  - word: Entitlement
+    say: Permissions
+    count: 760
+    anywhere: [entitlement]
+
+  - word: Exposure
+    say: Permissions
+    count: 1282
+    names: [exposure]
+    told_apart: >-
+      In a name it is the permission setting, but for a provider's share of a bill, a date and a secret or a server left
+      open, which are listed below. Alone in prose it is not counted.
+
+  - word: Ceiling
+    say: Permissions, a permission's level, or its limit
+    count: 1382
+    names: [ceiling]
+    told_apart: >-
+      In a name it is a permission's level or limit. A limit on size, money, time, memory or tries is the ordinary use:
+      those names, and the programs that only ever mean those, are listed below. Alone in prose it is not counted.
+
+  - word: Handover
+    say: Handed to the Document Deliverables System
+    count: 807
+    anywhere: [handover]
+
+  - word: Finisher
+    say: Coordinator
+    count: 299
+    anywhere: [finisher]
+
+  - word: Lane
+    say: Kind of work
+    count: 2196
+    names: [lane]
+    told_apart: In a name it is a kind of work, but for a road's lane, a street and seats named lane-a, listed below.
+
+  - word: Principal
+    say: Administrator
+    count: 292
+    forms:
+      - '(?<=[''"`])principal(?=[''"`\\])'
+      - '(?<=\brole: )principal\b'
+      - '(?<=\bLABELS\.)principal\b'
+      - '(?<=\b[Cc]lient[- ])principal\b'
+      - '(?<=\bfirm[-_])principal\b'
+      - '\bprincipal-(?:only|gated|led)\b'
+      - '(?<=\b(?:is|last_))[Pp]rincipal\b'
+      - '[Pp]rincipal(?:Role|Revoke|Count)\b'
+      - '(?<=\b_)principal_soul_line\b'
+    told_apart: >-
+      Counted as the client's role: the stored value, and names that ask for it. Whoever signs in or approves a send
+      (turn_principal, principal_subject, class Principal) is security's ordinary word, and so are a place of business
+      and an address at an example firm.
+
+  - word: Monitor
+    say: Supervisor
+    count: 328
+    names: [monitor]
+    only_in:
+      - operator/document_deliverables/
+      - operator/ops-machine/
+      - operator/bin/lib/
+      - operator/bin/tests/
+      - operator/workspace_broker/
+      - operator/runners/tasks/
+      - operator/hermes-smd-overlay/tests/test_request_to_finish.py
+      - docs/runbooks/operator/
+      - docs/plans/document-deliverables/
+      - docs/handbook/ops-machine.md
+      - .claude/rules/removal-layers.md
+      - tests/ops-*
+    told_apart: >-
+      Everywhere else a monitor watches a service, or is the verb. Counted in names and strings only where the Document
+      Deliverables System and its workspace live. Alone in prose it is not counted.
+
+  - word: Eight
+    say: Document Deliverables System
+    count: 304
+    forms:
+      - '\b(?:test_)?work_health_workspace_eight\b'
+      - '\btest_eight\b'
+      - '\beight_(?:gap|components)'
+      - '(?<=the_)eight_components'
+      - '(?<=[/"''])eight(?=[/"''.\]])'
+      - '\beight(?=\.[a-zA-Z_])'
+      - '(?<=\bas )eight\b'
+      - '\beight(?=: )'
+      - '\bEIGHT(?:LISTED)?\b(?!_)'
+      - '(?<=["''/])eight-(?=\d)'
+      - '\b[Tt]he eight\b(?= (?:components?|agents?|parts?)\b|[,.;:)]|$)'
+    only_in:
+      - operator/document_deliverables/
+      - operator/ops-machine/
+      - operator/bin/lib/
+      - operator/bin/tests/
+      - operator/workspace_broker/
+      - docs/plans/document-deliverables/
+      - docs/runbooks/operator/
+      - docs/handbook/ops-machine.md
+      - docs/handbook/work-health.md
+      - docs/handbook/repository-map.md
+      - .claude/rules/removal-layers.md
+      - tests/ops-*
+    told_apart: >-
+      It is a number nearly always. Counted only as the system's name: the modules, the folder state/monitor/eight, the
+      settings key, the EIGHT lines the workspace prints, its run ids (eight-1) and "the eight components".
+
+  - word: Channel
+    say: Communication channel
+    count: 658
+    names: [channel]
+    told_apart: >-
+      Counted alone, and in a name that does not say which channel (channel_kind, has_channel). A named one is
+      the ordinary use and is listed below: the reply channel, a YouTube channel, an advertising or outreach channel.
+      Alone in prose it is not counted.
+
+  - word: Job
+    say: Task
+    count: 4560
+    names: [job]
+    told_apart: >-
+      In a name it is one piece of work. The runtime's scheduled jobs, a CI job, the signing queue's outbox jobs and
+      the job a person is hired for are ordinary and listed below. Alone in prose it is not counted.
+
+# What programs printed, saved to compare the next run with, and lists made from
+# the code or added to as work is settled. They follow the product, so each name
+# is counted once for all of them together: one more saved case is no rise, and
+# the count reaches zero only when no program says the name.
+recorded_outputs:
+  - '**/goldens/**'
+  - '**/*allowed-changes.json'
+  - '**/answer_key*.json'
+  - '**/rails_*.json'
+  - operator/bin/tests/fixtures/
+  - operator/bin/reconcile-sends-baseline.json
+  - operator/contracts/seat-config-callers.json
+  - operator/contracts/work-health-closed.yaml
+  - src/lib/operator/customer-yaml/__contract__/
+  - tests/fixtures/touch-map/
+
+# The only exemptions, of five kinds.
+exempt:
+  # 1. Migrations that have run. One numbered above this is read like any file.
+  migrations:
+    up_to: 162
+    folders: [migrations/rollbacks/, operator/migrations/]
+
+  # 2. Dated records: they say what was true on their date (docs/README.md).
+  dated_records:
+    - docs/adr/
+    - docs/archive/
+    - docs/audits/
+    - docs/handoffs/
+    - docs/research/
+    - docs/reviews/
+    - docs/spikes/
+    - docs/plans/chron-visit-first/
+    - docs/plans/chron-visit-once/
+    - docs/plans/document-library/
+    - docs/plans/operator-learning/
+    - docs/plans/pi-document-model/
+    - docs/plans/product-definition/
+    - docs/plans/workspace-vocabulary/
+    - docs/runbooks/operator/incidents/
+    - .design/audits/
+    - .stitch/audits/
+    - '**.decommissioned.**'
+
+  # 3. Where the retired words are written down as retired.
+  the_words_themselves:
+    - path: docs/handbook/product-definition.md
+      section: '## Words we’ve retired'
+    - path: docs/handbook/glossary.md
+    - path: operator/contracts/retired-words.yaml
+    - path: tests/retired-words.test.ts
+
+  # 4. The history readers, the only programs that may hold an old spelling for good.
+  history_readers:
+    - operator/history/ # reads past records; not built yet
+    - src/lib/operator/history/ # reads past records; not built yet
+
+  # 5. Ordinary uses. `phrase` is a regular expression that must cover the use,
+  # on its own line; without one, every use in those places is ordinary.
+  ordinary_uses:
+    - word: any
+      phrase: '\b0\d{3}[-_][a-z0-9]+(?:[-_][a-z0-9]+)+'
+      why: the file name of a decision record or a migration that has run, which is never renamed
+    - word: any
+      phrase: '\b(?:feedback|project|reference)_[A-Za-z0-9_]+'
+      why: the name of an agent's memory file, which is not in this repository
+    - word: any
+      phrase: '[A-Za-z0-9+/=]{70,}'
+      why: letters inside an encoded picture
+
+    - word: User Profile
+      in: [src/lib/auth/, src/lib/portal/session.ts]
+      why: the sign-in service's own name for a signed-in person's record
+
+    - word: Implementation
+      in:
+        [
+          docs/pm/,
+          tests/admin/,
+          src/lib/db/time-entries*,
+          src/pages/api/admin/engagements/,
+          src/components/admin/,
+        ]
+      why: a phase of a consulting engagement
+
+    - word: Exposure
+      in: [src/pages/packs/, src/pages/security.astro]
+      why: what an insurance policy covers, or data left open
+    - word: Exposure
+      phrase: '[Ee]xposure (?:now\b|on causation)'
+      why: a risk left open, or a weak point in a case
+    - word: Exposure
+      phrase: '\b(?:providers?|date|secret|data|server|post)[-_ ](?:by[-_ ])?exposure(?:_map)?|exposure[-_ ](?:ranking|across)|live exposure is'
+      why: a share of a bill, a date, or something left open
+
+    - word: Ceiling
+      phrase: '\b\w*(?:MICROS|micros|USD|usd|CHARS|chars|BYTES|bytes|LENGTH|length|COMPLEXITY|complexity|MEMORY|memory|TOKENS|tokens|REDRAFTS|redrafts|DEADLINE|BOOT|REPAIR|TIPS|CONSULT|TODO|side|prepare|run|cited|record|output)_\w*(?:CEILING|ceiling)\w*'
+      why: a limit on money, size, memory, time or tries
+    - word: Ceiling
+      phrase: '\b\w*(?:CEILING|ceiling)s?_\w*(?:MICROS|micros|USD|usd|CHARS|chars|BYTES|bytes|S)\b'
+      why: a limit on money, size or time
+    - word: Ceiling
+      phrase: '\b(?:byte|doc|request|size|line|length|time|word|page|spend|cost|use|token|memory|MiB)s?[- ]ceilings?'
+      why: a limit on size, money or time
+    - word: Ceiling
+      phrase: '\b(?!\w*(?:exposure|authored|effective|action|content)_)\w*(?:[Cc]eiling|CEILING)\w*'
+      in:
+        - operator/document_deliverables/runs/
+        - operator/document_deliverables/support/
+        - operator/document_deliverables/plumbing/
+        - operator/document_deliverables/*.py
+        - operator/ops-machine/
+        - operator/packs/law_ca/
+        - operator/runners/tasks/
+        - operator/templates/
+        - operator/connectors/
+        - operator/skills/client-verification-tracker/
+        - operator/contracts/operator-*-size.json
+        - operator/bin/lib/function_size.py
+        - operator/bin/tests/test_*_size*
+        - operator/hermes-smd-overlay/establish_intake/
+        - operator/hermes-smd-overlay/spec_applier/
+        - operator/hermes-smd-overlay/shared/format_check.py
+        - operator/hermes-smd-overlay/shared/msgraph_held.py
+        - operator/hermes-smd-overlay/shared/output_checklist_rules.py
+        - operator/hermes-smd-overlay/shared/output_checklist.py
+        - operator/workspace_broker/establishment_store.py
+        - operator/workspace_broker/rule_record_verbs.py
+        - operator/fixtures/law-firm/pi/client-verification-tracker/
+        - operator/bin/spec_leak_check.py
+        - operator/hermes-smd-overlay/tests/test_msgraph_attachments.py
+        - tests/operator-module-size.test.ts
+        - tests/operator-*-size*
+        - docs/runbooks/operator/finisher.md
+      why: programs whose ceiling is always a limit on money, size, memory, time or tries
+
+    - word: Lane
+      phrase: '\b(?:left|right|center|middle|number one|traffic|particular|slow|fast|bike)[ -]lanes?\b|\blane[- ]change|\blanes? of (?:traffic|travel)'
+      why: a road's lane
+    - word: Lane
+      phrase: '\d+ (?:[A-Z][a-z]+ )+Lane\b|\|Lane\|Ln\b|\blane@'
+      why: a street or a person's name
+    - word: Lane
+      phrase: '\b(?:hermes-)?lane-[a-e]\b'
+      why: made-up seats in the release tools' tests
+
+    - word: Channel
+      phrase: '\b\w*(?:reply|Reply|REPLY|communication|youtube|YouTube|[Vv]ideo|AD|ad|side|html|msgraph|telegram|email|injection|outreach|Outreach|ADVERTISING|advertising\w*)[-_ ]?[Cc](?:hannel|HANNEL)\w*'
+      why: a channel that says which one it is
+    - word: Channel
+      phrase: '\b\w*(?:AD|DRAFT|REPLY|SIDE|ADVERTISING)_CHANNEL\w*'
+      why: a channel that says which one it is
+    - word: Channel
+      in:
+        - operator/connectors/youtube-public/
+        - operator/hermes-smd-overlay/shared/sealed_reader.py
+        - operator/hermes-smd-overlay/tests/test_sealed_reader.py
+        - operator/skills/marketing-*/
+        - operator/skills/youtube-*/
+        - operator/skills/business-profile-post/
+      why: a YouTube channel
+    - word: Channel
+      in:
+        - operator/templates/drafting/advertising*
+        - operator/templates/drafting/tests/test_advertising*
+        - operator/tests/test_marketing_skill_examples.py
+        - operator/hermes-smd-overlay/shared/advertising_gate.py
+        - operator/connectors/wordpress/
+        - docs/marketing/
+        - .design/
+        - src/lib/db/outreach-events.ts
+        - tests/admin/
+      why: where an advertisement runs or an outreach message goes
+    - word: Channel
+      phrase: 'outreach_events\.channel'
+      why: where an outreach message goes
+    - word: Channel
+      in: [operator/connectors/smokeball/, operator/packs/law_ca/]
+      why: how a police agency or an insurer takes a letter (mail, fax, web form)
+    - word: Channel
+      phrase: '\bchannel: (?:portal|mail|fax|in_person)\b'
+      in: [operator/customers/]
+      why: how a police agency takes a letter
+    - word: Channel
+      in: [src/pages/packs/, operator/skills/status-report-assembler/]
+      why: how a business reaches its own customers
+    - word: Channel
+      in: [operator/document_deliverables/support/tests/test_chron_cuts.py]
+      why: a picture's colour channels
+    - word: Channel
+      in: ['**/package-lock.json']
+      why: another project's package names
+
+    - word: Eight
+      in: [operator/document_deliverables/support/tests/test_direct_model.py]
+      why: a list of eight things
+
+    - word: Job
+      phrase: '\b01JOB\w*'
+      why: a made-up row id in a test
+    - word: Job
+      phrase: '\b(?:your|our|whose|his|her|their|my|its|good|whole|packaged) jobs?\b|\bjobs? (?:title|site|posting|duties|description|market)|\bjob-monitor\b|\bjob_(?:title|posting|site)\w*'
+      why: the whole of what someone does, or an advertised post
+    - word: Job
+      phrase: '(?:[Cc]ron|[Ss]cheduled?|[Ss]cheduler|CI|[Bb]ackground|[Bb]atch)[-_ ]?[Jj]obs?\w*|\bcron/jobs\.json|\bcron\.jobs\b'
+      why: the runtime's scheduled jobs, a CI job or a program's background job
+    - word: Job
+      in:
+        - .github/
+        - docs/handbook/firm-inputs-publish-workflow.yml.example
+        - operator/bin/tests/test_ci_*
+        - operator/bin/tests/test_workflows_*
+        - operator/bin/tests/test_guard_needs.py
+        - scripts/lib/handbook-inventories.ts
+        - scripts/handbook-inventories.ts
+        - tests/helpers/workflow-steps.ts
+        - tests/workflow-*
+        - tests/ci-start-workflow.test.ts
+        - tests/merge-queue-triggers.test.ts
+        - tests/deploy-seat-spec-gate.test.ts
+        - tests/r2-config-reconcile.test.ts
+        - tests/config-reconcile.test.ts
+        - tests/runtime-ac-proof.test.ts
+      why: a CI job or a scheduled one
+    - word: Job
+      in:
+        - src/lib/portal/operator/facets/overview/
+        - 'src/pages/portal/products/operator/[instance]/index.astro'
+        - tests/operator-landing-overview.test.ts
+      why: the job an Operator is hired for, as its page shows it
+    - word: Job
+      phrase: 'job_monitor'
+      in: [src/, workers/, tests/, scripts/]
+      why: the lead pipeline that reads advertised posts
+    - word: Job
+      in: [docs/design/draft-crane/]
+      why: another product's design
+    - word: Job
+      in:
+        - operator/hermes-smd-overlay/bootstrap/cron_materialize.py
+        - operator/hermes-smd-overlay/shared/config_snapshot.py
+        - operator/hermes-smd-overlay/shared/cron_*
+        - operator/hermes-smd-overlay/shared/scheduler_check.py
+        - operator/hermes-smd-overlay/tests/test_cron_*
+        - operator/hermes-smd-overlay/tests/test_scheduler_*
+        - operator/hermes-smd-overlay/tests/test_config_snapshot*
+        - operator/hermes-smd-overlay/tests_e2e/
+        - operator/bin/lib/boot_harness/
+      why: the runtime's own scheduled jobs, in its words (create_job, jobs.json)
+    - word: Job
+      phrase: '\b(?:list|create|update|remove|delete|pause|resume|trigger|get|run|load|save)_jobs?\b'
+      in: [operator/hermes-smd-overlay/, docs/design/operator/]
+      why: the runtime's own functions for its scheduled jobs
+    - word: Job
+      in:
+        - operator/hermes-smd-overlay/tests/test_couples_channels.py
+        - tests/boot-smoke-timeout-reaps.test.ts
+      why: a scheduled job, or the shell's background job
+    - word: Job
+      phrase: '\b\w*(?:[Oo]utbox|OUTBOX)[-_ ]?[Jj](?:ob|OB)\w*'
+      why: the signing queue's outbox jobs
+    - word: Job
+      in: [src/lib/sow/, src/lib/webhooks/, src/pages/api/webhooks/, tests/sow-*]
+      why: the signing queue's outbox jobs
+    - word: Job
+      in:
+        - .claude/rules/venture-model.md
+        - .design/
+        - docs/collateral/
+        - docs/marketing/
+        - docs/specs/verticals/
+        - docs/pm/
+        - src/components/
+        - src/pages/*
+        - src/pages/packs/
+        - tests/fixtures/transcript*
+        - src/portal/assessments/
+        - operator/verticals/
+        - operator/assessment-eval/
+        - operator/fixtures/
+        - operator/customers/*/seed/
+      why: a tradesperson's or a witness's job, or the job an Operator is hired for
