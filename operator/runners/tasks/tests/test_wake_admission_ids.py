@@ -86,7 +86,7 @@ def _failed_then_resumed_and_delivered(tmp_path):
     assert d.tick() == "failed"
     d.tick()  # nothing is owed: a failure wakes no turn
     assert gate.posts == []
-    assert [k.split(":")[0] for k in d._daemon_state("01A")["proof_alerts"]] == ["job_stopped"]  # SMD paged once
+    assert [k.split(":")[0] for k in d._daemon_state("01A")["proof_alerts"]] == ["task_stopped"]  # SMD paged once
     gate.admitted["medchron-01A"] = "Outcome: failed. (posted by an image before 2026-11-06)"
     (d.queue / ".resume-01A.json").write_text(json.dumps({"task_id": "01A", "reason": "fixed", "redo": []}))
     assert d.tick() == "delivered"
@@ -105,9 +105,9 @@ def test_a_resumed_tasks_delivered_wake_is_admitted_after_its_failure(tmp_path):
 
 
 @pytest.mark.parametrize("held", ["job", "task"])
-def test_an_alerts_kept_key_is_the_one_before_and_either_is_read(tmp_path, held):
-    """MUTATION: keep the key in today's words, and after a put-back the release before tells SMD of one stopped task
-    twice; compare the kept keys as they are written, and this one does."""
+def test_an_alerts_kept_key_is_todays_and_either_is_read(tmp_path, held):
+    """MUTATION: compare the kept keys as they are written, and SMD is told twice of one task that stopped before its
+    Operator took this release."""
     from tasks.proof import watch
 
     gate = _AdmissionGate()
@@ -115,9 +115,9 @@ def test_an_alerts_kept_key_is_the_one_before_and_either_is_read(tmp_path, held)
     _submit(d, broker, "01B")
     assert d.tick() == "failed"
     ((key, at),) = d._daemon_state("01B")["proof_alerts"].items()
-    assert key.startswith("job_stopped:medchron_job:01B:") and "task" not in key
-    d._write_state("01B", proof_alerts={key.replace("job", held): at})
-    unit = key.partition(":")[2].replace("job", "task")
+    assert key.startswith("task_stopped:medchron_task:01B:") and "job" not in key
+    d._write_state("01B", proof_alerts={key.replace("task", held): at})
+    unit = key.partition(":")[2]
     assert watch.alert(d, "01B", "task_stopped", "again", unit=unit) is False
     gate.close()
 

@@ -3,7 +3,7 @@
 
 THE RULES, each with the mutation that breaks it:
 
-1. A held or failed list raises ONE ``job_stopped`` alert naming the job, its
+1. A held or failed list raises ONE ``task_stopped`` alert naming the job, its
    state, its class and its reason, and saying the requester was not told; the
    daemon never asks the broker to send (no ``task_note_send``). Mutation: drop
    the ``task_notes.tell`` call in ``LitigationWorkKind._report`` and nothing pages.
@@ -67,7 +67,7 @@ def _alerts(client: RowClient, code: str = "task_stopped") -> list[dict]:
 
 
 def test_a_failed_list_pages_smd_once_and_sends_nothing(tmp_path):
-    """Rule 1. FALSIFIER: on the parent commit no ``job_stopped`` alert."""
+    """Rule 1. FALSIFIER: on the parent commit no ``task_stopped`` alert."""
     work_kind, client = _work_kind(tmp_path, FAILS)
     ll._submit(work_kind, client)
     assert work_kind.tick() == "failed"
