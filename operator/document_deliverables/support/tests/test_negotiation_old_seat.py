@@ -29,8 +29,8 @@ from packs.law_ca.negotiation import sift
 HERE = Path(__file__).resolve().parent
 NEW = HERE.parents[2]
 #: The seat's release on 2026-12-31, and the workspace then live beside it (main before this change).
-SEAT = "62713583c7ecad45f5274c13e993aa1817eefa04"
-TODAY = "168239f858b34f7ff90ff7ac64124317f6b38578"
+SEAT = "eb570d527c38d4a9cfff41ed0235f268e72c5d7b"
+TODAY = "d3f18e90184ab57a5cadc705ab4965d5ba8727a1"
 FOLDERS = ("document_deliverables", "packs", "runners", "connectors", "workspace_broker", "shared", "contracts", "bin")
 ROOTS = ("runners/tasks", "runners/tasks/tests", "runners/jobs", "connectors/_sdk", "connectors/_contract", "connectors/smokeball", "")  # fmt: skip
 CAP = 10_000_000

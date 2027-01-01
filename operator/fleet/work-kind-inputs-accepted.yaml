@@ -23,7 +23,7 @@
 # since: the full commit the schema modules changed at
 # date: quoted, so YAML keeps it a string
 # lanes: "*" or a list of lane keys (medchron, demand, drafting, litigation)
-- since: a137f20f46cbcf0b557dff879de73e7004a69beb
+- since: becc144bde218e9d779f6d163ff9ed89ffc45ca4
   lanes: '*'
   date: '2026-11-04'
   by: session records-lane-fixes-2 (scottdurgan)
@@ -33,7 +33,7 @@
     docstrings and its import lines; the chronology lane's config.py body is
     byte-equal. What each schema accepts is unchanged, so the inputs staged
     under the old image fit; nothing to re-stage.
-- since: 31d111a9700ff2edd6d42bc5b2d5bc7a7908a6b1
+- since: ae6ead4d84f5e47d3a8a8e49485b85ca84fadaac
   lanes: [drafting]
   date: '2026-11-04'
   by: session records-lane-fixes-2 (scottdurgan), for the drafting session's #3739
@@ -42,7 +42,7 @@
     firm schema. No other lane's schema module changed. Every drafting input
     staged before it still validates, and no seat's staged input uses the new
     sections yet; nothing to re-stage.
-- since: 43510f3ec7a99ffc7f92cef671bf7b3cf53e5697
+- since: 8ecadf2f2891824019b7a1225e011142f249a1e5
   lanes: [drafting]
   date: '2026-11-04'
   by: session drafting-firm-style (scottdurgan), for #3757
@@ -52,7 +52,7 @@
     changed. Every drafting input staged before it still validates, and no
     seat's staged input uses the new keys yet (A&P's are held in
     engagements#323 until the seat runs this image); nothing to re-stage.
-- since: de6e2cb947d563f794c4f7529d9fbe6668dd98d9
+- since: 1c2ec36931911cbf779c5d80f4db4e6ef06938aa
   lanes: [drafting]
   date: '2026-11-04'
   by: session drafting-firm-style (scottdurgan), for #3759
@@ -63,7 +63,7 @@
     Every drafting input staged before it still validates, and no seat's
     staged input uses the new keys yet (A&P's are held in engagements#323
     until the seat runs this image); nothing to re-stage.
-- since: 07f4a56b7d8a5213ad4921ac4e6e1e6fa6e0d857
+- since: a8ec47defa01a2567c00cf46868711a5ca12f160
   lanes: [drafting]
   date: '2026-11-04'
   by: session drafting-firm-style (scottdurgan), for #3763
@@ -74,7 +74,7 @@
     changed. Every drafting input staged before it still validates; A&P's new
     values are held in engagements#323 until the seat runs this image; nothing
     to re-stage.
-- since: 1991f54cd0e5b1c9c56b12eb6fbe048bef2b519b
+- since: 9059799ed45283acdaa747aaa4d46f3c515cc09e
   lanes: '*'
   date: '2026-11-05'
   by: session records-lane-fixes-2 (scottdurgan), for #3774
@@ -87,7 +87,7 @@
     staged on every seat still fit; nothing to re-stage. (Second non-semantic
     firm.py edit to move the digest; the digest should hash the schema, not
     the module.)
-- since: 0581333441cf6196256afaad13f2c931830b08b3
+- since: 55aa7dd9ed0df3c8a3aaeb3993cad0ade07e4d48
   lanes: [drafting]
   date: '2026-11-05'
   by: session evidence-first-drafting-lane (scottdurgan), for #3780
@@ -97,7 +97,7 @@
     first draft is made in. Unset means the existing render path, so every
     drafting input staged before it still validates; no seat sets it yet;
     nothing to re-stage.
-- since: 350581cab85a5a431dac089f47a4be62659b70a6
+- since: d54f45ae9bee56607ca969eb080262aca9790f1d
   lanes: [drafting]
   date: '2026-11-05'
   by: session firmbase-hunt-memo (ops-ashton-price-32377), for #3791
@@ -106,7 +106,7 @@
     changes only comments otherwise in the schema module. It accepts every input
     the old schema did, so every drafting input staged before it still
     validates; no seat sets a memo base yet; nothing to re-stage.
-- since: 0d05766959c223b2ea41930919b7e6c91819b2e4
+- since: d8613cb8245ff7cf63f248e325940514782a69ac
   lanes: [medchron]
   date: '2026-12-05'
   by: session chronology-visit-deduplication (scottdurgan), for #4386
@@ -117,7 +117,7 @@
     visit_words_floor), each with a default when absent. No existing key or
     type changed, so every chronology input staged before it still validates;
     no seat sets a new key; nothing to re-stage.
-- since: 3f77f35f5e97316b8cef432bf846360b4eb439d6
+- since: 2bea5d96ae8832f6e3d0693c06a0d3a24f193cb5
   lanes: [medchron]
   date: '2026-12-05'
   by: session chronology-visit-deduplication (scottdurgan), for #4394

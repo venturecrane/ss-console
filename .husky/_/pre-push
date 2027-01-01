@@ -13,4 +13,16 @@ if [ ! -f "$hook" ]; then
   echo "${0##*/}: refused, $PWD has no $hook, so its gates cannot run. Restore it from origin/main and try again." >&2
   exit 1
 fi
-exec sh -e "$hook" "$@"
+# A clone can name commits it must never push (`git config --add smd.refusePush <id>`):
+# a push of any branch that holds one is refused. Here, not in .husky/pre-push,
+# because this file runs for every worktree and an old tree has the old hook.
+refs="$(cat)"
+for sha in $(printf '%s\n' "$refs" | cut -d' ' -f2); do
+  for id in $(git config --get-all smd.refusePush || true); do
+    if git merge-base --is-ancestor "$id" "$sha" 2>/dev/null; then
+      echo "pre-push: refused, this branch is from before main's commit ids changed. Make the change again on a branch from origin/main." >&2
+      exit 1
+    fi
+  done
+done
+printf '%s\n' "$refs" | sh -e "$hook" "$@"
