@@ -950,6 +950,13 @@ which it can undo is in its capabilities file as `stored_names`, and the tool
 compares that with every image the seat was ever on. The old folder names
 stay as links, because a task's saved files name their own folder in full.
 
+An image can also be too new for a seat that was stopped for a long time. Once an
+image stops carrying those moves it says so in the same place (`reads_from`), and
+a release, a rollback or a `provision-customer.sh --build` that would take a seat
+straight from the older names to it is refused. The refusal names the release to
+take first. Start the seat on its own image, release that one to it with
+`--only` (and `--past-hold` when it is held), then release as usual. No image says it yet.
+
 **Putting a seat back by hand on an image from before 2026-12-31.** Put the
 skills back first, then the image: the older image does not have the tools the
 newer skills name, and the release refuses that order the other way round. Then

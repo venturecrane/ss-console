@@ -19,15 +19,17 @@ Run::
 
 from __future__ import annotations
 
+import json
 import os
 import subprocess
 from pathlib import Path
 
 import pytest
 
-from bin.lib.fleet import cli
+from bin.lib.fleet import cli, stored_names
+from bin.lib.fleet.r2 import image_key
 from bin.lib.fleet.runner import ToolingError
-from bin.tests.fleet_fakes import FakeFly, FakeR2, FakeStore, release
+from bin.tests.fleet_fakes import OLD_DIGEST, FakeFly, FakeR2, FakeStore, release
 
 _BIN = Path(__file__).resolve().parents[1]
 _LIB = _BIN / "lib" / "build-epoch-guard.sh"
@@ -69,6 +71,44 @@ def test_fly_unreadable_is_could_not_tell(tmp_path: Path) -> None:
             raise ToolingError("fly machines list timed out")
 
     assert cli.main(["build-epoch", "scott"], ctx=_ctx(tmp_path, 3, 3, DownFly())) == 3
+
+
+def _names(tmp_path: Path, said: str, runs: dict | None) -> cli.Ctx:
+    """A checkout whose stored-names file says ``said``, and a seat on an image whose build listed ``runs``."""
+    ctx = _ctx(tmp_path, 3, None)
+    ctx.store.insert_release(release(image_ref=SEAT_IMAGE, image_digest=OLD_DIGEST, volume_epoch=2))
+    (tmp_path / stored_names.CHECKOUT).parent.mkdir(parents=True)
+    (tmp_path / stored_names.CHECKOUT).write_text(said)
+    if runs is not None:
+        ctx.r2.objects[image_key(OLD_DIGEST, "image-capabilities.json")] = json.dumps(runs).encode()  # type: ignore[attr-defined]
+    return ctx
+
+
+MOVED = 'IMAGE = {"writes": 2, "undoes": 2, "reads_from": 2}\n'
+
+
+@pytest.mark.parametrize(
+    "said, runs, exit_code",
+    [
+        (MOVED, {"paths": []}, 4),
+        (MOVED, None, 4),  # what the seat holds cannot be told: no override
+        (MOVED, {"stored_names": {"writes": 2, "undoes": 2}}, 0),
+        ('IMAGE = {"writes": 2, "undoes": 2}\n', {"paths": []}, 0),
+        ("IMAGE = dict(writes=2)\n", {"paths": []}, 3),
+        ("", {"paths": []}, 3),
+    ],
+)
+def test_a_checkout_that_no_longer_moves_the_older_names_is_not_built_onto_a_seat_in_them(
+    tmp_path: Path, said: str, runs: dict | None, exit_code: int
+) -> None:
+    assert cli.main(["build-epoch", "scott"], ctx=_names(tmp_path, said, runs)) == exit_code
+
+
+def test_this_checkout_says_which_names_its_image_starts_from() -> None:
+    """The real file is the one read: renamed or moved, every build would be let through."""
+    repo = _BIN.parents[1]
+    assert (repo / stored_names.CHECKOUT).is_file()
+    assert stored_names.checkout_reads_from(repo) in {0, *stored_names.STEPS}
 
 
 def _guard(tmp_path: Path, fleet_rc: int, allow: str | None = None) -> subprocess.CompletedProcess[str]:
