@@ -261,7 +261,7 @@ def _enter(pm: _Matter, a: Agreed, t: _Tab, p: Papers) -> dict[str, Any]:
     details = "" if t.planned else rows_mod.details_for(t.tab, pm.ctx.today)
     t.rows[row["row"]], t.planned = row, True
     fields = {k: v for k, v in row.items() if k != "row"}
-    about = _about(a)
+    about = {**_about(a), "payer": had.payer(said)}
     shows = {"files": sorted({f for f, _n in a.sources} & set(pm.asked)), **{k: about[k] for k in had.FIGURE}}
     pm.groups.append({"key": key, "file_id": fid, "pidx": pidx, "details": details, "shows": shows,
                       "entries": [{"row": row["row"], "fields": fields}]})  # fmt: skip
@@ -309,20 +309,21 @@ def _earlier(pm: _Matter, sources: list[votes.Source], p: Papers, about: dict[st
 
 
 def _say(pm: _Matter, p: Papers, sources: list[votes.Source], about: dict[str, Any], reason: str,
-         event: dict[str, Any] | None = None, firm_reason: str = "", days: Collection[str] = ()) -> None:  # fmt: skip
+         event: dict[str, Any] | None = None, firm_reason: str = "", days: Collection[str] = (),
+         payer: str = "") -> None:  # fmt: skip
     """SMD told once, and the firm as well when ``event`` is given: "not entered, please check".
-    ``days``: every day a reader gives it, when they give more than one."""
+    ``days``: every day a reader gives it, when they give more than one. ``payer``: as ``had.payer`` gives it."""
     fid = sources[0][0] if sources else ""
     pm.hold(fid, about, reason, sorted({f for f, _n in sources}))
     if (
         event is None
-        or _earlier(pm, sources, p, about)
+        or _earlier(pm, sources, p, {**about, "payer": payer})
         or _quiet(pm, sources, p, about["date"])
         or pm.told(sources, about["cents"])
         or had.told(pm.ctx.holds, pm.m.id, about, days or [about["date"]])
     ):
         return
-    pm.held[-1]["told"] = sorted(days or [about["date"]])
+    pm.held[-1] |= {"told": sorted(days or [about["date"]]), "payer": payer}
     rec = {"event": event, "status": "not_entered", "reason": firm_reason or reason}
     fn = notice_mod.acceptance if event["kind"] == ACCEPTANCE else None
     doc = pm.meta(fid)
@@ -383,6 +384,7 @@ def _settled(pm: _Matter, a: Agreed, tabs: dict[int, _Tab], p: Papers) -> None:
         about,
         why,
         event if side == "theirs" and why not in (TWICE, TAKEN_BACK) and not there else None,
+        payer=had.payer([x.said for x in a.entries]),
     )
 
 
@@ -416,7 +418,7 @@ def _asked(pm: _Matter, q: Question, p: Papers) -> None:
         return
     firm = q.firm and not _firm_had(pm, q, about, p)
     event = _event(_payer([said], p), said["kind"], q.cents, q.date, bool(q.date)) if firm else None
-    _say(pm, p, q.sources, about, why, event, UNSETTLED, q.days)
+    _say(pm, p, q.sources, about, why, event, UNSETTLED, q.days, had.payer([said]) if firm else "")
 
 
 def _firm_had(pm: _Matter, q: Question, about: dict[str, Any], p: Papers) -> bool:

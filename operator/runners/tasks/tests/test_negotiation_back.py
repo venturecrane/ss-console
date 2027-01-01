@@ -34,6 +34,7 @@ from tasks.negotiation import (
     doc_text,
     enter_apply,
     enter_record,
+    had,
     look,
     plan_budget,
     state as state_mod,
@@ -352,6 +353,98 @@ def test_two_offers_alike_that_one_reading_tells_apart_by_their_day_both_reach_t
     _sent(seat, "o2", 12, 15)
     task, _plan, _alerts = _slot(seat, capsys, {"b1": True}, both(_on(6, "o1", "b1"), _on(12, "o2", "b1")))
     assert len(_told(seat, task)) == 2
+
+
+@pytest.mark.parametrize("entered", [False, True], ids=["told", "entered"])
+@pytest.mark.parametrize(
+    ("other", "emails"),
+    [
+        ({"payer": "Other Mutual"}, 1),
+        ({"kind": "998_offer_to_us"}, 1),
+        ({"kind": "counter_offer"}, 1),
+        ({"payer": ""}, 1),
+        ({"payer": "sample  MUTUAL"}, 0),
+        ({}, 0),
+    ],
+    ids=["another payer", "a 998 offer", "a counter-offer", "no payer", "only its case and spaces", "the same offer"],
+)
+def test_an_offer_at_one_amount_is_the_one_heard_of_only_with_its_payer_and_kind(
+    tmp_path, monkeypatch, capsys, entered, other, emails
+):
+    """FALSIFIER: go by the amount, and a second payer's offer reaches no one."""
+    seat = _seat(tmp_path, monkeypatch)
+    _save(seat, "b1", carrier_email(f"{OFFER} Dana Example.", 5), 5)
+    _passed(seat)
+    if not entered:
+        _firm_keeps(seat)
+    _sent(seat, "o1", 6, 15)
+    first, _plan, _alerts = _slot(seat, capsys, {"b1": True}, both(_on(6, "o1", "b1")))
+    assert (len(_told(seat, first)), len(seat.sb.writes)) == (1, int(entered))
+    _firm_keeps(seat)
+    _sent(seat, "o2", 12, 16)
+    later, _plan, _alerts = _slot(seat, capsys, {}, both(_on(12, "o2", "b1") | other))
+    assert len(_told(seat, later)) == emails
+
+
+def test_a_payer_the_readers_do_not_agree_on_proves_nothing(tmp_path, monkeypatch, capsys):
+    """Variation. FALSIFIER: take the first reader's."""
+    seat = _kept_by_the_firm_over(tmp_path, monkeypatch)
+    told = []
+    for fid, day in (("o1", 6), ("o2", 12)):
+        _sent(seat, fid, day, 9 + day)
+        lists = both(_on(day, fid, "b1"))
+        lists[-1]["events"][0] = {**lists[-1]["events"][0], "payer": "Other Mutual"}
+        task, _plan, _alerts = _slot(seat, capsys, {"b1": True} if fid == "o1" else {}, lists)
+        told.append(len(_told(seat, task)))
+    assert told == [1, 1]
+
+
+def test_a_row_refused_in_quiet_is_not_heard_of_by_another_rows_email(tmp_path, monkeypatch, capsys):
+    """Two rows in one run, the firm told of one. FALSIFIER: go by any email the matter sent."""
+    other = "We are authorized to offer $20,000 to resolve all claims."
+    seat = _seat(tmp_path, monkeypatch)
+    _save(seat, "b1", carrier_email(f"{OFFER} Dana Example.", 5), 5)
+    _passed(seat)
+    _sent(seat, "o1", 6, 15)
+    _sent(seat, "o2", 7, 15, other)
+    state_mod.dump(seat.state / state_mod.QUIET, {M1: ["o1"]})
+    loud = _on(7, "o2") | {"amount": 20_000, "sentence": other, "amount_words": other}
+    with monkeypatch.context() as patch:
+        patch.setattr(seat.sb, "add_negotiation_rows", lambda *a, **k: {"status": "refused", "reason": "locked"})
+        first, plan, _alerts = _slot(seat, capsys, {"b1": True}, both(_on(6, "o1", "b1"), loud))
+    assert len(plan["documents"]) == 2 and len(_told(seat, first)) == 1
+    _firm_keeps(seat)
+    _sent(seat, "o3", 12, 16)
+    later, _plan, _alerts = _slot(seat, capsys, {}, both(_on(12, "o3", "b1")))
+    assert len(_told(seat, later)) == 1
+
+
+SHOWN = {"tab": 1, "side": "theirs", "cents": 1_500_000, "kind": "offer", "payer": "sample mutual"}
+
+
+@pytest.mark.parametrize("key", ["matter_id", *SHOWN])
+def test_each_part_of_an_offer_is_needed_to_prove_the_firm_heard_of_it(key):
+    """FALSIFIER: leave any one of them out of the comparison, or take one that is missing for a match."""
+    hold, asked = {**SHOWN, "matter_id": M1, "files": ["b1"], "told": ["2026-10-06"]}, {"b1": {"heard": []}}
+    assert had.told_of([hold], asked, M1, SHOWN, {"b1"})
+    assert not had.told_of([hold | {key: "another"}], asked, M1, SHOWN, {"b1"})
+    assert not had.told_of([{k: v for k, v in hold.items() if k != key}], asked, M1, SHOWN, {"b1"})
+    if key != "matter_id":
+        assert had.told_of([], {"b1": {"heard": [SHOWN]}}, M1, SHOWN, {"b1"})
+        assert not had.told_of([], {"b1": {"heard": [SHOWN | {key: "another"}]}}, M1, SHOWN, {"b1"})
+
+
+def test_a_hold_the_firm_was_not_sent_and_an_offer_with_no_amount_prove_nothing():
+    """FALSIFIER: go by the offer alone; or take "no amount" twice for one offer."""
+    hold, bare = {**SHOWN, "matter_id": M1, "files": ["b1"]}, SHOWN | {"cents": None}
+    assert not had.told_of([hold], {"b1": {"heard": []}}, M1, SHOWN, {"b1"})
+    assert not had.told_of([hold | bare | {"told": ["2026-10-06"]}], {"b1": {"heard": [bare]}}, M1, bare, {"b1"})
+
+
+def test_of_the_list_the_first_release_to_ask_kept_only_what_moves_money_is_a_yes(tmp_path):
+    state_mod.dump(tmp_path / state_mod.ASKED_BACK, {M1: ["b1", "b2"]})
+    state_mod.dump(tmp_path / state_mod.MOVES, {state_mod.SINCE: TODAY, M1: ["b1", "x1"]})
+    assert {f: r["yes"] for f, r in state_mod.asked(tmp_path, M1).items()} == {"b1": True, "b2": False}
 
 
 def test_what_only_smd_was_told_of_a_back_yes_the_firm_has_not_heard(tmp_path, monkeypatch, capsys):

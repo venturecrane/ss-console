@@ -117,16 +117,18 @@ def test_put_back_then_forward_the_same_offer_on_another_day_is_not_told_again(t
     assert {"b1", "o1", "o2"} <= set(got["shown"]) and m.emails == 1
 
 
-def test_a_back_yes_the_release_before_reads_as_new_is_heard_of_when_forward_again(tmp_path: Path, put_back: Path) -> None:  # fmt: skip
-    """Variation: stamped again while the release before is in place, it is looked at, then read, by that one."""
+def test_a_back_yes_the_release_before_told_of_is_told_once_more_when_forward_again_and_no_more(tmp_path: Path, put_back: Path) -> None:  # fmt: skip
+    """Variation: stamped again while the release before is in place, it is looked at, then read, by that one. Its hold
+    names no payer, so it does not prove which offer the firm heard of: one email more, and this release's hold does."""
     m = _asked(tmp_path)
     m.stamp("b1", 16)
     assert m.slot(put_back, {"b1": True})["new"] == []
     got = m.slot(put_back, {}, ["b1"], "2026-10-05")
     assert (got["new"], m.emails) == (["b1"], 1)
-    m.save("o2", 18)
-    got = m.slot(NEW, {}, ["o2", "b1"], "2026-10-18")
-    assert "b1" in got["shown"] and m.emails == 1
+    for fid, day in (("o2", 18), ("o3", 12)):
+        m.save(fid, 18, sent=day)
+        assert "b1" in m.slot(NEW, {}, [fid, "b1"], f"2026-10-{day}")["shown"]
+        assert m.emails == 2
 
 
 def test_a_reading_by_the_release_before_that_told_the_firm_nothing_proves_nothing(tmp_path: Path, put_back: Path) -> None:  # fmt: skip
@@ -164,9 +166,8 @@ def test_what_the_first_release_to_ask_left_is_set_right_at_the_next_slot(tmp_pa
 
 
 @pytest.mark.parametrize("stamped", [False, True], ids=["cited by a new paper", "stamped again and read"])
-def test_what_the_first_release_to_ask_told_of_a_back_yes_is_not_told_again(tmp_path: Path, first_to_ask: Path, stamped: bool) -> None:  # fmt: skip
-    """Variation: its list says nothing of what the firm heard, its hold does. Two later papers, each on a day of its
-    own, cite the yes alone. FALSIFIER: start this release's record empty."""
+def test_what_the_first_release_to_ask_told_of_a_back_yes_is_told_once_more_and_no_more(tmp_path: Path, first_to_ask: Path, stamped: bool) -> None:  # fmt: skip
+    """Variation: its hold names no payer, as above. Two later papers, each on a day of its own, cite the yes alone."""
     m = Matter(tmp_path)
     m.passed("b1")
     m.save("n1", 9, "Please call me.")
@@ -181,4 +182,4 @@ def test_what_the_first_release_to_ask_told_of_a_back_yes_is_not_told_again(tmp_
     for fid, day in (("o2", 17), ("o3", 12)):
         m.save(fid, 18, sent=day)
         assert fid in m.slot(NEW, {}, [fid, "b1"], f"2026-10-{day}")["new"]
-    assert m.emails == 1
+        assert m.emails == 2
