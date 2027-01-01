@@ -8,7 +8,7 @@ from datetime import datetime, timezone
 from typing import Any
 
 import pytest
-from negotiation_ws_kit import M1, Seat, both, carrier_email, docx, eml, event
+from negotiation_ws_kit import M1, Seat, both, carrier_email, docx, eml, event, listed
 from test_negotiation_look import (
     CARRIER,
     FIRM,
@@ -139,21 +139,65 @@ def test_a_yes_that_shows_an_offer_the_tab_holds_tells_nobody(tmp_path, monkeypa
     assert (alerts, seat.notices(task), seat.sb.writes, _holds(seat)) == (0, [], [], [])
 
 
-@pytest.mark.parametrize("answer", [True, False])
-def test_an_offer_a_yes_also_shows_that_cannot_be_entered_is_smds_as_any_earlier_papers_is(
-    tmp_path, monkeypatch, capsys, answer
+def _told(seat, task: str) -> list[str]:
+    return [str(n) for n in seat.notices(task)]
+
+
+@pytest.mark.parametrize("keeps", ["the firm", "the operator"])
+@pytest.mark.parametrize("cites", ["nothing earlier", "a yes", "a yes of a run before", "a silent one"])
+def test_a_new_offer_that_also_cites_an_earlier_email_reaches_the_firm_as_without_it(
+    tmp_path, monkeypatch, capsys, cites, keeps
 ):
-    """The firm keeps this tab itself. FALSIFIER: give a yes the place of a paper there only for when it was saved."""
+    """On a tab the firm keeps it is "not entered, please check", on the Operator's it is entered and announced: once
+    either way. FALSIFIER: hold an earlier email no run read as new for one the firm has heard of."""
     seat = _seat(tmp_path, monkeypatch)
-    rows = {0: {"row": 0, "offer_amount": "9000", "offer_date": "2026-09-01"}}
-    seat.sb.tabs[M1][0] |= {"rows": rows, "details": "Ours."}
+    if keeps == "the firm":
+        rows = {0: {"row": 0, "offer_amount": "9000", "offer_date": "2026-09-01"}}
+        seat.sb.tabs[M1][0] |= {"rows": rows, "details": "Ours."}
     _mail(seat, "b1", CARRIER, FIRM, 5, f"{OFFER} Dana Example.")
     _passed(seat)
+    if cites == "a yes of a run before":
+        _new(seat, "n1", 9, "Please call me.")
+        _slot(seat, capsys, {"b1": True})
+    if cites == "a silent one":
+        _three_checks(seat, capsys, {"b1": None}, ())
     _new(seat)
-    task, _plan, alerts = _slot(
-        seat, capsys, {"b1": answer}, both(_offer("o1") | _at("o1", *(["b1"] if answer else [])))
-    )
-    assert (alerts, len(seat.notices(task)), seat.sb.writes) == (1, 0 if answer else 1, [])
+    event = _offer("o1") | _at("o1", *([] if cites == "nothing earlier" else ["b1"]))
+    task, _plan, alerts = _slot(seat, capsys, {"b1": cites == "a yes"}, both(event))
+    entered = keeps == "the operator"
+    assert (alerts, len(_told(seat, task)), len(seat.sb.writes)) == (0 if entered else 1, 1, 1 if entered else 0)
+    _new(seat, "o2", 20)
+    again, _plan, _alerts = _slot(seat, capsys, {}, both(event | _at("o2", "o1", "b1")))
+    assert _told(seat, again) == []
+    _new(seat, "o3", 22)
+    last, _plan, _alerts = _slot(seat, capsys, {}, both(event | _at("o3", "b1")))
+    assert _told(seat, last) == []  # of the papers it cites the firm heard of none, of the offer it did
+
+
+def test_an_offer_only_a_yes_shows_is_smds_once_and_the_firm_hears_nothing(tmp_path, monkeypatch, capsys):
+    """The mirror. FALSIFIER: take a yes for a new paper."""
+    seat = _seat(tmp_path, monkeypatch)
+    _mail(seat, "b1", CARRIER, FIRM, 5, f"{OFFER} Dana Example.")
+    _passed(seat)
+    _new(seat, "n1", 9, "Please call me.")
+    task, _plan, alerts = _slot(seat, capsys, {"b1": True}, both(_offer("b1")))
+    assert (alerts, _told(seat, task), seat.sb.writes) == (1, [], [])
+    assert [h["reason"] for h in _holds(seat)] == [EARLIER_ONLY]
+    _new(seat, "n2", 20, "Thank you.")
+    task, _plan, alerts = _slot(seat, capsys, {}, both(_offer("b1")))
+    assert (alerts, _told(seat, task), len(_holds(seat))) == (0, [], 1)
+
+
+def test_an_offer_only_a_yes_shows_whose_day_the_readers_differ_on_reaches_nobody(tmp_path, monkeypatch, capsys):
+    """FALSIFIER: ask about what no new paper shows, now that a yes is no paper the firm has heard of."""
+    seat = _seat(tmp_path, monkeypatch)
+    _mail(seat, "b1", CARRIER, FIRM, 5, f"{OFFER} Dana Example.")
+    _passed(seat)
+    _new(seat, "n1", 9, "Please call me.")
+    days = [f"2026-10-{5 + n:02d}" for n in range(votes.READERS)]
+    lists = [listed(_offer("b1") | {"date": day}) for day in days]
+    task, _plan, alerts = _slot(seat, capsys, {"b1": True}, lists)
+    assert (alerts, _told(seat, task), seat.sb.writes, _holds(seat)) == (0, [], [], [])
 
 
 def test_a_word_release_beside_a_no_is_in_front_of_nobody_and_beside_a_yes_it_can_be_cited(

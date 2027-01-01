@@ -19,9 +19,10 @@ WHAT EACH ENDING SAYS, AND TO WHOM:
 * ONLY MENTIONED, NOT MADE, IN THESE PAPERS: SMD is told once per matter, side and amount, however many papers
   mention it.
 * NOT ENTERED, WITH AN EARLIER PAPER AMONG ITS SOURCES (``_earlier``): the firm is sent nothing, it heard when that
-  paper was new. SMD is told, an agreed event once or set aside once (``had.heard``); what the readers do not agree on may
-  be a new thing about the same papers, so it is told each time. The firm is sent "not entered" once for a figure and
-  a day of it (``had.told``).
+  paper was new. One no run read as new (``Papers.near``, an earlier email a look found) is none of these. SMD
+  is told, an agreed event once or set aside once (``had.heard``); what the readers do not agree on may be a new thing
+  about the same papers, so it is told each time. The firm is sent "not entered" once for a figure and a day of it
+  (``had.told``).
 * A NEW DOCUMENT WITH A PAGE OR ATTACHMENT NOBODY COULD READ, not a source of a row entered: held for SMD, also
   when an event of it is held for another reason; the firm told nothing. An EARLIER one is not told: it was judged
   when it was new, and whether it gave a row then is not known here.
@@ -294,7 +295,7 @@ def _quoted(sources: list[votes.Source], p: Papers) -> bool:
 
 
 def _earlier(sources: list[votes.Source], p: Papers) -> bool:
-    """One of its papers is an earlier one: the firm heard of the event when that paper was new."""
+    """One of its papers was new in an earlier run: the firm heard of the event then."""
     return any(p.judged(f) for f, _n in sources)
 
 
@@ -510,12 +511,6 @@ def _waits(pm: _Matter, looked: look.Looked) -> None:
     if due := sum(n == look.WAITS for n in waits.values()):
         pm.counts["looks_waiting"] += due
         pm.counts["matters_waiting"] += 1
-
-
-def _unread_yet(pm: _Matter, read: set[str], looked: look.Looked) -> tuple[set[str], set[str]]:
-    """Its new files this run did not get to: the offer papers past the most a run reads, and the emails not looked at."""
-    past_cap = {str(f["id"]) for f in pm.m.named} - read
-    return past_cap, {str(f["id"]) for f in pm.m.emails} - set(looked.answers) - looked.gone
 
 
 def _unread_yet(pm: _Matter, read: set[str], looked: look.Looked) -> tuple[set[str], set[str]]:
