@@ -7,7 +7,9 @@ seeded (``seat_view.seed_split``), and its earlier offer-named files are read qu
 hold no offer. Of the new files, the ones whose NAME is offer-related are read, and the emails an earlier look said move
 money (``state.MOVES``). At most ``MAX_DOCS`` a run, oldest saved first whatever chose them, so none is passed over: the rest
 stay new for the next run. The other new emails are looked at (``look``), at most ``look.MOST`` a run, one from each
-matter in turn, oldest first; the rest stay new.
+matter in turn, oldest first; the rest stay new. Then the EARLIER emails nobody ever looked at of the matters this run
+reads a paper of (``Matter.back``), at most ``look.BACK_MOST`` and inside the same most: saved before looks began, they
+were taken as handled unread, and one may hold what the new paper answers.
 
 Read only: nothing here writes the firm's records or the kind's state.
 """
@@ -53,6 +55,9 @@ class Matter:
     moved: set[str] = field(default_factory=set)
     named: list[dict[str, Any]] = field(default_factory=list)
     unnamed: list[dict[str, Any]] = field(default_factory=list)
+    #: Its earlier emails nobody ever looked at that this run asks about, newest first; none unless a paper of it is
+    #: read this run. Never new: an answer about one moves no cursor.
+    back: list[dict[str, Any]] = field(default_factory=list)
 
     @property
     def id(self) -> str:
@@ -131,11 +136,13 @@ def scan(
     log: Callable[[str], None],
     ck: plan_budget.Checkpoint | None = None,
     pace: plan_budget.Pace | None = None,
+    back_from: dt.datetime | None = None,
 ) -> Scan:
     """Every matter this run plans, its new files, the offer papers it reads and the emails it looks at. ``ck``: the
     task's kept reads (the open matters and each matter's listing), read back before Smokeball is asked; ``pace``: the
     try's clock (``plan_budget``), which stops the scan cleanly before a step once its budget is spent and prints a
-    progress line every ``PROGRESS_EVERY`` matters."""
+    progress line every ``PROGRESS_EVERY`` matters. ``back_from``: an earlier email saved before it is too old to be
+    asked about; None asks about none."""
     ck = ck or plan_budget.Checkpoint(None)
     pace = pace or plan_budget.Pace(None, emit=lambda _line: None)
     opened = ck.memo("open", "all", lambda: pace.step("open", lambda: list(arrivals.open_matters(seat, statuses))))
@@ -151,6 +158,7 @@ def scan(
         try:
             files = ck.memo("files", mid, lambda mid=mid: pace.step("listing", lambda: arrivals.list_files(seat, mid)))
             m = _matter(seat, state, mid, row, seed_cutoff, read_tabs, log, quiet_kept, files)
+            m.back = _never_asked(m, state, back_from)
         except Exception as exc:
             if plan_budget.spent(exc):
                 raise  # the try's budget, never this matter: the next try resumes here
@@ -165,7 +173,41 @@ def scan(
     pace.line("listed", n=len(rows), skipped=len(skipped), named=len(named), planned=len(planned))
     waiting = sorted((m for m in matters if m.emails), key=lambda m: saved_key(m.emails[0]))
     emails = look.in_turn([(m.id, str(f["id"])) for f in m.emails] for m in waiting)[: look.MOST]
+    asked = ck.memo("back", "all", lambda: _asked_back(matters, planned, look.MOST - len(emails)))
+    for m in matters:  # the run's own once chosen: the writer may come after midnight, or after one was deleted
+        by_id = {str(f["id"]): f for f in m.files}
+        m.back = [by_id[fid] for fid in asked.get(m.id) or [] if fid in by_id]
     return Scan(matters, planned, max(0, len(named) - MAX_DOCS), emails, skipped)
+
+
+def _never_asked(m: Matter, state: Path, back_from: dt.datetime | None) -> list[dict[str, Any]]:
+    """The emails of a matter with a new offer paper that no look was ever asked about, newest first, at most
+    ``look.BACK_EACH``: handled already, saved since ``back_from`` and by the day looks began, and not asked since."""
+    if not m.named or back_from is None:
+        return []
+    began = str(state_mod.moves(state).get(state_mod.SINCE) or "")
+    passed = {str(f["id"]) for f in [*m.named, *m.unnamed]} | state_mod.asked_back(state, m.id)
+    found = [
+        f
+        for f in m.files
+        if extension(f) in EMAILS
+        and readable(f)
+        and str(f["id"]) not in passed
+        and not m.offer_paper(f)
+        and seat_view.saved_on_or_after({"created": f.get("created") or f.get("modified")}, back_from)
+        and (not began or doc_of(f)["saved"] <= began)
+    ]
+    return sorted(found, key=saved_key, reverse=True)[: look.BACK_EACH]
+
+
+def _asked_back(matters: list[Matter], planned: list[tuple[str, str]], room: int) -> dict[str, list[str]]:
+    """The earlier emails this run asks about, ``{matter id: [file ids]}``: the matters it reads a paper of, the one of
+    the oldest paper first, until ``look.BACK_MOST`` or ``room`` is taken. The rest wait for the matter's next paper."""
+    by_id, room, out = {m.id: m for m in matters}, min(room, look.BACK_MOST), {}
+    for mid in dict.fromkeys(mid for mid, _ in planned):
+        if got := [str(f["id"]) for f in by_id[mid].back[: max(0, room)]]:
+            out[mid], room = got, room - len(got)
+    return out
 
 
 def _matter(
