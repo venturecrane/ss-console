@@ -281,15 +281,15 @@ def test_end_records_could_not_with_its_code_and_nothing_runs_it(tmp_path, monke
     def body(life: Life) -> tuple[dict, list, bool]:
         jid = _waiting(life)
         wj.take(life.work_kind, jid, by=BY)
-        wj.end(life.work_kind, jid, by=BY, code="workrunner_no_progress")
+        wj.end(life.work_kind, jid, by=BY, code="no_progress")
         with pytest.raises(wj.Already):
-            wj.end(life.work_kind, jid, by=BY, code="workrunner_no_progress")
+            wj.end(life.work_kind, jid, by=BY, code="no_progress")
         _rollback(life)
         _ticks(life)
         return life.client().status(jid), list(life.run.launches.rows), (life.work_kind.queue / f"{jid}.json").exists()
 
     row, launches, queued = _scene(tmp_path, monkeypatch, body)
-    assert row["state"] == "failed" and row["reason"].startswith("workrunner_no_progress:")
+    assert row["state"] == "failed" and row["reason"].startswith("no_progress:")
     assert launches == [] and not queued
 
 
@@ -347,15 +347,15 @@ def test_the_cli_matches_the_shapes_the_adapters_call(tmp_path, monkeypatch, cap
             _cli(capsys, "progress", jid, "batches_1_of_4", "--cents", "700"),
             _cli(capsys, "hold-allowance", jid, "9", "2", "7"),
             _cli(capsys, "approved", jid),
-            _cli(capsys, "end", jid, "could-not", "workrunner_no_progress", "--cents", "900"),
-            _cli(capsys, "end", jid, "could-not", "workrunner_no_progress"),
+            _cli(capsys, "end", jid, "could-not", "no_progress", "--cents", "900"),
+            _cli(capsys, "end", jid, "could-not", "no_progress"),
             _cli(capsys, "release", jid),
         ]
 
     got = _scene(tmp_path, monkeypatch, body)
     assert [c for c, _ in got] == [0, 4, 0, 0, 0, 0, 4, 2]
     assert got[2][1]["marker"] == "batches_1_of_4" and got[2][1]["cents"] == 700 and got[4][1] == 0
-    assert got[5][1]["ended"] == "workrunner_no_progress"
+    assert got[5][1]["ended"] == "no_progress"
 
 
 # -- review fixes: spend, the freed wait, the approval kept, the cycle of the debit ---------
@@ -413,7 +413,7 @@ def test_a_could_not_keeps_its_cost_on_the_ledger(tmp_path, monkeypatch, real_wo
         jid = _waiting(life)
         wj.take(life.work_kind, jid, by=BY)
         wj.progress(life.work_kind, jid, by=BY, marker="batches_1_of_9", cents=4_000)
-        wj.end(life.work_kind, jid, by=BY, code="workrunner_no_progress", cents=9_500)
+        wj.end(life.work_kind, jid, by=BY, code="no_progress", cents=9_500)
         row = client.status(jid)
         return client.allowance()["cents_used"] - before, row["cents"], row["pages"]
 

@@ -383,7 +383,9 @@ For each seat, in order, every step recorded in D1 `fleet_rollouts`:
   `past_hold` beside the seat on `release-tick`. `latest` is refused.
   Do not cancel a run once it has started on a seat: the update already sent to
   Fly still lands, and the pause on new work stands for up to 30 minutes. Once
-  the seat is up again, `fleet unquiesce <seat>` ends the pause.
+  the seat is up again, `fleet unquiesce <seat>` ends the pause, and then run the
+  `Deploy` workflow by hand: a cancelled run does not start it, so the seat keeps
+  the spec made for its older image.
 - **Preflight.** The release's required env must all be on the seat (secret
   names or rendered `[env]`); a staged secret the release does not declare is
   refused (`fly deploy` would apply it); a kind of document work
@@ -959,7 +961,11 @@ compares that with the seat's own.
   back: it finds its names, makes its own links and views again, and loses nothing.
 - **A stopped seat that is behind.** A seat still on the older names takes
   `img-202701010126-62713583` first, then the newer image and the skills that go
-  with it. The release tool refuses to skip that step and names the image.
+  with it. The release tool refuses to skip that step and names the image. All five
+  stopped Operators (`brokery`, `captain-mark`, `pilot-smokeball`, `smd-guide`,
+  `smd-office`) are behind, so bringing one back is: start it on the image it has,
+  lift its hold (`fleet unhold <slug>`) and take the `paused:` line out of its
+  `seat.yaml`, release it that image with `--only`, then the current one.
 
 The old folder names stay as links on a seat that had them, because a task's saved
 files name their own folder in full.

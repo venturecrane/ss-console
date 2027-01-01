@@ -1,1 +1,1 @@
-"""Packs: the trade-specific kinds of work the job runner loads by declaration."""
+"""Packs: the trade-specific kinds of work the Document Deliverables System loads by declaration."""

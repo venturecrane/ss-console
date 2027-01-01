@@ -391,7 +391,7 @@ revoked for the task program in `kind-proofs.yaml`.
 - **When direct model calls are unavailable.** The watch's reads would then run
   as walled agents, so the program first asks whether the walled agent's canary
   has passed on this image. If not, it starts none and the slot ends failed,
-  `workrunner_canary_not_passed`; the next slot tries again.
+  `canary_not_passed`; the next slot tries again.
 - **What the health check shows.** The seat lists a slot running past the
   kind's limit (`operator/contracts/work-health.yaml`), and the workspace lists
   a record that has not moved for two hours or was given to SMD. A slot both
@@ -1178,8 +1178,7 @@ What clears it:
 
 The email reads `[SMD Ops] Coordinator held: <workspace> drafting task <ref>` (for
 a chronology, `... medical chronology <ref>`) and
-names the task id, its kind, the attempts used and why it held. A claim kept from an
-image of before 2026-12-31 may show a code with `workrunner_` before it; it is the same code:
+names the task id, its kind, the attempts used and why it held:
 
 | Reason           | Meaning                                                                                                                                                                                                                                                                                    |
 | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |

@@ -64,7 +64,7 @@ def place_from(argv: list[str] | None, prog: str, *more: str) -> tuple[Place, ar
         ap.add_argument(name)
     for flag in ("--seat-app", "--repo", "--model"):
         ap.add_argument(flag, required=True)
-    ap.add_argument("--home", default="", help="as bin/ops-monitor names it: ~/workrunner")
+    ap.add_argument("--home", default="", help="as bin/ops-supervisor names it: ~/workrunner")
     a = ap.parse_args(argv)
     return Place(Path(a.repo), a.seat_app, a.model), a
 

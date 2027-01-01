@@ -259,7 +259,7 @@ def test_the_same_progress_three_times_running_is_held_and_mailed_once(tmp_path:
         NEW,
         "medical_chronology",
         "1",
-        "workrunner_no_progress",
+        "no_progress",
     ]
     _claim(tmp_path, "ack", NEW, now=t + 1812)
     assert _claim(tmp_path, "report", now=t + 1813) == ""
@@ -330,7 +330,7 @@ def test_a_restart_after_a_filing_began_is_not_resumed(tmp_path: Path) -> None:
         == "BUSY"
     )
     late = t + 25200 + 2190 + 1
-    assert _claim(tmp_path, "report", now=late, boot="boot-b").split()[-1] == "workrunner_claim_stale"
+    assert _claim(tmp_path, "report", now=late, boot="boot-b").split()[-1] == "claim_stale"
 
 
 def test_a_document_task_a_restart_cut_short_resumes_at_once_and_is_never_stale(tmp_path: Path) -> None:
@@ -364,7 +364,7 @@ def test_a_document_task_with_a_filing_begun_is_not_resumed(tmp_path: Path) -> N
         == "BUSY"
     )
     late = t + 25200 + 2190 + 1
-    assert _claim(tmp_path, "report", now=late, boot="boot-b").split()[-1] == "workrunner_claim_stale"
+    assert _claim(tmp_path, "report", now=late, boot="boot-b").split()[-1] == "claim_stale"
 
 
 @pytest.mark.parametrize("kind", ["revise_mediation_brief", "records", "litigation_status", "as_asked"])
@@ -399,7 +399,7 @@ def test_resumes_are_capped_then_the_attempt_cap_ends_it(tmp_path: Path) -> None
         out = _claim(tmp_path, "start", DRAFT, "discovery_response", "workrunner", now=t, boot=f"boot-{n}")
         assert out.split() == ["STARTED", DRAFT, "attempt", "2", "(resume)"]
     late = t + wall + 1
-    assert _claim(tmp_path, "report", now=late, boot="boot-8").split()[-1] == "workrunner_claim_stale"
+    assert _claim(tmp_path, "report", now=late, boot="boot-8").split()[-1] == "claim_stale"
     assert (
         _claim(tmp_path, "start", DRAFT, "discovery_response", "workrunner", now=late + 1, boot="boot-8").split()[0]
         == "HELD"
@@ -776,7 +776,7 @@ def test_an_orphaned_chronology_is_mailed_once_and_frees_the_workspaces_place(tm
         NEW,
         "medical_chronology",
         "1",
-        "workrunner_claim_stale",
+        "claim_stale",
     ]
     _claim(tmp_path, "ack", NEW, now=t + 14)
     assert _claim(tmp_path, "report", now=t + 15) == ""  # mailed once
@@ -942,7 +942,7 @@ def test_a_document_tasks_stale_continue_and_no_progress_are_held_the_same_way(t
         DRAFT,
         "discovery_response",
         "1",
-        "workrunner_claim_stale",
+        "claim_stale",
     ]
     other = "01HDZZZZZZZZZZZZZZZZZZZZZZ"
     _claim(tmp_path, "start", other, "mediation_brief", "workrunner", now=t)

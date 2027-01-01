@@ -30,7 +30,7 @@
 #                                  ~/inbox/monitor-<stamp>-<row>.md, for them alone
 #                                  (bin/ops-supervisor); a person's ops-start never takes it. The same
 #                                  ending for a ROUTINE, a scheduled run of a kind the settings name
-#                                  one for (below, THE ROUTINE): the roles start and watch its program
+#                                  one for (below, THE ROUTINE): the agents start and watch its program
 #   asked_firm:example_needed  -> asked: the runner asked the firm for an example
 #                                  in the requester's thread; not mailed, and the
 #                                  claim is offered again on a slow beat
@@ -145,7 +145,7 @@ echo "$(stamp) checkout $(git -C "$REPO" rev-parse --short HEAD 2>/dev/null || e
 # recipe task. A handed request row (as_asked) or a routine starts none here (the launcher's take takes it, ends
 # to_monitor, and the Document Deliverables System goes on from there), so it never waits on it (the Captain, 2026-12-17).
 #
-# THE ROUTINE. The settings name the kinds that are the roles' to start: an entry of this workspace's
+# THE ROUTINE. The settings name the kinds that are the agents' to start: an entry of this workspace's
 # eight.ready_made whose `routine` is the task's kind (workspaces.json, read from the checkout just moved). A kind
 # with no such entry, or a checkout from before there was one, runs as it always did.
 AGENT="${OPS_WORKRUNNER_AGENT:-sudo -n /opt/ops/bin/walled-agent}"

@@ -26,7 +26,7 @@ def test_every_switched_on_work_runner_kind_is_built() -> None:
     enabled = [k for ws in spaces.values() for k in ((ws.get("workrunner") or {}).get("enabled_kinds") or [])]
     assert unbuilt(enabled) == []
     assert unbuilt(["letter", "revise_letter"]) == ["letter", "revise_letter"]  # the check can fail
-    # The roles make every document and demand (operator/document_deliverables/README.md): no kind of the pack does, so none may be
+    # The agents make every document and demand (operator/document_deliverables/README.md): no kind of the pack does, so none may be
     # switched on here again.
     gone = ["demand_letter", "memo", "revise_memo", "discovery_response", "pleadings_chart"]
     assert unbuilt(gone) == gone
