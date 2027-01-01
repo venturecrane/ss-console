@@ -27,14 +27,14 @@ For the firm:
 
 - Carrying a case from records to settlement inside the firm's case management system. (From [industry-packs.md](industry-packs.md), "Law firm", and SMD's law firm page, "What It Does".)
 - Noticing new records and bills as they land in the case, logging what came in, checking it against what was ordered, and flagging a provider whose records have not arrived. (From SMD's law firm page, "The Lifecycle", "The records arrive".)
-- Medical chronologies on request: every visit, diagnosis and treatment in order, each entry cited to the page it came from, filed back into the case with the records it relied on, saying plainly what it could not read. (From SMD's law firm page, "The Lifecycle", "The chronology", and [jobs.md](jobs.md), "Kinds of job".)
+- Medical chronologies on request: every visit, diagnosis and treatment in order, each entry cited to the page it came from, filed back into the case with the records it relied on, saying plainly what it could not read. (From SMD's law firm page, "The Lifecycle", "The chronology", and [jobs.md](jobs.md), "Kinds of task".)
 - The billing picture: provider bills pulled into one worksheet, reconciled to the records, marked incomplete where a bill is missing. (From SMD's law firm page, "The Lifecycle", "The billing picture".)
-- Watching a negotiation and a litigation status report, each run as a queued task under a cost limit, its output checked against its sources, and anything it saves read back from the firm's own system. (From [jobs.md](jobs.md), "Kinds of job" and "From request to delivery".)
+- Watching a negotiation and a litigation status report, each run as a queued task under a cost limit, its output checked against its sources, and anything it saves read back from the firm's own system. (From [jobs.md](jobs.md), "Kinds of task" and "From request to delivery".)
 - A working list of settled cases and the provider balances still open on each, so nothing sits unnoticed between a settlement and a payout. (From SMD's law firm page, "The Lifecycle", "Settlement to disbursement".)
 
 For its attorneys and staff:
 
-- First drafts for the attorneys: a demand from the record and the chronology, and documents a case needs along the way, such as a mediation brief or a case evaluation memo. (From SMD's law firm page, "The Lifecycle", "The demand" and "Mediation and case review", and [jobs.md](jobs.md), "Kinds of job".)
+- First drafts for the attorneys: a demand from the record and the chronology, and documents a case needs along the way, such as a mediation brief or a case evaluation memo. (From SMD's law firm page, "The Lifecycle", "The demand" and "Mediation and case review", and [jobs.md](jobs.md), "Kinds of task".)
 - Deadlines: it reads the dates a case depends on, proposes a deadline where one has to be worked out, and asks the attorney to confirm, with the confirmation logged under the attorney's name. (From SMD's law firm page, "The Lifecycle", "The deadlines".)
 - One short summary of what needs attention: a draft waiting, a deadline near, a balance still open. (From SMD's law firm page, "The Lifecycle", "What needs you".)
 - The connective work between the firm's systems: it reads what lands in the case, puts its chronologies and drafts back into the case, and routes them to the right person, so nothing has to be emailed around or re-uploaded by hand. (From SMD's law firm page, "How It Connects".)

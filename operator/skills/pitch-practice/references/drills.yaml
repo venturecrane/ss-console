@@ -107,13 +107,13 @@ themes:
             section: Learned working preferences
       - says: 'What happens when it gets stuck on a big piece of work?'
         covers:
-          - big work runs as a queued job with its own checks and proof of delivery
-          - when a job stops, SMD is paged and resolves it, and the requester hears nothing until the work is delivered
+          - big work runs as a queued task with its own checks and proof of delivery
+          - when a task stops, SMD is paged and resolves it, and the requester hears nothing until the work is delivered
         answer:
           - document: jobs.md
             section: From request to delivery
           - document: jobs.md
-            section: What the client hears when a job stops
+            section: What the client hears when a task stops
       - says: 'Can people reach it some way other than email?'
         covers:
           - email is the main channel, and a client running today uses email

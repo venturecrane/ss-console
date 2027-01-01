@@ -398,7 +398,7 @@ class DraftingVerbs:
         settings = skill_settings(self.customer_yaml, SKILL_NAME)
         if settings is None:
             return refused(
-                "the drafting lane is not enabled on this seat (document-drafter is not listed); nothing was queued",
+                "drafting is not switched on for this seat (document-drafter is not listed); nothing was queued",
                 "lane_not_enabled",
             )
         klass = envelope["document_class"]
@@ -444,7 +444,9 @@ class DraftingVerbs:
                 "allowance_spent",
             )
         if unhanded(klass):
-            return refused("this drafting ask names none of the listed documents and was not handed over", UNHANDED)
+            return refused(
+                "this drafting ask names none of the listed documents and was not handed to the workspace", UNHANDED
+            )
         try:
             task_id = self._db.submit(
                 envelope, allowance=state["allowance"], anchor_day=anchor, effective_from=effective_from, revise=revise

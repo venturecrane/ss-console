@@ -220,7 +220,7 @@ class DemandVerbs:
         settings = skill_settings(self.customer_yaml, SKILL_NAME)
         if settings is None:
             return refused(
-                "the demand lane is not enabled on this seat (demand-letter-drafter is not listed); nothing was queued"
+                "demand letters are not switched on for this seat (demand-letter-drafter is not listed); nothing was queued"
             )
         try:
             anchor, effective_from = cycle_from_customer_yaml(self.customer_yaml)

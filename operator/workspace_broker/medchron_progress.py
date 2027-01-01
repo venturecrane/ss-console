@@ -189,10 +189,10 @@ def same_person(ledger: Any, envelope: dict[str, Any], stale_before: str) -> tup
 
 def _where(task_id: Any, state: Any) -> str:
     return {
-        "submitted": f"already queued as job {task_id} and has not started yet",
-        "running": f"already running as job {task_id}",
-        "held": f"already submitted as job {task_id}, which is HELD and waiting on a decision",
-    }.get(str(state), f"already submitted as job {task_id} (state {state})")
+        "submitted": f"already queued as task {task_id} and has not started yet",
+        "running": f"already running as task {task_id}",
+        "held": f"already submitted as task {task_id}, which is HELD and waiting on a decision",
+    }.get(str(state), f"already submitted as task {task_id} (state {state})")
 
 
 def duplicate_refusal(twin: tuple[str, str] | None, cover: list[dict[str, Any]]) -> dict[str, Any] | None:
@@ -221,7 +221,7 @@ def duplicate_refusal(twin: tuple[str, str] | None, cover: list[dict[str, Any]])
             "ok": True,
             "accepted": False,
             "reason": f"on this matter {each}; nothing was queued and nothing "
-            f"was charged. Not covered by any job: {', '.join(uncovered)}. Resubmit with only "
+            f"was charged. Not covered by any task: {', '.join(uncovered)}. Resubmit with only "
             f"{'that client' if len(uncovered) == 1 else 'those clients'}",
             "clients": cover,
             "uncovered_clients": uncovered,

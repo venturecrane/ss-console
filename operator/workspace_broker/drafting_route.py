@@ -142,7 +142,7 @@ _HAND_SQL = (
 
 def _filed_by_smd(task_id: str) -> RouteRefused:
     return RouteRefused(
-        f"this email is in the thread of drafting job {task_id}, which failed and whose documents SMD filed by "
+        f"this email is in the thread of drafting task {task_id}, which failed and whose documents SMD filed by "
         "hand; nothing delivered by the Operator is on record to revise, so SMD revises the filed documents "
         f"(or records the hand filing: python -m tasks.drafting.deliver_by_smd {task_id}); nothing was queued",
         FILED_BY_SMD,
@@ -198,7 +198,7 @@ def _exhibits_by_smd(db: Any, prior: dict[str, Any], got: Any) -> RouteRefused |
     if not with_exhibits:
         return None
     return RouteRefused(
-        f"this email is about the responses filed as job {with_exhibits[0]}, which filed exhibits "
+        f"this email is about the responses filed as task {with_exhibits[0]}, which filed exhibits "
         "and their index; SMD makes the change to the filed documents; nothing was queued",
         EXHIBITS_BY_SMD,
     )
@@ -264,7 +264,7 @@ def route(
         prior = next((r for r in delivered if r["id"] == revise_of), None)
         if prior is None:
             return RouteRefused(
-                f"job {revise_of} is not a delivered draft of this class on this matter; nothing was queued",
+                f"task {revise_of} is not a delivered draft of this class on this matter; nothing was queued",
                 "revise_of_unknown",
             )
     else:
@@ -310,7 +310,7 @@ def route(
     files = db.proven_files(prior["id"])
     if not files or not prior.get("folder_id"):
         return RouteRefused(
-            f"the draft filed as job {prior['id']} cannot be identified on the matter by file id, so it cannot be "
+            f"the draft filed as task {prior['id']} cannot be identified on the matter by file id, so it cannot be "
             "revised in place; nothing was queued",
             "prior_unidentified",
         )
@@ -347,7 +347,7 @@ def _whole_set(
         return refused
     if over:
         return RouteRefused(
-            f"this email asks about the {sets} sets filed as job {prior['id']}, more than one "
+            f"this email asks about the {sets} sets filed as task {prior['id']}, more than one "
             f"revision takes ({revise_units.MAX_UNITS}), so SMD revises the sets; nothing was queued",
             SEVERAL_DRAFTS,
         )
@@ -356,7 +356,7 @@ def _whole_set(
 
 def _unidentified(bad: str, prior: dict[str, Any]) -> RouteRefused:
     return RouteRefused(
-        f"the draft filed as job {bad} cannot be identified on the matter by file id, so the filed "
+        f"the draft filed as task {bad} cannot be identified on the matter by file id, so the filed "
         f"{'sets' if prior.get('document_class') == 'discovery_set' else 'responses'} cannot be revised in "
         "place; nothing was queued",
         "prior_unidentified",
@@ -450,7 +450,7 @@ def _prior_holders(
         if not names <= mine:
             return RouteRefused(
                 f"a draft the delivery named as already on the matter ({sorted(names - mine)[0]}) is not a proven "
-                f"draft of job {task or '(none)'}, so it cannot be revised in place; nothing was queued",
+                f"draft of task {task or '(none)'}, so it cannot be revised in place; nothing was queued",
                 "prior_unidentified",
             )
     return {task: names for task, names in named.items() if task not in {str(r["id"]) for r in threaded}}

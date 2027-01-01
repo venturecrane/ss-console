@@ -20,9 +20,9 @@ entries:
     lines:
       - You can send the guide a post, deck text, a one-pager or a proposal draft, pasted or forwarded, and it checks the wording against the house rules and the library, then returns a revised draft. Paste the text of a deck; attached files are not read.
       - Ask the guide to prep you for a meeting with a kind of business. It brings the matching industry pack, the objections that buyer raises with answers, discovery questions to ask, and the demo acts to show.
-      - Ask for a proposal sketch for a lead on your desk. The guide lists the jobs from the library that fit, each with where it comes from, for SMD to scope. SMD sets scope, price and timing.
+      - Ask for a proposal sketch for a lead on your desk. The guide lists the tasks from the library that fit, each with where it comes from, for SMD to scope. SMD sets scope, price and timing.
       - A new lesson, the demo meeting, walks through the acts to show a prospect and how to describe everything else as what SMD configures. The quiz has new questions on it.
-      - The guide describes the Operator by what SMD sets up for a client, and labels each job as running for a client today; built, set up per client; or configured per engagement.
+      - The guide describes the Operator by what SMD sets up for a client, and labels each task as running for a client today; built, set up per client; or configured per engagement.
       - When the product library changes, the guide emails you a short note like this one saying what we now say.
     library_sha256: 0862188fd28e807906da4914e10edc5346241d97ece6bfe14586db669b3755d9
   - id: 2
@@ -37,7 +37,7 @@ entries:
     library_sha256: b90029a89e878dc2a1289359a77d5e341f8a060c9c4da78260d04b06fd0cadcb
   - id: 4
     lines:
-      - The hourly health check now covers all seven kinds of queued job, matter records included. A job waiting in its queue behind another kind of job that must finish first is described as waiting, not stalled.
+      - The hourly health check now covers all seven kinds of queued task, matter records included. A task waiting in its queue behind another kind of task that must finish first is described as waiting, not stalled.
     library_sha256: 8c65c385bce65bde001b9a76ac9b8f8428cd697cf5762b162afd5462e4f50939
   - id: 5
     lines:
@@ -53,7 +53,7 @@ entries:
     library_sha256: d78279da2fb62289d488d62260a886b25bc94236c9d83674902d1032b8d08969
   - id: 8
     lines:
-      - Reviewing a case file is no longer one of the kinds of queued job. It never ran for a client, and it will be built again on the new way the Operator runs jobs only if a client asks for it. There are now six kinds of queued job.
+      - Reviewing a case file is no longer one of the kinds of queued task. It never ran for a client, and it will be built again on the new way the Operator runs tasks only if a client asks for it. There are now six kinds of queued task.
     library_sha256: 8ec3c10be452e8d351c1768c0d8c3cf81cfee916df248c5b74fce5207c211fd4
   - id: 9
     lines:
@@ -61,11 +61,11 @@ entries:
     library_sha256: 1829f0862f6b39960856aa9a17e8da2242350d5bee15d99549f5b8c764e0d767
   - id: 10
     lines:
-      - A request for documents from a matter's file is no longer a queued job. It goes to the client's own workspace, which sends one reply with the documents attached. There are now five kinds of queued job.
+      - A request for documents from a matter's file is no longer a queued task. It goes to the client's own workspace, which sends one reply with the documents attached. There are now five kinds of queued task.
     library_sha256: fb3ad176d99d70e1f382f25847a942acf79ed5312047dcad01615877052cec79
   - id: 11
     lines:
-      - When asked how the Operator does a big document job, say this. It hands the request to the client's own ops workspace, where one agent plans the work, one makes it and a separate one checks it. Each document is then saved once and read back, and the person who asked gets one reply.
+      - When asked how the Operator does a big document task, say this. It hands the request to the client's own ops workspace, where one agent plans the work, one makes it and a separate one checks it. Each document is then saved once and read back, and the person who asked gets one reply.
       - No longer say that each kind of work needs a proof run first, or that the person gets a note that work has started. Each request has one cost limit, and the next thing the person hears is the finished work.
       - Say permissions, not limits or levels. There are four steps, which are surfaces it, prepares it, asks first and handles it, and anything not set is a no. Say client system for the software a client runs, and administrators and staff for its people.
     library_sha256: c0daf795757dd4c1323e42e58d7cc58ab07b0b327c1b17585f1d5823d7c5718a

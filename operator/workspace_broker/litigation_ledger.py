@@ -365,7 +365,7 @@ class LitigationLedger(StateRecord, ReplyOnce, RecentTasks, SpendMeter):
             if dup is not None:
                 conn.rollback()
                 what = "today's scheduled run" if env["trigger"] == "scheduled" else "that request email"
-                raise SubmitRefused(f"{what} already queued litigation job {dup['id']}", dup["id"])
+                raise SubmitRefused(f"{what} already queued litigation task {dup['id']}", dup["id"])
             if env.get("report") not in ACTS:
                 stamp = task_measures.STAMP if task_measures.lifted() else {}
                 task_intake.at_create(conn, {"matter_id": env["file_to_matter_id"]}, {**env, **stamp})
@@ -375,7 +375,7 @@ class LitigationLedger(StateRecord, ReplyOnce, RecentTasks, SpendMeter):
                 what = {"deadlines": "a deadlines report", "reassign": "a staff reassignment"}.get(
                     str(env.get("report")), "a status list"
                 )
-                raise SubmitRefused(f"{what} for the same scope is already underway as job {twin['id']}", twin["id"])
+                raise SubmitRefused(f"{what} for the same scope is already underway as task {twin['id']}", twin["id"])
             self._insert(
                 conn, task_id, now, env, over_allowance_ref=over_allowance_ref, answers_ask=answers_ask, kept=kept
             )

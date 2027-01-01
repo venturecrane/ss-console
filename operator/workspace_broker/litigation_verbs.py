@@ -361,7 +361,7 @@ class LitigationVerbs:
         entry = skill_entry(self.customer_yaml)
         if entry is None:
             raise _Refused(
-                "the litigation status lane is not enabled on this seat (litigation-status is not listed); "
+                "the litigation status list is not switched on for this seat (litigation-status is not listed); "
                 "nothing was queued"
             )
         if not initiation_allows(entry, trigger):

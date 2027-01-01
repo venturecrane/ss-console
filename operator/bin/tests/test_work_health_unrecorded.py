@@ -91,7 +91,7 @@ def test_it_never_hides_a_real_proof_failure_of_the_same_task(tmp_path):
 WIPED = (
     "true ending delivered; its ledger row still says running and is not retried after this wipe "
     "(internal_error); its wake was owed and went (the firm is told it was delivered); correct the row "
-    "by hand to delivered; until then the same work is refused as already running as job " + TASK
+    "by hand to delivered; until then the same work is refused as already running as task " + TASK
 )
 
 

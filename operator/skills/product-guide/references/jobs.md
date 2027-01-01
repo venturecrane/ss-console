@@ -1,6 +1,6 @@
 # Queued Tasks
 
-This document explains how the Operator handles a task that is too large or too costly for a chat reply: it runs it as a queued task. A task is one piece of work; people often call one a job, and two headings below still do. It covers how a queued task differs from a reply, each step from request to delivery, why a task stops, and what the client is told when one does.
+This document explains how the Operator handles a task that is too large or too costly for a chat reply: it runs it as a queued task. A task is one piece of work. It covers how a queued task differs from a reply, each step from request to delivery, why a task stops, and what the client is told when one does.
 
 Labels used here, as defined in [INDEX.md](INDEX.md): running for a client today; built, set up per client; configured per engagement. Everything on this page is running for a client today unless a line says otherwise.
 
@@ -14,7 +14,7 @@ A chat reply is the Operator Agent, the part that reads requests and talks with 
 | Who does the work | The Operator Agent, in the conversation                                   | The Document Deliverables System, in the client's ops workspace, a separate machine that reaches the client's systems only through the seat. Its Coordinator (code) passes the task along and holds the cost limit, its Lead plans, its Worker makes the deliverable, its Checker checks it, and its Supervisor keeps it moving |
 | Rule              | Large volumes of work and multi-step work are not allowed in a chat reply | Code passes the work from step to step, saves it and sends the reply. Agents plan it, make it and check it                                                                                                                                                                                                                      |
 
-## Kinds of job
+## Kinds of task
 
 There are 5 kinds of queued task.
 
@@ -49,7 +49,7 @@ The Supervisor looks at every open request. One that stopped is started again on
 
 A pause is different: while the client has the Operator paused, the request waits, and it goes on by itself when the pause is lifted. There is no tool the Operator Agent can use to stop, resume or accept a queued task.
 
-## What the client hears when a job stops
+## What the client hears when a task stops
 
 The requester hears nothing until the work is delivered. SMD is told, finishes the request, and the reply goes out in the same thread.
 

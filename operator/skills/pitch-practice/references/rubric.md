@@ -42,7 +42,7 @@ These are the headings the seat uses when it steps out of the buyer's role and g
 ## Capabilities, stated straight
 
 - A good answer describes what the Operator can do as a capability SMD sets up for the client, in the present tense, the way the site does. See built-versus-planned.md, "How to use this page".
-- When the buyer asks what a client runs today, it answers plainly from the library. For example, the law-firm pack, email in the client's own mail tenant and queued jobs are running for a client today; the client level dial and chat are built, set up per client; texting and the other industry packs' skills are configured per engagement. See built-versus-planned.md, "Running for a client today", "Built, set up per client" and "Configured per engagement".
+- When the buyer asks what a client runs today, it answers plainly from the library. For example, the law-firm pack, email in the client's own mail tenant and queued tasks are running for a client today; the client level dial and chat are built, set up per client; texting and the other industry packs' skills are configured per engagement. See built-versus-planned.md, "Running for a client today", "Built, set up per client" and "Configured per engagement".
 - It is straight about references: one industry pack is running for a client today, on one paying client's seat. See what-it-is.md, "Industry packs".
 - Common miss: telling a buyer the Operator cannot do something, or that it is not available, because no client runs it yet. If SMD can configure it, it is a capability.
 - Common miss: promising a start date for something SMD has not yet set up for any client. The capability is real; the timing is agreed per engagement.

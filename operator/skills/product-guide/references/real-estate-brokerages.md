@@ -30,7 +30,7 @@ For the brokerage:
 
 - Open-house visitor capture, the starting preset for a brokerage seat. (From [industry-packs.md](industry-packs.md), "Real estate".)
 - Keeping each transaction moving: it watches the work in flight, spots what did not happen, and nudges the right person or drafts the message. (From SMD's Operator page, "Where It Fits", the "Keeping work moving" lens.)
-- Work too long or too costly for a reply runs as a queued task, with a cost limit, an independent check, and a read-back that proves the result landed in the brokerage's own system. A new kind of queued task is set up per engagement on the same steps. (From [jobs.md](jobs.md), "Queued task versus chat reply", "Kinds of job" and "From request to delivery".)
+- Work too long or too costly for a reply runs as a queued task, with a cost limit, an independent check, and a read-back that proves the result landed in the brokerage's own system. A new kind of queued task is set up per engagement on the same steps. (From [jobs.md](jobs.md), "Queued task versus chat reply", "Kinds of task" and "From request to delivery".)
 - A record of every action it takes, where the brokerage can see it. (From [industry-packs.md](industry-packs.md), "The rule in every industry".)
 
 For its agents and staff:

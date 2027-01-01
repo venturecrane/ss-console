@@ -125,7 +125,7 @@ def test_a_seat_without_the_skill_queues_nothing(seat) -> None:
     broker, _db, yaml_path, queue = seat
     yaml_path.write_text(NO_SKILL_YAML)
     out = submit(broker)
-    assert out["accepted"] is False and "not enabled" in out["reason"]
+    assert out["accepted"] is False and "not switched on" in out["reason"]
     assert not queue.exists() or not list(queue.glob("*.json"))
 
 
