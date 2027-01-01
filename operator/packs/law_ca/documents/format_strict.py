@@ -12,7 +12,7 @@ sectPr inside it, every attribute whose name holds "rsid", and every noProof, la
 it; namespace declarations are stripped, "<w:rPr/>" is deleted, and an empty pPr or rPr counts as none. A
 draft's paragraph keeps the firm's format when its signature occurs anywhere in the firm's examples, whatever
 the role (the role only names it); an empty, unformatted paragraph with a page break always does. Styles are
-invisible to it. ``serialize`` stands in for lxml's tostring (the jobs venv carries no lxml), and a test runs
+invisible to it. ``serialize`` stands in for lxml's tostring (the tasks venv carries no lxml), and a test runs
 strict.py itself on the same files for identical counts (tests/test_format_strict.py) with ``departures=()``.
 
 FIVE NAMED DEPARTURES (``DEPARTURES``, on by default, each tested against strict.py on files that differ only

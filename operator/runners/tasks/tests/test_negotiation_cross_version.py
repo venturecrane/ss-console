@@ -21,14 +21,14 @@ import pytest
 OLD_ENV = "TASKS_CROSS_VERSION_AS_RELEASED"
 NEW = Path(__file__).resolve().parents[3]
 OLD = Path(os.environ.get(OLD_ENV) or NEW)
-ROOTS = ("runners/tasks", "runners/jobs", "connectors/_sdk", "connectors/_contract", "connectors/smokeball", "")
+ROOTS = ("runners/tasks", "connectors/_sdk", "connectors/_contract", "connectors/smokeball", "")
 
-#: Says the package by its old name, which every version answers, and no path: each version finds its own folder.
+#: Says no path: each version finds its own folder.
 RUN = """
 import json, sys
 from types import SimpleNamespace
-from jobs import arrivals
-from jobs.negotiation import scan, state
+from tasks import arrivals
+from tasks.negotiation import scan, state
 act, files = json.loads(sys.argv[1])
 folder = state.state_dir()
 if act == "write":

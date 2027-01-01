@@ -1,6 +1,6 @@
 """``handed_correct``: SMD saved a corrected file over one a handed request delivered; the delivery says so.
 
-Root only, called by ``tasks.handover_seat correct`` once it has read every file back from its matter at the new
+Root only, called by ``tasks.handed_seat correct`` once it has read every file back from its matter at the new
 sha256. The delivery's own record (``handed_deliveries.files_json``) is corrected in place: the file's entry takes the
 new sha256 and size, and ``corrected`` keeps each earlier sha256 with when it was replaced. So the two readers of a
 delivery's files both see the bytes the firm has now: the note that cites the document (``note_filed``) and the

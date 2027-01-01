@@ -31,20 +31,11 @@ the wire form).
 
 Both spellings are accepted forever. A seat can run either Hermes version
 during a staged promotion, and a rollback must not need an overlay change.
-
-THE SAME DOOR TAKES THE OVERLAY'S OWN OLDER TOOL NAMES (2026-12-30). A renamed
-tool is offered under its older name too (``records_contract.older_names``), so a skill of
-the release before keeps working. That name becomes today's here, so no gate,
-count or audit row ever sees it.
 """
 
 from __future__ import annotations
 
 import re
-
-from records_contract.older_names import by_older_name
-
-from shared.action_classes import TOOL_ACTION_CLASS_MAP
 
 __all__ = ["MCP_WIRE_PREFIX", "canonical_tool_name", "is_wire_mcp_name"]
 
@@ -60,10 +51,6 @@ MCP_WIRE_PREFIX = "mcp__"
 _WIRE_RE = re.compile(r"^mcp__(?P<server>.+?)__(?P<tool>.+)$")
 
 
-#: What each renamed overlay tool was called before -> what it is called now.
-_TODAY = by_older_name(TOOL_ACTION_CLASS_MAP)
-
-
 def is_wire_mcp_name(tool_name: str) -> bool:
     """True when *tool_name* is Hermes' v0.19+ ``mcp__server__tool`` form."""
     return bool(_WIRE_RE.match(tool_name or ""))
@@ -73,7 +60,6 @@ def canonical_tool_name(tool_name: str) -> str:
     """The spelling the overlay's policy tables are written in.
 
     ``mcp__smokeball__list_matters`` -> ``mcp_smokeball_list_matters``.
-    ``records_job_submit`` -> ``records_task_submit`` (a renamed overlay tool).
     Any other name (core Hermes tools, overlay tools, the pre-v0.19 MCP form,
     empty/None-ish input) is returned unchanged, so this is safe to apply
     unconditionally at a hook boundary.
@@ -82,5 +68,5 @@ def canonical_tool_name(tool_name: str) -> str:
         return tool_name
     match = _WIRE_RE.match(tool_name)
     if match is None:
-        return _TODAY.get(tool_name, tool_name)
+        return tool_name
     return f"mcp_{match.group('server')}_{match.group('tool')}"

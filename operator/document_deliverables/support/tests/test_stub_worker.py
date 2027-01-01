@@ -126,7 +126,7 @@ def test_a_metered_workspace_refuses_a_real_agent_for_a_dry_sitting(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     wrapper = tmp_path / "wrapper"
-    wrapper.write_text("#!/bin/sh\necho 'usage: workrunner-agent <in> <out> <budget_usd> <timeout_s>'\nexit 2\n")
+    wrapper.write_text("#!/bin/sh\necho 'usage: walled-agent <in> <out> <budget_usd> <timeout_s>'\nexit 2\n")
     wrapper.chmod(0o755)
     monkeypatch.setenv("HOME", str(tmp_path))  # no tool secrets file: the wrapper's answer alone refuses
     monkeypatch.setenv("SMD_OPS_WORKSPACE_MARKER", str(tmp_path / "no-marker"))

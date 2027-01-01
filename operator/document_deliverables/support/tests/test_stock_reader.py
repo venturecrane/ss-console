@@ -15,8 +15,8 @@ from typing import Any
 
 import pytest
 
-pytest.importorskip("docx", reason="python-docx is the jobs venv's")
-pytest.importorskip("tasks.firmbase.own_papers", reason="the task runner is the jobs venv's")
+pytest.importorskip("docx", reason="python-docx is the tasks venv's")
+pytest.importorskip("tasks.firmbase.own_papers", reason="the task runner is the tasks venv's")
 
 from document_deliverables.support import library_find as F
 from document_deliverables.support import stock_keeper_state as S
@@ -185,7 +185,7 @@ def test_one_pass_at_a_time_and_it_yields_to_any_other_work(world: W.World, monk
     assert seen == []
     other = os.getpgrp() + 1
     for listing in (f"{other} /opt/ops/bin/ops-job /opt/ops/bin/claude -p x", f"{other} claude -p x --resume s",
-                    f"{other} bash ops-workrunner-run 5", ""):  # fmt: skip
+                    f"{other} bash ops-coordinator-run 5", ""):  # fmt: skip
         assert R.others_running(world.root, ps=lambda listing=listing: listing), listing
     assert not R.others_running(world.root, ps=lambda: f"{other} bash\n{other} sleep 1")
     # another reader invocation is settled by the lock, never other work (it would make a running pass yield)
@@ -206,7 +206,6 @@ def test_one_pass_at_a_time_and_it_yields_to_any_other_work(world: W.World, monk
         ("/bin/bash /opt/ops/bin/claude -p hello --session-id 9 --output-format json", True),
         ("/usr/local/bin/claude --print --max-budget-usd 2 hello", True),
         ("/opt/ops/bin/ops-job python3 -m document_deliverables.support.some_job", True),
-        ("bash /opt/ops/bin/ops-workrunner-run 12", True),
         ("/bin/bash /opt/ops/bin/ops-coordinator-run 12 1", True),
     ],
 )

@@ -4,12 +4,9 @@ from __future__ import annotations
 
 import ast
 import fnmatch
-import importlib
 import json
 import os
-import pkgutil
 import re
-import runpy
 import subprocess
 import sys
 from collections.abc import Callable
@@ -17,7 +14,6 @@ from pathlib import Path
 from types import ModuleType, SimpleNamespace
 
 import pytest
-import tasks
 from records_contract import first_copy
 
 from document_deliverables import coordinator, finish, tool
@@ -201,27 +197,29 @@ def denied(command: str) -> bool:
 @pytest.mark.parametrize(
     "command",
     [
-        *(f"{CALL} -m {adapters}.row_tools thread {ROW}" for adapters in ("workrunner_adapters", f"{SYSTEM}.support")),
-        *(f"{CALL} -m {runner}.core.cli" for runner in ("workrunner", f"{SYSTEM}.runs")),
+        f"{CALL} -m {SYSTEM}.support.row_tools thread {ROW}",
+        f"{CALL} -m {SYSTEM}.runs.core.cli",
         *(
             f"{CALL} {said}"
-            for p in ("eight", SYSTEM)
             for said in (
-                f"-m {p}.plumbing.take {ROW}",
-                f"-c 'from {p}.plumbing import ops'",
-                f"-c 'from {p} import finish'",
-                f"-c 'import {p}.finish'",
-                f"{p}/plumbing/take.py",
-                *(f"-m {p}.{m} {ROW}" for m in PROGRAMS),
-                *(f"operator/{p}/{m}.py" for m in PROGRAMS),
+                f"-m {SYSTEM}.plumbing.take {ROW}",
+                f"-c 'from {SYSTEM}.plumbing import ops'",
+                f"-c 'from {SYSTEM} import finish'",
+                f"-c 'import {SYSTEM}.finish'",
+                f"{SYSTEM}/plumbing/take.py",
+                *(f"-m {SYSTEM}.{m} {ROW}" for m in PROGRAMS),
+                *(f"operator/{SYSTEM}/{m}.py" for m in PROGRAMS),
             )
         ),
+        # ``jobs`` is not in this tree and is refused all the same: a live Operator of an older release runs it, and so
+        # does a workspace whose disk still holds runners/jobs/.venv. Until neither is left anywhere.
         *(
-            f"{CALL} -m {p}.{m} x"
-            for p in ("jobs", "tasks")
+            f"{python} -m {package}.{m} x"
+            for python in (CALL, "runners/jobs/.venv/bin/python", "bash -c 'fly ssh console -C \"python")
+            for package in ("tasks", "jobs")
             for m in ("handover_seat", "handed_seat", "seat", "workspace_seat", "filing")
         ),
-        *(f"{CALL} -c 'from {p}.seat import x'" for p in ("jobs", "tasks")),
+        f"{CALL} -c 'from tasks.seat import x'",
         "fly ssh console -a app",
         "/usr/local/bin/fly ssh sftp",
         "cat ~/.ops-secrets",
@@ -235,33 +233,29 @@ def test_what_saves_sends_or_spends_is_refused(command: str) -> None:
     assert denied(command)
 
 
-def test_a_program_that_runs_under_two_names_is_refused_under_both() -> None:
-    """``jobs.x`` is the program ``tasks.x``: one the list refuses by either name is refused by the other too."""
-    pairs = [(f"jobs.{m.name}", f"tasks.{m.name}") for m in pkgutil.iter_modules(tasks.__path__)]
-    refused = [pair for pair in pairs if any(denied(f"{CALL} -m {name} x") for name in pair)]
-    assert ("jobs.handover_seat", "tasks.handover_seat") in refused
-    assert [name for pair in refused for name in pair if not denied(f"{CALL} -m {name} x")] == []
-    same = [importlib.import_module(old).__name__ == importlib.import_module(new).__name__ for old, new in refused]
-    assert all(same)
+def test_no_package_has_a_second_name_an_agent_could_run_it_by() -> None:
+    """The refusals by a package's old name went on 2026-12-31 with the packages, but for ``jobs``. FALSIFIER: put one back beside the
+    system or the tasks, and by it an agent runs what it is refused by the new one."""
+    operator = ROOT.parent
+    for old in ("eight", "workrunner", "workrunner_adapters", "runners/jobs", "runners/tasks/jobs"):
+        assert not (operator / old / "__init__.py").exists() and not [*(operator / old).rglob("*.py")], old
+    assert [p for p in operator.iterdir() if p.is_symlink()] == []
 
 
-def test_a_program_of_this_system_is_refused_by_its_old_name_and_its_new_one() -> None:
-    """Every module of the three old packages, run or imported either way: a rename must not open one."""
+@pytest.mark.parametrize("python", ["python", "python3", "runners/tasks/.venv/bin/python"])
+def test_every_module_a_rule_names_is_refused_however_it_is_reached(python: str) -> None:
+    """Every module of the system and of the tasks that is refused as ``-m x`` is refused as ``import x`` too."""
     system = Path(tool.__file__).parent
-    olds = {"eight": "", "workrunner": "runs", "workrunner_adapters": "support"}
-    pairs = []
-    for old, folder in olds.items():
-        for path in sorted((system / folder).rglob("*.py")):
-            inside = path.relative_to(system / folder)
-            if "tests" in inside.parts or path.stem == "__init__" or (not folder and inside.parts[0] in olds.values()):
+    for folder in ("plumbing", "pickup", "runs", "support"):
+        made = sorted((system / folder).rglob("*.py"))
+        assert made, folder
+        for path in made:
+            inside = path.relative_to(system)
+            if "tests" in inside.parts or path.stem == "__init__":
                 continue
-            module = ".".join(inside.with_suffix("").parts)
-            pairs.append((f"{old}.{module}", ".".join(filter(None, (SYSTEM, folder, module)))))
-    assert len(pairs) > 100 and ("workrunner_adapters.seat_calls", f"{SYSTEM}.support.seat_calls") in pairs
-    for shape in (f"{CALL} -m {{}} x", f"{CALL} -c 'import {{}}'"):
-        opened = [p for p in pairs if len({denied(shape.format(name)) for name in p}) > 1]
-        assert opened == []
-    assert [n for p in pairs if p[0].startswith("workrunner") for n in p if not denied(f"{CALL} -m {n}")] == []
+            name = ".".join((SYSTEM, *inside.with_suffix("").parts))
+            for shape in ("-m {} x", "-c 'import {}'", "-c 'from {} import y'"):
+                assert denied(f"{python} {shape.format(name)}"), name
 
 
 #: Beside the tool and its pages, the folders of the system and the modules in each, as the tree has them.
@@ -302,8 +296,7 @@ def test_no_session_stands_in_the_systems_folder_or_takes_it_elsewhere(way: str)
     assert any(denied(part) for part in parts(f"{way.format(SYSTEM)} && python save.py {ROW}"))
 
 
-def test_the_old_folder_and_the_launcher_are_no_way_round() -> None:
-    assert denied("cd eight") and denied("cd /home/ops/ss-console/operator/eight")
+def test_the_launcher_is_no_way_round() -> None:
     for name in ("task", "take", "hand-over", "coordinator"):
         assert denied(f"ops-machine/run {name} {ROW}") and denied(f"bash /x/operator/ops-machine/run {name} {ROW}")
 
@@ -374,14 +367,13 @@ def test_a_file_of_the_system_goes_by_its_full_name_alone_whoever_starts_it(tmp_
     assert {k: v for k, v in said.items() if v != "refused"} == {}
 
 
-# Every module, as the first thing one python starts: by its full name, and by the old one a run begun before the move says.
+# Every module, as the first thing one python starts: by its full name.
 STARTED = """
 import json, runpy, sys
 said = {}
 for name in json.loads(sys.argv[1]):
-    for module in [m for m in sys.modules if m.partition(".")[0] in ("document_deliverables", "eight", "workrunner", "workrunner_adapters")]:
+    for module in [m for m in sys.modules if m.partition(".")[0] == "document_deliverables"]:
         del sys.modules[module]
-    sys.meta_path[:] = [f for f in sys.meta_path if type(f).__name__ != "_SameModule"]
     try:
         runpy.run_module(name, run_name="started", alter_sys=True)
     except SystemExit:
@@ -392,14 +384,9 @@ print("@@" + json.dumps(said))
 """
 
 
-def test_every_file_still_starts_by_its_full_name_and_its_old_one(tmp_path: Path) -> None:
+def test_every_file_starts_by_its_full_name(tmp_path: Path) -> None:
     """What the launcher, the settings' commands, a step's child and the Coordinator say. FALSIFIER: refuse by path alone."""
-    names = []
-    for path in MODULES:
-        whole = ".".join(path.with_suffix("").parts)
-        names.append(f"{SYSTEM}.{whole}")
-        old = {"support": "workrunner_adapters", "runs": "workrunner"}.get(path.parts[0])
-        names.append(f"{old}.{whole.partition('.')[2]}" if old else f"eight.{whole}")
+    names = [".".join((SYSTEM, *path.with_suffix("").parts)) for path in MODULES]
     ran = _python(tmp_path, "-c", STARTED, json.dumps(names))
     assert ran.returncode == 0, ran.stderr[-2000:]
     assert json.loads(ran.stdout.rpartition("@@")[2]) == {}
@@ -420,27 +407,24 @@ def _asks_for_the_system(path: Path) -> bool:
     return any(isinstance(n, ast.ImportFrom) and str(n.module).partition(".")[0] == SYSTEM for n in body)
 
 
-@pytest.mark.parametrize("folder", ["jobs", "tasks"])
-def test_an_agent_is_told_the_python_its_own_run_has(folder: str, monkeypatch: pytest.MonkeyPatch) -> None:
-    """While the new venv is not made the programs run on the one before it, and a line with the new path starts nothing.
-    FALSIFIER: write one of the two in finish.py ``Route.TOOLS``."""
-    monkeypatch.setattr(sys, "executable", f"/home/ops/dev/ss-console/operator/runners/{folder}/.venv/bin/python")
-    monkeypatch.setattr(coordinator, "PYTHON", runpy.run_path(str(ROOT.parent / "bin/lib/full_name.py"))["PYTHON"])
+def test_an_agent_is_told_the_python_the_launcher_makes_and_the_settings_allow() -> None:
+    """FALSIFIER: name another venv in bin/lib/full_name.py."""
+    launcher = [str(ROOT.parent / "ops-machine" / "run"), "path", "venv"]
+    venv = subprocess.run(launcher, capture_output=True, text=True, check=True, env={"PATH": os.environ["PATH"]}).stdout  # noqa: S603 - this tree's launcher
+    assert venv.strip() == str(ROOT.parent.resolve() / coordinator.PYTHON.removesuffix("/bin/python"))
     rec = SimpleNamespace(row=ROW, home="/h", work="/w", place=SimpleNamespace(repo="/r"))
     (line,) = [x for x in coordinator.brief(rec, finish.Route.TOOLS, "lead.md", "").splitlines() if " && " in x]  # type: ignore[arg-type]
     command = line.partition(" && ")[2].replace("<verb>", "thread")
-    assert command == f"runners/{folder}/.venv/bin/python -m document_deliverables.tool thread {ROW}"
+    assert command == f"runners/tasks/.venv/bin/python -m document_deliverables.tool thread {ROW}"
     allow = [rule[5:-1] for rule in SETTINGS["permissions"]["allow"] if rule.startswith("Bash(")]
     assert any(fnmatch.fnmatchcase(command, rule) for rule in allow) and not denied(line)
 
 
-def test_the_one_tool_is_allowed_by_every_name_a_session_was_told() -> None:
-    """A session begun before the pull still says the old command, from the old venv."""
-    allow = SETTINGS["permissions"]["allow"]
-    for python in ("python", "runners/jobs/.venv/bin/python", "runners/tasks/.venv/bin/python"):
-        for package in ("eight", SYSTEM):
-            assert f"Bash({python} -m {package}.tool *)" in allow
-            assert not denied(f"{python} -m {package}.tool thread {ROW}")
+def test_the_one_tool_is_all_an_agent_may_run_unasked() -> None:
+    allow = [rule for rule in SETTINGS["permissions"]["allow"] if rule.startswith("Bash(")]
+    pythons = ("python", "runners/tasks/.venv/bin/python")
+    assert allow == [f"Bash({python} -m {SYSTEM}.tool *)" for python in pythons]
+    assert not any(denied(f"{python} -m {SYSTEM}.tool thread {ROW}") for python in pythons)
 
 
 @pytest.mark.parametrize(

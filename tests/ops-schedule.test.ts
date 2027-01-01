@@ -2,9 +2,8 @@
  * bin/ops-schedule: a Machine's cron schedule is the image's file, written whole to ~/.crontab at every boot, less
  * the lines a person switched off (2026-12-30; before it the entrypoint added five lines by name and rewrote a sixth).
  *
- * The real script on a temp home, with the real crontab files and the image's bin/ (its old-name links with it); only
- * the `crontab` command is a stand-in, first on PATH, which keeps the file it was given. The old image's own entrypoint rules are
- * run too, as they were, since a rollback puts them back over a file this script wrote.
+ * The real script on a temp home, with the real crontab files and the image's bin/; only
+ * the `crontab` command is a stand-in, first on PATH, which keeps the file it was given.
  */
 import { execFileSync, spawnSync } from 'node:child_process'
 import {
@@ -21,17 +20,14 @@ import {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { afterAll, afterEach, describe, expect, it } from 'vitest'
-import { imageBin } from './_support/workspace-bin'
+import { afterEach, describe, expect, it } from 'vitest'
 
 const OPS = join(fileURLToPath(new URL('..', import.meta.url)), 'operator', 'ops-machine')
 const WORKSPACE = join(OPS, 'crontab-workspace')
 const SMD_OPS = join(OPS, 'crontab')
 const TICK = 'ops-supervisor'
 
-const image = mkdtempSync(join(tmpdir(), 'ops-image-'))
-const SCRIPT = join(imageBin(image), 'ops-schedule')
-afterAll(() => rmSync(image, { recursive: true, force: true }))
+const SCRIPT = join(OPS, 'bin', 'ops-schedule')
 
 const dirs: string[] = []
 afterEach(() => {
@@ -200,7 +196,7 @@ describe('ops-schedule install', () => {
   })
 
   it('an image with no schedule in it, or a crontab that is refused, is an error, and nothing is lost', () => {
-    const empty = machine(OLD_VOLUME, join(OPS, 'finisher', 'offline'))
+    const empty = machine(OLD_VOLUME, join(OPS, 'walled', 'offline'))
     expect(empty.run('install').rc).toBe(1)
     expect(empty.file('.crontab')).toBe(OLD_VOLUME)
     const refused = machine(OLD_VOLUME)
@@ -211,20 +207,38 @@ describe('ops-schedule install', () => {
 })
 
 describe('ops-schedule off and on', () => {
-  it.each(['ops-supervisor', 'ops-monitor'])(
-    'off takes effect at once and holds over reboots; on takes it back: %s',
-    (name) => {
-      const m = machine(null)
-      m.run('install')
-      expect(m.run('off', name)).toEqual({ rc: 0, out: `${TICK} is off\n` })
-      expect(live(m.file('loaded')).some((l) => l.includes(TICK))).toBe(false)
-      m.run('install')
-      m.run('install')
-      expect(live(m.file('loaded'))).toEqual(imageLines().filter((l) => !l.includes(TICK)))
-      expect(m.run('ticks').out).not.toContain(TICK)
-      expect(m.run('on', name)).toEqual({ rc: 0, out: `${TICK} is on\n` })
-      m.run('install')
-      expect(live(m.file('loaded'))).toEqual(imageLines())
+  it('off takes effect at once and holds over reboots; on takes it back', () => {
+    const m = machine(null)
+    m.run('install')
+    expect(m.run('off', TICK)).toEqual({ rc: 0, out: `${TICK} is off\n` })
+    expect(live(m.file('loaded')).some((l) => l.includes(TICK))).toBe(false)
+    m.run('install')
+    m.run('install')
+    expect(live(m.file('loaded'))).toEqual(imageLines().filter((l) => !l.includes(TICK)))
+    expect(m.run('ticks').out).not.toContain(TICK)
+    expect(m.run('on', TICK)).toEqual({ rc: 0, out: `${TICK} is on\n` })
+    m.run('install')
+    expect(live(m.file('loaded'))).toEqual(imageLines())
+  })
+
+  // MUTATION: read ~/schedules-off as typed, and the image that drops the old names starts what a person had stopped.
+  it.each([
+    [WORKSPACE, 'ops-monitor', 'ops-supervisor'],
+    [WORKSPACE, '/opt/ops/bin/ops-monitor', 'ops-supervisor'],
+    [SMD_OPS, 'ops-finisher-tick', 'ops-coordinator-tick'],
+  ])(
+    'a stop kept by the name a script had holds, and is kept in its name now (%s)',
+    (image, old, name) => {
+      const m = machine(null, image)
+      writeFileSync(join(m.home, 'schedules-off'), `# why\n${old}  # until the fix\n`)
+      for (let boot = 0; boot < 3; boot++) {
+        expect(m.run('install')).toEqual({ rc: 0, out: '' })
+        expect(live(m.file('loaded'))).toEqual(imageLines(image).filter((l) => !l.includes(name)))
+      }
+      expect(m.file('schedules-off')).toBe(`# why\n${name}  # until the fix\n`)
+      expect(m.run('off', old).rc).toBe(2) // on the command line a script has one name
+      expect(m.run('on', name).rc).toBe(0)
+      expect(live(m.file('loaded'))).toEqual(imageLines(image))
     }
   )
 
@@ -269,55 +283,16 @@ describe('ops-schedule off and on', () => {
     }
   })
 
-  it('ticks names the scheduled scripts by both names, and never a general program', () => {
+  it('ticks names the scheduled scripts, and never a general program', () => {
     const at = (image: string) => {
       const m = machine(null, image)
       m.run('install')
       return m.run('ticks').out.trim().split('\n')
     }
-    expect(at(WORKSPACE)).toEqual(
-      expect.arrayContaining(['ops-supervisor', 'ops-monitor', 'ops-idle-stop'])
-    )
+    expect(at(WORKSPACE)).toEqual(expect.arrayContaining(['ops-supervisor', 'ops-idle-stop']))
     const smd = at(SMD_OPS)
-    expect(smd).toEqual(expect.arrayContaining(['ops-coordinator-tick', 'ops-finisher-tick']))
+    expect(smd).toEqual(expect.arrayContaining(['ops-coordinator-tick']))
     expect(smd).not.toContain('find')
-  })
-})
-
-describe('a rollback to the image before', () => {
-  /** That image's entrypoint, its rules for a volume crontab that already exists, as they were (paths aside). */
-  const oldEntrypoint = (home: string, workspace: boolean) => {
-    const add = (name: string, line: string) =>
-      `grep -q ${name} "$T" || printf '%s\\n' '${line}' >> "$T"`
-    const script = workspace
-      ? add(
-          'ops-monitor',
-          '*/5 * * * * /opt/ops/bin/ops-monitor >> /home/ops/logs/monitor.log 2>&1'
-        )
-      : add('ops-finisher-tick', '*/2 * * * * /opt/ops/bin/ops-finisher-tick')
-    execFileSync('bash', ['-c', script], {
-      env: { T: join(home, '.crontab'), PATH: process.env.PATH },
-    })
-  }
-
-  it.each([
-    [WORKSPACE, 'ops-monitor', 'ops-supervisor'],
-    [SMD_OPS, 'ops-finisher-tick', 'ops-coordinator-tick'],
-  ])('its tick runs when it was on, and stays stopped when it was off (%s)', (image, old, name) => {
-    const on = machine(null, image)
-    on.run('install')
-    oldEntrypoint(on.home, image === WORKSPACE)
-    expect(live(on.file('.crontab')).filter((l) => l.includes(`/opt/ops/bin/${old}`))).toHaveLength(
-      1
-    )
-    // and forward again: one line, by its new name
-    on.run('install')
-    expect(live(on.file('.crontab'))).toEqual(imageLines(image))
-
-    const off = machine(null, image)
-    off.run('off', name)
-    oldEntrypoint(off.home, image === WORKSPACE)
-    expect(live(off.file('.crontab')).some((l) => l.includes(old) || l.includes(name))).toBe(false)
   })
 })
 

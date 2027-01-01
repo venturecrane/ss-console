@@ -19,10 +19,10 @@ Claude runs on that key (the Captain, 2026-12-11: "yes, move the workspace to AP
 and the walled agent's wrapper answers ``--accounts`` with its metered usage line, so ``probe_wall``
 says METERED and a run is given a dollar budget and its cost counted; no usage-limit failover applies.
 
-Elsewhere the walled agent (bin/workrunner-agent) runs on the same subscription accounts, never a
+Elsewhere the walled agent (bin/walled-agent) runs on the same subscription accounts, never a
 metered key. It does not run through the shim: the root wrapper runs the real program as the unix
 user ``finisher``, handing it the one account token it is told to use. ``WallAccounts`` asks the wrapper
-which accounts it holds a token for (``workrunner-agent --accounts``, names only, in the Machine's
+which accounts it holds a token for (``walled-agent --accounts``, names only, in the Machine's
 order), and picks and marks them with ``ops-claude-accounts`` as the shim and the watcher do, so a
 window and a walled run learn of a used-up account from each other. Only lettered accounts: the stored
 ``/login`` is a refreshing login the wall cannot share without handing ops's own credentials.

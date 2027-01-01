@@ -14,7 +14,7 @@ from typing import Any, cast
 
 import pytest
 
-pytest.importorskip("tasks.firmbase.own_papers", reason="the task runner is the jobs venv's")
+pytest.importorskip("tasks.firmbase.own_papers", reason="the task runner is the tasks venv's")
 
 from document_deliverables.support import library_find as F
 from document_deliverables.support import stock_keeper_state as S

@@ -6,17 +6,17 @@
 # It runs the driver of the task's kind from this workspace's checkout, by the
 # checkout's launcher, ops-machine/run, the one place that names its modules
 # (OPS_REPO, default ~/dev/ss-console), brought to main first (else it
-# waits needs_smd:workrunner_checkout_stuck), with the task runner's venv, which
+# waits needs_smd:checkout_stuck), with the task runner's venv, which
 # must hold every module the task's kind imports (made or refreshed by
-# ops-tasks-venv under a lock, else it waits needs_smd:workrunner_no_jobs_venv,
-# needs_smd:workrunner_stale_install or needs_smd:workrunner_lock_timeout; the driver reads the matter through the
+# ops-tasks-venv under a lock, else it waits needs_smd:no_tasks_venv,
+# needs_smd:stale_install or needs_smd:lock_timeout; the driver reads the matter through the
 # task runner's own ssh seat), reaching the seat with the workspace's seat token (from ~/.ops-secrets).
 # The agent itself runs walled, as the unix user walled, through bin/walled-agent. On a client
 # workspace it runs on the client's own metered key (2026-12-11), which the wrapper reads as root from
 # ~/.ops-secrets and gives the agent alone, under a dollar budget from the task's cap; the key is taken out
 # of this script's environment before anything starts, so the driver never holds it. On a Machine with no
 # client key it runs on SMD's Claude subscription, and with no account the task waits
-# needs_smd:workrunner_no_subscription.
+# needs_smd:no_subscription.
 #
 # The ending is the driver's last line, "WORKRUNNER_END <task> <code>":
 #   delivered, already_delivered -> the claim ends done
@@ -48,7 +48,7 @@
 #                                  limit; the marker, a-z0-9_.,- only, says how far
 #                                  it got): no attempt counted, nothing mailed, the
 #                                  next tick runs it again. The same marker three
-#                                  times running ends it held workrunner_no_progress
+#                                  times running ends it held no_progress
 #                                  (ops-coordinator-take end).
 #   waiting_allowance:<n>_pages,<n>_left,<n>_approved
 #   needs_smd:<code>            -> waiting: the task waits on SMD (an approval past
@@ -65,7 +65,7 @@
 #                                  with nothing filed or sent, is handed: the seat opens the request's handed row and the
 #                                  claim ends done handed_over:<code>, not mailed; the workspace's
 #                                  general kind takes the row next. Otherwise, or when the row
-#                                  cannot open, the claim ends held workrunner_<code>; the tick
+#                                  cannot open, the claim ends held <code>; the tick
 #                                  mails it to team@ once, and the seat task is left waiting
 #   seat_unreachable:<code>     -> held with that code, which ops-coordinator-take's RERUN
 #                                  makes `retry` (attempt 2, not mailed) when nothing was
@@ -115,7 +115,7 @@ export FLY_API_TOKEN
 # becomes a wait, so it is seen. While another request runs from the checkout it is not moved, and this one runs
 # on the commit it has (requests_running, 2026-12-28: a second request's start changed the first one's pages and
 # code). Anything else is never run on: the task waits for SMD
-# (needs_smd:workrunner_checkout_stuck), mailed once and offered again hourly, each offer trying again; the
+# (needs_smd:checkout_stuck), mailed once and offered again hourly, each offer trying again; the
 # run's log says which check stopped it.
 stamp() { date -u +%FT%TZ; }
 stuck() { echo "$(stamp) $1" >> "$log"; return 1; }
@@ -130,7 +130,7 @@ runner_checkout() {
   why=$("$RUN" ready) || { stuck "${why:-the launcher gave no reason}"; return 1; }
 }
 if ! runner_checkout; then
-  end waiting needs_smd:workrunner_checkout_stuck
+  end waiting needs_smd:checkout_stuck
   exit 0
 fi
 echo "$(stamp) checkout $(git -C "$REPO" rev-parse --short HEAD 2>/dev/null || echo unknown)" >> "$log"
@@ -139,7 +139,7 @@ echo "$(stamp) checkout $(git -C "$REPO" rev-parse --short HEAD 2>/dev/null || e
 # canary (bin/walled-agent --canary) runs the agent as a task runs it, on the credential this Machine
 # runs on (the client's key on a client workspace), through the no-network python with python-docx, and
 # marks this image passed. Not passed yet, it is run now, once per
-# offer; still not passed, the task waits for SMD (needs_smd:workrunner_canary_failed): never a task on an
+# offer; still not passed, the task waits for SMD (needs_smd:canary_failed): never a task on an
 # unproven wall. The canary's own lines go to this run's log.
 # It guards the walled agent alone, so it runs only where this run can start one (by_roles): every
 # recipe task. A handed request row (as_asked) or a routine starts none here (the launcher's take takes it, ends
@@ -164,8 +164,8 @@ elif ! canary_passed; then
     # A client workspace that has lost its key fails its canary every time (the wrapper refuses it, nothing
     # is run): it waits on SMD under its own reason, never on the subscription (2026-12-11).
     case "$($AGENT --accounts 2>>"$log")" in
-      NO_CLIENT_KEY*) end waiting needs_smd:workrunner_no_client_key ;;
-      *) end waiting needs_smd:workrunner_canary_failed ;;
+      NO_CLIENT_KEY*) end waiting needs_smd:no_client_key ;;
+      *) end waiting needs_smd:canary_failed ;;
     esac
     exit 0
   fi
@@ -178,9 +178,9 @@ fi
 # one lock beside the venv, so a second claim re-checks there and never refreshes under another's task.
 # Absent, or not right for this task's kind: ops-tasks-venv makes or refreshes it (a healthy venv is never
 # touched). Still not right (a refresh that failed: a package index or the disk), the task waits for SMD,
-# needs_smd:workrunner_no_jobs_venv or needs_smd:workrunner_stale_install: no attempt counted, mailed once,
+# needs_smd:no_tasks_venv or needs_smd:stale_install: no attempt counted, mailed once,
 # offered again hourly, and every offer tries the refresh again, so it recovers on its own. These waits and
-# the checkout's are one family to the claim (ops-coordinator-take, workrunner_environment): a cause that
+# the checkout's are one family to the claim (ops-coordinator-take, environment): a cause that
 # changes between offers is not mailed again, and the mail and this log say which cause it is.
 PY=$("$RUN" path python)
 venv_lock=$("$RUN" path lock)
@@ -195,7 +195,7 @@ venv_ready() {
 mkdir -p "$(dirname "$venv_lock")"
 # The lock is the kernel's (fcntl.flock on a file beside the venv), held by python3 while bash runs the
 # check: one code path on the workspace and on a laptop's tests. A lock not had in 15 minutes
-# (OPS_WORKRUNNER_LOCK_SECONDS, 900) is its own wait, needs_smd:workrunner_lock_timeout: another claim's
+# (OPS_WORKRUNNER_LOCK_SECONDS, 900) is its own wait, needs_smd:lock_timeout: another claim's
 # refresh has held it that long, which says nothing about this task's install.
 # The check and any refresh are bounded too (OPS_WORKRUNNER_REFRESH_SECONDS, 600): this runs before the
 # wall's watchdog, so an unbounded refresh could outlive the claim's wall and grace. Past the bound the
@@ -222,15 +222,15 @@ with open(sys.argv[1], "w") as fh:
 ready=$?
 case "$ready" in
   0) ;;
-  1) end waiting needs_smd:workrunner_no_jobs_venv; exit 0 ;;
+  1) end waiting needs_smd:no_tasks_venv; exit 0 ;;
   5) echo "$(stamp) the tasks venv lock was not had in ${LOCK_S}s" >> "$log"
-     end waiting needs_smd:workrunner_lock_timeout; exit 0 ;;
-  *) end waiting needs_smd:workrunner_stale_install; exit 0 ;;
+     end waiting needs_smd:lock_timeout; exit 0 ;;
+  *) end waiting needs_smd:stale_install; exit 0 ;;
 esac
 # THE WALL. The claim takes this task again as attempt 2 once WALL plus its grace has passed
 # (bin/ops-coordinator-take, WR_WALL and GRACE, the same setting), so this attempt must be over by then:
 # at WALL the driver and every process it started (its own process group) are stopped, TERM and then KILL
-# after KILL_AFTER, well inside the grace. A run stopped there ends held "workrunner_wall_clock", which
+# after KILL_AFTER, well inside the grace. A run stopped there ends held "wall_clock", which
 # the tick mails as a filing that may be on the matter. The driver itself stops taking steps half an hour
 # before WALL, counted from its own start, so a normal run delivers inside it.
 # THE DRIVER AND ITS WALL, by kind. A handed request row (kind as_asked) or a routine is taken by the Document
@@ -260,7 +260,7 @@ rm -f "$outf"
 if [ -e "$walled" ]; then
   rm -f "$walled"
   printf '%s rc=%s stopped at the wall (%ss)\n' "$(date -u +%FT%TZ)" "$rc" "$WALL" >> "$log"
-  end held workrunner_wall_clock
+  end held wall_clock
   exit 0
 fi
 # hand_work_task <code>: a handed request nobody here could finish becomes one waiting task, in the file form
@@ -372,7 +372,7 @@ case "$code" in
       end "done" "handed_over:${BASH_REMATCH[1]}"
     else
       echo "$(stamp) hand-over not opened: ${handed:-no answer}" >> "$log"
-      end held "workrunner_$code"
+      end held "$code"
     fi ;;
 esac
 exit 0

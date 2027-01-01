@@ -281,6 +281,6 @@ restated:
 # so a newly restated seat path is a decision, not a drift.
 left_out:
   - path: /opt/data/medchron
-    why: the pre-ADR 0103 jobs tree; tests/jobs-volume-old-path-allowlist.test.ts owns it while the move, the fleet tools and the fences name it
+    why: the pre-ADR 0103 jobs tree; tests/jobs-volume-old-path-allowlist.test.ts owns it while the fleet tools and the fences name it
   - path: /opt/data/profiles/operator
     why: a persona's profile home; "operator" is a persona slug from customer.yaml, not a layout fact

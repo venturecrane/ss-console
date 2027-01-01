@@ -169,33 +169,11 @@ def test_health_tells_the_gateway_it_is_the_gateway(tmp_path: Path) -> None:
     assert verbs.dispatch(broker, forged, STRANGER_PID, AGENT_UID)["caller_is_gateway"] is False
 
 
-#: What the workspace's programs still call, in the words they use (seat_chron, seat_handover, a saved allow rule).
-STILL_SAID = {  # each an old name, and the verb it is
-    "medchron_job_" + "status": "medchron_task_status",
-    "drafting_job_" + "record": "drafting_task_record",
-    "job_" + "measures_record": "task_measures_record",
-    "job_" + "note_send": "task_note_send",
-    "handover_" + "row": "handed_row",
-    "handover_" + "deliver": "handed_deliver",
-}
-
-
-def test_an_old_name_is_the_same_verb_behind_the_same_gate() -> None:
-    """FALSIFIER: gate the word the caller said, not the verb it is, and a stranger's old name falls to the gateway's
-    refusal while root's is refused outright."""
-    assert STILL_SAID.items() <= verbs.OLDER.items()
-    assert not set(verbs.OLDER) & set(verbs.TABLE)
-    said: list[str] = []
-    broker = _bare_broker()
-    for old, name in STILL_SAID.items():
-        verb = verbs.TABLE[name]
-        with pytest.raises(PermissionError):
-            verbs.dispatch(broker, {"action": old}, STRANGER_PID, STRANGER_UID)
-        table = {**verbs.TABLE, name: verbs.Verb(name, verb.auth, lambda _b, called, *_: said.append(called) or {})}
-        with pytest.MonkeyPatch.context() as patch:
-            patch.setattr(verbs, "TABLE", table)
-            verbs.dispatch(broker, {"action": old}, STRANGER_PID, 0)
-    assert said == list(STILL_SAID.values())
+@pytest.mark.parametrize("old", ["medchron_job_" + "status", "job_" + "note_send", "handover_" + "deliver"])
+def test_a_name_from_before_is_no_verb(old: str) -> None:
+    """Root, which may call the verb each became, is refused as for any word the broker does not know."""
+    with pytest.raises(PermissionError, match="did not originate from the gateway process"):
+        verbs.dispatch(_bare_broker(), {"action": old}, STRANGER_PID, 0)
 
 
 def test_an_unknown_action_is_gateway_gated_then_refused_by_name() -> None:

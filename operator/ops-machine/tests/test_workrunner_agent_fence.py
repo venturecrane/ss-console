@@ -22,7 +22,7 @@ def _module():
     return module
 
 
-RUNNER = Path(__file__).resolve().parents[1] / "finisher" / "offline"
+RUNNER = Path(__file__).resolve().parents[1] / "walled" / "offline"
 
 
 def test_the_walled_list_is_the_runners_list_and_python_is_never_allowed_bare() -> None:
@@ -34,11 +34,8 @@ def test_the_walled_list_is_the_runners_list_and_python_is_never_allowed_bare() 
     bash = [a for a in argv if a.startswith("Bash(")]
     # The wrapper and the adapters allow the same programs; the wall's runner is the image's root-owned copy,
     # and it is the path the walled agent's task names.
-    # The image has the runner under two names (/opt/ops/finisher is a link), and a rule holds for the path as typed:
-    # exactly the runner's list under each, and nothing else.
-    assert worker_cli.WALLED_OFFLINE in agent.OFFLINE_NAMES
-    assert set(agent.OFFLINE_NAMES) == {"/opt/ops/walled/offline", "/opt/ops/finisher/offline"}
-    assert set(bash) == {rule for name in agent.OFFLINE_NAMES for rule in worker_cli.bash_rules(name)}
+    assert worker_cli.WALLED_OFFLINE == agent.OFFLINE == "/opt/ops/walled/offline"
+    assert set(bash) == set(worker_cli.bash_rules(agent.OFFLINE))  # exactly the runner's list, and nothing else
     assert len(bash) == len(set(bash))
     task = {"brief": "b", "inputs_dir": "/i", "out_dir": "/o", "limits": {"max_cost_micros": 1, "timeout_s": 1}}
     assert f"`{worker_cli.WALLED_OFFLINE} python3`" in worker_cli.prompt(task, worker_cli.walled().offline)  # type: ignore[arg-type]

@@ -12,7 +12,6 @@
 * :mod:`records_contract.file_marks`: no mark of ours inside a Word file a kind files.
 * :mod:`records_contract.changed_since`: what was changed in a paper of ours since we delivered it.
 * :mod:`records_contract.first_copy`: which copy of a client's file a request's work was begun from.
-* :mod:`records_contract.older_names`: what a tool or a broker verb was called before it was renamed.
 * :mod:`records_contract.safe_xml`: an Office part read as XML that expands and fetches nothing.
 * :mod:`records_contract.case_words`: whether a file is a Word file, by its bytes, and its words for who reads it.
 * :mod:`records_contract.wordxml`: a Word file's own text, cut into its elements by the standard library alone.
@@ -33,7 +32,6 @@ from records_contract import (
     filing_check,
     first_copy,
     limits,
-    older_names,
     providers,
     review_row,
     safe_xml,
@@ -49,7 +47,6 @@ __all__ = [
     "filing_check",
     "first_copy",
     "limits",
-    "older_names",
     "providers",
     "review_row",
     "safe_xml",

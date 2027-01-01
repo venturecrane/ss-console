@@ -487,7 +487,7 @@ jobs:
           echo "golden readers' base: $GOLDENS_BASE"
           uv venv --python 3.13 /tmp/jobsv
           uv pip install --python /tmp/jobsv/bin/python --no-config --require-hashes -r requirements/jobs.txt
-          uv pip install --python /tmp/jobsv/bin/python --no-deps ./connectors/_sdk ./connectors/_contract ./connectors/smokeball ./runners/tasks ./runners/jobs
+          uv pip install --python /tmp/jobsv/bin/python --no-deps ./connectors/_sdk ./connectors/_contract ./connectors/smokeball ./runners/tasks
           # No pinned distribution may ship a top-level folder named like one of
           # our packages: on a workspace the tasks venv refresh stops on it and
           # every task waits (document_deliverables/support/tasks_python.py, --pin-collisions).

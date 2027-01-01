@@ -54,11 +54,8 @@ operator/workspace_broker/**
 # to it alone builds no seat image.
 operator/document_deliverables/**
 # Its three old folders, each a stand-in for its name until slice F, and what the base-commit walk still reads.
-operator/workrunner/**
-operator/workrunner_adapters/**
-operator/eight/**
 operator/packs/**
-operator/ops-machine/finisher/**
+operator/ops-machine/walled/**
 operator/ops-machine/tests/**
 # 2026-12-07: the workspace scripts the Coordinator's pickup tests run (ops-coordinator-take,
 # ops-coordinator-run, ops-tasks-venv, ops-sweep). Until now a change to one of them

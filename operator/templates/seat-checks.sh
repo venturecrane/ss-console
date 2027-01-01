@@ -704,29 +704,14 @@ check "tasks-bundle-state-matches-mounts" "s=\$(cat ${SEAT_ROOT}/run/smd-bundles
 # FALSIFIER: mount a bundle whose manifest names an earlier commit than the floor.
 check_file "tasks-bundle-built-for-image" "${SEAT_ROOT}${SMD_LAYOUT_HERMES_PYTHON3}" "tasks-bundle-commit-probe.py"
 fi
-# ---------- Step 14a: the tasks tree is at its one name, whole (ADR 0103 R2) ----------
-# entrypoint-work-kinds.sh renamed the tree from any older name once and wrote
-# the regular-file count before and after into <tree>/volume-epoch.state. These
-# hold the move on every boot and every hour after it: no older name
-# holds the seat's tree (two trees are what the boot refuses to merge), the tree is a real directory at the new name, the run
-# dir is a bind mount of THAT tree (same device and inode), and the two counts
-# are equal.
-#
-# What makes these able to FAIL: write one file under /opt/data/medchron, or
-# root's move record under /opt/data/jobs; boot
-# with the bind skipped, or bind the run dir to another directory; edit
-# files_after in the state file, or remove the file on a seat that authors a
-# kind of work. operator/templates/tests/test_selftest.py plants each one.
-local _jv_tree="${SEAT_ROOT}${SMD_LAYOUT_TASKS_DATA}"
-local _jv_equal="f=${_jv_tree}/volume-epoch.state; b=\$(sed -n s/^files_before=//p \$f); a=\$(sed -n s/^files_after=//p \$f); [ -n \"\$b\" ] && [ \"\$b\" = \"\$a\" ] || { echo \"files_before=\$b files_after=\$a in \$f\" >&2; false; }"
-check "tasks-volume-old-tree-holds-no-files" "[ -z \"\$(find ${SEAT_ROOT}/opt/data/medchron ! -type d 2>/dev/null | head -n 1; test ! -O ${SEAT_ROOT}/opt/data/jobs/volume-epoch.state || echo moved)\" ]"
+# ---------- Step 14a: the task tree is at its one name, bound (ADR 0103 R2) ----------
+# The tree is a real directory, and the run dir is a bind mount of THAT tree (same
+# device and inode). FALSIFIER: boot with the bind skipped, or bind the run dir to
+# another directory. operator/templates/tests/test_selftest.py plants each one.
 if any_kind_runs; then
-check "tasks-volume-tree-present" "test -d ${_jv_tree} && ! test -L ${_jv_tree}"
-check "tasks-volume-run-dirs-bound" "d=${SEAT_ROOT}${SMD_LAYOUT_TASKS_RUN}; mountpoint -q \$d && [ \"\$(stat -c %d:%i \$d)\" = \"\$(stat -c %d:%i ${_jv_tree})\" ]"
-check "tasks-volume-move-counts-equal" "${_jv_equal}"
-else
-# No kind: the tree exists only if an earlier boot moved one, and then its record must still agree.
-check "tasks-volume-move-counts-equal" "! test -e ${_jv_tree}/volume-epoch.state || { ${_jv_equal}; }"
+local _tv_tree="${SEAT_ROOT}${SMD_LAYOUT_TASKS_DATA}"
+check "tasks-volume-tree-present" "test -d ${_tv_tree} && ! test -L ${_tv_tree}"
+check "tasks-volume-run-dirs-bound" "d=${SEAT_ROOT}${SMD_LAYOUT_TASKS_RUN}; mountpoint -q \$d && [ \"\$(stat -c %d:%i \$d)\" = \"\$(stat -c %d:%i ${_tv_tree})\" ]"
 fi
 # ---------- Step 14b: the live seat matches its declared folder layout ----------
 # operator/contracts/seat-layout.yaml declares every seat path once; each tree

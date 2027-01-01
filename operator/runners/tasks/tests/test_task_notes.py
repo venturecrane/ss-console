@@ -3,13 +3,13 @@
 
 THE RULES, each with the mutation that breaks it:
 
-1. A held or failed drafting task raises ONE ``job_stopped`` alert, naming the
+1. A held or failed drafting task raises ONE ``task_stopped`` alert, naming the
    task, its state, its class and its reason, and saying the requester was not
    told; the daemon never asks the broker to send (no ``task_note_send``).
    Mutation: route stopped tasks through ``_send_delivered`` and the send is
    asked for.
 2. A delivered task is not paged: its wake turn sends it.
-3. One ``job_stopped`` alert per task state (the broker's reply key). Mutation:
+3. One ``task_stopped`` alert per task state (the broker's reply key). Mutation:
    drop ``unit=`` in ``_page_stopped`` and a second state in one attempt is
    never paged.
 4. A lost wake on a delivered task has the broker send its reply in code and

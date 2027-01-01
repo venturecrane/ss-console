@@ -17,7 +17,7 @@ QUOTED = b"BT /helv 11 Tf 14 TL 72 700 Td (Line one) Tj (Line two) ' 1 2 (Line t
 
 
 def _lib() -> Any:
-    return pytest.importorskip("pymupdf", reason="the PDF library is the jobs venv's")
+    return pytest.importorskip("pymupdf", reason="the PDF library is the tasks venv's")
 
 
 def _quoted(pymupdf: Any, path: Path) -> None:

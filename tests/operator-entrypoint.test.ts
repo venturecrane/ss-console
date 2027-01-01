@@ -199,11 +199,9 @@ describe('entrypoint.sh: the chronology runner daemon (ss#2614)', () => {
     // The epoch's one run dir (the tasks-volume block, driven below).
     expect(BOOT_CODE).toMatch(/mount --bind "\$\{TASKS_DATA_DIR\}" "\$\{TASKS_RUN_DIR\}"/)
     // Pruned from the hermes chown sweep like the audit subtree: the tree at
-    // its name (ADR 0103) and each older name beside it.
+    // its name (ADR 0103).
     expect(BOOT_CODE).toMatch(/^export TASKS_DATA_DIR="\/opt\/data\/tasks"$/m)
-    expect(BOOT_CODE).toMatch(
-      /-o -path "\$\{TASKS_DATA_DIR\}" -o -path \/opt\/data\/medchron -o -path \/opt\/data\/jobs (-o -path [^ ]+ )?\\\) -prune/
-    )
+    expect(BOOT_CODE).toMatch(/-o -path "\$\{TASKS_DATA_DIR\}" (-o -path [^ ]+ )?\\\) -prune/)
     // The broker and the daemon are told the run dir of the epoch.
     expect(BOOT_CODE.match(/SMD_TASKS_RUN_DIR="\$\{TASKS_RUN_DIR\}"/g)).toHaveLength(2)
   })
@@ -761,18 +759,17 @@ SMD_AUTHORED_KINDS=records SMD_BUNDLE_STATE_DIR="${dir}/state" SMD_BUNDLE_PYTHON
 })
 
 /**
- * ADR 0103 R2: the task volume tree's rename, behind TASKS_VOLUME_EPOCH in
- * entrypoint-work-kinds.sh. The block between its markers is run as written, with
+ * ADR 0103 R2: the task volume tree, in entrypoint-work-kinds.sh. The block between its markers is run as written, with
  * mount/install stubbed and a fake root for /opt/data and /run, across two boots
- * of the same volume (a fresh /run each time). The falsifiers: a move that
- * merges into an existing tree (`mv a b` with b a directory nests a inside b),
- * a second boot that moves again, a link planted under /opt/data, an old tree with a file in it
- * removed as if it were empty, and a move whose file counts are not recorded.
+ * of the same volume (a fresh /run each time). The image before this one moved every
+ * older name; this one moves none, and what that image left comes up as it stands.
+ * The falsifiers: a boot that changes anything on the volume, one that stops because
+ * an older folder is missing, and a link or a file standing for the tree.
  */
 describe('entrypoint-kinds: the task volume epoch (ADR 0103)', () => {
   const KINDS_RAW = readSeatScript('operator/templates/entrypoint-work-kinds.sh')
-  const start = KINDS_RAW.indexOf('# >>> jobs-volume')
-  const end = KINDS_RAW.indexOf('# <<< jobs-volume')
+  const start = KINDS_RAW.indexOf('# >>> tasks-volume')
+  const end = KINDS_RAW.indexOf('# <<< tasks-volume')
   const BLOCK = KINDS_RAW.slice(start, end)
 
   it('the block is there to run', () => {
@@ -828,283 +825,103 @@ echo "LANES=\${SMD_AUTHORED_KINDS}" >> "${calls}"
     }
     return root
   }
-  const links = (dir: string): string[] =>
-    readdirSync(dir, { recursive: true, encoding: 'utf8' }).filter((p) =>
-      lstatSync(join(dir, p)).isSymbolicLink()
-    )
-  const state = (root: string): Record<string, string> =>
-    Object.fromEntries(
-      readFileSync(join(root, 'opt/data/tasks/volume-epoch.state'), 'utf8')
-        .trim()
-        .split('\n')
-        .map((l) => l.split('=') as [string, string])
-    )
-  const HELD = ['opt/data/medchron/queue/q1.json', 'opt/data/medchron/jobs/j1/job.yaml']
-
-  it('first boot: one rename, then the run dir bound to the new tree', () => {
-    const root = volume(HELD)
-    const log = boot(root)
-    expect(log).toContain(
-      `tasks volume: moved ${root}/opt/data/medchron to ${root}/opt/data/tasks (2 files before, 2 after)`
-    )
-    expect(existsSync(join(root, 'opt/data/medchron'))).toBe(false)
-    expect(readFileSync(join(root, 'opt/data/tasks/tasks/j1/job.yaml'), 'utf8')).toBe('x')
-    expect(log).toContain(`DATA=${root}/opt/data/tasks\n`)
-    expect(log).toContain(`RUN=${root}/run/smd-tasks\n`)
-    expect(log.match(/^mount .*$/gm)).toEqual([
-      `mount --bind ${root}/opt/data/tasks ${root}/run/smd-tasks`,
+  const TREE = 'opt/data/tasks'
+  /** Every name on the volume with what it holds, a link with what it points at. */
+  const held = (root: string) =>
+    readdirSync(join(root, 'opt/data'), { recursive: true, encoding: 'utf8' })
+      .sort()
+      .map((p) => {
+        const at = join(root, 'opt/data', p)
+        const s = lstatSync(at)
+        if (s.isSymbolicLink()) return `${p} -> ${readlinkSync(at)}`
+        return s.isDirectory() ? p : `${p}: ${readFileSync(at, 'utf8')}`
+      })
+  const KINDS = ['', 'demand-', 'drafting-', 'litigation-', 'negotiation-']
+  /** The volume as the image before this one leaves it: every folder by its name, a link by the older one. */
+  const left = () => {
+    const root = volume([
+      ...KINDS.map((k) => `${TREE}/${k}tasks/t1/envelope.json`),
+      `${TREE}/queue/q1.json`,
+      `${TREE}/kind-proofs.yaml`,
+      `${TREE}/kind-proofs.runtime.json`,
+      `${TREE}/kind-proofs/drafting/a1/result.json`,
+      `${TREE}/kind-holds/t1.json`,
     ])
-    expect(links(join(root, 'opt/data'))).toEqual(['tasks/jobs'])
-    expect(log).not.toMatch(/MISMATCH/)
-  })
-
-  it('answers to the run dir name of the release before too, on every boot', () => {
-    const root = volume(HELD)
-    for (let i = 0; i < 2; i += 1) boot(root)
-    expect(readlinkSync(join(root, 'run/smd-jobs'))).toBe('smd-tasks')
-    expect(links(join(root, 'run'))).toEqual(['smd-jobs'])
-  })
-
-  it('records the file count before and after the move, once', () => {
-    const root = volume(HELD)
-    boot(root)
-    const first = state(root)
-    expect(first).toMatchObject({
-      epoch: '2',
-      outcome: 'moved',
-      files_before: '2',
-      files_after: '2',
-    })
-    expect(first.recorded_at).toMatch(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/)
-    // A later boot, with more files on the volume by then, leaves the record alone.
-    writeFileSync(join(root, 'opt/data/tasks/queue/q2.json'), 'x')
-    const raw = readFileSync(join(root, 'opt/data/tasks/volume-epoch.state'), 'utf8')
-    const log = boot(root)
-    expect(readFileSync(join(root, 'opt/data/tasks/volume-epoch.state'), 'utf8')).toBe(raw)
-    expect(log).not.toMatch(/recorded/)
-  })
-
-  it('records a second move afresh (a hand rollback put the tree back, with its old record inside)', () => {
-    const root = volume(HELD)
-    boot(root)
-    // The hand rollback of the handbook, then one more file written under the old image.
-    renameSync(join(root, 'opt/data/tasks'), join(root, 'opt/data/medchron'))
-    writeFileSync(join(root, 'opt/data/medchron/queue/q2.json'), 'x')
-    const log = boot(root)
-    // Three task files and the first record, which rode back with the tree.
-    expect(log).toContain('(4 files before, 4 after)')
-    expect(state(root)).toMatchObject({ outcome: 'moved', files_before: '4', files_after: '4' })
-  })
-
-  it('second boot: nothing moves, the same bind', () => {
-    const root = volume(HELD)
-    boot(root)
-    const log = boot(root)
-    expect(log).not.toMatch(/tasks volume: moved|REFUSED/)
-    expect(log.match(/^mount .*$/gm)).toEqual([
-      `mount --bind ${root}/opt/data/tasks ${root}/run/smd-tasks`,
-    ])
-    expect(readdirSync(join(root, 'opt/data/tasks')).sort()).toEqual([
-      'jobs',
-      'queue',
-      'tasks',
-      'volume-epoch.state',
-    ])
-    expect(links(join(root, 'opt/data'))).toEqual(['tasks/jobs'])
-  })
-
-  it('with both trees refuses the kinds of work and merges nothing', () => {
-    const root = volume([...HELD, 'opt/data/tasks/queue/other.json'])
-    const log = boot(root)
-    expect(log).toMatch(
-      /TASKS VOLUME REFUSED: both \S+ and \S+ exist and \S+ holds 2 file\(s\); the two trees are never merged/
+    for (const k of KINDS) symlinkSync(`${k}tasks`, join(root, TREE, `${k}jobs`))
+    writeFileSync(
+      join(root, TREE, 'volume-epoch.state'),
+      'epoch=2\noutcome=moved\nfiles_before=3\nfiles_after=3\nrecorded_at=2026-11-06T00:00:00Z\n'
     )
-    expect(log).toContain('LANES=\n')
-    expect(log).not.toMatch(/^mount /m)
-    expect(readFileSync(join(root, HELD[1]), 'utf8')).toBe('x')
-    expect(readdirSync(join(root, 'opt/data/tasks/queue'))).toEqual(['other.json'])
-    expect(existsSync(join(root, 'opt/data/tasks/medchron'))).toBe(false)
-    // A refused boot writes no record: there was no move to describe.
-    expect(existsSync(join(root, 'opt/data/tasks/volume-epoch.state'))).toBe(false)
-  })
+    return root
+  }
 
-  it('removes an old tree of empty directories (an older image booted after a rollback) and goes on', () => {
-    const root = volume(HELD)
-    boot(root)
-    const raw = readFileSync(join(root, 'opt/data/tasks/volume-epoch.state'), 'utf8')
-    // What an R1 boot leaves on a moved volume: its install -d lines, no file.
-    mkdirSync(join(root, 'opt/data/medchron/litigation/state'), { recursive: true })
-    mkdirSync(join(root, 'opt/data/medchron/queue'), { recursive: true })
-    const log = boot(root)
-    expect(log).toMatch(
-      /tasks volume: removed \S+\/opt\/data\/medchron, which held directories only/
-    )
-    expect(log).not.toMatch(/REFUSED|: moved/)
-    expect(existsSync(join(root, 'opt/data/medchron'))).toBe(false)
-    expect(log).toContain(`LANES=medchron,records\n`)
-    expect(log.match(/^mount .*$/gm)).toEqual([
-      `mount --bind ${root}/opt/data/tasks ${root}/run/smd-tasks`,
-    ])
-    expect(readFileSync(join(root, 'opt/data/tasks/tasks/j1/job.yaml'), 'utf8')).toBe('x')
-    // The first move's record stands.
-    expect(readFileSync(join(root, 'opt/data/tasks/volume-epoch.state'), 'utf8')).toBe(raw)
-  })
-
-  it.each([
-    ['one regular file', 'file'],
-    ['one symlink', 'link'],
-  ])('refuses an old tree that holds %s beside the new one, and removes nothing', (_name, kind) => {
-    const root = volume(HELD)
-    boot(root)
-    mkdirSync(join(root, 'opt/data/medchron/queue'), { recursive: true })
-    const planted = join(root, 'opt/data/medchron/queue/late.json')
-    if (kind === 'file') writeFileSync(planted, 'x')
-    else expect(spawnSync('ln', ['-s', '/etc/hosts', planted]).status).toBe(0)
-    const log = boot(root)
-    expect(log).toMatch(/TASKS VOLUME REFUSED: both .* holds 1 file\(s\)/)
-    expect(log).toContain('LANES=\n')
-    expect(log).not.toMatch(/^mount /m)
-    expect(lstatSync(planted)).toBeTruthy()
-    expect(readFileSync(join(root, 'opt/data/tasks/tasks/j1/job.yaml'), 'utf8')).toBe('x')
-  })
-
-  it('refuses a link at either name', () => {
-    const root = volume(['opt/data/elsewhere/x'])
-    const r = spawnSync('ln', [
-      '-s',
-      join(root, 'opt/data/elsewhere'),
-      join(root, 'opt/data/medchron'),
-    ])
-    expect(r.status).toBe(0)
-    const log = boot(root)
-    expect(log).toMatch(/TASKS VOLUME REFUSED: a symlink stands at/)
-    expect(log).not.toMatch(/^mount /m)
-    expect(existsSync(join(root, 'opt/data/tasks'))).toBe(false)
-  })
-
-  const LAST_RELEASE = ['opt/data/jobs/volume-epoch.state', 'opt/data/jobs/jobs/j1/job.yaml']
-
-  it('renames the tree the last release left, whole', () => {
-    const root = volume(LAST_RELEASE)
-    const log = boot(root)
-    expect(log).toContain(
-      `tasks volume: moved ${root}/opt/data/jobs to ${root}/opt/data/tasks (2 files before, 2 after)`
-    )
-    expect(existsSync(join(root, 'opt/data/jobs'))).toBe(false)
-    expect(readFileSync(join(root, 'opt/data/tasks/tasks/j1/job.yaml'), 'utf8')).toBe('x')
-    expect(log).toContain('LANES=medchron,records\n')
-    expect(state(root)).toMatchObject({ outcome: 'moved', files_before: '2', files_after: '2' })
-  })
-
-  it('refuses two trees that both hold the move record, and merges nothing', () => {
-    const root = volume([...LAST_RELEASE, 'opt/data/tasks/volume-epoch.state'])
-    const log = boot(root)
-    expect(log).toMatch(/TASKS VOLUME REFUSED: both \S+jobs and \S+tasks exist/)
-    expect(log).toContain('LANES=\n')
-    expect(existsSync(join(root, LAST_RELEASE[1]))).toBe(true)
-  })
-
-  it('keeps a folder the agent made for itself at either name, and boots', () => {
-    const root = volume([...LAST_RELEASE, 'opt/data/tasks/list.md'])
+  it('what the image before left comes up as it stands, at every boot', () => {
+    const root = left()
+    const before = held(root)
     for (let i = 0; i < 2; i += 1) {
       const log = boot(root)
       expect(log).toContain('LANES=medchron,records\n')
-      expect(log).not.toMatch(/REFUSED/)
-      expect(existsSync(join(root, 'opt/data/tasks-of-the-agent/list.md'))).toBe(true)
-      expect(existsSync(join(root, 'opt/data/tasks/tasks/j1/job.yaml'))).toBe(true)
-      // Before the second boot the agent makes one at the old name.
-      mkdirSync(join(root, 'opt/data/jobs'), { recursive: true })
-      writeFileSync(join(root, 'opt/data/jobs/notes.md'), 'x')
+      expect(log).toContain(`DATA=${root}/opt/data/tasks\n`)
+      expect(log).toContain(`RUN=${root}/run/smd-tasks\n`)
+      expect(log.match(/^mount .*$/gm)).toEqual([
+        `mount --bind ${root}/opt/data/tasks ${root}/run/smd-tasks`,
+      ])
+      expect(log).not.toMatch(/^log /m)
+      expect(held(root)).toEqual(before)
     }
-    expect(existsSync(join(root, 'opt/data/jobs/notes.md'))).toBe(true)
   })
 
-  /** What this release renames inside the tree, the name before first. */
-  const LATER: [string, string][] = [
-    ['jobs/t1/envelope.json', 'tasks/t1/envelope.json'],
-    ['demand-jobs/t1/envelope.json', 'demand-tasks/t1/envelope.json'],
-    ['drafting-jobs/t1/envelope.json', 'drafting-tasks/t1/envelope.json'],
-    ['litigation-jobs/t1/envelope.json', 'litigation-tasks/t1/envelope.json'],
-    ['negotiation-jobs/t1/envelope.json', 'negotiation-tasks/t1/envelope.json'],
-    ['lane-proofs/drafting/a1/result.json', 'kind-proofs/drafting/a1/result.json'],
-    ['lane-holds/t1.json', 'kind-holds/t1.json'],
-    ['lane-proofs.runtime.json', 'kind-proofs.runtime.json'],
-    ['lane-proofs.yaml', 'kind-proofs.yaml'],
-  ]
-  const TREE = 'opt/data/tasks'
-  const holds = (root: string, path: string) => readFileSync(join(root, TREE, path), 'utf8')
-  const there = (root: string, path: string) => existsSync(join(root, TREE, path))
-
-  it('renames every folder and file to the names it reads, whole, once', () => {
-    const root = volume([`${TREE}/volume-epoch.state`, ...LATER.map(([was]) => `${TREE}/${was}`)])
-    // An install -d of this release's, left empty beside one of them.
-    mkdirSync(join(root, TREE, 'kind-holds'), { recursive: true })
-    expect(boot(root)).toContain('LANES=medchron,records\n')
-    const moved = () => {
-      for (const [was, now] of LATER) {
-        // A task's saved files name its folder in full: under the name before it is still there.
-        expect(there(root, was), was).toBe(/^(\w+-)?jobs\//.test(was))
-        expect(holds(root, now), now).toBe('x')
-      }
-    }
-    moved()
-    expect(boot(root)).not.toMatch(/ now/)
-    moved()
-  })
-
-  it('takes away the links the release before left under the new names, half made or whole', () => {
-    const root = volume([`${TREE}/drafting-jobs/t1/envelope.json`])
-    symlinkSync('drafting-jobs', join(root, TREE, 'drafting-tasks'))
-    symlinkSync('drafting-jobs', join(root, TREE, 'drafting-tasks.link'))
-    expect(boot(root)).toContain('LANES=medchron,records\n')
-    expect(lstatSync(join(root, TREE, 'drafting-tasks')).isDirectory()).toBe(true)
-    expect(holds(root, 'drafting-tasks/t1/envelope.json')).toBe('x')
-    expect(links(join(root, TREE))).toEqual(['drafting-jobs'])
-    expect(readlinkSync(join(root, TREE, 'drafting-jobs'))).toBe('drafting-tasks')
-  })
-
-  it('makes the link a boot cut off after the rename did not', () => {
-    const root = volume([`${TREE}/drafting-tasks/t1/envelope.json`])
+  it('a finished task finds its files by the older run folder its saved paths name', () => {
+    const root = left()
     boot(root)
-    expect(holds(root, 'drafting-jobs/t1/envelope.json')).toBe('x')
-  })
-
-  it('takes the older proofs file away when the one it reads is there, whatever each says', () => {
-    const root = volume([`${TREE}/volume-epoch.state`])
-    writeFileSync(join(root, TREE, 'lane-proofs.yaml'), 'handover_reasons: [a, b]\n')
-    writeFileSync(join(root, TREE, 'kind-proofs.yaml'), 'handed_reasons: [a]\n')
-    for (let n = 0; n < 3; n++) {
-      const log = boot(root)
-      expect(log).not.toMatch(/REFUSED/)
-      expect(log).toContain('LANES=medchron,records\n')
-      expect(there(root, 'lane-proofs.yaml')).toBe(false)
-      expect(holds(root, 'kind-proofs.yaml')).toBe('handed_reasons: [a]\n')
+    expect(readlinkSync(join(root, 'run/smd-jobs'))).toBe('smd-tasks')
+    for (const k of KINDS) {
+      // The bind is a stub here, so the run folder's own half is the link above.
+      expect(readFileSync(join(root, TREE, `${k}jobs/t1/envelope.json`), 'utf8')).toBe('x')
     }
   })
 
-  it('leaves the words the agent uses itself alone where no kind of work is authored', () => {
-    const root = volume([`${TREE}/jobs/list.md`, `${TREE}/demand-jobs/list.md`])
-    boot(root, '')
-    expect(there(root, 'jobs/list.md')).toBe(true)
-    expect(there(root, 'tasks')).toBe(false)
+  it('no older folder has to be there', () => {
+    const root = volume([`${TREE}/tasks/t1/envelope.json`, `${TREE}/volume-epoch.state`])
+    const before = held(root)
+    expect(boot(root)).toContain('LANES=medchron,records\n')
+    expect(held(root)).toEqual(before)
   })
 
-  it('moves neither of two folders that both hold something, and boots no kind of work', () => {
-    const root = volume([`${TREE}/kind-holds/t1.json`, `${TREE}/lane-holds/t2.json`])
+  it('leaves what the agent made for itself under an older name alone', () => {
+    const root = volume([
+      `${TREE}/volume-epoch.state`,
+      'opt/data/jobs/notes.md',
+      'opt/data/medchron/notes.md',
+    ])
+    const before = held(root)
+    expect(boot(root)).toContain('LANES=medchron,records\n')
+    expect(held(root)).toEqual(before)
+  })
+
+  it.each(['link', 'file'])('with a %s at the tree boots no kind of work', (what) => {
+    const root = volume(['opt/data/elsewhere/x'])
+    if (what === 'link') symlinkSync(join(root, 'opt/data/elsewhere'), join(root, TREE))
+    else writeFileSync(join(root, TREE), 'x')
+    const before = held(root)
     const log = boot(root)
-    expect(log).toMatch(/TASKS VOLUME REFUSED: both \S+lane-holds and \S+kind-holds hold something/)
+    expect(log).toMatch(/TASKS VOLUME REFUSED: \S+\/opt\/data\/tasks is not a directory/)
     expect(log).toContain('LANES=\n')
-    expect(there(root, 'kind-holds/t1.json')).toBe(true)
-    expect(there(root, 'lane-holds/t2.json')).toBe(true)
+    expect(log).not.toMatch(/^mount /m)
+    expect(held(root)).toEqual(before)
   })
 
-  it('on a seat with neither tree binds the new name and records that nothing moved', () => {
+  it('on a new seat makes the tree, and the record an image put back knows it by', () => {
     const root = volume([])
     const log = boot(root)
-    expect(log).not.toMatch(/moved|REFUSED/)
+    expect(log).not.toMatch(/REFUSED/)
     expect(log).toContain(`DATA=${root}/opt/data/tasks\n`)
-    expect(existsSync(join(root, 'opt/data/tasks'))).toBe(true)
-    expect(state(root)).toMatchObject({ outcome: 'none', files_before: '0', files_after: '0' })
+    const record = readFileSync(join(root, TREE, 'volume-epoch.state'), 'utf8')
+    expect(record).toMatch(
+      /^epoch=2\noutcome=none\nfiles_before=0\nfiles_after=0\nrecorded_at=\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ\n$/
+    )
+    boot(root)
+    expect(readFileSync(join(root, TREE, 'volume-epoch.state'), 'utf8')).toBe(record)
   })
 
   it('on a seat with no kind of work and no tree makes neither a tree nor a record', () => {

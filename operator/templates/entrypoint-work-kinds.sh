@@ -16,14 +16,6 @@
 # shellcheck source=/dev/null
 . "$(dirname "${BASH_SOURCE[0]}")/_seat-layout.generated.sh"
 
-# The task tables take the names this release's code uses, once, before the
-# broker starts (workspace_broker/task_tables.py): a release that renamed them
-# is undone by booting the one before it. A failure stops the boot.
-setpriv --reuid=workspace-broker --regid=workspace-broker --init-groups --no-new-privs \
-  /usr/bin/env -i PATH="/usr/bin:/bin" PYTHONPATH="${SMD_LAYOUT_BROKER_ROOT}" \
-  "${SMD_LAYOUT_BROKER_PYTHON}" -m workspace_broker.task_tables "${AUDIT_BIND_DB}" \
-  || { log "FATAL: the task tables could not be settled"; exit 1; }
-
 # ADR 0100: what this seat authors decides what boots. A kind of work is authored when a
 # persona enables its skill (shared/capabilities.py: the one predicate the gateway,
 # the self-test and the release controller ask too). A seat that authors no kind of work
@@ -77,148 +69,48 @@ _r2() { AWS_ACCESS_KEY_ID="${R2_ACCESS_KEY_ID:?}" AWS_SECRET_ACCESS_KEY="${R2_SE
 # group-shared (setgid dir, 0660 file) so the tasks uid can mint and rotate
 # it alongside the connector; the connector preserves that mode on rotation.
 #
-# >>> jobs-volume (tests/operator-entrypoint.test.ts runs this block as written)
-# The volume tree's NAME (ADR 0103). A tree under any other name it has had is
-# RENAMED to this one (same filesystem: one rename, no copy), then bound at the
-# run dir. A later boot finds only this name, and the release before this one
-# renames it back the same way.
-# Never merged: when both names exist and the old one holds anything but
-# directories, the kinds of work do not boot at all (one loud line, and the self-test's
-# tasks-volume checks fail; a root hand decides which tree is the seat's). An old
-# tree holding directories only is what an older image's boot leaves after a
-# rollback (its install -d lines): it is removed with rmdir alone, which cannot
-# delete a file, and the boot goes on. Never a symlink under /opt/data, which
-# the agent uid owns: it could re-point one at anything. The chown sweep in
-# entrypoint.sh runs BEFORE this file and prunes EVERY name, so no tree is
-# ever handed to the agent, whichever name it has.
-# THE RECORD: the boot that moves the tree writes the regular-file count before
-# and after to <tree>/volume-epoch.state (root-owned, on the volume), and seat-checks.sh
-# fails the self-test when the two differ. A seat that had no old tree to move
-# records outcome=none with the count it booted with.
+# >>> tasks-volume (tests/operator-entrypoint.test.ts runs this block as written)
+# The volume tree (ADR 0103), bound at the run dir. It is never a symlink: the agent
+# uid owns /opt/data and could point one at anything. The chown sweep in entrypoint.sh
+# runs BEFORE this file and prunes the tree, so it is never handed to the agent.
+# This image moves nothing from an older name: a seat still on one takes the release
+# that does first, and the release tool refuses to skip it (bin/lib/fleet/stored_names.py).
+# THE RECORD: <tree>/volume-epoch.state, root-owned, on the volume, written by the boot
+# that makes the tree. An image put back over this one knows root's tree by it.
 # SMD_TASKS_VOLUME_ROOT is a test seam only (like entrypoint-bundles.sh's
 # SMD_BUNDLE_TARGET_ROOT): empty on a seat.
-_SMD_JV="${SMD_TASKS_VOLUME_ROOT:-}"
-TASKS_RUN_DIR="${_SMD_JV}${SMD_LAYOUT_TASKS_RUN}"
-_jv_refused="" _jv_outcome="" _jv_before="" _jv_after=""
-_jv_new="${_SMD_JV}${SMD_LAYOUT_TASKS_DATA}"
-_jv_files() { find "$1" -type f 2>/dev/null | wc -l | tr -d ' '; }
-_jv_held() { find "$1" ! -type d 2>/dev/null | wc -l | tr -d ' '; }
-for _jv_old in "${_SMD_JV}/opt/data/medchron" "${_SMD_JV}/opt/data/jobs"; do
-  if [ -n "${_jv_refused}" ]; then break; fi
-  # /opt/data is the agent's home and "jobs" a word it may use itself: beside the
-  # seat's own tree, that name is an older one of it only with root's move record.
-  if [ "${_jv_old##*/}" = jobs ] && [ -O "${_jv_new}/volume-epoch.state" ] && [ ! -O "${_jv_old}/volume-epoch.state" ]; then
-    continue
-  fi
-  # And "tasks" is another such word: a folder of the agent's own at the new name
-  # steps aside, whole, for the tree root's record is in.
-  if [ "${_jv_old##*/}" = jobs ] && [ -O "${_jv_old}/volume-epoch.state" ] && [ ! -L "${_jv_new}" ] && [ -d "${_jv_new}" ] \
-     && [ ! -O "${_jv_new}/volume-epoch.state" ] && [ ! -e "${_jv_new}-of-the-agent" ] && mv "${_jv_new}" "${_jv_new}-of-the-agent"; then
-    log "tasks volume: the agent's own folder ${_jv_new} is now ${_jv_new}-of-the-agent"
-  fi
-  if [ -L "${_jv_old}" ] || [ -L "${_jv_new}" ]; then
-    _jv_refused="a symlink stands at ${_jv_old} or ${_jv_new}"
-  elif [ -e "${_jv_old}" ] && [ ! -d "${_jv_old}" ]; then
-    _jv_refused="${_jv_old} is not a directory"
-  elif [ -e "${_jv_new}" ] && [ ! -d "${_jv_new}" ]; then
-    _jv_refused="${_jv_new} is not a directory"
-  elif [ -d "${_jv_old}" ] && [ -e "${_jv_new}" ]; then
-    _jv_n="$(_jv_held "${_jv_old}")"
-    if [ "${_jv_n}" != 0 ]; then
-      _jv_refused="both ${_jv_old} and ${_jv_new} exist and ${_jv_old} holds ${_jv_n} file(s); the two trees are never merged"
-    else
-      find "${_jv_old}" -depth -type d -exec rmdir {} \; 2>/dev/null || true
-      if [ -e "${_jv_old}" ]; then
-        _jv_refused="both ${_jv_old} and ${_jv_new} exist and the empty ${_jv_old} could not be removed"
-      else
-        _jv_outcome="old-empty-removed"
-        log "tasks volume: removed ${_jv_old}, which held directories only and no file; ${_jv_new} is the seat's tree"
-      fi
-    fi
-  elif [ -d "${_jv_old}" ]; then
-    _jv_before="$(_jv_files "${_jv_old}")"
-    if mv "${_jv_old}" "${_jv_new}"; then
-      _jv_after="$(_jv_files "${_jv_new}")"
-      _jv_outcome="moved"
-      log "tasks volume: moved ${_jv_old} to ${_jv_new} (${_jv_before} files before, ${_jv_after} after)"
-      if [ "${_jv_before}" != "${_jv_after}" ]; then
-        log "TASKS VOLUME COUNT MISMATCH: ${_jv_before} files before the move, ${_jv_after} after; the self-test fails on it"
-      fi
-    else
-      _jv_refused="mv ${_jv_old} ${_jv_new} failed"
-    fi
-  fi
-done
-export TASKS_DATA_DIR="${_jv_new}"
-# The folders and the files inside the tree take the names this release reads: one
-# rename each, whole, and again on a later boot when one was cut off. An empty
-# folder under either name gives way; when both hold something no kind of work boots, as
-# above. A task's saved files name its own folder in full, so the old name stays as
-# a link to the new one. The release before this one renames them back the same way
-# and leaves its link under the new name: that link is no folder, so it is set aside
-# as X.link, where that release looks for it if this boot is cut off and it is the
-# next to start, and goes for good once no folder is left under the old name.
-# Only where a kind of work is authored: elsewhere these are words the agent may use itself.
-for _jv_old in "${_jv_new}"/{jobs,demand-jobs,drafting-jobs,litigation-jobs,negotiation-jobs,lane-proofs,lane-holds,lane-proofs.yaml,lane-proofs.runtime.json}; do
-  if [ -z "${SMD_AUTHORED_KINDS//,/}" ] || [ -n "${_jv_refused}" ]; then break; fi
-  _jv_n="${_jv_old##*/}"
-  _jv_n="${_jv_n/%jobs/tasks}"
-  _jv_n="${_jv_new}/${_jv_n/#lane-/kind-}"
-  if [ -L "${_jv_n}" ]; then rm -f "${_jv_n}.link"; mv "${_jv_n}" "${_jv_n}.link"; fi
-  if [ -L "${_jv_old}" ] || [ ! -e "${_jv_old}" ]; then
-    :
-  elif [ "${_jv_old##*/}" = lane-proofs.yaml ] && [ -e "${_jv_n}" ]; then
-    # The authored file is the vault's, fetched again below: the one under this release's name stands.
-    rm -f "${_jv_old}"
-  elif [ -e "${_jv_n}" ] && ! rmdir "${_jv_n}" 2>/dev/null; then
-    rmdir "${_jv_old}" 2>/dev/null || _jv_refused="both ${_jv_old} and ${_jv_n} hold something"
-  elif mv "${_jv_old}" "${_jv_n}"; then
-    log "tasks volume: ${_jv_old##*/} is ${_jv_n##*/} now"
-  else
-    _jv_refused="mv ${_jv_old} ${_jv_n} failed"
-  fi
-  if [ "${_jv_old%jobs}" != "${_jv_old}" ] && [ -d "${_jv_n}" ] && [ ! -e "${_jv_old}" ]; then ln -s "${_jv_n##*/}" "${_jv_old}"; fi
-  if [ -L "${_jv_n}.link" ] && { [ ! -e "${_jv_old}" ] || [ -L "${_jv_old}" ]; }; then rm -f "${_jv_n}.link"; fi
-done
-if [ -n "${_jv_refused}" ]; then
-  log "TASKS VOLUME REFUSED: ${_jv_refused}. NO kind of work boots on this seat (authored: ${SMD_AUTHORED_KINDS:-none}); a root hand must leave exactly one of the two trees"
+TASKS_RUN_DIR="${SMD_TASKS_VOLUME_ROOT:-}${SMD_LAYOUT_TASKS_RUN}"
+export TASKS_DATA_DIR="${SMD_TASKS_VOLUME_ROOT:-}${SMD_LAYOUT_TASKS_DATA}"
+if [ -L "${TASKS_DATA_DIR}" ] || { [ -e "${TASKS_DATA_DIR}" ] && [ ! -d "${TASKS_DATA_DIR}" ]; }; then
+  log "TASKS VOLUME REFUSED: ${TASKS_DATA_DIR} is not a directory. NO kind of work boots on this seat (authored: ${SMD_AUTHORED_KINDS:-none}); a root hand must put the seat's tree back there"
   SMD_AUTHORED_KINDS=""
   export SMD_AUTHORED_KINDS
 fi
-# ADR 0100: the kind tree exists only on a seat that authors a kind of work.
+# ADR 0100: the tree exists only on a seat that authors a kind of work.
 if [ -n "${SMD_AUTHORED_KINDS//,/}" ]; then
 install -d -o root -g root -m 0755 "${TASKS_DATA_DIR}"
 mkdir -p "${TASKS_RUN_DIR}"
 mountpoint -q "${TASKS_RUN_DIR}" \
   || mount --bind "${TASKS_DATA_DIR}" "${TASKS_RUN_DIR}" \
   || { log "FATAL: could not bind-mount ${TASKS_DATA_DIR} -> ${TASKS_RUN_DIR}"; exit 1; }
-# The run dir's name before this release: paths the seat saved under it, and the
-# firm's workspace and our tools, which are released on their own. /opt/jobs is
-# its twin in the image.
+# The run dir's name until 2026-12-30. A finished task's saved files name their own
+# folder in full under it and are never rewritten; the links to the folders' own older
+# names inside the tree are on the volume already.
 ln -sfn "${TASKS_RUN_DIR##*/}" "${TASKS_RUN_DIR%/*}/smd-jobs"
-fi
-# The move's record: written by the boot that moved the tree (again, if a
-# rollback put it back and a later boot moved it once more), or once on a seat
-# that had nothing to move. Every other boot finds it and leaves it alone.
-_jv_state="${TASKS_DATA_DIR}/volume-epoch.state"
-# A record that outlived a second move would vouch for a move it never saw.
-if [ "${_jv_outcome}" = moved ]; then rm -f "${_jv_state}"; fi
-if [ -z "${_jv_refused}" ] && [ -d "${TASKS_DATA_DIR}" ] && [ ! -e "${_jv_state}" ]; then
-  if [ -z "${_jv_before}" ]; then
-    _jv_before="$(_jv_files "${TASKS_DATA_DIR}")"
-    _jv_after="${_jv_before}"
-  fi
-  if printf 'epoch=2\noutcome=%s\nfiles_before=%s\nfiles_after=%s\nrecorded_at=%s\n' \
-       "${_jv_outcome:-none}" "${_jv_before}" "${_jv_after}" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "${_jv_state}.tmp" \
-     && mv "${_jv_state}.tmp" "${_jv_state}"; then
-    log "tasks volume: recorded ${_jv_state} (outcome ${_jv_outcome:-none}, ${_jv_before} files before, ${_jv_after} after)"
+_tv_state="${TASKS_DATA_DIR}/volume-epoch.state"
+if [ ! -e "${_tv_state}" ]; then
+  _tv_files="$( { find "${TASKS_DATA_DIR}" -type f 2>/dev/null || true; } | wc -l | tr -d ' ')"
+  if printf 'epoch=2\noutcome=none\nfiles_before=%s\nfiles_after=%s\nrecorded_at=%s\n' \
+       "${_tv_files}" "${_tv_files}" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "${_tv_state}.tmp" \
+     && mv "${_tv_state}.tmp" "${_tv_state}"; then
+    log "tasks volume: recorded ${_tv_state} (${_tv_files} files)"
   else
-    log "WARN: could not write ${_jv_state}; the self-test's tasks-volume-move-counts-equal check fails on a seat that authors a kind of work"
+    log "WARN: could not write ${_tv_state}; an image put back over this one would not know the tree as root's"
   fi
 fi
-unset -f _jv_files _jv_held
-unset _rd _smd_tasks_run_dirs _SMD_JV _jv_old _jv_new _jv_refused _jv_outcome _jv_before _jv_after _jv_n _jv_said _jv_state
-# <<< jobs-volume
+unset _tv_state _tv_files
+fi
+# <<< tasks-volume
 # The store of paid page text (wave 5, tasks/textcache.py and tasks/matter/store.py):
 # every page a kind of work paid a model to read, kept by file sha, page and method so no
 # kind of work pays for it again. On EVERY task seat, not only a litigation one: the

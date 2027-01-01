@@ -27,8 +27,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { afterAll, afterEach, describe, expect, it } from 'vitest'
-import { imageBin } from './_support/workspace-bin'
+import { afterEach, describe, expect, it } from 'vitest'
 
 const REPO_ROOT = fileURLToPath(new URL('..', import.meta.url))
 const rulesDigest = () =>
@@ -36,9 +35,7 @@ const rulesDigest = () =>
     .update(readFileSync(join(REPO_ROOT, 'operator/runners/tasks/tasks/firmbase/hunt_rules.py')))
     .digest('hex')
     .slice(0, 16)
-const image = mkdtempSync(join(tmpdir(), 'ops-image-'))
-const SCRIPT = join(imageBin(image), 'ops-idle-stop')
-afterAll(() => rmSync(image, { recursive: true, force: true }))
+const SCRIPT = join(REPO_ROOT, 'operator', 'ops-machine', 'bin', 'ops-idle-stop')
 const KEEPER = join(REPO_ROOT, 'operator', 'ops-machine', 'bin', 'ops-library-keeper')
 
 const dirs: string[] = []
@@ -270,9 +267,8 @@ describe('ops-idle-stop', () => {
     expect(r.stopRequested).toBe(false)
   })
 
-  // Every script the workspace schedules, by each name it has, told by the crontab and never by a list in the script.
+  // Every script the workspace schedules, told by the crontab and never by a list in the script.
   it.each([
-    ['ops-monitor', 'ops-monitor'],
     ['ops-supervisor', 'ops-supervisor'],
     ['ops-task-nudge', 'ops-task-nudge'],
     ['ops-library-kee', 'ops-library-keeper'],
@@ -285,7 +281,7 @@ describe('ops-idle-stop', () => {
 
   // MUTATION: tell a tick by the 15 characters of ps alone. On smd-ops's schedule ops-coordinator-tick is one, and a
   // client's request a second old, ops-coordinator-run, shows the same 15.
-  it.each(['ops-coordinator-run', 'ops-coordinator-take', 'ops-workrunner-run'])(
+  it.each(['ops-coordinator-run', 'ops-coordinator-take'])(
     'a running request is never taken for the tick whose first 15 characters it shares: %s',
     (name) => {
       const at = (script: string) => [

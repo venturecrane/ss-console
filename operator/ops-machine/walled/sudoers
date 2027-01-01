@@ -1,6 +1,5 @@
 # /etc/sudoers.d/smd-walled (Dockerfile; checked with visudo -cf at build).
-# The walled user's sudo rules (docs/runbooks/operator/finisher.md; the user was
-# named finisher until 2026-12-30):
+# The walled user's sudo rules (docs/runbooks/operator/finisher.md):
 #  * ops proves, as that user, the walls the walled agent relies on
 #    (bin/walls, run by bin/ops-selftest), keeping nothing from its
 #    environment;
@@ -10,11 +9,10 @@
 #    key, or on SMD's own Machine on one of its accounts, reading that credential
 #    itself; it keeps nothing from ops's environment (no API key reaches it) and
 #    checks every argument itself.
-# sudo matches a command by the path as it is typed, so each old name, a link to
-# the same root-owned file, has its own entry until every caller types the new one.
-Cmnd_Alias WALLS = /opt/ops/bin/walls, /opt/ops/bin/finisher-walls
+# sudo matches a command by the path as it is typed.
+Cmnd_Alias WALLS = /opt/ops/bin/walls
 Defaults!WALLS env_reset
 ops ALL=(walled) NOPASSWD: WALLS
-Cmnd_Alias WALLED_AGENT = /opt/ops/bin/walled-agent *, /opt/ops/bin/workrunner-agent *
+Cmnd_Alias WALLED_AGENT = /opt/ops/bin/walled-agent *
 Defaults!WALLED_AGENT env_reset
 ops ALL=(root) NOPASSWD: WALLED_AGENT

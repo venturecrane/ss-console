@@ -6,7 +6,7 @@ box at risk of the same kill. Here a thread in the driver reads the task's resid
 ``INTERVAL_S``: the driver and every process in its process group (bin/ops-coordinator-run starts the driver
 as a group of its own, so its step children and the tools they run are counted). Past the ceiling it prints
 the driver's ending, ``WORKRUNNER_END <task> memory_ceiling``, which bin/ops-coordinator-run reads as held
-``workrunner_memory_ceiling`` (mailed to SMD once), and then kills the group: nothing more is filed or sent.
+``memory_ceiling`` (mailed to SMD once), and then kills the group: nothing more is filed or sent.
 A task's state is written whole or not at all (document_deliverables/runs/core/kept.py), so the kill leaves it resumable.
 
 Resident memory, not address space: a limit on address space (RLIMIT_AS) is inherited by the walled agent

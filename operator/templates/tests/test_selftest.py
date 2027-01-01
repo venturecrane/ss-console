@@ -19,9 +19,7 @@ Falsifiers carried, one per behaviour the plan requires:
   cleanly empty vault is not authored   demand-firm-inputs-absent (state absent)
   unreachable vault still fails         demand-firm-inputs-present (state unreachable)
   busy kind of work warns hourly, fails at boot tasks-daemon-idle
-  a file at the old tasks tree name      tasks-volume-old-tree-holds-no-files
   a run dir bound to another directory  tasks-volume-run-dirs-bound
-  move counts that differ, or no record tasks-volume-move-counts-equal
   the tree a symlink                    tasks-volume-tree-present
   vendor probe failure warns hourly     agentmail-webhook-secret-matches-vendor
   schema, atomic 0644 write             results.json
@@ -459,73 +457,43 @@ def test_a_pidfile_older_than_this_boot_is_stale(seat: dict[str, Path]) -> None:
 
 
 TASKS_VOLUME_CHECKS = (
-    "tasks-volume-old-tree-holds-no-files",
     "tasks-volume-tree-present",
     "tasks-volume-run-dirs-bound",
-    "tasks-volume-move-counts-equal",
 )
 
 
-def _volume_state(tree: Path, before: int, after: int) -> None:
-    """What entrypoint-work-kinds.sh records once, at the boot that moved the tree."""
-    _write(
-        tree / "volume-epoch.state",
-        f"epoch=2\noutcome=moved\nfiles_before={before}\nfiles_after={after}\nrecorded_at=2026-11-06T00:00:00Z\n",
-    )
-
-
-def _moved_seat(seat: dict[str, Path]) -> Path:
-    """A seat after the ADR 0103 R2 boot: the tree at /opt/data/tasks, the run dir bound to it."""
+def _bound_seat(seat: dict[str, Path]) -> Path:
+    """The tree at /opt/data/tasks, the run dir bound to it."""
     root = seat["root"]
     _write(seat["shims"] / "mountpoint", MOUNTPOINT_SHIM, 0o755)
     _write(root / "var/lib/smd-config/customer.yaml", _customer_yaml(["demand-letter-drafter"]))
     tree = root / "opt/data/tasks"
-    _volume_state(tree, 3, 3)
+    tree.mkdir(parents=True)
     (root / "run").mkdir(parents=True, exist_ok=True)
     (root / "run/smd-tasks").symlink_to(tree)
     return tree
 
 
-# ADR 0103 R2 (2026-11-06): the four checks that hold the volume move, each made to fail.
-def test_a_moved_tasks_tree_passes_the_volume_checks_and_each_one_can_fail(seat: dict[str, Path]) -> None:
-    root, tree = seat["root"], _moved_seat(seat)
-    # An old tree of directories only is not a second tree (the boot removes it).
-    (root / "opt/data/medchron/queue").mkdir(parents=True)
+# ADR 0103 R2 (2026-11-06): the checks that hold the task tree, each made to fail.
+def test_a_bound_tasks_tree_passes_the_volume_checks_and_each_one_can_fail(seat: dict[str, Path]) -> None:
+    root, tree = seat["root"], _bound_seat(seat)
     clean = _once(seat, "boot")
     assert {c: _check(clean, c)["ok"] for c in TASKS_VOLUME_CHECKS} == dict.fromkeys(TASKS_VOLUME_CHECKS, True)
 
-    _write(root / "opt/data/medchron/queue/late.json", "{}")
-    _volume_state(tree, 3, 2)
     (root / "run/smd-tasks").unlink()
     (root / "opt/data/elsewhere").mkdir()
     (root / "run/smd-tasks").symlink_to(root / "opt/data/elsewhere")
     planted = _once(seat, "hourly")
-    assert _check(planted, "tasks-volume-old-tree-holds-no-files")["ok"] is False
     assert _check(planted, "tasks-volume-run-dirs-bound")["ok"] is False
-    counts = _check(planted, "tasks-volume-move-counts-equal")
-    assert counts["ok"] is False and counts["warn"] is False
-    assert "files_before=3 files_after=2" in counts["detail"]
     assert _check(planted, "tasks-volume-tree-present")["ok"] is True
 
-
-def test_a_work_kind_seat_with_no_move_record_or_a_linked_tree_fails_the_volume_checks(seat: dict[str, Path]) -> None:
-    root, tree = seat["root"], _moved_seat(seat)
-    (tree / "volume-epoch.state").unlink()
     tree.rename(root / "opt/data/real")
     tree.symlink_to(root / "opt/data/real")
-    doc = _once(seat, "boot")
-    assert _check(doc, "tasks-volume-move-counts-equal")["ok"] is False
-    assert _check(doc, "tasks-volume-tree-present")["ok"] is False
+    assert _check(_once(seat, "boot"), "tasks-volume-tree-present")["ok"] is False
 
 
-def test_a_seat_with_no_work_kind_runs_only_the_volume_checks_that_need_no_tree(seat: dict[str, Path]) -> None:
-    doc = _once(seat, "hourly")
-    ran = _ran(doc) & set(TASKS_VOLUME_CHECKS)
-    assert ran == {"tasks-volume-old-tree-holds-no-files", "tasks-volume-move-counts-equal"}
-    assert all(_check(doc, c)["ok"] for c in ran)
-    # A tree an earlier boot moved keeps its record, and the record is still judged.
-    _volume_state(seat["root"] / "opt/data/tasks", 5, 4)
-    assert _check(_once(seat, "hourly"), "tasks-volume-move-counts-equal")["ok"] is False
+def test_a_seat_with_no_work_kind_runs_no_volume_check(seat: dict[str, Path]) -> None:
+    assert not _ran(_once(seat, "hourly")) & set(TASKS_VOLUME_CHECKS)
 
 
 def test_vendor_probe_failure_fails_at_boot_and_warns_hourly(seat: dict[str, Path]) -> None:

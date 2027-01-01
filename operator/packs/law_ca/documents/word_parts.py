@@ -2,7 +2,7 @@
 
 A model-written Word file is untrusted. ``part`` refuses a part far larger than any real document's, and any
 part declaring a DOCTYPE or an entity, before expat reads it (expat resolves no external entity); ``parse``
-parses only what ``part`` gave. The jobs venv carries no defusedxml, so this is the overlay's own rule
+parses only what ``part`` gave. The tasks venv carries no defusedxml, so this is the overlay's own rule
 (hermes-smd-overlay/establish_intake/safe_package.py), kept in one place.
 """
 
@@ -11,7 +11,7 @@ from __future__ import annotations
 import re
 import zipfile
 
-# stdlib ElementTree because the jobs venv carries no defusedxml: part() refuses any DOCTYPE or ENTITY and caps
+# stdlib ElementTree because the tasks venv carries no defusedxml: part() refuses any DOCTYPE or ENTITY and caps
 # each part's size before parsing, and expat resolves no external entity (as hermes-smd-overlay safe_package.py).
 from xml.etree import ElementTree  # nosemgrep: python.lang.security.use-defused-xml.use-defused-xml
 

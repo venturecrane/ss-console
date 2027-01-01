@@ -54,7 +54,7 @@ def group_for(kind: str | None, groups: dict[str | None, list[bytes]]) -> tuple[
     take (operator_connector_sdk.library.pick): its own kind of set's, else those that name none, else one
     other kind's; None when the firm has none. The files are one attorney's tier already (the
     workspace lays out no other)."""
-    import operator_connector_sdk.library.pick as pick  # pyright: ignore[reportMissingImports] - the jobs venv's
+    import operator_connector_sdk.library.pick as pick  # pyright: ignore[reportMissingImports] - the tasks venv's
 
     tier, found = pick.chosen(list(groups), kind, None, lambda k: (k, None))
     return (str(tier), found[0]) if found else None

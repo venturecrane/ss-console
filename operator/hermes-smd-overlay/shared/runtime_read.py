@@ -64,7 +64,6 @@ SUPPORTED_KINDS: frozenset[str] = frozenset(
         "entitlements",
         "usage_export",
         "medchron_tasks",
-        "medchron_jobs",
         "smd_owed",
     }
 )
@@ -77,7 +76,6 @@ _REAL_KINDS: frozenset[str] = frozenset(
         "entitlements",
         "usage_export",
         "medchron_tasks",
-        "medchron_jobs",
         "smd_owed",
     }
 )
@@ -388,8 +386,6 @@ def _read_smd_owed() -> dict[str, Any]:
 
 _SOCKET_READS = {
     "medchron_tasks": _read_medchron_tasks,
-    # The page's name before 2026-12-30: the console and the workspace's pickup still ask by it.
-    "medchron_jobs": _read_medchron_tasks,
     "smd_owed": _read_smd_owed,
 }
 

@@ -160,7 +160,7 @@ def test_a_linked_secrets_file_is_never_read_so_no_key_is_taken_from_it(
     assert _main(wall, monkeypatch, capsys, "--accounts") == (0, "B A\n")  # SMD's own Machine's answer
 
 
-def _said(source: str, result: str = "WR_OK_1\nWR_OK_2") -> str:
+def _said(source: str, result: str = "WALLED_OK") -> str:
     init = {"type": "system", "subtype": "init", "apiKeySource": source}
     return f"{json.dumps(init)}\n{json.dumps({'type': 'result', 'is_error': False, 'result': result})}\n"
 
@@ -178,7 +178,7 @@ def test_the_key_canary_passes_only_when_the_agent_says_it_ran_on_the_key(
         (_said("none"), "not the client's key"),  # it ran on a login or a token
         (_said("/login managed key"), "not the client's key"),
         (_said("ANTHROPIC_API_KEY", "ImportError: docx"), "did not run the no-network python"),
-        (_said("ANTHROPIC_API_KEY", "WR_OK_1 WR_OK_2 " + KEY), "held a credential"),
+        (_said("ANTHROPIC_API_KEY", "WALLED_OK " + KEY), "held a credential"),
     ):
         act["said"] = said
         ok, why = agent.key_canary(KEY)
@@ -213,10 +213,10 @@ def test_a_pass_on_the_subscription_never_counts_for_the_client_key(
     secrets_file.write_text(held)  # the same image, now a client workspace
     assert _main(wall, monkeypatch, capsys, "--canary-passed")[0] == 1
     rc, out = _main(wall, monkeypatch, capsys, "--canary")
-    assert rc == 1 and "FAIL workrunner-agent: the agent runs on the client's key" in out  # said "none"
+    assert rc == 1 and "FAIL walled-agent: the agent runs on the client's key" in out  # said "none"
     act["said"] = _said("ANTHROPIC_API_KEY")
     rc, out = _main(wall, monkeypatch, capsys, "--canary")
-    assert rc == 0 and "PASS workrunner-agent: the agent runs on the client's key, no subscription token" in out
+    assert rc == 0 and "PASS walled-agent: the agent runs on the client's key, no subscription token" in out
     assert _main(wall, monkeypatch, capsys, "--canary-passed")[0] == 0
 
 

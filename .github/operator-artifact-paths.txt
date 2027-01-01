@@ -31,7 +31,6 @@ operator/skills/**
 # connectors, and the overlay prices from anthropic_pricing.json. A change there
 # builds an image AND a bundle.
 operator/runners/tasks/**
-operator/runners/jobs/**
 # The runner was operator/runners/medchron until ADR 0103 (2026-11-04). Kept so
 # the base-commit walk still matches the history it reads with this list.
 operator/runners/medchron/**
@@ -47,11 +46,8 @@ operator/requirements/connector-smokeball.txt
 # that, because an artifact path is allowed as a COPY source.
 operator/document_deliverables/**
 # Its three old folders, each a stand-in for its name until slice F, and what the base-commit walk still reads.
-operator/workrunner/**
-operator/workrunner_adapters/**
-operator/eight/**
 operator/packs/**
-operator/ops-machine/finisher/**
+operator/ops-machine/walled/**
 operator/ops-machine/tests/**
 # The client workspaces' own scripts (operator/ops-machine/bin): installed on a workspace by
 # bin/ops-workspace update, never in a seat image. Listed for their tests (operator-substrate-paths.txt);

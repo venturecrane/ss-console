@@ -6,7 +6,7 @@
 WHY. A root command the firm's ops workspace sends runs from an empty environment
 (``seat_bound.seat_command``), so it holds no R2 keys and cannot run the hand
 tool ``establish_intake/library_stock.py``. This speaks to the broker's socket
-instead (``daemon.SOCKET_ENV``, as ``handover_seat`` does): the broker checks the
+instead (``daemon.SOCKET_ENV``, as ``handed_seat`` does): the broker checks the
 example and spools it for the intake's root writer
 (``workspace_broker/library_stock_verbs.py``), which runs every check a firm's
 own acceptance gets and writes the vault.
@@ -64,7 +64,7 @@ ACCEPTED = ("installed", "accepted_pending_install")
 #: tasks venv cannot import the overlay, and ``tests/test_library_stock_seat.py`` pins the value.
 MAX_COPY_BYTES = 4 * 1024 * 1024
 MAX_SIDECAR_BYTES = 256 * 1024
-#: One broker answer's bound (``handover_seat.BROKER_TIMEOUT_S``).
+#: One broker answer's bound (``handed_seat.BROKER_TIMEOUT_S``).
 BROKER_TIMEOUT_S = 120.0
 
 Request = Callable[[dict[str, Any]], dict[str, Any]]
