@@ -52,15 +52,12 @@ _CLASS_WORDS = {
 #: The code of a call whose check before it never finished (overlay
 #: ``shared/heartbeat.py``): it was not refused by a rule, and the tool did not fail.
 _STALLED_CODE = "callback_timeout"
-#: The same once a session's checks had stopped answering: no later delivery settles it.
-_STALLED_REPEATED_CODE = "callback_timeout_repeated"
 _STALLED_WORDS = "was not run because the check before it stalled"
 
-#: The ending and the next step of a line whose checks had stopped answering.
-_KEPT_STALLING = (
-    "and the checks in that session kept stalling with no call going through.",
-    "Find why the seat's checks stopped answering; if the seat is stopped, before it is resumed.",
-)
+#: How many calls on one seat, in the event window, must have stalled before a later
+#: delivery no longer settles them. A call and its one retry are a moment that passed.
+#: One bad minute can refuse more than that and is listed too: a line costs one look.
+STALLS_KEPT = 3
 
 #: The connector whose seat-side poller calls it every few seconds; a stale
 #: last success there means the mailbox is not being read, idle or not.
@@ -555,8 +552,9 @@ def shortfall_items(
 ) -> tuple[list[Item], int]:
     """Refused / limit / failed / partial tool results in the window, ONE line
     per (class, tool) with its count and reasons, and only while nothing was
-    delivered after the last one. A check that kept stalling is listed whatever was
-    delivered later: a turn was ended over it. Returns (items, how many were resolved)."""
+    delivered after the last one. Calls whose check stalled are the exception: from
+    :data:`STALLS_KEPT` of them on the seat, whatever the tool or session, they stay
+    listed after a delivery. Returns (items, how many were resolved)."""
     since = now - timedelta(hours=cfg.event_window_hours)
     groups: dict[tuple[str, str], list[tuple[datetime, str]]] = {}
     for row in rows:
@@ -565,16 +563,24 @@ def shortfall_items(
         if ts is None or ts < since or _is_echo(code):
             continue
         groups.setdefault((str(row.get("class") or ""), str(row.get("tool") or "")), []).append((ts, code))
+    stalls = sum(code == _STALLED_CODE for hits in groups.values() for _t, code in hits)
     out, resolved = [], 0
     for (klass, tool), hits in sorted(groups.items()):
         hits.sort()
-        kept_stalling = any(code == _STALLED_REPEATED_CODE for _t, code in hits)
-        if not kept_stalling and ledger is not None and answered_after(ledger, hits[-1][0]):
-            resolved += len(hits)
-            continue
-        seen = {c for _t, c in hits}
-        codes = ", ".join(sorted(seen))
-        words = _STALLED_WORDS if seen <= {_STALLED_CODE, _STALLED_REPEATED_CODE} else _CLASS_WORDS.get(klass, klass)
+        ending = "and nothing was delivered after it."
+        todo = (
+            "Check whether the person or routine it served got what it needed; if it repeats, fix the tool or the rule."
+        )
+        if ledger is not None and answered_after(ledger, hits[-1][0]):
+            kept = [hit for hit in hits if hit[1] == _STALLED_CODE] if stalls >= STALLS_KEPT else []
+            resolved += len(hits) - len(kept)
+            if not kept:
+                continue
+            hits = kept
+            ending = f"and work was delivered later, but {stalls} calls on this seat stalled in {cfg.event_window_hours} hours."
+            todo = "Find why the checks on this seat keep stalling; the later delivery does not settle it."
+        codes = ", ".join(sorted({c for _t, c in hits}))
+        words = _STALLED_WORDS if codes == _STALLED_CODE else _CLASS_WORDS.get(klass, klass)
         count = f"{len(hits)} times, " if len(hits) > 1 else ""
         # Identity is the class and the tool, never a time: with the earliest
         # hit in the key, a late row 10 ms older than the rest (and every hit
@@ -587,12 +593,8 @@ def shortfall_items(
                 "shortfall",
                 f"shortfall:{klass}:{tool}",
                 hits[0][0],
-                f"A {_words(tool)} call {words} ({codes}; {count}last {hhmm(hits[-1][0])}) "
-                + (_KEPT_STALLING[0] if kept_stalling else "and nothing was delivered after it."),
-                _KEPT_STALLING[1]
-                if kept_stalling
-                else "Check whether the person or routine it served got what it needed; "
-                "if it repeats, fix the tool or the rule.",
+                f"A {_words(tool)} call {words} ({codes}; {count}last {hhmm(hits[-1][0])}) " + ending,
+                todo,
                 latest=hits[-1][0],
             )
         )
