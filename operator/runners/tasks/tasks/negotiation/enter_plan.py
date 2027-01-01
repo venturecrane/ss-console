@@ -105,18 +105,18 @@ def _docs(v: view_mod.View, recs: list[dict[str, Any]]) -> dict[str, quotes.Doc]
 
 
 def _papers(
-    v: view_mod.View, mid: str, new: dict[str, quotes.Doc], firm: quotes.Firm, yes: frozenset[str], asked: set[str]
+    v: view_mod.View, mid: str, new: dict[str, quotes.Doc], firm: quotes.Firm, yes: frozenset[str], unread: set[str]
 ) -> votes.Papers:
     """``yes``: the earlier emails that move money. Each, and a paper beside one, is an earlier paper. Neither these nor
-    those of a run before (``asked``) were ever read as new, so the firm has not heard of what they show: they are
-    with the papers ``near``."""
+    those of a run before (``unread``) were ever read as new, so the firm has not heard of them by that: they are with
+    the papers ``near``."""
     back = [d for d in v.back if d["matter_id"] == mid and yes & set(d["when"])]
     earlier = [*(v.earlier.get(mid) or []), *back]
     docs = {**{d["file_id"]: view_mod.doc_text.as_doc(d) for d in earlier}, **new}
     split = {fid: messages.split(d.text, d.ext) for fid, d in docs.items()}
     m = v.matters[mid]
     near = frozenset(str(f["id"]) for f in m.files if str(f["id"]) in docs and not m.offer_paper(f)) - set(new)
-    near |= {d["file_id"] for d in back} | (asked & set(docs))
+    near |= unread & set(docs)
     return votes.Papers(docs, split, frozenset(new), view_mod.in_order(v.tabs.get(mid) or []), firm, near)
 
 
@@ -132,7 +132,7 @@ def decided(work_kind: Any, v: view_mod.View, fields: dict[str, Any], firm: quot
     looked = {mid: _looked(v, m, fields["looked"], reads.get(mid) or [], ctx.attempts) for mid, m in v.matters.items()}
     new = {mid: {f: d for f, d in docs.items() if where[f] == mid} for mid in v.matters}
     papers = {
-        mid: _papers(v, mid, new[mid], firm, looked[mid].back_yes, state_mod.asked_back(state, mid))
+        mid: _papers(v, mid, new[mid], firm, looked[mid].back_yes, state_mod.never_read(state, mid))
         for mid in v.matters
     }
 

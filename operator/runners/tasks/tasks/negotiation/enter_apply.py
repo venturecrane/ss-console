@@ -138,8 +138,21 @@ def _refresh_summary(layout: Any, mid: str, pidx: int, view: dict[str, Any]) -> 
     return isinstance(got, dict) and got.get("status") in ("written", "nothing_to_write")
 
 
-def _state(state: Any, mp: dict[str, Any]) -> None:
-    """The matter's state set to the plan's values (a repeat sets the same), then its cursor."""
+def _heard(mp: dict[str, Any], done: dict[str, Any]) -> dict[str, Any]:
+    """The plan's earlier emails (``state.asked``), each with the figures of this run's rows that cite it: of a row that
+    is written, or that the firm is told was not. One that is neither, nobody heard of."""
+    asked = {fid: {**r, "heard": [*r["heard"]]} for fid, r in mp["asked_back"].items()}
+    for g in mp["groups"]:
+        mine = {**mp, "notices": [n for n in mp["notices"] if n.get("group") == g["key"]]}
+        if done[g["key"]]["entries"][0]["status"] == "written" or notices(mine, done):
+            shown = {k: v for k, v in g["shows"].items() if k != "files"}
+            for row in (asked[f] for f in g["shows"]["files"]):
+                row["heard"] += [shown] if shown not in row["heard"] else []
+    return asked
+
+
+def _state(state: Any, mp: dict[str, Any], done: dict[str, Any]) -> None:
+    """The matter's state set to the plan's values, its rows ``done`` (a repeat sets the same), then its cursor."""
     mid = mp["matter"]["id"]
     attempts = state_mod.load(state / state_mod.ATTEMPTS, {})
     for k, v in mp["attempts"].items():
@@ -161,13 +174,13 @@ def _state(state: Any, mp: dict[str, Any]) -> None:
         state_mod.dump(state / state_mod.NOT_READ, got)
     if mp.get("moves"):
         got = state_mod.moves(state)
-        yes = sorted({*got.get(mid, []), *mp["moves"]["files"]})
+        yes = sorted({*got.pop(mid, []), *mp["moves"]["files"]} - set(mp["moves"].get("out") or []))
         state_mod.dump(
             state / state_mod.MOVES, {state_mod.SINCE: mp["moves"]["since"], **got, **({mid: yes} if yes else {})}
         )
-    if mp.get("asked_back"):  # .get: a plan the release before saved has none
+    if said := mp.get("asked_back"):  # .get: a plan an earlier release saved has none, or a list (``state.asked``)
         got = state_mod.load(state / state_mod.ASKED_BACK, {})
-        got[mid] = sorted({*state_mod.asked_back(state, mid), *mp["asked_back"]})
+        got[mid] = sorted({*state_mod.asked_back(state, mid), *said}) if isinstance(said, list) else _heard(mp, done)
         state_mod.dump(state / state_mod.ASKED_BACK, got)
     offer_check.remember(state, mp["held"])
     arrivals.commit(state_mod.WORK_KIND, mid, mp["cursor"], data=state)
@@ -256,7 +269,7 @@ def _rows(work_kind: Any, task_id: str, plan: dict[str, Any], done: dict[str, An
                     f"a matter's Negotiation Details could not be written now ({type(exc).__name__})"
                 ) from exc
             work_kind._write_state(task_id, **{WRITES: done})
-        _state(state, mp)
+        _state(state, mp, done)
 
 
 def apply(work_kind: Any, task_id: str, plan: dict[str, Any]) -> None:

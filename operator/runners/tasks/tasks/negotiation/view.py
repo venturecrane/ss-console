@@ -395,8 +395,8 @@ def given_view(
             skipped.append((mid, type(exc).__name__))
             continue
         if hits:
-            cursor, moved = arrivals.cursor(scan_mod.WORK_KIND, mid, data=state), state_mod.moves(state).get(mid) or []
-            matters[mid] = scan_mod.Matter(row, files, cursor, moved=set(moved))
+            cursor, moved = arrivals.cursor(scan_mod.WORK_KIND, mid, data=state), state_mod.moved(state, mid)
+            matters[mid] = scan_mod.Matter(row, files, cursor, moved=moved)
             found += [(mid, f) for f in hits]
     found.sort(key=lambda x: scan_mod.saved_key(x[1]))
     planned = [(mid, str(f["id"])) for mid, f in found]
