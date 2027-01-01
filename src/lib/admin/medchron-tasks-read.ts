@@ -364,7 +364,7 @@ export async function loadChronologyTasksView(
   window?: CycleWindow
 ): Promise<ChronologyTasksReadResult> {
   if (!configured) return { status: 'not_enabled' }
-  const result = await readMachineRuntime(deps, customerSlug, { kind: 'medchron_jobs' }, actor)
+  const result = await readMachineRuntime(deps, customerSlug, { kind: 'medchron_tasks' }, actor)
   if (!result.ok) return { status: 'unreachable', reason: result.reason }
   const payload = result.data as { entries?: unknown; credits?: unknown } | null
   const entries = Array.isArray(payload?.entries) ? payload.entries : []

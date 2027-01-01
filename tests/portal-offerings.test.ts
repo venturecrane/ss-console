@@ -83,7 +83,7 @@ describe('deriveOfferings', () => {
   it('products-only: subscriptions resolve by slug, engagement absent', () => {
     const o = deriveOfferings({
       ...NOTHING,
-      subscriptions: [subscription('hosted-agent', 'provisioning'), subscription('operator')],
+      subscriptions: [subscription('operator-online', 'provisioning'), subscription('operator')],
     })
     expect(o.engagement.present).toBe(false)
     expect(o.operators).toHaveLength(1)
@@ -129,7 +129,7 @@ describe('buildPortalNav', () => {
       deriveOfferings({
         engagements: [engagement('in_progress')],
         quotes: [],
-        subscriptions: [subscription('operator'), subscription('hosted-agent')],
+        subscriptions: [subscription('operator'), subscription('operator-online')],
         operatorConfigs: [],
         hasInvoices: true,
       })
@@ -139,7 +139,7 @@ describe('buildPortalNav', () => {
 
   it('self-serve-only subscriber: Home, Operator, Billing (one product; subscription implies billing)', () => {
     const nav = buildPortalNav(
-      deriveOfferings({ ...NOTHING, subscriptions: [subscription('hosted-agent')] })
+      deriveOfferings({ ...NOTHING, subscriptions: [subscription('operator-online')] })
     )
     expect(nav.map((d) => d.label)).toEqual(['Home', 'Operator', 'Billing'])
     // The Operator tab owns the setup pages: they light it, nothing else.
@@ -254,7 +254,7 @@ describe('preGoLiveLanding (pre-go-live operator shortcut)', () => {
     expect(deriveOfferings(NOTHING).preGoLiveLanding).toBeNull()
     const ha = deriveOfferings({
       ...NOTHING,
-      subscriptions: [subscription('hosted-agent', 'provisioning')],
+      subscriptions: [subscription('operator-online', 'provisioning')],
     })
     expect(ha.preGoLiveLanding).toBeNull()
   })

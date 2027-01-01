@@ -143,7 +143,7 @@ def test_the_papers_are_looked_at_by_their_own_verb_from_a_file_placed_first(wir
     assert seat.call("handover_attach", **asked) == {"ok": True}
     put, look, gone = wire.calls
     path = f"/tmp/workrunner-handover-attach-{ROW}.json"
-    assert json.loads(put[1]) == asked and f"tasks.handover_seat attach {path}" in look[0][-1] and path in gone[0][-1]
+    assert json.loads(put[1]) == asked and f"tasks.handed_seat attach {path}" in look[0][-1] and path in gone[0][-1]
 
 
 @pytest.mark.parametrize("op", ["make_folder", "send_file", "send_version"])

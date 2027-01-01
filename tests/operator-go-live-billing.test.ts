@@ -109,9 +109,9 @@ describe('go-live: the promotion primitive (offerings.ts hasBillingRelationship)
   })
 
   it('never touches a non-operator product (the Hosted Agent has its own activation flow)', async () => {
-    await insertSubscription(db, 'sub-ha', 'hosted-agent', 'provisioning')
+    await insertSubscription(db, 'sub-ha', 'operator-online', 'provisioning')
     expect(await activateOperatorSubscriptionForBilling(db, 'sub-ha')).toBe(false)
-    expect((await getSubscriptionForBilling(db, ENTITY, 'hosted-agent'))?.status).toBe(
+    expect((await getSubscriptionForBilling(db, ENTITY, 'operator-online'))?.status).toBe(
       'provisioning'
     )
   })

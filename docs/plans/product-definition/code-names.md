@@ -116,7 +116,7 @@ The bundle and the image must agree on these folders, so the bundle's layout num
 | in it, `handover_reasons`, `handover_options`                                       | `handed_reasons`, `handed_options`   | us, in git                                                                                   | `handover.py`, `task_intake.py`                                                                                                                                      |
 | `customer.yaml`: `per_job_cap_usd`, `lane_memory_mb`                                | `per_task_cap_usd`, `work_memory_mb` | us, in git                                                                                   | both are heard already (`operator/contracts/client-settings-names.yaml`)                                                                                             |
 
-The file in git and its readers in the checkout change in one commit. The publisher then writes two vault objects until F: `kind-proofs.yaml`, the file as reviewed, byte for byte, because the signed seat spec holds its sha256; and `lane-proofs.yaml`, the same file with each switch under both keys, for a seat still on B or put back to it. Whoever reads either hears both keys, so the boot moves the file like any other and compares nothing: the vault's copy is fetched again at every boot and stands over the one on the seat.
+The file in git and its readers in the checkout change in one commit. The publisher writes one vault object, `kind-proofs.yaml`, the file as reviewed, byte for byte, because the signed seat spec holds its sha256. Until 2026-12-31 it also wrote `lane-proofs.yaml`, the same file with each switch under both keys, for a seat on B; no running seat reads that name, and the copies already stored are still there. Whoever reads the file hears both keys, so the boot moves the file like any other and compares nothing: the vault's copy is fetched again at every boot and stands over the one on the seat.
 
 ### Forward
 
@@ -137,8 +137,8 @@ The image before runs the same list the other way at its own boot. What E wrote 
 
 ### Not in E
 
-- Page names a seat serves (`medchron_jobs`, `owed_jobs`), reason codes and alert kinds (`job_failed`, `job_held`, `job_ended`, `bad_job`, `no_such_job`, `unknown_job`, `addition_job_ended`, `job_reply_*`, `job_stuck`, `job_hand_*`, `<kind>_job_failed`, `lane_not_enabled`, `handover_not_started`, `handover_staged_waiting`), and the stand-in packages: F. Open issues and the keys that stop a second alert hold the codes.
-- What the two sides say to each other in a call (`for_job`, `exclude_job_id`, `job_state`, `job_reason`, `job_clients`, `job_pages_credited`, `job_ids`, `lanes_read`, `no_job`, `no_lane`, and the `handover_*` verbs and module): these are answers, not stored. D changes what the workspace says; the seat stops hearing the old ones in F.
+- Page names a seat serves (`medchron_jobs`; the console and the workspace have asked for `medchron_tasks` since 2026-12-31), reason codes and alert kinds (`job_failed`, `job_held`, `job_ended`, `bad_job`, `no_such_job`, `unknown_job`, `addition_job_ended`, `job_reply_*`, `job_stuck`, `job_hand_*`, `<kind>_job_failed`, `lane_not_enabled`, `handover_not_started`, `handover_staged_waiting`), and the stand-in packages: F. Open issues and the keys that stop a second alert hold the codes.
+- What the two sides say to each other in a call (`for_job`, `exclude_job_id`, `job_state`, `job_reason`, `job_clients`, `job_pages_credited`, `job_ids`, `lanes_read`, `no_job`, `no_lane`, and the `handover_*` module): these are answers, not stored. D changes what the workspace says; the seat stops hearing the old ones in F.
 
 ### Slice F1, as built: the names inside the code
 
@@ -148,14 +148,14 @@ Every variable, parameter, attribute, function, class, module and test name says
 
 **What the two sides say to each other.** The hearer learns both names in F1; the sayer keeps the old one wherever the hearer live at that moment may not know the new one.
 
-| Who says it to whom                                                                                                                 | Hears both from                               | What is said in F1, and what must be live before the new word is said                                                                            |
-| ----------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Seat runner and gateway to the broker (`job_id`, `lane`, `for_job`, `exclude_job_id`, the actions)                                  | F1, at the broker's door (`both_names.asked`) | The new names. All three are in one release; bundle layout 6 keeps a new runner off an older image.                                              |
-| Workspace to seat (op arguments, `python -m tasks.handover_seat`)                                                                   | F1 on the seat                                | Still the old names (`seat_names.said_before`), because the workspace follows main and is live first. The new ones after every Operator runs F1. |
-| Seat to workspace (answers: `job`, `jobs`, `job_state`, `job_reason`, `job_clients`, `job_pages_credited`, `job_ids`, `lanes_read`) | F1 on the workspace (`known_answer`)          | Still the old names. The new ones once the workspace runs F1.                                                                                    |
-| Seat to the console (heartbeat, request cards) and to the release tool and hourly check                                             | F1 on the console, the laptop and smd-ops     | The heartbeat and cards keep their old wire words until F2.                                                                                      |
-| Workspace checkout to the programs in its image (claim records, `dry-manifest.json`, `envelope.lane` in `workspaces.json`)          | the image, when it is next built              | The old names, until an image that hears both is live.                                                                                           |
-| smd-ops checkout to its image (the miss queue's `lane`, a kept case's `miss.json`)                                                  | the image, when it is next built              | The old names, until an image that hears both is live.                                                                                           |
+| Who says it to whom                                                                                                                 | Hears both from                               | What is said in F1, and what must be live before the new word is said                                                           |
+| ----------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| Seat runner and gateway to the broker (`job_id`, `lane`, `for_job`, `exclude_job_id`, the actions)                                  | F1, at the broker's door (`both_names.asked`) | The new names. All three are in one release; bundle layout 6 keeps a new runner off an older image.                             |
+| Workspace to seat (op arguments, `python -m tasks.handed_seat`)                                                                     | F1 on the seat                                | The new names since 2026-12-31: every running Operator hears them. The seat hears the old ones until no workspace can say them. |
+| Seat to workspace (answers: `job`, `jobs`, `job_state`, `job_reason`, `job_clients`, `job_pages_credited`, `job_ids`, `lanes_read`) | F1 on the workspace (`known_answer`)          | Still the old names. The new ones once the workspace runs F1.                                                                   |
+| Seat to the console (heartbeat, request cards) and to the release tool and hourly check                                             | F1 on the console, the laptop and smd-ops     | The cards keep their old wire words until F2. The heartbeat says the new ones, and since 2026-12-31 the console hears no other. |
+| Workspace checkout to the programs in its image (claim records, `dry-manifest.json`, `envelope.lane` in `workspaces.json`)          | the image, when it is next built              | The old names, until an image that hears both is live.                                                                          |
+| smd-ops checkout to its image (the miss queue's `lane`, a kept case's `miss.json`)                                                  | the image, when it is next built              | The old names, until an image that hears both is live.                                                                          |
 
 So the order is: the workspace (it follows main), then every Operator, then the two images; then F2 says the new words and takes the old ones out.
 
@@ -172,6 +172,10 @@ These places still say the old words after E and F1, because the release before 
 - One constant's name, `JOB_CAP_MICROS` (`packs/law_ca/negotiation/task.py`), which is what one task may spend. The merge check of the Captain's own calls (`scripts/captain-approval-proof.mjs`) reads a limit by its name, so a new name reads as the limit removed. Kept in `scripts/rename/code_words.py`, `SETTLED`.
 
 F2 writes the new words in the first two, and is the first release that may: what it can be put back to already reads both. For the third it also has to look the old key up beside the new one, since a hash and a file name on smd-ops stay as they were written.
+
+### What the workspace still calls by the old word, on its own side
+
+The workspace's own calls (`handover_row`, `handover_deliver` and the other nine, `document_deliverables/plumbing/__init__.py` `OPS`) are names inside the workspace: the seat is sent the verb alone (`row`, `deliver`). They stay until the agents' settings file is changed with them, because its refusals name two of them (`document_deliverables/settings.json`), and a call renamed without it would no longer be refused.
 
 ## Before the finish
 

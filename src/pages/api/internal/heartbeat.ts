@@ -26,7 +26,7 @@
  *     "sticky_stop_reason":      <string>,         // optional, only with a level
  *     "sticky_stop_condition":   <string>,         // optional, only with a level
  *     "scheduler_ok":            <boolean | 0/1>,  // optional (WP-2 work-liveness)
- *     "scheduler_routine_count": <integer>,        // optional (older seats: scheduler_job_count)
+ *     "scheduler_routine_count": <integer>,        // optional
  *     "scheduler_max_overdue_seconds": <integer>,  // optional
  *     "connector_check_ok":      <boolean | 0/1>,  // optional (ADR 0080)
  *     "connectors":              <map server → entry> // optional (ADR 0080)
@@ -43,8 +43,8 @@
  *     "image_ref":               <string <=300>    // optional (0129 fleet release)
  *     "skills_version":          <string <=300>    // optional (0129)
  *     "config_digest":           <string <=300>    // optional (0129)
- *     "tasks_running":           <integer>         // optional (0129 busy gate; older seats: jobs_running)
- *     "tasks_queued":            <integer>         // optional (0129 busy gate; older seats: jobs_queued)
+ *     "tasks_running":           <integer>         // optional (0129 busy gate)
+ *     "tasks_queued":            <integer>         // optional (0129 busy gate)
  *     "wakes_pending":           <integer>         // optional (0129 busy gate)
  *     "bundles":                 <map name → version, <=8> // optional (0144, ADR 0100)
  *     "firm_inputs":             <map work kind → {etag8, verdict, applied_at}> // optional (0149)
@@ -95,7 +95,6 @@ import {
   parseStickyStop,
   type HeartbeatBody,
 } from '../../../lib/operator/heartbeat-parsers'
-import { withNewFieldNames } from '../../../lib/operator/heartbeat-wire-names'
 
 export const POST: APIRoute = async ({ request }) => {
   const auth = await verifyMachineRequest(request, env.DB)
@@ -116,7 +115,7 @@ export const POST: APIRoute = async ({ request }) => {
   if (typeof heartbeatTs !== 'string' || heartbeatTs.length === 0) {
     return errorResponse(400, 'missing_heartbeat_ts')
   }
-  const body: HeartbeatBody = { ...withNewFieldNames(parsed), heartbeat_ts: heartbeatTs }
+  const body: HeartbeatBody = { ...parsed, heartbeat_ts: heartbeatTs }
 
   const heartbeatStatus = deriveHeartbeatStatus(
     body.heartbeat_ts,

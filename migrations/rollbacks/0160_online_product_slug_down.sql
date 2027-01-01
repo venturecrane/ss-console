@@ -1,5 +1,5 @@
--- Rollback for 0160. Needed only to put back a Worker from before the code read
--- both values: every later one reads either. Put that Worker back first, then
+-- Rollback for 0160 and for 0162, which repeats it. Needed only to put back a
+-- Worker from before the code read the new value: every later one reads it. Put that Worker back first, then
 -- run this at once; until it has run, an online buyer's pages do not open.
 
 UPDATE subscriptions          SET product_slug = 'hosted-agent' WHERE product_slug = 'operator-online';

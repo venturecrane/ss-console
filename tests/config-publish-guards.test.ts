@@ -120,7 +120,6 @@ echo "$*" >> "\${FAKE_UV_LOG}"
 while [ "$1" != tasks.work_kind_proof ]; do shift; done
 file="$2"
 if grep -q INVALID "\${file}"; then echo "\${file}: lane key 'INVALID' is not a lane key" >&2; exit 1; fi
-if [ -n "\${3:-}" ]; then { cat "\${file}"; echo "# the older switch keys too"; } > "$3"; fi
 exit 0
 `
 
@@ -513,7 +512,6 @@ describe('ci-publish-customer-configs: validation and template dirs', () => {
 // the provisioner wrote vaults/<slug>/kind-proofs.yaml).
 describe('ci-publish-customer-configs: lane proofs reach the vault on merge', () => {
   const PROOFS_KEY = 'vaults/ashton-price/kind-proofs.yaml'
-  const OLDER_KEY = 'vaults/ashton-price/lane-proofs.yaml'
   const REVOKED =
     'schema: 1\nlanes: {}\nrevoked:\n  - key: document-drafter.memo\n    why: the workspace takes it\n    taken_by: workrunner\n'
 
@@ -529,14 +527,12 @@ describe('ci-publish-customer-configs: lane proofs reach the vault on merge', ()
 
     expect(res.code).toBe(0)
     expect(readFileSync(join(fx.bucketDir, PROOFS_KEY), 'utf8')).toBe(REVOKED)
-    // And the copy a seat on the release before reads, with each switch under its older key too.
-    expect(readFileSync(join(fx.bucketDir, OLDER_KEY), 'utf8')).toBe(
-      `${REVOKED}# the older switch keys too\n`
-    )
+    // One object, and no copy under the older name.
+    expect(uploads(res.awsCalls).filter((c) => c.includes('proofs.yaml'))).toHaveLength(1)
     // Validated by the jobs runner's own validator, on the authored file, first.
     expect(res.uvCalls).toHaveLength(1)
     expect(res.uvCalls[0]).toMatch(
-      /python3 -m tasks\.work_kind_proof operator\/customers\/ashton-price\/kind-proofs\.yaml \S+$/
+      /python3 -m tasks\.work_kind_proof operator\/customers\/ashton-price\/kind-proofs\.yaml$/
     )
     expect(uploads(res.awsCalls).filter((c) => c.includes('customer.yaml'))).toHaveLength(0)
   })
@@ -561,17 +557,15 @@ describe('ci-publish-customer-configs: lane proofs reach the vault on merge', ()
   it('removes the vault copy of a seat that authors none (the seat keeps its own)', () => {
     const fx = makeFixture(['ashton-price'])
     seedObject(fx, 'vaults/ashton-price/customer.yaml', configBody('ashton-price'))
-    for (const key of [PROOFS_KEY, OLDER_KEY]) seedObject(fx, key, REVOKED)
+    seedObject(fx, PROOFS_KEY, REVOKED)
 
     const res = runPublisher(fx)
 
     expect(res.code).toBe(0)
-    for (const key of [PROOFS_KEY, OLDER_KEY]) {
-      expect(res.awsCalls.some((c) => c.startsWith(`s3 rm s3://smd-customer-config/${key}`))).toBe(
-        true
-      )
-      expect(existsSync(join(fx.bucketDir, key))).toBe(false)
-    }
+    expect(
+      res.awsCalls.some((c) => c.startsWith(`s3 rm s3://smd-customer-config/${PROOFS_KEY}`))
+    ).toBe(true)
+    expect(existsSync(join(fx.bucketDir, PROOFS_KEY))).toBe(false)
     expect(res.uvCalls).toHaveLength(0)
   })
 })

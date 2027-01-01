@@ -1,6 +1,6 @@
 """The real seat: ``call(op, **args)`` reaches the client's Operator from its workspace. The contract is ``__init__.py``.
 
-Three ways in, ``OPS`` says which each call takes: root over ssh, for the broker's own command (``tasks.handover_seat``)
+Three ways in, ``OPS`` says which each call takes: root over ssh, for the broker's own command (``tasks.handed_seat``)
 and the firm's files; the connector's Python as the agent user, through ``bin/seat-probe.sh``; and the task runner's own
 ssh seat, for listings and downloads. Every one carries the workspace's mark, so a release waits for it, and is stopped
 on the seat before we stop waiting here (tasks.seat_bound). Only an op's name and its code are ever logged.
@@ -26,7 +26,7 @@ from tasks.seat import SeatError, SshSeat
 from tasks.seat_env import SOCKET_ENV, seat_token
 from tasks.workspace_seat import SeatPaused, WorkspaceSeat
 
-from bin.lib.seat_names import known_fields, said_to
+from bin.lib.seat_names import known_fields
 from document_deliverables.plumbing import OPS, Answer, reads
 from document_deliverables.plumbing.reads import SeatUnreachable
 from document_deliverables.plumbing.scripts import PROGRAMS
@@ -154,7 +154,7 @@ class RealSeat:
 
     def broker(self, verb: str, *args: str) -> Answer:
         socket = f"{SOCKET_ENV}={seat_layout.BROKER_SOCKET}"
-        return _said(self.root(["env", socket, seat_layout.TASKS_PYTHON, "-m", "tasks.handover_seat", verb, *args]))
+        return _said(self.root(["env", socket, seat_layout.TASKS_PYTHON, "-m", "tasks.handed_seat", verb, *args]))
 
     @contextmanager
     def _placed(self, path: str, data: bytes) -> Iterator[bool]:
@@ -181,7 +181,7 @@ class RealSeat:
 
     def _record(self, verb: str, record: Answer) -> Answer:
         path = f"/tmp/workrunner-handover-{verb}-{record.get('owed_id', 'all')}.json"
-        with self._placed(path, json.dumps(said_to(verb, record)).encode()) as placed:
+        with self._placed(path, json.dumps(record).encode()) as placed:
             return self.broker(verb, path) if placed else {"ok": False, "error": "record_not_placed"}
 
     def _write(self, name: str, held: Answer) -> Answer:

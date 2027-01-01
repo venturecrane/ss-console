@@ -1,9 +1,7 @@
 # shellcheck shell=bash
 # kind-proofs-publish.sh: the one home of how a seat's authored proofs
-# (operator/customers/<slug>/kind-proofs.yaml) reach the vault. Two objects until
-# no seat runs a release that reads the older name: vaults/<slug>/kind-proofs.yaml,
-# the file as reviewed, and vaults/<slug>/lane-proofs.yaml, the same file with each
-# hand-over switch under its older key too. Sourced, never run, by:
+# (operator/customers/<slug>/kind-proofs.yaml) reach the vault, as reviewed, at
+# vaults/<slug>/kind-proofs.yaml. Sourced, never run, by:
 #   scripts/ci-publish-customer-configs.sh   every merge to main (Deploy)
 #   operator/bin/lib/stage-work-kind-proofs-inputs.sh   provisioning
 # Needs r2, r2_uri and r2_bucket (scripts/lib/r2-creds.sh) and uv.
@@ -22,15 +20,14 @@
 
 _LANE_PROOFS_REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 
-kind_proofs_key() { printf 'vaults/%s/%s-proofs.yaml' "$1" "${2:-kind}"; }
+kind_proofs_key() { printf 'vaults/%s/kind-proofs.yaml' "$1"; }
 
 # The seat adopter's cap (MAX_BYTES in
 # operator/hermes-smd-overlay/config_applier/work_kind_proofs.py). A file over it is
 # refused here, so the vault never holds bytes every seat would refuse.
 KIND_PROOFS_MAX_BYTES=262144
 
-# lane_proofs_validate <file> [copy]: exit 0 when the seat's validator accepts it,
-# and then write the older-named copy to <copy>.
+# lane_proofs_validate <file>: exit 0 when the seat's validator accepts it.
 lane_proofs_validate() {
   command -v uv >/dev/null 2>&1 || {
     echo "uv not found: cannot run python -m tasks.work_kind_proof" >&2
@@ -40,7 +37,7 @@ lane_proofs_validate() {
   local roots
   roots="$(grep -v '^#' "${_LANE_PROOFS_REPO}/operator/runners/tasks/import-roots" | sed "s#^#${_LANE_PROOFS_REPO}/#" | paste -sd: -)"
   PYTHONPATH="${roots}" \
-    uv run --quiet --with pyyaml python3 -m tasks.work_kind_proof "$@"
+    uv run --quiet --with pyyaml python3 -m tasks.work_kind_proof "$1"
 }
 
 # _lane_proofs_put <file> <key> <work>: upload unless R2 already holds these
@@ -94,19 +91,18 @@ _lane_proofs_remove() {
 }
 
 # kind_proofs_publish <slug> <file> <work dir>: validate and publish <file>, or
-# remove the vault objects when <file> is absent. 0 on success or no change, 1
+# remove the vault object when <file> is absent. 0 on success or no change, 1
 # (with the reason on stderr) on a refused file or an R2 fault that wrote
 # nothing, 2 when an upload was sent but its state is unknown.
 kind_proofs_publish() {
-  local slug="$1" file="$2" work="$3" key older
+  local slug="$1" file="$2" work="$3" key
   if [[ ! "$slug" =~ ^[a-z0-9][a-z0-9-]{0,38}[a-z0-9]$ ]]; then
     echo "refusing to publish lane proofs for suspicious slug: ${slug}" >&2
     return 1
   fi
   key="$(kind_proofs_key "$slug")"
-  older="$(kind_proofs_key "$slug" lane)"
   if [[ ! -f "$file" ]]; then
-    _lane_proofs_remove "$key" "$work" && _lane_proofs_remove "$older" "$work"
+    _lane_proofs_remove "$key" "$work"
     return
   fi
   local size
@@ -115,13 +111,9 @@ kind_proofs_publish() {
     echo "${file} is ${size} bytes, over the seat adopter's ${KIND_PROOFS_MAX_BYTES}-byte cap; not publishing it" >&2
     return 1
   fi
-  lane_proofs_validate "$file" "${work}/older.${slug}.yaml" || {
+  lane_proofs_validate "$file" || {
     echo "${file} does not validate (see above); not publishing it" >&2
     return 1
   }
-  _lane_proofs_put "$file" "$key" "$work" || return
-  _lane_proofs_put "${work}/older.${slug}.yaml" "$older" "$work" || {
-    echo "${older} was not written after ${key} was: publish again, or a seat on an older release keeps the copy it has" >&2
-    return 2
-  }
+  _lane_proofs_put "$file" "$key" "$work"
 }

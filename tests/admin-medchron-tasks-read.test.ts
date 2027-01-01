@@ -284,7 +284,7 @@ describe('loadChronologyTasksView', () => {
   it('reads the kind once, drops malformed rows, sorts newest first', async () => {
     const transport = {
       read: async (_slug: string, query: { kind: string }) => {
-        expect(query.kind).toBe('medchron_jobs')
+        expect(query.kind).toBe('medchron_tasks')
         return {
           data: {
             entries: [

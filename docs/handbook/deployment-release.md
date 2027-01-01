@@ -1039,9 +1039,7 @@ every push to main it compiles each seat's config into a **signed seat spec**
 (`scripts/compile-seat-spec.ts`): one canonical description of what the seat is
 configured to run (the `customer.yaml` digest, the proofs seed in `kind-proofs.yaml`, each kind of work's
 firm-input manifest digest, the skills release) and what that requires of the
-seat's image. It writes `vaults/<slug>/kind-proofs.yaml`, and beside it `lane-proofs.yaml`,
-the same file with each hand-over switch under its older key too, for a seat on
-an older release (validated first by
+seat's image. It writes `vaults/<slug>/kind-proofs.yaml` (validated first by
 `python -m tasks.work_kind_proof`; a refused file holds the whole seat and fails the
 job), `vaults/<slug>/customer.yaml`, the spec at
 `fleet/specs/<slug>/<sha256>.json`, and last the pointer

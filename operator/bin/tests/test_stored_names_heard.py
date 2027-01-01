@@ -216,7 +216,6 @@ digest = _load("requests_digest_heard", OPERATOR / "ops-machine" / "laptop" / "r
 
 def test_the_scripts_that_cannot_import_the_pairs_hold_the_same_ones() -> None:
     assert replay.TASK_ID_KEYS == ("task_id", seat_names.FIELDS["task_id"]) == ("task_id", "job_id")
-    assert digest.HANDED_TABLES == tuple(p for pair in seat_names.TABLES.items() for p in pair)
     assert set(replay.TASK_ID_KEYS) <= set(digest.TASK_FIELDS)
 
 
@@ -232,39 +231,32 @@ def test_the_replay_finds_each_tasks_entries_in_either_spelling(how: str) -> Non
     assert len(today) == 6 and events(spelled(RECORD, how)) == today
 
 
-@pytest.mark.parametrize("moved", ["old", "new", "new with a view", "neither"])
-def test_the_days_digest_finds_a_handed_requests_answer_under_either_table(moved: str) -> None:
+@pytest.mark.parametrize("there", [True, False])
+def test_the_days_digest_finds_a_handed_requests_answer_or_says_it_could_not_look(there: bool) -> None:
     db = sqlite3.connect(":memory:")
     db.row_factory = sqlite3.Row
     db.execute("CREATE TABLE smd_owed (id, created_at, taker, closed_at, closed_why, reason, request_ref, "
                "request_graph_id, envelope_json)")  # fmt: skip
     db.execute("INSERT INTO smd_owed VALUES ('O', '2031-03-04T10:00:00Z', 'workspace', '2031-03-04T11:00:00Z', "
                "'delivered', 'request', '<a@firm.example>', 'g', '{}')")  # fmt: skip
-    name = "handover_deliveries" if moved == "old" else "handed_deliveries"
-    if moved != "neither":
-        db.execute(f"CREATE TABLE {name} (owed_id, delivered_at, reply_sent_at, text)")
-        db.execute(f"INSERT INTO {name} VALUES ('O', '2031-03-04T11:00:00Z', '2031-03-04T11:01:00Z', 'Saved.')")  # noqa: S608 - one of the two names above
-    if moved == "new with a view":
-        db.execute("CREATE VIEW handover_deliveries AS SELECT * FROM handed_deliveries")
+    if there:
+        db.execute("CREATE TABLE handed_deliveries (owed_id, delivered_at, reply_sent_at, text)")
+        db.execute(
+            "INSERT INTO handed_deliveries VALUES ('O', '2031-03-04T11:00:00Z', '2031-03-04T11:01:00Z', 'Saved.')"
+        )
     said = digest.handed_for(db, {"internet_message_id": "<a@firm.example>", "vendor_message_id": "g"})
-    if moved == "neither":  # said as it is today, never passed over
-        assert said == ["Reply:   could not look at the hand-overs (no such table: handover_deliveries)"]
-    else:
-        assert said == ["Reply 4:01 AM: Saved."]
+    missing = "Reply:   could not look at the hand-overs (no such table: handed_deliveries)"
+    assert said == (["Reply 4:01 AM: Saved."] if there else [missing])
 
 
-@pytest.mark.parametrize(
-    ("there", "found"),
-    [(["lane-proofs"], "lane-proofs"), (["kind-proofs"], "kind-proofs"), (["lane-proofs", "kind-proofs"], "kind-proofs")],
-)  # fmt: skip
-def test_a_proof_run_is_pulled_from_either_folder(tmp_path: Path, there: list[str], found: str) -> None:
+def test_the_newest_proof_run_is_pulled(tmp_path: Path) -> None:
     """``fly`` is a stand-in that runs the seat's command here, on a run directory of our own."""
     seat, stand_in, dest = tmp_path / "seat", tmp_path / "bin", tmp_path / "out"
-    for folder in there:
-        twin = seat / folder / "drafting" / "a1" / A
+    for attempt in ("a1", "a2"):
+        twin = seat / "kind-proofs" / "drafting" / attempt / A
         twin.mkdir(parents=True)
-        (twin / "proof.json").write_text(folder)
-        (twin.parent / "proof.json").write_text(folder)
+        (twin / "proof.json").write_text(attempt)
+        (twin.parent / "proof.json").write_text(attempt)
     run_dir = re.search(r"tasks_run:\n\s+path: (\S+)", (OPERATOR / "contracts" / "seat-layout.yaml").read_text())
     assert run_dir
     stand_in.mkdir()
@@ -279,7 +271,7 @@ def test_a_proof_run_is_pulled_from_either_folder(tmp_path: Path, there: list[st
         env=os.environ | {"PATH": f"{stand_in}:{os.environ['PATH']}"}, capture_output=True, text=True, check=False,
     )  # fmt: skip
     assert done.returncode == 0, done.stderr
-    assert (dest / A / "proof.json").read_text() == found
+    assert (dest / A / "proof.json").read_text() == "a2"
 
 
 def test_the_seats_list_of_names_agrees_with_this_one() -> None:
@@ -301,10 +293,3 @@ def test_an_id_of_ours_stands_beside_another_or_an_empty_one(theirs: Any) -> Non
         heard = seat_names.known_row(order)
         assert (heard["task_id"], heard["work_kind"]) == (A, "drafting")
     assert seat_names.said_before({"job_id": None, "task_id": A})["job_id"] == A
-
-
-def test_a_seat_is_told_the_names_before_only_where_it_reads_them() -> None:
-    """MUTATION: every verb in the names before, and a report of what drafting cost is refused whole."""
-    stopped, cost = {"task_id": A, "kind": "drafting"}, {"requests": [{"runs": [{"work_kind": "drafting"}]}]}
-    assert seat_names.said_to("stop-open", stopped) == {"job_id": A, "kind": "drafting"}
-    assert seat_names.said_to("usage-report", cost) == cost
