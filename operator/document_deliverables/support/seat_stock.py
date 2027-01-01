@@ -168,7 +168,8 @@ class StockSeat:
         return str(whose.get("name")) if isinstance(whose, dict) and whose.get("name") else None
 
     def roster(self) -> dict[str, Any]:
-        """The roster's attorneys by name; ``roster_unreadable`` when it is absent or cannot be read (never
+        """The roster's attorneys by name, and ``lines``, what the firm's papers carry of it: each attorney block's
+        lines and each mail domain, once; ``roster_unreadable`` when it is absent or cannot be read (never
         "nobody")."""
         from operator_connector_sdk.library import roster as roster_mod
 
@@ -178,7 +179,9 @@ class StockSeat:
         found = roster_mod.parse(data.decode("utf-8", "replace")) if data and data.strip() else None
         if found is None or found.status != roster_mod.OK or not found.attorneys:
             return {"ok": False, "error": "roster_unreadable"}
-        return {"ok": True, "names": [p.name for p in found.attorneys]}
+        own = [" ".join(line.split()) for p in found.attorneys for line in p.caption_block]
+        own += [f"@{e.rpartition('@')[2]}" for p in found.attorneys for e in p.emails]
+        return {"ok": True, "names": [p.name for p in found.attorneys], "lines": list(dict.fromkeys(own))}
 
     def sweep(self) -> dict[str, Any]:
         """The made examples' folders a killed or failed run left in /tmp, older than :data:`SPOOL_STALE_MIN`

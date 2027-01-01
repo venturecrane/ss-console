@@ -12,8 +12,7 @@ ceiling, held and retired files).
 **Stage 1, count** (learn the kinds): per common signature, never split by owner, the newest :data:`COUNT_PER`
 files not yet judged; and the rare pool, newest first, one file per distinct whole name, at most
 :data:`RARE_MAX` in all (judged ones count against it). The reader names each file's kind and may keep a good
-one there and then; a kind it says is never worth an example (a fax cover, a proof of service) is recorded with
-its reason. A signature IS the kind most of its judged files were said to be (more than half); one with no such
+one there and then; a kind it says the firm does not make is recorded with its reason. A signature IS the kind most of its judged files were said to be (more than half); one with no such
 kind is **mixed** and gets :data:`COUNT_PER` more on the next pass, at most :data:`MIXED_ROUNDS` times, then
 stays mixed.
 
@@ -21,7 +20,9 @@ stays mixed.
 worth an example. Per kind and file owner (the ``ownerId`` mapped to a roster attorney where the papers kept so
 far show whose that owner's papers are; else the owner as it is, and the reader names the signer), the newest
 :data:`FILL_PER` files not yet judged from the signatures that are that kind, until that attorney holds
-:data:`library_find.PER_ATTORNEY` of the kind, :data:`FILL_MAX` of the group were judged, or none are left.
+:data:`library_find.PER_ATTORNEY` of the kind, :data:`FILL_MAX` of the group were judged, or none are left. A kind
+whose examples are all the firm's own (nobody's by name: its staff or a client signs it) is full for every owner once
+the firm's one slot holds that many (:func:`firm_full`).
 
 A pass takes at most :data:`PASS_MAX`. The **count** (:func:`report`, ``library-keeper/kinds-report.json``, read
 by ``stock_keeper kinds``): the stage, per kind its description, the matters its signatures were seen in and
@@ -164,7 +165,7 @@ class Sample:
         for r in self.rows:
             fid = str(r["id"])
             kind = kinds.get(self.sig[fid], "")
-            if not kind or kind == MIXED or kind in no_example:
+            if not kind or kind == MIXED or kind in no_example or firm_full(kind, held.get(kind, Counter())):
                 continue
             owner = str(r.get("ownerId") or "")
             key = (kind, owners.get(owner) or f"owner:{owner}")
@@ -175,6 +176,15 @@ class Sample:
         order = sorted(k for k in groups if held.get(k[0], Counter())[k[1]] < F.PER_ATTORNEY and done[k] < FILL_MAX)
         room = {k: min(FILL_PER, FILL_MAX - done[k]) for k in order}
         return [groups[k][i] for i in range(FILL_PER) for k in order if i < min(len(groups[k]), room[k])]
+
+
+def firm_full(kind: str, held: Counter[str]) -> bool:
+    """The kind is one no attorney's papers are held of, and the firm's own slot (the key '') is full: no owner's
+    files are read for more of it. Never a registry slot: the Operator drafts those for an attorney, whose own are
+    still looked for beside the firm's."""
+    if kind in F.registry_slots():
+        return False
+    return held[""] >= F.PER_ATTORNEY and not any(n for who, n in held.items() if who)
 
 
 _DAY = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}")

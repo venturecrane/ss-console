@@ -31,8 +31,8 @@ _HERE = Path(__file__).resolve().parent
 def digest() -> str:
     """The reader's code and rules as one digest: its modules, the find and the sample, the brief and the models
     file. A change to any of them ends a stall."""
-    files = sorted(_HERE.glob("stock_reader*.py")) + [_HERE / "library_find.py", _HERE / "stock_sample.py",
-             _HERE / "stock-brief.md",
+    files = sorted(_HERE.glob("stock_reader*.py")) + [_HERE / "library_find.py", _HERE / "library_signed.py",
+             _HERE / "stock_sample.py", _HERE / "stock-brief.md",
              _HERE.parents[1] / "packs" / "law_ca" / "documents" / "models.toml"]  # fmt: skip
     h = hashlib.sha256()
     for f in files:
