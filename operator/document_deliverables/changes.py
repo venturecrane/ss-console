@@ -7,6 +7,7 @@ import re
 from pathlib import Path
 from typing import Any
 
+from records_contract import left_out
 from records_contract.money import total_wrong
 from records_contract.word_compare import compared, made_from, text_of
 
@@ -85,6 +86,7 @@ def listed(rec: Record, settings: dict[str, Any], step: str) -> list[tuple[str, 
         for what, p in beside:
             if lines := compared(p.read_bytes(), now).listed():
                 out += [f"{path}, beside {what} ({p}): {lines[0]}", *lines[1:]]
+        out += [] if read else left_out.owed(f, rec.home, rec.work)
         out += [f"{path}: a file the Checker has not read"] if read and not same else []
     out += [f"{was['path']}: handed back before the fix, and not now" for was in left.values()]
     out += [f"{p}: made by a ready-made run, and not handed back" for p in sorted(spare)]

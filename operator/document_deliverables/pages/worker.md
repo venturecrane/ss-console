@@ -26,7 +26,20 @@ Do this:
    headings, order and tone. Change only what this matter needs. The caption,
    signature block and personal details are always those of the person who signs.
    Go through it one paragraph at a time: what it says that the work will not is
-   listed in your note under "Left out", each with the reason.
+   listed in your note under "Left out", each with the reason. An item that fits
+   this matter stays in while there is room for it.
+   Before you hand back, run `left <request> <document>` on each document made
+   this way. It prints each paragraph of the Library paper that was plainly
+   dropped and that your note does not account for, with its place. It cannot see
+   one dropped where you wrote something else: that is yours to list. Put back
+   what fits.
+   For the rest write one line under "Left out" for each place or run of places:
+   `body 14-22: <reason>`, or `body 14-22 of <document>: <reason>` when you made
+   more than one. Where the reason is a limit on how many, give how many the
+   work has, how many are allowed and, while there is still room, why those left
+   out do not fit: `body 41-44: LIMIT 31/35, <what sets it>; <why no more fit>`,
+   with the limit's official source in the note. Run it again after you write
+   the lines, to see that each was read.
 4. Every fact you write comes from the client's file. Keep a note of where each
    one came from. If the file does not say, leave it out or mark it plainly as
    not found; never fill a gap. If you write a sentence that states a fact the

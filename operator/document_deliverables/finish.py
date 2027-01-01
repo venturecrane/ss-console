@@ -16,7 +16,7 @@ from functools import partial
 from pathlib import Path
 from typing import Any
 
-from records_contract import changed_since, first_copy
+from records_contract import changed_since, first_copy, left_out
 from tasks.wording_rules_store import ABOUT_EMAILS, learned
 from workspace_broker.knowledge_for import people_of, who_is
 
@@ -48,7 +48,7 @@ class Route:
 You run from the checkout {repo}. The request is laid out in {home}/inputs/request/.
 Your reach into the client's file, the conversation, the Document Library and the client's Standards is one command, document_deliverables.tool:
   cd {repo}/operator && {python} -m document_deliverables.tool <verb> {row}
-Its verbs are thread, related, cases, matter, list, fetch, read, save, library and ready, each explained at the top
+Its verbs are thread, related, cases, matter, list, fetch, read, save, library, left and ready, each explained at the top
 of {repo}/operator/document_deliverables/tool.py. Start with `thread {row}`, the whole conversation as it is now. `library {row}` names
 the Library's kinds, and `library {row} <kind> --for "<person>"` lays one out for the person who signs. `ready {row}`
 names the ready-made runs there are, and where your page or a tool says `recipe` or `prepare` it means the run of that
@@ -185,6 +185,7 @@ Nobody resumes you. When a tool says to wait, wait and ask it again, or hand bac
         on = {t["id"]: t["matter_id"] or "" for t in row.raw["tasks"]}
         out = [self._file(n, f, held, on, wrong) for n, f in enumerate(given)]
         papers = attach.readied(self.rec.home, self.seat, row, result.get("attach"), wrong)
+        wrong += left_out.asks(given, self.rec.home, self.rec.work) if look else []  # never what stops the save
         if wrong or look:
             raise Stop("not_ready_to_save", "\n".join(f"WRONG: not saved: {w}" for w in wrong))
         shown = [{k: f[k] for k in ("path", "name", "file_id", "base", "task")} for f in out]
