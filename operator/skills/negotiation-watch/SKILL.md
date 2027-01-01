@@ -77,13 +77,20 @@ then enters each one and records each notice.
    next slot like an offer letter; when it does not, it is let go. A slot looks at
    300 emails at most, taken from the matters in turn, and the rest wait for the
    next. One that cannot be fetched is tried three times; one asked about three
-   times with no answer is read. **Coverage gap:** a scan,
+   times with no answer is read. A matter with a new document to read has its **earlier
+   emails that nobody ever looked at** asked the same question first: those saved in the
+   last 60 days, before the watch began looking at every email, each asked about once, the newest 40 of a
+   matter and 100 a slot at most, after the new ones. When one may, it is read with its
+   matter in the same slot, with the short papers saved within an hour of it. All the
+   looks of one day cost $7 at most: past that, new emails wait, nothing earlier is asked
+   about and the matter is read at once. **Coverage gap:** a scan,
    PDF or Word file saved under a generic name (for example "Scan_0042.pdf") is
    never read as new, so an offer made only there is neither entered nor announced.
    A slot reads 60 papers at most, the oldest saved first; the rest are read next.
 3. **Two readers, each alone, list what happened.** Each is given, one matter at
    a time, for every matter with a new document, the new documents, the matter's other
-   offer papers saved in the last 60 days and the emails saved within an hour of a new one (20 at most, none of them new) and the matter's tabs as they stand, and returns the finished list of every offer, demand and acceptance
+   offer papers saved in the last 60 days and the emails and short papers saved within an hour of a new one (20 at most), the earlier
+   emails step 2 found with the papers beside them (none of all these is new), and the matter's tabs as they stand, and returns the finished list of every offer, demand and acceptance
    with the words that show it, and what it set aside and why. The seat's code
    holds each entry to the papers (the quoted words, the amount in its words, the
    date in its words, the side against an email's sender, the tab and the row)
