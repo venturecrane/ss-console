@@ -10,6 +10,8 @@ from typing import Any
 from . import rows as rows_mod, state as state_mod
 from .votes import ACCEPTANCE, Source, cents_of
 
+#: What one offer is, whatever its day (``told_of``).
+FIGURE = ("tab", "side", "cents", "kind", "payer")
 TAKEN_BACK = "SMD took this very amount and date off the tab"
 #: What SMD is told of an agreed event no run entered and no one was told of (``enter_outcomes._missed``).
 EARLIER_ONLY = "no row of the tab holds it, and every paper that shows it was saved before this run"
@@ -73,6 +75,27 @@ def told(holds: list[dict[str, Any]], mid: str, about: dict[str, Any], days: Col
     )
 
 
+def payer(said: list[dict[str, Any]]) -> str:
+    """The payer in the readers' own words, but for case and spaces, when every one of them gives the same and one kind;
+    else "", which proves nothing."""
+    names = {" ".join(x["payer"].split()).casefold() for x in said}
+    return names.pop() if len(names) == len({x["kind"] for x in said}) == 1 else ""
+
+
+def told_of(
+    holds: list[dict[str, Any]], asked: dict[str, dict[str, Any]], mid: str, about: dict[str, Any], files: set[str]
+) -> bool:
+    """The firm heard of this very offer (``FIGURE``) from a paper that cites one of the same earlier emails
+    (``state.asked``), whatever day either gives it: a hold says it was sent "not entered", or the email's record what
+    became of its row. Only what is kept proves it: where either side lacks a part, an amount and a payer included, it is
+    not proved."""
+    files &= set(asked)
+    kept = [h for h in holds if h.get("matter_id") == mid and h.get("told") and files & set(state_mod.held_files(h))]
+    kept += [h for f in files for h in asked[f]["heard"]]
+    known = about["cents"] is not None and bool(about["payer"])
+    return known and any(all(h.get(k) == about[k] for k in FIGURE) for h in kept)
+
+
 def taken_back(state: Path, mid: str, tab: dict[str, Any], side: str, cents: int | None, when: str) -> bool:
     """SMD took a row with this side's amount and date off this plaintiff's tab (``take_back``)."""
     pidx = int(tab.get("plaintiff_index") or 0)
@@ -82,4 +105,15 @@ def taken_back(state: Path, mid: str, tab: dict[str, Any], side: str, cents: int
     return any(rows_mod.holds(r, side, cents, when) for r in gone)
 
 
-__all__ = ["EARLIER_ONLY", "TAKEN_BACK", "asked", "heard", "surfaced", "taken_back", "told"]
+__all__ = [
+    "EARLIER_ONLY",
+    "FIGURE",
+    "TAKEN_BACK",
+    "asked",
+    "heard",
+    "payer",
+    "surfaced",
+    "taken_back",
+    "told",
+    "told_of",
+]

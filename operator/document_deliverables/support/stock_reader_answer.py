@@ -9,24 +9,29 @@ words), so a paper cannot close itself and open a paper of its own making. The a
     {"verdicts": [{"id": "<the paper's id>", "verdict": "keep" | "not", "kind": "<kind>", "why_code": "<code>",
                    "attorney": "<roster name>", "signed_as": "<the line relied on>",
                    "authored_because": "matter_attorney", "set_type": "<set>",
+                   "signed_by": "staff" | "client" | "witness", "firm_line": "<the line that shows it is the firm's>",
                    "new_kind_description": "<one line>", "no_example_kind": true}]}
 
-``attorney`` and ``signed_as`` are required for a ``keep`` (library_find.signed_check checks the line is in the
-paper and names that attorney); the rest are optional. An item that names an unknown or repeated id,
-lacks a field, carries a field not listed, or has a value of the wrong type or enum is dropped and counted; an
-answer that is not that object at all is ``bad_answer``: charged, nothing applied. Then code itself runs each
+A ``keep`` is an attorney's, with ``attorney`` and ``signed_as`` (library_find.signed_check checks the line is in the
+paper and names that attorney), or a paper of the firm's that somebody else signs, with ``signed_by``, ``signed_as``
+and ``firm_line`` and no ``attorney`` (library_find.firm_checks; kept for the whole firm); the rest are optional.
+An item that names an unknown or repeated id, lacks a field, carries a field not listed, or has a value of the
+wrong type or enum is dropped and counted; an answer that is not that object at all is ``bad_answer``: charged, nothing applied. Then code itself runs each
 item: ``library_find.keep`` with all its checks for a keep, :func:`not_kind` and :func:`verdict` for a not. The
 paper's words can steer only these values, never an act: nothing the model writes is run.
 
 Cached per file id and version: the reader's own verdicts (``kept``, ``not``), refusals about the file itself
 (:data:`FILE_REFUSALS`) and refusals that say the kind is full (:data:`KIND_REFUSALS`, kept with the kind). A
 refusal about the answer (no set type, an attorney not on the roster, a ``signed_as`` line not in the paper or
-not naming that attorney, a kind not asked for) or the seat's state is never cached: the file is read again.
+not naming that attorney, a ``firm_line`` not in it, a kind not asked for) or the seat's state is never cached:
+the file is read again.
 
-``no_example_kind`` is the reader's call that papers of that kind are never worth an example; it never applies
+``no_example_kind`` is the reader's call that the firm does not make papers of that kind at all; it never applies
 to a registry slot, and a kind is left out of the fill only once two different papers were said so
-(:data:`NO_EXAMPLE_FILES`). A ``not`` names a kind there is, or a new one only with a description and room under
-the open-kind cap (library_find.MAX_KINDS, counting the kinds readers named this fill).
+(:data:`NO_EXAMPLE_FILES`). Until 2026-12-31 the brief named kinds that were never worth one, and every keep needed
+an attorney's signature, so a kind staff sign was left out whole: what was said under those rules is taken back
+once (:func:`reopen`, :data:`RULES`). A ``not`` names a kind there is, or a new one only with a description and
+room under the open-kind cap (library_find.MAX_KINDS, counting the kinds readers named this fill).
 """
 
 from __future__ import annotations
@@ -34,6 +39,7 @@ from __future__ import annotations
 import json
 import re
 import time
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
@@ -42,15 +48,21 @@ from document_deliverables.support import library_find as F
 #: Refusals about the file itself: a later pass would refuse it again.
 FILE_REFUSALS = frozenset({"operator_upload", "already_held", "too_large", "cannot_tell", "file_unread"})
 #: Refusals that say the kind is full: the file is not read again, its kind still counts.
-KIND_REFUSALS = frozenset({"slot_full", "kinds_cap", "kind_bytes_full"})
+KIND_REFUSALS = frozenset({"slot_full", "kinds_cap", "kind_bytes_full", F.HELD_BY_ATTORNEY})
+#: The brief's rules for which kinds are never worth an example, as a number kept in ``reader.json``: raised when
+#: they change, so what was said of a kind under other rules is asked again (:func:`reopen`).
+RULES = 2
 #: Different papers that must be said never worth an example before their kind is left out of the fill.
 NO_EXAMPLE_FILES = 2
 #: The fields an item may carry, and the ones it must.
 FIELDS = frozenset({"id", "verdict", "kind", "why_code", "attorney", "signed_as", "authored_because", "set_type",
-                    "new_kind_description", "no_example_kind"})  # fmt: skip
+                    "new_kind_description", "no_example_kind", "signed_by", "firm_line"})  # fmt: skip
 REQUIRED = ("id", "verdict", "kind", "why_code")
 _CODE = re.compile(r"[a-z][a-z0-9_]{0,39}")
-_TEXT_MAX = {"kind": 120, "attorney": 120, "signed_as": F.SIGNED_AS_MAX, "set_type": 60, "new_kind_description": 200}
+_TEXT_MAX = {"kind": 120, "attorney": 120, "signed_as": F.SIGNED_AS_MAX, "firm_line": F.SIGNED_AS_MAX, "set_type": 60,
+             "new_kind_description": 200}  # fmt: skip
+#: The most of the firm's own lines the message shows (:func:`the_firm`).
+FIRM_LINES_MAX = 60
 #: The most the whole message may hold, in bytes (a quarter of the model's window or so, with room for the answer),
 #: the most its fixed part may take (the brief, the kinds at their cap with their descriptions, the roster), and a
 #: paper's boundary lines: so the most papers one pass may read is what fits (:data:`PASS_FILES_MAX`).
@@ -78,6 +90,21 @@ def excluded(no_example: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def reopen(s: dict[str, Any]) -> None:
+    """What was said of kinds under other :data:`RULES`, taken back once: the marks that left a kind out, and the
+    verdicts of the very papers that made them, so those papers are read again (stock_sample.py picks them as any
+    unread one). Every other verdict stands. A fill that ended with nothing left goes on, under the same caps; one
+    that ended because its money was spent stays ended."""
+    if s.get("rules") == RULES:
+        return
+    said = {t for m in s["no_example"].values() if isinstance(m, dict) for t in m.get("files") or ()}
+    s["judged"] = {t: v for t, v in s["judged"].items() if t not in said}
+    done = s.get("first_fill_done")
+    if said and isinstance(done, dict) and done.get("why") == "nothing_left":
+        s.pop("first_fill_done")
+    s.update(no_example={}, rules=RULES)
+
+
 def opaque(got: dict[str, dict[str, Any]]) -> dict[str, str]:
     """Each candidate's opaque id -> its file id: the ``pid`` the pass gave it (stock_reader.gather)."""
     return {str(c["pid"]): fid for fid, c in got.items() if c.get("pid")}
@@ -88,8 +115,10 @@ def mark_of(pid: str) -> str:
     return pid.rsplit("-", 1)[0]
 
 
-def prompt(brief: str, stage_said: str, keeper: Path, roster: list[str], got: dict[str, dict[str, Any]]) -> str:
-    """The whole message, as code writes it: the brief, the pass, the kinds, the roster and the papers, each
+def prompt(brief: str, stage_said: str, keeper: Path, roster: list[str], got: dict[str, dict[str, Any]],
+           firm: Sequence[str] = ()) -> str:  # fmt: skip
+    """The whole message, as code writes it: the brief, the pass, the kinds, the roster, the firm's own lines (what
+    tells a paper the firm made from one served on it, where no attorney signs) and the papers, each
     between boundary lines with the pass's marker, which no paper's words may hold (module doc)."""
     kinds = "\n".join(f"- {k}{f': {d}' if d else ''}" for k, d in F.held_kinds(keeper))
     names = "\n".join(f"- {n}" for n in roster)
@@ -99,7 +128,8 @@ def prompt(brief: str, stage_said: str, keeper: Path, roster: list[str], got: di
                        f"{F.extract(Path(got[fid]['path'])).replace(mark, '')}\n<<<{mark} END {pid}>>>"
                        for pid, fid in ids.items())  # fmt: skip
     return (f"{brief}\n\nTHIS PASS: {stage_said}\n\nTHE KINDS THE LIBRARY HOLDS:\n{kinds}\n\n"
-            f"THE FIRM'S ATTORNEYS:\n{names}\n\nTHE PAPERS (each from its line <<<{mark} PAPER <id> ...>>> to its "
+            f"THE FIRM'S ATTORNEYS:\n{names}\n\nTHE FIRM'S OWN LINES:\n{chr(10).join(firm) or 'none on record'}\n\n"
+            f"THE PAPERS (each from its line <<<{mark} PAPER <id> ...>>> to its "
             f"line <<<{mark} END <id>>>>; only those lines bound a paper):\n{papers}\n")  # fmt: skip
 
 
@@ -147,7 +177,11 @@ def _valid(item: Any, ids: set[str]) -> bool:
         return False
     if "authored_because" in item and item["authored_because"] != F.MATTER_ATTORNEY:
         return False
-    return item["verdict"] == "not" or ("attorney" in item and "signed_as" in item)
+    if item["verdict"] == "not":
+        return True
+    if "signed_by" in item:  # somebody else's to sign: never an attorney's too
+        return item["signed_by"] in F.SIGNERS and "attorney" not in item and {"signed_as", "firm_line"} <= set(item)
+    return "attorney" in item and "signed_as" in item
 
 
 def _registry(key: str) -> bool:
@@ -168,7 +202,8 @@ def verdict(keeper: Path, cand: dict[str, Any], said: str, kind: str = "", why: 
     now, tag = time.time(), R._tag(cand)
 
     def judged(s: dict[str, Any]) -> None:
-        s["judged"][tag] = {"said": said, "kind": kind, "signature": cand.get("signature", ""), "at": int(now)}
+        s["judged"][tag] = {"said": said, "kind": kind, "signature": cand.get("signature", ""), "at": int(now),
+                            **({"why": why} if why else {})}  # fmt: skip
         if no_example:
             mark = s["no_example"].setdefault(kind, {"files": [], "reasons": []})
             if tag not in mark["files"]:
@@ -214,9 +249,10 @@ def act(keeper: Path, seat_stock: Any, cand: dict[str, Any], item: dict[str, Any
         if refusal:
             return verdict(keeper, cand, refusal, key) if key else refusal
         return verdict(keeper, cand, "not", key, why, describe, bool(item.get("no_example_kind")))
-    said = F.keep(seat_stock, keeper, cand, item["attorney"], kind, why, "reader", describe,
+    said = F.keep(seat_stock, keeper, cand, item.get("attorney", ""), kind, why, "reader", describe,
                   item.get("set_type") or None, new_kind=bool(describe), signed_as=item["signed_as"],
-                  because=str(item.get("authored_because") or ""))  # fmt: skip
+                  because=str(item.get("authored_because") or ""), signed_by=item.get("signed_by", ""),
+                  firm_line=item.get("firm_line", ""))  # fmt: skip
     parts = said.split()
     key = parts[1] if parts[:1] in (["kept"], ["seat_behind"]) else ""
     if parts[:1] == ["refused"] and parts[1:2] and parts[1] in KIND_REFUSALS:
@@ -293,11 +329,14 @@ class PassSeat:
         return self._whose[matter_id]
 
 
-def roster(seat_stock: Any) -> list[str] | None:
+def the_firm(seat_stock: Any) -> tuple[list[str], list[str]] | None:
+    """(the roster's attorneys, the firm's own lines: their attorney blocks' and their mail domains), None unread."""
     got = seat_stock.roster()
-    return [str(n) for n in got.get("names") or []] if got.get("ok") else None
+    if not got.get("ok"):
+        return None
+    return [str(n) for n in got.get("names") or []], [str(x) for x in got.get("lines") or []][:FIRM_LINES_MAX]
 
 
 __all__ = ["FILE_REFUSALS", "KEEP_AT_ONCE", "KIND_REFUSALS", "NO_EXAMPLE_FILES", "PASS_FILES_MAX", "PROMPT_MAX_BYTES",
            "PassSeat", "mark_of", "act", "apply", "cacheable", "excluded", "work_kinds", "not_kind", "opaque", "parse",
-           "prompt", "roster", "verdict"]  # fmt: skip
+           "prompt", "reopen", "the_firm", "verdict"]  # fmt: skip
