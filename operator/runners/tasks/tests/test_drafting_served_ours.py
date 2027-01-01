@@ -1,6 +1,6 @@
 """Our own papers are never served sets, and a real served set is never dropped (``provenance.whose``).
 
-The replay (2026-11-24): a response job failed ``served_other_set`` naming a
+The replay (2026-11-24): a response task failed ``served_other_set`` naming a
 served "DIS RFP1", an Operator response draft ("Responses to <party> RFP Set One
 DRAFT <date> by A&P Operator Agent") and a corrected response
 ("<name>_Resp_RFP_CORRECTED_<date>"). The #4226 review: a paper is ours only on

@@ -53,7 +53,7 @@
         "metadata": {
           "attempt": 1,
           "code": "task_stopped",
-          "detail": "submitted (waiting): task_for_workspace: document-drafter.library_setup; the requester was not told (by design: SMD only, while the lane is refined)",
+          "detail": "submitted (waiting): task_for_workspace: document-drafter.library_setup; the requester was not told (by design: SMD only, while the kind of work is refined)",
           "task_id": "<ULID1>",
           "work_kind": "drafting"
         },
@@ -65,8 +65,8 @@
     "daemon": {},
     "job_files": {},
     "log": [
-      "WARNING tasks.daemon drafting job <ULID1> HELD: lane document-drafter.library_setup is not proven on this seat (kind-proofs.yaml absent)",
-      "WARNING tasks.daemon drafting job <ULID1>: proof alert task_stopped raised (submitted (waiting): task_for_workspace: document-drafter.library_setup; the requester was not told (by design: SMD only, while the lane is refined))"
+      "WARNING tasks.daemon drafting task <ULID1> HELD: kind of work document-drafter.library_setup is not proven on this seat (kind-proofs.yaml absent)",
+      "WARNING tasks.daemon drafting task <ULID1>: proof alert task_stopped raised (submitted (waiting): task_for_workspace: document-drafter.library_setup; the requester was not told (by design: SMD only, while the kind of work is refined))"
     ],
     "readers": {
       "busy_probe": {
@@ -250,7 +250,7 @@
           "action": "delivery_proof_alert",
           "attempt": 1,
           "code": "task_stopped",
-          "detail": "submitted (waiting): task_for_workspace: document-drafter.library_setup; the requester was not told (by design: SMD only, while the lane is refined)",
+          "detail": "submitted (waiting): task_for_workspace: document-drafter.library_setup; the requester was not told (by design: SMD only, while the kind of work is refined)",
           "task_id": "<ULID1>",
           "work_kind": "drafting"
         }
@@ -394,7 +394,7 @@
         "wake": {
           "attempts": 0,
           "pending": true,
-          "task": "Run the document-drafter skill's DELIVER mode for drafting job <ULID1>.\nLoad it first: your first call is read_file on document-drafter/SKILL.md in the skills directory the handoff instructions above name. Then follow that file exactly; if it cannot be read, say so and do nothing else.\nKind: drafting.\nDocument class: memo.\nOutcome: delivered.\nSpend cents: 0.\nMatter number: OPS-LIBRARY.\nFolder id: none.\nFiles: none.\nRequested by: admin@firm.example.\nCaption discrepancies: 0.\nCaption corrections: 0.\nMode: library setup (nothing was filed; the reply is the job record's own words)."
+          "task": "Run the document-drafter skill's DELIVER mode for drafting task <ULID1>.\nLoad it first: your first call is read_file on document-drafter/SKILL.md in the skills directory the handoff instructions above name. Then follow that file exactly; if it cannot be read, say so and do nothing else.\nKind: drafting.\nDocument class: memo.\nOutcome: delivered.\nSpend cents: 0.\nMatter number: OPS-LIBRARY.\nFolder id: none.\nFiles: none.\nRequested by: admin@firm.example.\nCaption discrepancies: 0.\nCaption corrections: 0.\nMode: library setup (nothing was filed; the reply is the task record's own words)."
         }
       }
     },
@@ -423,7 +423,7 @@
           ],
           "turns": []
         },
-        "reasons": ["drafting-heartbeat.json: running job <ULID1>"]
+        "reasons": ["drafting-heartbeat.json: running task <ULID1>"]
       },
       "fleet_facts_lane_counts": {
         "queued": 0,
@@ -642,7 +642,7 @@
           "pending": false,
           "sent_at": "<CLOCK+0.0>",
           "seq": 1,
-          "task": "Run the document-drafter skill's DELIVER mode for drafting job <ULID1>.\nLoad it first: your first call is read_file on document-drafter/SKILL.md in the skills directory the handoff instructions above name. Then follow that file exactly; if it cannot be read, say so and do nothing else.\nKind: drafting.\nDocument class: memo.\nOutcome: delivered.\nSpend cents: 0.\nMatter number: OPS-LIBRARY.\nFolder id: none.\nFiles: none.\nRequested by: admin@firm.example.\nCaption discrepancies: 0.\nCaption corrections: 0.\nMode: library setup (nothing was filed; the reply is the job record's own words)."
+          "task": "Run the document-drafter skill's DELIVER mode for drafting task <ULID1>.\nLoad it first: your first call is read_file on document-drafter/SKILL.md in the skills directory the handoff instructions above name. Then follow that file exactly; if it cannot be read, say so and do nothing else.\nKind: drafting.\nDocument class: memo.\nOutcome: delivered.\nSpend cents: 0.\nMatter number: OPS-LIBRARY.\nFolder id: none.\nFiles: none.\nRequested by: admin@firm.example.\nCaption discrepancies: 0.\nCaption corrections: 0.\nMode: library setup (nothing was filed; the reply is the task record's own words)."
         },
         "wake_seq": 1
       }
@@ -721,7 +721,7 @@
         "auth": true,
         "body": {
           "handoff_id": "drafting-<ULID1>",
-          "task": "Run the document-drafter skill's DELIVER mode for drafting job <ULID1>.\nLoad it first: your first call is read_file on document-drafter/SKILL.md in the skills directory the handoff instructions above name. Then follow that file exactly; if it cannot be read, say so and do nothing else.\nKind: drafting.\nDocument class: memo.\nOutcome: delivered.\nSpend cents: 0.\nMatter number: OPS-LIBRARY.\nFolder id: none.\nFiles: none.\nRequested by: admin@firm.example.\nCaption discrepancies: 0.\nCaption corrections: 0.\nMode: library setup (nothing was filed; the reply is the job record's own words)."
+          "task": "Run the document-drafter skill's DELIVER mode for drafting task <ULID1>.\nLoad it first: your first call is read_file on document-drafter/SKILL.md in the skills directory the handoff instructions above name. Then follow that file exactly; if it cannot be read, say so and do nothing else.\nKind: drafting.\nDocument class: memo.\nOutcome: delivered.\nSpend cents: 0.\nMatter number: OPS-LIBRARY.\nFolder id: none.\nFiles: none.\nRequested by: admin@firm.example.\nCaption discrepancies: 0.\nCaption corrections: 0.\nMode: library setup (nothing was filed; the reply is the task record's own words)."
         },
         "path": "/webhooks/handoff"
       }

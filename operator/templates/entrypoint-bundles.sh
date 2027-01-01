@@ -1,20 +1,20 @@
 #!/usr/bin/env bash
 # entrypoint-bundles.sh: capability bundles (ADR 0100 W3), SOURCED by
-# entrypoint-work-kinds.sh (same shell, as root) once the authored lanes are known and
-# BEFORE anything runs the job code: the lane fragments (each checks its firm
-# inputs with /opt/tasks's python), the jobs daemon launch, and the
+# entrypoint-work-kinds.sh (same shell, as root) once the authored kinds of work are known and
+# BEFORE anything runs the task code: the kind fragments (each checks its firm
+# inputs with /opt/tasks's python), the tasks daemon launch, and the
 # gateway, which spawns the Smokeball MCP from /opt/connectors/smokeball.
 #
-# The jobs bundle is the job runner's venv (/opt/tasks) and the Smokeball
+# The tasks bundle is the task runner's venv (/opt/tasks) and the Smokeball
 # connector's (/opt/connectors/smokeball), published on its own so a change to
-# the runner ships only to the seats that run jobs. A seat that authors no lane
+# the runner ships only to the seats that run tasks. A seat that authors no kind of work
 # installs nothing and mounts nothing. A seat that does runs the root installer
 # (overlay bundle_installer: pointer, sha-verified manifest and tarball, root-owned
 # extract under /opt/data/.smd-root/bundles/jobs/, the image's own import check,
 # the tree check) and bind-mounts what it prints over the image's two paths.
 # Bind mounts, not a path change: every caller names /opt/tasks and
 # /opt/connectors/smokeball, and the mount presents the tree there without its
-# ancestors, so the jobs and hermes uids reach it whatever /opt/data's mode
+# ancestors, so the tasks and hermes uids reach it whatever /opt/data's mode
 # (the gateway chmods it 0700 mid-boot).
 #
 # Anything failing leaves the image's copy in place with one loud line. What runs
@@ -42,7 +42,7 @@ _smd_bundle_unmount() {
   done
 }
 
-# The uids that run the jobs bundle must exec it from the mount points.
+# The uids that run the tasks bundle must exec it from the mount points.
 _smd_bundle_reachable() {
   setpriv --reuid=tasks --regid=tasks --init-groups \
     env -i PATH=/usr/bin:/bin PYTHONDONTWRITEBYTECODE=1 \
@@ -64,13 +64,13 @@ _smd_bundle_mount_tasks() {
     mount -o remount,bind,ro "${_dst}" || log "WARN: bundle: ${_dst} stays read-write (root-owned) after a failed read-only remount"
   done
   if ! _smd_bundle_reachable; then
-    log "bundle: the mounted runner is not executable by the jobs or hermes uid"; _smd_bundle_unmount; return 1
+    log "bundle: the mounted runner is not executable by the tasks or hermes uid"; _smd_bundle_unmount; return 1
   fi
 }
 
 rm -rf "${SMD_BUNDLE_STATE_DIR}"
 if [ -z "${SMD_AUTHORED_KINDS// /}" ]; then
-  log "jobs bundle: this seat authors no job lane; nothing installed or mounted"
+  log "tasks bundle: this seat authors no kind of work; nothing installed or mounted"
 else
   install -d -o root -g root -m 0755 "${SMD_BUNDLE_STATE_DIR}"
   _smd_bundle_tasks="image"
@@ -84,13 +84,13 @@ else
     [ "${_smd_bundle_rest}" = "${_smd_bundle_dir}" ] || _smd_bundle_how=" (${_smd_bundle_rest#*$'\t'})"
     if _smd_bundle_mount_tasks "${_smd_bundle_dir}"; then
       _smd_bundle_tasks="${_smd_bundle_version}"
-      log "jobs bundle ${_smd_bundle_version}${_smd_bundle_how} mounted over ${SMD_LAYOUT_TASKS_BUNDLE} and /opt/connectors/smokeball"
+      log "tasks bundle ${_smd_bundle_version}${_smd_bundle_how} mounted over ${SMD_LAYOUT_TASKS_BUNDLE} and /opt/connectors/smokeball"
     fi
   fi
   if [ "${_smd_bundle_tasks}" = "image" ]; then
     # Since ADR 0100 W5 the image carries no runner and no Smokeball connector:
-    # an unmounted bundle on a seat that authors a lane means its lanes cannot run.
-    log "JOBS BUNDLE NOT MOUNTED: this seat authors job lanes (${SMD_AUTHORED_KINDS}) and has NO job runner or Smokeball connector (reasons above); its lane self-test checks fail; heartbeat bundles.jobs=image"
+    # an unmounted bundle on a seat that authors a kind of work means its kinds of work cannot run.
+    log "TASKS BUNDLE NOT MOUNTED: this seat authors kinds of work (${SMD_AUTHORED_KINDS}) and has NO runner or Smokeball connector (reasons above); its kind of work self-test checks fail; heartbeat bundles.jobs=image"
   fi
   printf '%s\n' "${_smd_bundle_tasks}" > "${SMD_BUNDLE_STATE_DIR}/jobs"
   chmod 0644 "${SMD_BUNDLE_STATE_DIR}/jobs"

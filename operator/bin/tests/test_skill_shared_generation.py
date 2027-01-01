@@ -2,7 +2,7 @@
 
 operator/contracts/skill-shared-modules.yaml names one source per shared module,
 the skills that carry a copy and the other processes' trees that do (broker,
-gateway, job runner, connectors); operator/bin/gen-skill-shared.py writes the
+gateway, task runner, connectors); operator/bin/gen-skill-shared.py writes the
 copies. This is the CI guard that a source edit cannot reach a seat without its
 copies, that nobody edits a copy instead of the source, and that a copy pasted
 into a new skill by hand is declared. It replaced nine hand-kept sync tests

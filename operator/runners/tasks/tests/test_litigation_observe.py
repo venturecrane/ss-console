@@ -75,7 +75,7 @@ def test_the_shapes_are_all_compared() -> None:
 
 def test_whole_runs_equal_mains() -> None:
     """Delivered and held, a first read and an update, final.json, gates.json,
-    changes.json and what the lane stored, value for value."""
+    changes.json and what the kind of work stored, value for value."""
     got = shapes.scenarios()
     assert sorted(got) == sorted(GOLDEN["runs"])
     for name, want in GOLDEN["runs"].items():
@@ -456,7 +456,7 @@ def test_a_stated_status_rests_on_the_answer_or_service_as_it_always_did() -> No
 
 
 def _reread(tmp_path: Path, seat: LitSeat, groups: list[str], edit: object) -> dict:
-    """A second job, handed one more read of the same papers."""
+    """A second task, handed one more read of the same papers."""
     r = _run(tmp_path, ScriptedLit(), seat, task="j2", task_id="01KTJ0BX0000000000000000BB")
     assert r.run().verdict == "delivered"
     plan = json.loads((r.data / "plan.json").read_text())
@@ -519,7 +519,7 @@ def test_one_task_is_one_mode_however_it_resumes(tmp_path: Path, monkeypatch: py
     path = tmp_path / "customer.yaml"
     path.write_text("logic_in_code:\n  status_from_events: enforce\n")
     monkeypatch.setenv("SMD_CUSTOMER_YAML_PATH", str(path))
-    assert _run(tmp_path, ScriptedLit(), LitSeat({M1: matter_docs()})).events_enforced is False  # the same job
+    assert _run(tmp_path, ScriptedLit(), LitSeat({M1: matter_docs()})).events_enforced is False  # the same task
     assert _run(tmp_path, ScriptedLit(), LitSeat({M1: matter_docs()}), task="j2").events_enforced is True
 
 

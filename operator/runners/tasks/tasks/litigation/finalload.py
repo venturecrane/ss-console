@@ -1,11 +1,11 @@
-"""`finalload final`: a delivered job's values into the lane's state, per group.
+"""`finalload final`: a delivered task's values into the kind's state, per group.
 
-WHY (2026-10-24). Until this loader, ``report`` was the only writer of lane
-state (``run.py``), so a list a person finished by hand (a held job corrected
+WHY (2026-10-24). Until this loader, ``report`` was the only writer of the kind's
+state (``run.py``), so a list a person finished by hand (a held task corrected
 and filed) left the next run's baseline where the last automatic delivery put
 it: the corrected values were bought, delivered, and then read again at full
 price. This loader is the second writer and the last step of a hand finish
-(``docs/handbook/incident-response.md``): the finished job's
+(``docs/handbook/incident-response.md``): the finished task's
 ``data/final.json`` goes into ``matters/`` ("last delivered"), the same day,
 dry run first.
 
@@ -28,10 +28,10 @@ The rules, each pinned by a test:
 * **Em dashes are normalized** (U+2014 to ", ", in every text value outside a
   source) and counted; the gates refuse them in a workbook.
 * **Newer state wins.** A matter whose stored ``provenance.read_at`` is after
-  the source's is not touched, nor one read the same day by a different job
+  the source's is not touched, nor one read the same day by a different task
   (a later same-day delivery is never overwritten).
 * **The dry run writes nothing** and reports the counts, plus the
-  ``seedcheck.gaps`` the would-be state still has against the job's listing.
+  ``seedcheck.gaps`` the would-be state still has against the task's listing.
 """
 
 from __future__ import annotations
@@ -54,7 +54,7 @@ _DASH = re.compile(r"\s*—\s*")
 
 
 class FinalShapeError(ValueError):
-    """The file is not a job's ``final.json``."""
+    """The file is not a task's ``final.json``."""
 
 
 def _norm(obj: Any, n: list[int]) -> Any:
@@ -197,7 +197,7 @@ def _task_id(final_json: Path) -> str:
 def _matters(final_json: Path) -> list[dict[str, Any]]:
     rows = manifest._read(final_json)
     if not isinstance(rows, list) or not all(isinstance(m, dict) and m.get("matter_id") for m in rows):
-        raise FinalShapeError(f"{final_json}: not a job's final.json (a list of matters with matter_id)")
+        raise FinalShapeError(f"{final_json}: not a task's final.json (a list of matters with matter_id)")
     return rows
 
 
@@ -221,7 +221,7 @@ def load_final(
     state, final_json, files_dir = Path(state), Path(final_json), Path(files_dir)
     src_at = read_at or _read_at(final_json)
     if not src_at or not gates.DATE.match(src_at):
-        raise FinalShapeError("no read date: the job's data/state.json carries no 'today' (pass --read-at)")
+        raise FinalShapeError("no read date: the task's data/state.json carries no 'today' (pass --read-at)")
     task = task_id or _task_id(final_json) or "unknown"
     out: dict[str, Any] = {
         "loaded": 0,

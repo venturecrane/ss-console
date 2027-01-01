@@ -1,4 +1,4 @@
-"""Code checks every lane can run on what it is about to deliver.
+"""Code checks every kind of work can run on what it is about to deliver.
 
 Each returns facts, never grades: the kind of work decides what a hit means for
 its output. The 2026-10-13 critique of this plan is why: a check that grades its

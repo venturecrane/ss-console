@@ -1,10 +1,10 @@
-"""Broker-owned ledger for drafting jobs: a litigation document (mediation brief,
+"""Broker-owned ledger for drafting tasks: a litigation document (mediation brief,
 propounded discovery, discovery responses, memo, deposition outline) a firm
 administrator asks the Operator to draft, in the firm's authored house style.
 
-A parallel copy of ``demand_ledger`` (the demand lane is live and owned
+A parallel copy of ``demand_ledger`` (the demand kind is live and owned
 separately; this file imports nothing from it on purpose, so a change there
-cannot move this lane's contract). Its own tables (``drafting_tasks``,
+cannot move this kind's contract). Its own tables (``drafting_tasks``,
 ``drafting_spend``) on the same audit db file, the same broker writer, the
 same monotonic states:
 
@@ -13,7 +13,7 @@ same monotonic states:
     held      -> failed
     failed    -> running        (a resume, root only, with a reason)
 
-WHAT EACH ENDING MEANS (carried from the demand lane, ss#3085 / ss#3087):
+WHAT EACH ENDING MEANS (carried from the demand kind, ss#3085 / ss#3087):
 ``failed`` is OUR machinery (truncation, an incomplete audit, a gate on our
 own output, a render fault). It is resumable through ``drafting_task_resume``
 and the requester is told NOTHING (the reply binding refuses it; SMD's
@@ -23,7 +23,7 @@ is final and the requester is told why. ``delivered`` is the filed document.
 
 THE SUBMIT ENVELOPE (``validate_envelope``), the verb payload:
 
-    matter            {"id": uuid, "number": str}      the matter the job READS
+    matter            {"id": uuid, "number": str}      the matter the task READS
     file_to           {"id": uuid, "number": str}|null  where it FILES (null: the
                                                         same matter; a rehearsal
                                                         names the library matter)
@@ -36,10 +36,10 @@ THE SUBMIT ENVELOPE (``validate_envelope``), the verb payload:
     request_text      str (<= 20000)                    the request verbatim
     document_class    one of DOCUMENT_CLASSES
     cap_cents         int > 0, optional, ROOT ONLY      SMD's cost cap for this one
-                                                        job, in cents. It can only
-                                                        LOWER the firm's per-job
+                                                        task, in cents. It can only
+                                                        LOWER the firm's per-task
                                                         cap: the runner refuses the
-                                                        job before any paid call
+                                                        task before any paid call
                                                         when it is above it (the
                                                         firm file is the runner's,
                                                         root:tasks 0640, unreadable
@@ -48,7 +48,7 @@ THE SUBMIT ENVELOPE (``validate_envelope``), the verb payload:
                                                         $35 cap SMD could enforce
                                                         only by watching).
 
-THE QUEUE FILE (``<queue>/<job_id>.json``), the runner's input, is the FLAT
+THE QUEUE FILE (``<queue>/<task_id>.json``), the runner's input, is the FLAT
 shape the runner is built to (``queue_record``)::
 
     {"kind": "drafting", "job_id", "matter_id", "matter_number",
@@ -59,8 +59,8 @@ shape the runner is built to (``queue_record``)::
 THE ALLOWANCE is a COUNT of drafts per billing cycle (the firm's authored
 ``drafting_allowance_per_cycle``), on the chronology cycle's anchor, counted
 exactly as demand counts: in flight (submitted, running) reserves a slot; a
-finished job counts once it recorded cents. A row's cents never fall: a
-later record of less (a resumed job that died without a verdict) keeps the
+finished task counts once it recorded cents. A row's cents never fall: a
+later record of less (a resumed task that died without a verdict) keeps the
 spend already recorded, so the row still counts and a re-record is not billed
 twice.
 
@@ -91,7 +91,7 @@ STATES = ("submitted", "running", "held", "delivered", "failed")
 TERMINAL = frozenset({"delivered", "failed"})
 #: A move INTO one of these states with no reason of its own clears the reason
 #: an earlier hold or failure left on the row (medchron_ledger, #3097): a
-#: resumed job delivered with its failure reason still on the row had the
+#: resumed task delivered with its failure reason still on the row had the
 #: DELIVER turn tell the firm about refusals the filed document never had.
 REASON_CLEARING = frozenset({"running", "delivered"})
 AUDIT_TYPE = {
@@ -108,7 +108,7 @@ _ALLOWED_NEXT = {
     "delivered": set(),
     "failed": {"running"},
 }
-#: The document classes the lane can draft. A seat switches each on in the
+#: The document classes the kind of work can draft. A seat switches each on in the
 #: skill's ``enabled_classes`` setting; one not listed there is refused.
 DOCUMENT_CLASSES = (
     "mediation_brief",
@@ -133,7 +133,7 @@ ALLOWANCE_KEY = "drafting_allowance_per_cycle"
 CLASSES_KEY = "enabled_classes"
 SKILL_NAME = "document-drafter"
 MAX_REQUEST_TEXT = 20_000
-#: The envelope's optional per-job cost cap, in cents (``validate_envelope``).
+#: The envelope's optional per-task cost cap, in cents (``validate_envelope``).
 CAP_KEY = "cap_cents"
 
 _UUID = re.compile(r"^[0-9a-fA-F-]{32,40}$")
@@ -141,8 +141,8 @@ _EMAIL = re.compile(r"^[^@\s]{1,64}@[^@\s]{1,190}\.[A-Za-z]{2,}$")
 _MATTER_NUMBER = re.compile(r"^[A-Za-z0-9 ._-]{1,64}$")
 _MESSAGE_ID = re.compile(r"^<?[^\s<>]{3,500}@[^\s<>]{1,250}>?$")
 _ULID = re.compile(r"^[0-9A-HJKMNP-TV-Z]{26}$")
-#: Revise mode (2026-11-04): a job that revises a delivered brief in place
-#: names that job here. Added to an existing table by ``ensure_schema``.
+#: Revise mode (2026-11-04): a task that revises a delivered brief in place
+#: names that task here. Added to an existing table by ``ensure_schema``.
 REVISE_COLUMN = "revise_of"
 ADD_REVISE_SQL = "ALTER TABLE drafting_tasks ADD COLUMN revise_of TEXT"
 
@@ -169,9 +169,9 @@ CREATE_SQL = (
     ")"
 )
 CREATE_INDEX_SQL = "CREATE INDEX IF NOT EXISTS idx_drafting_tasks_created ON drafting_tasks(created_at)"
-#: One live job per (request email, class): one email may ask for two
-#: documents. A FAILED job does not hold the email (2026-10-13, the litigation
-#: lane's twin rule): it filed nothing and the firm was told nothing, so the
+#: One live task per (request email, class): one email may ask for two
+#: documents. A FAILED task does not hold the email (2026-10-13, the litigation
+#: kind's twin rule): it filed nothing and the firm was told nothing, so the
 #: same email asked again is a legitimate fresh request. The pre-2026-10-13
 #: full index is dropped on upgrade.
 DROP_OLD_UNIQUE_REF_SQL = "DROP INDEX IF EXISTS uq_drafting_tasks_request_ref_class"
@@ -206,7 +206,7 @@ class EnvelopeError(ValueError):
 
 
 class SubmitRefused(ValueError):
-    """A valid request the ledger will not queue NOW. ``job_id`` names the job
+    """A valid request the ledger will not queue NOW. ``job_id`` names the task
     it collided with, when there is one."""
 
     def __init__(
@@ -217,13 +217,13 @@ class SubmitRefused(ValueError):
         #: The collision is a draft still running on the matter, not this same email.
         self.underway = underway
         #: The collision is this email's own revision, failed after it filed some
-        #: new versions: a fresh job would make the same changes again.
+        #: new versions: a fresh task would make the same changes again.
         self.partly_filed = partly_filed
 
 
 def uploads_started(delivery_json: str | None) -> bool:
     """A failed revision's report says it had sent a new version of a filed
-    file (the lane's ``uploads_started``, read from the job's ``versions.json``)."""
+    file (the kind's ``uploads_started``, read from the task's ``versions.json``)."""
     try:
         report = json.loads(delivery_json) if delivery_json else {}
     except ValueError:
@@ -248,8 +248,8 @@ def _matter(raw: Any, field: str) -> dict[str, str]:
 
 def validate_envelope(req: Any, *, unlisted: bool = False) -> dict[str, Any]:
     """The submit envelope, normalized, or ``EnvelopeError``. ``unlisted``: a ``document_class`` of "" (an ask
-    naming none of the listed documents) is admitted; the broker passes it only for an ask it hands over to the
-    firm's workspace, and the ledger only while handing (:func:`task_intake.handing`), so no seat job is ever
+    naming none of the listed documents) is admitted; the broker passes it only for an ask it hands to the
+    firm's workspace, and the ledger only while handing (:func:`task_intake.handing`), so no seat task is ever
     written without a class."""
     keys = {"matter", "file_to", "requested_by", "request_ref", "request_text", "document_class"}
     # The sentence is the model's to correct its call by; cap_cents, root's own,
@@ -262,7 +262,7 @@ def validate_envelope(req: Any, *, unlisted: bool = False) -> dict[str, Any]:
     if CAP_KEY in req and not (isinstance(cap, int) and not isinstance(cap, bool) and cap > 0):
         raise EnvelopeError(f"{CAP_KEY} must be a whole number of cents above zero when present")
     if "revise_of" in req and not (isinstance(req["revise_of"], str) and _ULID.match(req["revise_of"])):
-        raise EnvelopeError("revise_of must be the delivered drafting job's id")
+        raise EnvelopeError("revise_of must be the delivered drafting task's id")
     try:
         attachments = drafting_attachments.validate(req["attachments"]) if req.get("attachments") else []
     except drafting_attachments.AttachmentError as exc:
@@ -291,15 +291,15 @@ def validate_envelope(req: Any, *, unlisted: bool = False) -> dict[str, Any]:
     }
     if attachments:  # absent unless the request email carried Word documents
         out["attachments"] = attachments
-    if CAP_KEY in req:  # absent unless SMD capped this one job
+    if CAP_KEY in req:  # absent unless SMD capped this one task
         out[CAP_KEY] = cap
     return out
 
 
 def queue_record(env: dict[str, Any], task_id: str, revise: dict[str, Any] | None = None) -> dict[str, Any]:
-    """The runner's job file, from a validated envelope. Exactly these keys,
+    """The runner's task file, from a validated envelope. Exactly these keys,
     plus ``revise`` (the broker's resolution of the brief to revise) when the
-    job revises a delivered brief."""
+    task revises a delivered brief."""
     file_to = env["file_to"]
     extra: dict[str, Any] = {"attachments": env["attachments"]} if env.get("attachments") else {}
     if CAP_KEY in env:
@@ -352,7 +352,7 @@ def merged_delivery(stored_json: str | None, fields: dict[str, Any]) -> dict[str
     return {**(stored if isinstance(stored, dict) else {}), **incoming}
 
 
-#: The newest read-back by id of a drafting job's filed files (the daemon's ``DELIVERY_PROVEN`` audit row): read
+#: The newest read-back by id of a drafting task's filed files (the daemon's ``DELIVERY_PROVEN`` audit row): read
 #: by ``proven_files``.
 PROVEN_SQL = (
     "SELECT metadata FROM audit_log WHERE action_type='DELIVERY_PROVEN' "  # noqa: S608 - the names are the contract's own
@@ -386,7 +386,7 @@ def pair_proven(files: Any, proven: Any) -> list[dict[str, Any]] | None:
 
 
 class DraftingLedger(StateRecord, ReplyOnce, RecentTasks, SpendMeter):
-    """The drafting lane on the shared ledger (``work_kind_ledger``): its tables,
+    """The drafting kind on the shared ledger (``work_kind_ledger``): its tables,
     its DDL, its cents check and its UPDATE."""
 
     TASKS = "drafting_tasks"
@@ -432,7 +432,7 @@ class DraftingLedger(StateRecord, ReplyOnce, RecentTasks, SpendMeter):
     def _used(conn: sqlite3.Connection, start: str, end: str, exclude: str = "") -> int:
         """Drafts this cycle. A revision of a delivered brief is not a draft:
         it is the delivered draft, finished as the attorney asked, and its spend
-        stays inside the job cap and the month's budget (2026-11-04)."""
+        stays inside the task cap and the month's budget (2026-11-04)."""
         return conn.execute(
             "SELECT COUNT(*) AS n FROM drafting_tasks WHERE created_at >= ? AND created_at < ? AND id != ? "
             "AND revise_of IS NULL AND (state IN ('submitted','running') OR cents > 0)",
@@ -441,7 +441,7 @@ class DraftingLedger(StateRecord, ReplyOnce, RecentTasks, SpendMeter):
 
     # -- revise mode: the delivered briefs, and their filed files by id ------
     def delivered_on_matter(self, matter_id: str, document_class: str | None, limit: int = 10) -> list[dict[str, Any]]:
-        """Delivered jobs of this class (None: of every class) on this matter, newest first."""
+        """Delivered tasks of this class (None: of every class) on this matter, newest first."""
         conn = self._connect()
         try:
             return [
@@ -456,9 +456,9 @@ class DraftingLedger(StateRecord, ReplyOnce, RecentTasks, SpendMeter):
             conn.close()
 
     def proven_files(self, task_id: str) -> list[dict[str, Any]] | None:
-        """The delivered job's filed files, each {role, file_id, name, size,
-        sha256}: the names and roles from the job's own delivery report, the
-        ids and hashes from the LAST ``DELIVERY_PROVEN`` audit row of the job
+        """The delivered task's filed files, each {role, file_id, name, size,
+        sha256}: the names and roles from the task's own delivery report, the
+        ids and hashes from the LAST ``DELIVERY_PROVEN`` audit row of the task
         (the daemon's read-back by id), paired in manifest order and required
         to agree on size. None when they cannot be paired (never a guess)."""
         row = self.read(task_id)
@@ -476,7 +476,7 @@ class DraftingLedger(StateRecord, ReplyOnce, RecentTasks, SpendMeter):
 
     # -- intake ------------------------------------------------------------
     def live_for_ref(self, ref: str, document_class: str, exclude: str) -> str | None:
-        """Another non-failed job holding this (request email, class), so a
+        """Another non-failed task holding this (request email, class), so a
         resume of a failed one cannot collide with a fresh submission since."""
         conn = self._connect()
         try:
@@ -504,7 +504,7 @@ class DraftingLedger(StateRecord, ReplyOnce, RecentTasks, SpendMeter):
 
     @staticmethod
     def _collisions(conn: sqlite3.Connection, env: dict[str, Any], klass: str, revise: dict[str, Any] | None) -> None:
-        """Refuse (rolled back) what this email may not start now: its own job
+        """Refuse (rolled back) what this email may not start now: its own task
         again, its revision that failed after filing, or a revision of the same
         documents still in flight."""
         dup = conn.execute(
@@ -557,8 +557,8 @@ class DraftingLedger(StateRecord, ReplyOnce, RecentTasks, SpendMeter):
         effective_from: str | None = None,
         revise: dict[str, Any] | None = None,
     ) -> str:
-        """Row, then queue file, so a job file on disk always has its row.
-        ``revise``: the broker's resolution of a delivered brief this job
+        """Row, then queue file, so a task file on disk always has its row.
+        ``revise``: the broker's resolution of a delivered brief this task
         revises in place (no draft is counted against the allowance)."""
         env = validate_envelope(envelope, unlisted=task_intake.handing())
         klass = env["document_class"]
@@ -573,7 +573,7 @@ class DraftingLedger(StateRecord, ReplyOnce, RecentTasks, SpendMeter):
             if allowance is not None and revise is None:
                 window = cycle_window(now, anchor_day, effective_from)
                 used = self._used(conn, window.start, window.end)
-                # The count as it stood goes on the job's row (task_measures.py); under the
+                # The count as it stood goes on the task's row (task_measures.py); under the
                 # seat's ``limits.mode: proceed`` a draft past it is queued all the same.
                 counted = {"count_allowance": allowance, "count_used": used}
                 if used >= allowance and not task_measures.lifted():
@@ -581,7 +581,7 @@ class DraftingLedger(StateRecord, ReplyOnce, RecentTasks, SpendMeter):
                     raise SubmitRefused(
                         f"this cycle's drafting allowance is spent ({used} of {allowance} in {window.label})"
                     )
-            # Every check passed: a firm's request goes to the workspace here, with the delivered job its routing
+            # Every check passed: a firm's request goes to the workspace here, with the delivered task its routing
             # found (a revision), so the workspace lays out the documents it revises.
             task_intake.at_create(
                 conn, {"revise_of": (revise or {}).get("prior_task_id"), "matter_id": env["matter"]["id"]}
@@ -619,7 +619,7 @@ class DraftingLedger(StateRecord, ReplyOnce, RecentTasks, SpendMeter):
     def project(row: dict[str, Any]) -> dict[str, Any]:
         """The row as the agent sees it: no request text, no message ref. The
         delivery report's files, markers and caption discrepancies ride along,
-        so the DELIVER turn can name them without reading the job dir."""
+        so the DELIVER turn can name them without reading the task dir."""
         out = {k: row.get(k) for k in PROJECTION}
         delivery = json.loads(row["delivery_json"]) if row.get("delivery_json") else None
         delivery = delivery or {}

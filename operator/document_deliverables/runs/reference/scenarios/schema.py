@@ -1,4 +1,4 @@
-"""The shape of one scenario row: a made-up job and the ending it must reach.
+"""The shape of one scenario row: a made-up task and the ending it must reach.
 
 Standard library only, and nothing from the rest of workrunner, so the table can
 be imported and checked before the runner exists. Builders code against the
@@ -6,14 +6,14 @@ names defined here; a name the runner emits that is not here is a defect.
 
 DECISIONS THE TABLE MAKES (the plan was silent; the lead reviews these)
 
-D1  Expected events are the primary job's own events only, in order, as types.
+D1  Expected events are the primary task's own events only, in order, as types.
     A model call writes no event (it lives in the calls table).
 D2  Each tick runs in this order: apply signals in arrival order, expire due
     waits and help, send the outbox in staging order, then claim and run.
     So "Got it." (staged at submit) is sent before the first `claimed`.
-D3  While a job runs, any transaction that staged effects for it is followed at
-    once by sending that job's outbox, before the runner goes on. After the last
-    step, when every effect is confirmed, the job ends `finished` in the same claim.
+D3  While a task runs, any transaction that staged effects for it is followed at
+    once by sending that task's outbox, before the runner goes on. After the last
+    step, when every effect is confirmed, the task ends `finished` in the same claim.
 D4  A step's effects are recorded after its `step_committed`, in staging order;
     a wait opened by them (approval) comes after the effects.
 D5  Responses ("tell" effects) write only `response_sent`; acts write the
@@ -22,19 +22,19 @@ D5  Responses ("tell" effects) write only `response_sent`; acts write the
     The k-th `response_sent` is the k-th entry of `expect.responses`.
 D6  The terminal transition (`could_not`, `stopped`) is recorded when decided,
     with its response staged in the same transaction and sent afterwards.
-D7  A stopped job sends no response. Stop during a wait cancels the wait
+D7  A stopped task sends no response. Stop during a wait cancels the wait
     (`wait_cancelled`).
 D8  A signal that resolves a wait (answer, cost yes or no, approval, help
-    cleared, step-in result) moves the job to `queued`; it is claimed later.
+    cleared, step-in result) moves the task to `queued`; it is claimed later.
 D9  A cost yes or no is recorded as `cost_yes` / `cost_no`, not `answered`. The
     cost question's code is `cost_limit`. A cost-limit stop is not an attempt.
 D10 A step that returns Ask(code) when an unused answer for that code is already
     stored (it arrived during help) records `answered` and runs again at once;
     no question goes out.
-D11 Re-run: on a queued, running, waiting or helped job it merges into the same
-    generation (later values win per key); on a running or helped job it is
+D11 Re-run: on a queued, running, waiting or helped task it merges into the same
+    generation (later values win per key); on a running or helped task it is
     held (`rerun_held`) until the step boundary or the end of help. On a
-    terminal job, or a held re-run whose help ended terminal, it starts a new
+    terminal task, or a held re-run whose help ended terminal, it starts a new
     generation (`rerun_started`) and sends a new "Got it.". Only a new
     generation sends "Got it.".
 D12 Applying a re-run walks the steps from the first: a step whose input hash
@@ -47,14 +47,14 @@ D13 Help: the help row is an obstacle from the moment it opens. The block that
     `step_in_result` saves the result and records `step_committed` for the
     blocked step in the same transaction.
 D14 A no-lookup receiver confirms at send (its acknowledgement is its read-back).
-    A raise from a lookup receiver records `effect_raised`, returns the job to
+    A raise from a lookup receiver records `effect_raised`, returns the task to
     `queued` (`requeued`), and the next send looks the effect up first. A raise
     from a no-lookup receiver is uncertain: `effect_unknown` and help at once.
 D15 Effect state `cancelled` is added for a held act whose approval was refused
     or expired, and a read-back mismatch marks the act `failed`.
 D16 A kind that cannot be loaded (refused declaration, removed) is found at
     claim: `claimed` then `help_requested` with `kind_missing`. The submit still
-    records the job and "Got it.".
+    records the task and "Got it.".
 D17 An act staged where the level is `surfaces` is a kind defect: the step's
     commit is rolled back and help opens with `kind_defect` at that step.
 D18 `step_retry`, `step_timed_out` and `check_failed` are retried at once in
@@ -67,15 +67,15 @@ D19 Moments. A script action runs when the runner is quiet ("quiet", default),
     "during:<step>": at that step's first attempt's first Ctx call (every
     reference step calls should_pause() first), before the call returns.
 D20 After a KillAt the harness starts a fresh runner on the same kind version
-    and goes on; at start every running job is returned to queued (`recovered`).
+    and goes on; at start every running task is returned to queued (`recovered`).
     After a Drain the runner exits and stays down until RestartWithKindVersion.
-D21 Spend bounds are the primary job's total across generations, presumed
+D21 Spend bounds are the primary task's total across generations, presumed
     calls included. Every reference model call is priced at
     STANDIN_CALL_MICROS for both its reservation and its settlement.
 D22 `paid_calls` lists exact counts for the (step, generation) pairs given;
     pairs not listed are not asserted. `acts` lists every act the run staged.
 D23 Obstacles are listed as (step, stop code) for every help row opened, in
-    order; step is None when the job never reached a step.
+    order; step is None when the task never reached a step.
 D24 The kill matrix asserts the row's ending state and reason, each response
     sent at most once, each act applied exactly once (or `unknown` and help
     where the row's receivers have no lookup), and spend within the row's max
@@ -123,17 +123,17 @@ SignalType = Literal["answer", "approval", "help_clear", "help_step_in", "stop",
 SIGNAL_TYPES: tuple[str, ...] = get_args(SignalType)
 
 EVENTS: dict[str, str] = {
-    "submitted": "the job row is created; 'Got it.' is staged in the same transaction when reply_to is set",
-    "recovered": "at runner start, a job left running is returned to queued with its lease epoch bumped",
-    "claimed": "the runner takes a queued job to running",
-    "requeued": "a running job with an effect to try again is returned to queued",
-    "kind_version_moved": "a claimed job moves to a newer, compatible kind version",
+    "submitted": "the task row is created; 'Got it.' is staged in the same transaction when reply_to is set",
+    "recovered": "at runner start, a task left running is returned to queued with its lease epoch bumped",
+    "claimed": "the runner takes a queued task to running",
+    "requeued": "a running task with an effect to try again is returned to queued",
+    "kind_version_moved": "a claimed task moves to a newer, compatible kind version",
     "step_committed": "a step's result is saved (by the step or from a helper's step-in)",
     "step_reused": "a re-run walk finds a step's saved result still valid and keeps it",
     "step_retry": "the step returned Retry; the attempt is counted and it runs again",
     "step_timed_out": "the step's child passed timeout_s and was killed; the attempt is counted",
     "check_failed": "the kind's check refused the step's result",
-    "question_asked": "the job asks the client a declared question and waits (waiting_client)",
+    "question_asked": "the task asks the client a declared question and waits (waiting_client)",
     "answered": "a client answer for the open question, or one stored earlier, is used",
     "cost_limit_reached": "a paid call could not be reserved under the cap or the allowance",
     "cost_yes": "the client agreed to go over the limit; one grant is recorded",
@@ -144,7 +144,7 @@ EVENTS: dict[str, str] = {
     "wait_expired": "a client, cost or approval wait passed its deadline",
     "wait_cancelled": "an open wait was cancelled by a stop",
     "help_requested": "a help row opens and the request to the helper is staged (waiting_help)",
-    "help_cleared": "the helper cleared the obstacle; the job goes back to the same step",
+    "help_cleared": "the helper cleared the obstacle; the task goes back to the same step",
     "step_in_started": "the help row is now a step-in: the helper will hand back the step's result",
     "step_in_result": "the helper handed back the blocked step's result",
     "help_expired": "a step-in passed step_in_limit_s with no result",
@@ -158,18 +158,18 @@ EVENTS: dict[str, str] = {
     "effect_unknown": "an act's outcome cannot be known (no lookup); it is never sent again",
     "readback_mismatch": "an act's read-back did not match what was sent",
     "response_sent": "one of the four responses was delivered to reply_to",
-    "stop_requested": "a stop was recorded for the job",
-    "paused_for_release": "a drain paused the running step at should_pause(); the job is queued",
+    "stop_requested": "a stop was recorded for the task",
+    "paused_for_release": "a drain paused the running step at should_pause(); the task is queued",
     "rerun_held": "a re-run arrived while running or in help and is held",
     "rerun_applied": "a re-run's inputs were merged into the current generation",
-    "rerun_started": "a re-run of an ended job started a new generation",
+    "rerun_started": "a re-run of an ended task started a new generation",
     "signal_stored": "a signal with no open wait to apply to was stored for later",
     "signal_ignored": "a signal arrived for a wait that is no longer open and was recorded only",
     "signal_duplicate": "a signal repeated an idem key with the same payload; no-op",
     "signal_conflict": "a signal repeated an idem key with a different payload; the first wins",
-    "finished": "the job ended finished: every step done and every effect confirmed",
-    "could_not": "the job ended could_not with a reason code",
-    "stopped": "the job ended stopped",
+    "finished": "the task ended finished: every step done and every effect confirmed",
+    "could_not": "the task ended could_not with a reason code",
+    "stopped": "the task ended stopped",
 }
 
 STOP_CODES: dict[str, str] = {
@@ -177,12 +177,12 @@ STOP_CODES: dict[str, str] = {
     "check_failed": "a step's result failed its check twice",
     "attempts_exhausted": "a step used up max_attempts (timeouts or retries)",
     "kind_defect": "the kind did something its declaration or the level forbids",
-    "kind_missing": "the job's kind has no loadable declaration at claim",
-    "kind_version_incompatible": "the job's saved version is not resumable on the new declaration",
+    "kind_missing": "the task's kind has no loadable declaration at claim",
+    "kind_version_incompatible": "the task's saved version is not resumable on the new declaration",
     "effect_unknown": "an act's outcome cannot be known",
     "readback_mismatch": "an act's read-back did not match",
     "presumed_spend_at_cap": "the cap was reached while presumed (crash) spend is above zero",
-    "runner_defect": "the runner itself failed on this job (its transaction rolled back); never a kind's fault",
+    "runner_defect": "the runner itself failed on this task (its transaction rolled back); never a kind's fault",
 }
 
 REASON_CODES: dict[str, str] = {
@@ -191,7 +191,7 @@ REASON_CODES: dict[str, str] = {
     "approval_expired": "could_not: no approval before the deadline",
     "question_unanswered": "could_not: the client did not answer the question in time",
     "step_in_unanswered": "could_not: the helper's step-in did not come back in time",
-    "stop_requested": "stopped: a person asked for the job to stop",
+    "stop_requested": "stopped: a person asked for the task to stop",
 }
 
 DECLARATION_DEFECTS: dict[str, str] = {
@@ -246,7 +246,7 @@ REFERENCE_KINDS: dict[str, str] = {
 # that question once. plant_wrong: every result fails the check. hang: work never
 # returns. vary_calls: the model request differs on each attempt. retry_times:
 # work returns Retry on its first N runs, before any call. hold: work waits on a
-# harness gate until the row's primary job has ended.
+# harness gate until the row's primary task has ended.
 SCRIPTED_INPUTS = ("label", "note", "block_times", "ask", "plant_wrong", "hang", "vary_calls", "retry_times", "hold")
 
 KIND_SKETCHES: dict[str, KindSketch] = {
@@ -336,7 +336,7 @@ class AdvanceClock(Action):
 
 @dataclass(frozen=True, kw_only=True)
 class KillAt(Action):
-    """Arm a kill (os._exit(137)) at the ordinal-th time the primary job reaches the point.
+    """Arm a kill (os._exit(137)) at the ordinal-th time the primary task reaches the point.
 
     Armed before the first claim by default: a kill armed once the runner is quiet would never fire.
     """
@@ -425,7 +425,7 @@ class World:
 
 @dataclass(frozen=True)
 class Companion:
-    """Another job submitted before the primary one; its state is read when the primary ends."""
+    """Another task submitted before the primary one; its state is read when the primary ends."""
 
     kind: str
     inputs: dict

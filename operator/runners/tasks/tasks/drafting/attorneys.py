@@ -22,9 +22,9 @@ THE ROSTER (2026-11-07). When the firm's attorney roster is installed
 (``operator_connector_sdk.library.roster``), the blocks come from it instead:
 each attorney's ``caption_block``, under each of their emails (:func:`entries`).
 With no roster installed the list above is read exactly as before, and a roster
-that cannot be read stops the job (``roster_unreadable``), never an empty list.
+that cannot be read stops the task (``roster_unreadable``), never an empty list.
 
-A job uses the block of the matter's responsible attorney when the firm authored
+A task uses the block of the matter's responsible attorney when the firm authored
 one, else the requester's, else none (the caption's attorney block then comes
 from the pleading, as before). Court, parties and case number always come from
 the court record. The chosen block reaches compose and audit as a labeled source
@@ -65,7 +65,7 @@ def validate(value: Any) -> list[str]:
 
 
 def entries(authored: list[dict[str, Any]], roster: Any) -> list[dict[str, Any]]:
-    """The ``{email, block}`` entries a job picks from: the roster's when one is
+    """The ``{email, block}`` entries a task picks from: the roster's when one is
     installed (``ok``), else ``authored`` (the firm's ``attorneys:``, as before).
     Raises ``DraftingFailed`` (``roster_unreadable``) on an unusable roster."""
     from operator_connector_sdk.library import roster as roster_mod
@@ -80,7 +80,7 @@ def entries(authored: list[dict[str, Any]], roster: Any) -> list[dict[str, Any]]
 
 
 def pick(entries: list[dict[str, Any]], responsible: str | None, requester: str | None) -> dict[str, Any] | None:
-    """The block for this job: the responsible attorney's, else the requester's, else None."""
+    """The block for this task: the responsible attorney's, else the requester's, else None."""
     by_email = {str(e["email"]).strip().lower(): e for e in entries or []}
     for who in (responsible, requester):
         hit = by_email.get(str(who or "").strip().lower())

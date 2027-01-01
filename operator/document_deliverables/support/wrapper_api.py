@@ -1,6 +1,6 @@
 """The Messages API as the task runner's doorway calls it, reached through the root wrapper, never with a key here.
 
-The driver never holds the client's key (bin/ops-workrunner-run unsets it; 2026-12-11): the walled wrapper
+The driver never holds the client's key (bin/ops-coordinator-run unsets it; 2026-12-11): the walled wrapper
 (ops-machine/bin/workrunner-agent) reads it as root. Its ``--api <op> [<batch id>]`` mode makes one Messages API
 request with that key, the body on stdin, and prints the API's answer; ``--api-ready`` exits 0 only on a client
 workspace whose wrapper has that mode. This module is the client object the doorway (runners/tasks/tasks/llm.py

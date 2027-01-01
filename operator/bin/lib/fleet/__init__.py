@@ -2,7 +2,7 @@
 
 THE CONTRACT (plan zesty-gathering-axolotl, 2026-10-19). An SMD agent runs
 ``fleet build`` once, then ``fleet release <release-id>``; every seat lands on
-the new release with no per-seat build, no running job or answer killed, a seat
+the new release with no per-seat build, no running task or answer killed, a seat
 that truly fails auto-rolled-back with the rollout halted, and ``fleet status``
 shows what each seat runs. Skill-only changes reach seats through the same rings
 with no restart (``fleet release --skills <version>``).

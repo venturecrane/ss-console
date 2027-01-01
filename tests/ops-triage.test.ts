@@ -539,7 +539,7 @@ describe('ops-triage miss collector step', () => {
     expect(pings(home)).not.toContain('/fail')
   })
 
-  it('emails once for a finisher tick stuck on its lock, again for the next one, and not for a slow one', async () => {
+  it('emails once for a Coordinator tick stuck on its lock, again for the next one, and not for a slow one', async () => {
     // MUTATION: drop the --stuck step and only the tick's own log says client requests are not started.
     const home = seeded([], 'stopped')
     const lock = join(home, 'state', 'finisher-tick.lock')

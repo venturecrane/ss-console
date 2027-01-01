@@ -25,7 +25,7 @@ user ``finisher``, handing it the one account token it is told to use. ``WallAcc
 which accounts it holds a token for (``workrunner-agent --accounts``, names only, in the Machine's
 order), and picks and marks them with ``ops-claude-accounts`` as the shim and the watcher do, so a
 window and a walled run learn of a used-up account from each other. Only lettered accounts: the stored
-``/login`` is a refreshing login the wall cannot share without handing over ops's own credentials.
+``/login`` is a refreshing login the wall cannot share without handing ops's own credentials.
 
 A metered wrapper (a client workspace's, or any image's from before 2026-12-07) answers ``--accounts``
 with its own usage line; ``probe_wall`` tells the two apart.
@@ -104,7 +104,7 @@ class MachineAccounts:
         return {**os.environ, "OPS_CLAUDE_ACCOUNT_ORDER": account}
 
 
-#: Every account a token can be handed over for: one capital letter (``CLAUDE_OAUTH_TOKEN_<letter>``).
+#: Every account a token can be handed for: one capital letter (``CLAUDE_OAUTH_TOKEN_<letter>``).
 def lettered(names: Sequence[str]) -> list[str]:
     return [a for a in names if len(a) == 1 and "A" <= a <= "Z"]
 

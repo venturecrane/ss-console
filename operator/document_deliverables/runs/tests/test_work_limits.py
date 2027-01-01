@@ -35,7 +35,7 @@ check = true
 timeout_s = 60
 """
 
-# KEYS work runs in order, each with no ceiling (the document job's shape).
+# KEYS work runs in order, each with no ceiling (the document task's shape).
 PLUGIN = """\
 from document_deliverables.runs.api import CheckVerdict, Done, Retry
 

@@ -1,7 +1,7 @@
-"""A queued job nothing takes is paged once, in words that say it needs a hand finish.
+"""A queued task nothing takes is paged once, in words that say it needs a hand finish.
 
-What takes a lane is never listed here: ``work_kind_takers`` (generated) and the lanes' own commands say it, and each
-test reads its lanes from them, so a lane that gains or loses a taker moves by itself."""
+What takes a kind is never listed here: ``work_kind_takers`` (generated) and the kinds' own commands say it, and each
+test reads its kinds of work from them, so a kind that gains or loses a taker moves by itself."""
 
 from __future__ import annotations
 
@@ -67,7 +67,7 @@ def test_a_library_setup_task_still_has_its_run(mode):
 
 
 def test_an_unreadable_switch_file_pages_once_that_the_task_needs_a_hand_finish(demand, pages):
-    """The demand lane is not one ``task_notes.WORK_KINDS`` pages. FALSIFIER: page only that table's and nobody is told."""
+    """The demand kind is not one ``task_notes.WORK_KINDS`` pages. FALSIFIER: page only that table's and nobody is told."""
     d, client = demand
     assert work_kind_takers.nothing_takes(KEY) and "demand" not in task_notes.WORK_KINDS
     (d.run_dir / work_kind_proof.AUTHORED_NAME).write_text("lanes: [not a map")
@@ -115,11 +115,11 @@ def test_the_same_task_of_a_kind_a_workspace_takes_is_not_paged_as_a_hand_finish
     _authored(d, {}, [{"key": KEY, "why": "closed", "taken_by": "workrunner"}])
     _submit(d, client, TASK)
     d.tick()
-    assert pages == []  # as before: a lane outside task_notes.WORK_KINDS that is only waiting is silent
+    assert pages == []  # as before: a kind outside task_notes.WORK_KINDS that is only waiting is silent
 
 
 def test_a_task_already_waiting_is_paged_when_its_kind_loses_its_taker(demand, monkeypatch):
-    """A job noted while the workspace took its kind; the kind is then switched off."""
+    """A task noted while the workspace took its kind; the kind is then switched off."""
     d, client = demand
     said: list[str] = []
     monkeypatch.setattr(watch, "alert", lambda d, task, code, detail="", **kw: said.append(detail) or True)

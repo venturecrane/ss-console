@@ -5,12 +5,12 @@ drafting_gate_check.py`` is 1574 lines of zero-invention, quote-verbatim,
 citation-integrity and privilege-leakage checks, and until now **nothing ran it
 on the delivery path**. In the overlay it appears only as a presence probe for
 the establishment compilers; the plugin that documents itself as the drafting
-lane's exit explicitly disclaims the record checks. The discipline doc said the
+kind's exit explicitly disclaims the record checks. The discipline doc said the
 checker ran "harness-side on the delivery path", every drafting skill read that
 sentence verbatim, and a demand draft surfaced on the pilot 2026-08-12 believing
 it had been gated downstream. It had not.
 
-WHY IT ATTACHES HERE and not to ``smd_deliver_draft``. That tool is the lane's
+WHY IT ATTACHES HERE and not to ``smd_deliver_draft``. That tool is the kind's
 declared exit for the SPEC gate, but ``demand-letter-drafter``'s SKILL.md never
 calls it — it names ``create_memo``, ``agentmail`` and ``create_task``, and
 ``smd_deliver_draft`` appears only in that skill's ``references/voice.md``.

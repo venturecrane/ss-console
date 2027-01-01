@@ -1,6 +1,6 @@
-"""A work run's inputs on disk (2026-12-06, a practice job filled a small disk twice): a source's files are
+"""A work run's inputs on disk (2026-12-06, a practice task filled a small disk twice): a source's files are
 laid out as hard links, not copies, and the run's folder is gone once its reply is settled; an OS error
-while serving one job's call is that job's obstacle, never the runner's end."""
+while serving one task's call is that task's obstacle, never the runner's end."""
 
 from __future__ import annotations
 
@@ -81,7 +81,7 @@ def test_an_os_error_in_one_tasks_call_opens_its_help_and_the_runner_goes_on(tmp
 
 
 class _Failing:
-    """An outside receiver whose act for one job fails with ``err``."""
+    """An outside receiver whose act for one task fails with ``err``."""
 
     def __init__(self, inner: Any, broken: str, err: BaseException) -> None:
         self.inner, self.broken, self.err = inner, broken, err
@@ -96,7 +96,7 @@ class _Failing:
 
 
 def _two_papers(tmp_path: Path, err: BaseException) -> tuple[Runtime, int]:
-    """Two paper jobs to their filing, the first one's act failing with ``err``; returns (rt, broken)."""
+    """Two paper tasks to their filing, the first one's act failing with ``err``; returns (rt, broken)."""
     rt = make_runtime(tmp_path)
     rt.ports.library.seed("report", ("example-report-1",))  # type: ignore[attr-defined]
     broken = submit(rt, "paper", {"topic": "broken", "length": "l"})
@@ -120,8 +120,8 @@ def _two_papers(tmp_path: Path, err: BaseException) -> tuple[Runtime, int]:
 
 def test_a_disk_fault_while_the_tick_sends_an_act_is_that_tasks_defect_not_a_skipped_phase(rt: Runtime) -> None:
     """The tick's own sending phase meets a receiver that fails on its own disk (its record unreadable): the
-    fault is that job's, raised as its defect (help, io_failed:<errno>), never swallowed as a phase with no
-    job to blame, which left the act pending and the runner never idle."""
+    fault is that task's, raised as its defect (help, io_failed:<errno>), never swallowed as a phase with no
+    task to blame, which left the act pending and the runner never idle."""
     from document_deliverables.runs.core import effects
     from document_deliverables.runs.core.runner import defect_detail
     from document_deliverables.runs.core.runtime import RunnerDefect
@@ -148,7 +148,7 @@ def test_a_disk_fault_while_the_tick_sends_an_act_is_that_tasks_defect_not_a_ski
 def test_an_act_its_receiver_cannot_do_or_know_is_unknown_at_once_and_help_is_asked_once(tmp_path: Path) -> None:
     from document_deliverables.runs.ports.errors import NotSupported
 
-    rt, broken = _two_papers(tmp_path, NotSupported("the job's folder is not known"))
+    rt, broken = _two_papers(tmp_path, NotSupported("the task's folder is not known"))
     conn = rt.store.conn
     codes = [r[0] for r in conn.execute("SELECT stop_code FROM help_requests WHERE job_id = ?", (broken,))]
     states = [r[0] for r in conn.execute("SELECT state FROM effects WHERE job_id = ? AND act = 'act'", (broken,))]

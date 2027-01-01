@@ -1,26 +1,26 @@
-"""The demand lane: the root daemon's second slot, for demand jobs.
+"""The demand kind of work: the root daemon's second slot, for demand tasks.
 
 A demand reads a whole matter and runs several model stages; a chronology can
 run for hours. One slot for both would let either starve the other, so the
-daemon runs this lane on its own thread (review of the plan, 2026-10-06): one
+daemon runs this kind of work on its own thread (review of the plan, 2026-10-06): one
 chronology and one demand at a time, each child in its own memory cgroup, the
 two caps summing under the Machine's memory (2.5 GB + 1 GB defaults).
 
 It is the chronology daemon with four things swapped, and nothing else:
 
 * its own queue (``SMD_DEMAND_QUEUE_DIR``, written by the broker's
-  ``demand_task_submit``) and its own job dirs (``<run_dir>/demand-tasks``);
+  ``demand_task_submit``) and its own task dirs (``<run_dir>/demand-tasks``);
 * the broker's DEMAND verbs (``demand_task_status`` / ``demand_task_record``,
   root only, the shape ``workspace_broker/demand_ledger.py`` defines);
-* its child: ``jobs demand <task_dir>``, with the demand firm inputs on the
+* its child: ``tasks demand <task_dir>``, with the demand firm inputs on the
   allow-listed env, and ``job.json`` stamped fresh before every run with the
   month's demand spend (a resume is never metered against its own cents);
 * its wake: the ``demand-letter-drafter`` skill's DELIVER mode, carrying the
-  job id, outcome, folder id and the read-back file names and sizes.
+  task id, outcome, folder id and the read-back file names and sizes.
 
-A schema miss in ``demand-firm.yaml`` DEFERS demand jobs only; the chronology
-lane never reads that file. A seat at HARD_STOP runs nothing here either, but
-records nothing: the demand ledger has no held-and-resume edge, so the job just
+A schema miss in ``demand-firm.yaml`` DEFERS demand tasks only; the chronology
+kind of work never reads that file. A seat at HARD_STOP runs nothing here either, but
+records nothing: the demand ledger has no held-and-resume edge, so the task just
 stays claimed until the stop clears.
 """
 
@@ -75,14 +75,14 @@ class DemandBroker:
 
     def month_state(self, exclude_task_id: str) -> tuple[int, int]:
         """(the Pacific calendar month's demand spend in cents, the demands
-        left this cycle), both with this job excluded, so a resume is metered
+        left this cycle), both with this task excluded, so a resume is metered
         against neither its own cents nor its own reservation. A missing or
-        malformed field raises: the lane defers rather than run unmetered."""
+        malformed field raises: the kind of work defers rather than run unmetered."""
         resp = self.client._request({"action": "demand_allowance", "exclude_task_id": exclude_task_id})
         cents, remaining = resp.get("cents_used"), resp.get("remaining")
         for name, v in (("cents_used", cents), ("remaining", remaining)):
             if not isinstance(v, int) or isinstance(v, bool) or v < 0:
-                raise BrokerError(f"demand_allowance carried no {name}; the job cannot be metered")
+                raise BrokerError(f"demand_allowance carried no {name}; the task cannot be metered")
         return int(cents), int(remaining)  # type: ignore[arg-type]
 
     def month_cents(self, exclude_task_id: str) -> int:
@@ -111,7 +111,7 @@ class DemandWorkKind(Daemon):
     def queue(self) -> Path:
         return self.queue_dir
 
-    # -- one job (the host runs it: ``Daemon.run_job``) ---------------------------
+    # -- one task (the host runs it: ``Daemon.run_job``) ---------------------------
     def _write_task(self, task_id: str) -> Path:
         jd = self.task_dir(task_id)
         env = both_names.read_json(jd / "envelope.json")
@@ -129,9 +129,9 @@ class DemandWorkKind(Daemon):
         return jd
 
     def _seed_from_superseded(self, jd: Path, old_id: str) -> None:
-        """A re-run (demand_task_rerun) starts where the superseded job stopped:
+        """A re-run (demand_task_rerun) starts where the superseded task stopped:
         its paid, input-keyed stages are copied in (demand/seed.py). The old id
-        comes from the broker's queued envelope; anything but a job id is
+        comes from the broker's queued envelope; anything but a task id is
         ignored, and a superseded dir already wiped means a fresh start."""
         from .demand import seed
 
@@ -139,7 +139,7 @@ class DemandWorkKind(Daemon):
             return
         old = self.task_dir(old_id)
         if not (old / "data").is_dir():
-            logger.info("demand re-run %s: superseded job %s has no data left; starting fresh", jd.name, old_id)
+            logger.info("demand re-run %s: superseded task %s has no data left; starting fresh", jd.name, old_id)
             return
         carried = seed.seed(jd, old)
         logger.info("demand re-run %s seeded from %s: %s", jd.name, old_id, ", ".join(carried) or "nothing")
@@ -192,7 +192,7 @@ class DemandWorkKind(Daemon):
                 fields["delivery"]["library_edit"] = edit
         fields.update(
             page_store_mod.task_fields(self.task_dir(task_id))
-        )  # the job's page-store counts, for its audit row
+        )  # the task's page-store counts, for its audit row
         state, fields = proof_watch.settle(self, task_id, outcomes or [v], state, fields)
         try:
             self.broker.record(task_id, state, fields)
@@ -230,11 +230,11 @@ class DemandWorkKind(Daemon):
             "; ".join(f"{f.get('role') or 'file'} ({f.get('size')} bytes)" for f in fields.get("files") or []) or "none"
         )
         lines = [
-            f"Run the {SKILL} skill's DELIVER mode for demand job {task_id}.",
+            f"Run the {SKILL} skill's DELIVER mode for demand task {task_id}.",
             load_line(SKILL),
             "Kind: demand.",
             f"Outcome: {state}.",
-            # The job's actual model spend, recorded per matter (overage billing
+            # The task's actual model spend, recorded per matter (overage billing
             # reads it); the same figure is the ledger row's cents.
             f"Spend cents: {int(fields.get('cents') or 0)}.",
             f"Matter number: {(env.get('matter') or {}).get('number', '')}.",
@@ -245,7 +245,7 @@ class DemandWorkKind(Daemon):
         if fields.get("coverage_report"):
             lines.append("Coverage report: yes (the premise gate failed; no demand was drafted).")
         if fields.get("delivered_by") == "smd":
-            # A hand delivery (demand/deliver_by_smd.py): no lane check ran on these
+            # A hand delivery (demand/deliver_by_smd.py): none of the kind's checks ran on these
             # files, so the reply never claims the firm's format or a rules check.
             lines.append("Delivered by: SMD, by hand.")
         if state != "delivered":
@@ -254,11 +254,11 @@ class DemandWorkKind(Daemon):
 
 
 def build_work_kind(d: Daemon) -> DemandWorkKind | None:
-    """The lane beside a built chronology daemon, or None when this seat has no
-    demand queue (an image whose entrypoint predates the lane)."""
+    """The kind of work beside a built chronology daemon, or None when this seat has no
+    demand queue (an image whose entrypoint predates the kind of work)."""
     raw = os.environ.get(QUEUE_ENV, "").strip()
     if not raw:
-        logger.info("no %s; the demand lane is not started", QUEUE_ENV)
+        logger.info("no %s; the demand kind is not started", QUEUE_ENV)
         return None
     work_kind = DemandWorkKind(
         run_dir=d.run_dir,
@@ -283,7 +283,7 @@ def start_work_kind(d: Daemon, *, stop: Callable[[], bool], poll_seconds: float)
         return None
     t = threading.Thread(target=work_kind.run_forever, args=(stop, poll_seconds), name="demand-kind", daemon=True)
     t.start()
-    logger.info("demand lane up: queue=%s jobs=%s", work_kind.queue, work_kind.tasks)
+    logger.info("demand kind up: queue=%s tasks=%s", work_kind.queue, work_kind.tasks)
     return t
 
 

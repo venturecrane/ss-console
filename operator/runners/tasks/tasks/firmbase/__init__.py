@@ -1,6 +1,6 @@
 """A document made IN a firm's own Word file: its layout, our words, proven.
 
-Every lane that renders on our own base with hand-typed layout keys gets the
+Every kind of work that renders on our own base with hand-typed layout keys gets the
 attorney's corrections to that layout, four of them in one day on 2026-11-04.
 This package is the general answer: the firm's file is the base, every part of
 it stays by its bytes, and only named slots change.

@@ -138,12 +138,12 @@ class Broker:
     # value, and the verbs below fail closed rather than reaching for a key.
     agentmail: AgentMailOps | None = None
     medchron: MedchronVerbs | None = None
-    # The demand job's request edge (demand_verbs.py). Same default-disabled
+    # The demand task's request edge (demand_verbs.py). Same default-disabled
     # posture: no queue dir or no audit ledger, and every demand verb refuses.
     demand: DemandVerbs | None = None
-    # The drafting job's request edge (drafting_verbs.py), same posture.
+    # The drafting task's request edge (drafting_verbs.py), same posture.
     drafting: DraftingVerbs | None = None
-    # The litigation status job's request edge (litigation_verbs.py), same posture.
+    # The litigation status task's request edge (litigation_verbs.py), same posture.
     litigation: LitigationVerbs | None = None
     # The negotiation watch's request edge (negotiation_verbs.py), same posture.
     negotiation: NegotiationVerbs | None = None
@@ -213,26 +213,26 @@ class Broker:
             )
         else:
             self.establishment = None
-        # ss#2614 routine 11: the chronology-package job ledger rides the same
+        # ss#2614 routine 11: the chronology-package task ledger rides the same
         # broker-owned DB file (states, counts, cents; never content). The
         # queue dir is root:workspace-broker 0770 on the volume. Requires the
-        # audit ledger: a job that cannot be recorded must not be queued.
+        # audit ledger: a task that cannot be recorded must not be queued.
         self.medchron = MedchronVerbs.build(
             self, audit_db_path=audit_db_path, queue_dir=os.environ.get("SMD_MEDCHRON_QUEUE_DIR")
         )
-        # The demand job (gap audit + draft demand): its own table on the same
+        # The demand task (gap audit + draft demand): its own table on the same
         # DB file, its own queue dir (SMD_DEMAND_QUEUE_DIR, root:workspace-broker
         # 0770 like the chronology's), its own allowance.
         self.demand = DemandVerbs.build(
             self, audit_db_path=audit_db_path, queue_dir=os.environ.get("SMD_DEMAND_QUEUE_DIR")
         )
-        # The drafting job (litigation documents in the firm's house style):
+        # The drafting task (litigation documents in the firm's house style):
         # its own tables on the same DB file, its own queue dir
         # (SMD_DRAFTING_QUEUE_DIR, root:workspace-broker 0770), its own allowance.
         self.drafting = DraftingVerbs.build(
             self, audit_db_path=audit_db_path, queue_dir=os.environ.get("SMD_DRAFTING_QUEUE_DIR")
         )
-        # The litigation status job (the firm's open-matter status workbook):
+        # The litigation status task (the firm's open-matter status workbook):
         # its own tables on the same DB file, its own queue dir
         # (SMD_LITIGATION_QUEUE_DIR, root:workspace-broker 0770), the firm's
         # monthly budget read from SMD_LITIGATION_FIRM_CONFIG.

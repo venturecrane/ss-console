@@ -19,7 +19,7 @@ check.json. A text recorded as asking is refused by every later check of it, rea
 record is never replaced by an unread one; once any reply of a row was found asking, only a reply with a clean read
 of its exact text goes out, and one that cannot be read is :data:`CLOSED`, SMD's. The disagreement is bounded:
 each refusal for asking is a send-back of the row (``sent``, whatever the text); past check_questions ``REFUSALS``
-the next is :data:`BOUND` (``fixable`` false), which the monitor takes to SMD with the sentences (bin/ops-monitor
+the next is :data:`BOUND` (``fixable`` false), which the Supervisor takes to SMD with the sentences (bin/ops-supervisor
 ``to_smd``): nothing filed or sent, no more paid.
 
 A text never read waits as the facts do: :data:`NOT_READ` (``fixable`` false: nothing filed or sent, the lead not
@@ -318,7 +318,7 @@ def guard(home: Path, row: dict[str, Any], result: dict[str, Any], notes: list[d
 
 
 def main(argv: list[str] | None = None) -> int:
-    """``python -m document_deliverables.support.reply_question say``: the words for a reply that asks (bin/ops-monitor's
+    """``python -m document_deliverables.support.reply_question say``: the words for a reply that asks (bin/ops-supervisor's
     resume after a restaged reply was refused)."""
     print(ASKS_SAY if (sys.argv[1:] if argv is None else argv)[:1] == ["say"] else NOT_READ_SAY)
     return 0

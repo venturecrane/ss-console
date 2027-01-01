@@ -2,7 +2,7 @@
 and the reviewed list of paths each golden may change.
 
 One module for every golden set in the tree that uses ``allowed-changes.json``
-(the job host matrix, the broker ledger goldens, the runner-to-broker wire
+(the task host matrix, the broker ledger goldens, the runner-to-broker wire
 snapshot, the kit goldens, the seat-config caller table) and for the integrity
 job that regenerates them from the merge-base tree
 (``operator/bin/goldens/golden-integrity.py``). Stdlib only: the runner's

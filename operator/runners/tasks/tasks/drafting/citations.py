@@ -27,7 +27,7 @@ and separated by ``;``: ``FILE: <name>, p. N`` and ``<Surname> Dep. 45:3-7``.
 ``apply`` rewrites the markdown before render (each forbidden part removed;
 a parenthetical left empty removed whole) and says what it dropped;
 ``check`` reads the rendered text back and lists any forbidden cite still
-there, which fails the job (``format_check``: ours, never a repair).
+there, which fails the task (``format_check``: ours, never a repair).
 """
 
 from __future__ import annotations

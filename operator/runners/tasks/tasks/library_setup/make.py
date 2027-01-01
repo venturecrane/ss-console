@@ -17,7 +17,7 @@ THE STEPS, IN ORDER, EACH FAIL CLOSED:
    document system's footer stamp is a field whose cached result is its id, and
    the root writer refuses any field it cannot name). None of these carries the
    look. Found on the firm's own brief in the A&P rehearsal of 2026-11-07, where
-   the accept job's own checks passed and the root writer's check refused all
+   the accept task's own checks passed and the root writer's check refused all
    three.
 3. What its headers, footers, notes and comments still say is judged against an
    allow list (``judge_stories``): a line may remain only when it is page

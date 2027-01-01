@@ -3,7 +3,7 @@
 The child is ``sys.executable -m document_deliverables.runs.core.child`` with a fixed argv and
 no shell; what it runs is named on its first stdin line. The runner reads the
 child's stdout without blocking, so one long step never holds up another
-job's quick one. ``timeout_s`` is enforced by killing the child.
+task's quick one. ``timeout_s`` is enforced by killing the child.
 """
 
 from __future__ import annotations

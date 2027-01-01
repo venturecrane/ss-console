@@ -22,11 +22,11 @@ SAY = ("None of this document's{n} sentences was read against the matter file ({
        "have a fresh reader who wrote none of it check every fact against the pages it cites, with errors planted in "
        "a copy to prove it catches them, before the reply says they are right.")  # fmt: skip
 #: The lead's line where the row will not be filed from this run, so nothing is to be checked by hand: a held row's
-#: finish stops before filing or replying (handover_finish ``HELD``, bin/ops-monitor's ``--unless-held``), a closed
+#: finish stops before filing or replying (handover_finish ``HELD``, bin/ops-supervisor's ``--unless-held``), a closed
 #: row ends with its own ending (still_ours ``RowClosed``), and a rehearsal files and sends nothing.
 #: What the lead is told when the check was not run, for a reason that is not the document's. None of them names an
 #: ending: the lead ends as the work stands (READY TO FILE when it is ready), never NOTHING ASKED for want of a check.
-#: A held row's READY TO FILE waits out the hold (bin/ops-monitor), and its file is staged, so checked, again then.
+#: A held row's READY TO FILE waits out the hold (bin/ops-supervisor), and its file is staged, so checked, again then.
 SAYS = {
     HELD: "The facts check was not run because a person holds this request. End as you otherwise would (READY TO "
           "FILE when the work is ready): code files it only once the person lets go, and the facts check runs then.",

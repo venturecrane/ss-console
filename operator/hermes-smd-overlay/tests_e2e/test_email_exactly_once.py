@@ -353,7 +353,7 @@ def test_a_healthy_turn_that_ends_in_silence_is_handed_over_at_once(
     rig: _Rig, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Nothing freezes or restarts. The model answers in plain text, which a Graph
-    seat sends to nobody: no reply, no job, no row."""
+    seat sends to nobody: no reply, no task, no row."""
     rows: list[str] = []
     monkeypatch.setattr(smd_owed, "hand_over_no_reply", lambda ref, **_kw: rows.append(ref) is None)
     rig.mail.add("one", STAFF)

@@ -1,4 +1,4 @@
-"""Help from the client's ops workspace: clear one obstacle and hand the job back, or step in.
+"""Help from the client's ops workspace: clear one obstacle and hand the task back, or step in.
 
 Builder B owns this file. A help row is an obstacle from the moment it opens
 (D13; the ``obstacles`` view). The request to the helper is an ``ask_helper``
@@ -47,7 +47,7 @@ ACT_OBSTACLES = ("effect_unknown", "readback_mismatch")
 STEP_ENDINGS = ("attempts_exhausted", "check_failed")
 # A kind's stops that say the step could not run at all, not that a run's answer was wrong: help sets nothing
 # aside for them, so after a clearance every settled run replays and none is paid twice. brief_version_unknown:
-# a job planned on brief versions newer than the release running it, met after a release is taken back; its
+# a task planned on brief versions newer than the release running it, met after a release is taken back; its
 # settled runs were made with the right words and stand.
 SETS_NOTHING_ASIDE = ("brief_version_unknown",)
 
@@ -205,7 +205,7 @@ def ctx_clearance(rt: Runtime, run: StepRun) -> str | None:
 
 
 def named_row(conn: sqlite3.Connection, task_id: int, payload: dict[str, Any]) -> sqlite3.Row | None:
-    """The open help row an answer names, if it is this job's; a redelivered answer to a closed row is not."""
+    """The open help row an answer names, if it is this task's; a redelivered answer to a closed row is not."""
     help_id = payload.get("help")
     if not isinstance(help_id, int) or isinstance(help_id, bool):
         return None
@@ -292,7 +292,7 @@ def clear(rt: Runtime, conn: sqlite3.Connection, task_id: int, payload: dict[str
 
 def step_in_result(rt: Runtime, conn: sqlite3.Connection, task_id: int, payload: dict[str, Any], *, now: float) -> bool:
     """The helper hands back the blocked step's result: saved as that step's commit (D13), with the acts
-    the step declares staged by the runner as if the step had staged them, and the job goes on from the
+    the step declares staged by the runner as if the step had staged them, and the task goes on from the
     next step, so the runner, not the helper, files and replies. On an act obstacle the step-in says
     whether the act happened, exactly as a clearance does.
     """
@@ -319,7 +319,7 @@ def step_in_result(rt: Runtime, conn: sqlite3.Connection, task_id: int, payload:
 
 
 def _claim_for(rt: Runtime, conn: sqlite3.Connection, help_row: sqlite3.Row) -> Claim | None:
-    """The blocked step, on the job's current declaration; None when it cannot take a result."""
+    """The blocked step, on the task's current declaration; None when it cannot take a result."""
     task = store.task(conn, int(help_row["job_id"]))
     kind = rt.registry.get(str(task["kind"]))
     step = help_row["step"]
@@ -402,9 +402,9 @@ def cancel_open(conn: sqlite3.Connection, task_id: int, *, now: float) -> bool:
 
 
 def open_for_runner_defect(rt: Runtime, task_id: int, detail: str) -> bool:
-    """The runner failed on this job and set it aside: a person is asked, in a fresh transaction.
+    """The runner failed on this task and set it aside: a person is asked, in a fresh transaction.
 
-    Only from running or queued (a job waiting on a person is already in a
+    Only from running or queued (a task waiting on a person is already in a
     person's hands). A reservation the killed step left is presumed spend, as
     after a kill. True when help was opened.
     """

@@ -60,7 +60,7 @@ def _open(path: Path) -> Any:
     from PIL import Image
 
     try:
-        import pillow_heif  # pyright: ignore[reportMissingImports] - the jobs venv has it
+        import pillow_heif  # pyright: ignore[reportMissingImports] - the tasks venv has it
 
         pillow_heif.register_heif_opener()
     except ImportError:
@@ -235,7 +235,7 @@ def _draw(doc: Any, frame: Frame, rows: tuple[int, int], got: Any, turn: int) ->
 
 
 def as_pdf(data: Path, fid: str, path: Path) -> Path | None:
-    """The picture's pages as a PDF (made once, kept in the job's data); None when it is no picture this can open."""
+    """The picture's pages as a PDF (made once, kept in the task's data); None when it is no picture this can open."""
     out = Path(data) / DIR / f"{fid}.pdf"
     if out.is_file():
         return out

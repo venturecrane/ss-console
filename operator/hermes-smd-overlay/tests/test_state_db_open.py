@@ -2,7 +2,7 @@
 
 ss-console#3564. The first v0.22.5 ``SessionDB`` open of an EMPTY v2026.9.14
 state.db raises ``no such savepoint: fts_align_empty``; the second open
-succeeds at schema 32. On a seat that first open was the job worker's, so the
+succeeds at schema 32. On a seat that first open was the task worker's, so the
 worker thread died. ``tests/fixtures/hermes_state/v2026.9.14-empty-state.db``
 is a real v2026.9.14 file: ``SessionDB(db_path=...)`` then ``close()`` with
 Hermes 345cd2b057a452236de401d3534b8502a7465e8d on Python 3.13, nothing else.

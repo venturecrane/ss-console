@@ -103,7 +103,7 @@ def test_an_attorneys_own_accepted_file_passes_for_that_attorneys_matter_only(sp
 
 
 def test_an_unreadable_ledger_stops_at_the_gate_with_the_renders_own_code(spec, tmp_path):
-    """The render refuses a job whose ledger cannot be read (``firm_base_unfit``),
+    """The render refuses a task whose ledger cannot be read (``firm_base_unfit``),
     pinned file or not; the gate asks the same rule, so it refuses first."""
     lt.install(spec, lt.entry(MemoryLibrary(), "acc-1", CLS, b"x"))
     (spec / "library" / "accepted.json").write_text("{}")

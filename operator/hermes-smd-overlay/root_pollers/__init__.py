@@ -1,10 +1,10 @@
 """The root poll loops of a seat, run in one interpreter (ADR 0100).
 
 A seat runs five root poll loops: the config applier, the spec applier, the
-skills applier, the firm-inputs applier (a firm's lane configuration, adopted
+skills applier, the firm-inputs applier (a firm's kind configuration, adopted
 live) and the establishment intake. All but the firm-inputs applier were each
 their own Python process, about 55-67 MB apiece, on a 1 GB seat where the gateway alone holds
-~400 MB (2026-10-31: 70-90 MB available on scott and brokery after the job runner was
+~400 MB (2026-10-31: 70-90 MB available on scott and brokery after the runner was
 gated off). They share an interpreter, the R2 client and the audit client, so
 one process holds all of them for roughly the cost of one.
 

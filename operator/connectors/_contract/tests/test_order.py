@@ -20,7 +20,7 @@ def test_the_reply_words_carry_no_dash():
 
 
 def test_a_delivery_records_reply_lines_are_only_ones_reply_lines_can_write():
-    """The seat relays a planned job's reply lines (tasks/drafting/deliver_by_smd.py): only the fixed words."""
+    """The seat relays a planned task's reply lines (tasks/drafting/deliver_by_smd.py): only the fixed words."""
     good = ["This covers: 1. ALPHA EXAMPLE CORP; 2. GAMMA EXAMPLE DISTRICT.",
             f"Not covered: BETA EXAMPLE LLC, because {order.REASONS['dismissed']}."]  # fmt: skip
     assert order.checked_reply_lines(good) == good

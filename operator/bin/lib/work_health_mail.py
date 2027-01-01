@@ -256,7 +256,7 @@ def render_all_clear(
     footnoted: Optional[dict[str, int]] = None,
 ) -> tuple[str, str]:
     lines = [
-        "Nothing needs attention: no request waiting on a reply, no stuck, held or failed job, "
+        "Nothing needs attention: no request waiting on a reply, no stuck, held or failed task, "
         "no missed or silent scheduled run, no failing connection, no new error.",
         "",
         *_footer(seats, gaps, now, None, footnoted or {}),

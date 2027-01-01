@@ -396,7 +396,7 @@ class LitigationLedger(StateRecord, ReplyOnce, RecentTasks, SpendMeter):
         try:
             conn.execute(
                 "UPDATE litigation_tasks SET state='failed', updated_at=?, reason=?, answers_ask=NULL WHERE id=?",
-                (_iso_utc(), f"unexpected: the job file could not be written ({type(exc).__name__})", task_id),
+                (_iso_utc(), f"unexpected: the task file could not be written ({type(exc).__name__})", task_id),
             )
             conn.commit()
         finally:
@@ -498,7 +498,7 @@ class LitigationLedger(StateRecord, ReplyOnce, RecentTasks, SpendMeter):
         self._closed_guard(task_id, cur, state)
         guard_release(task_id, cur, state, fields, RELEASE_EDGE)
         if state == "running" and cur["report"] == "reassign" and "approved" not in json.loads(cur["reassign_json"]):
-            raise UnapprovedMove(f"job {task_id} was queued before a move waited for a yes; nobody was shown its list")
+            raise UnapprovedMove(f"task {task_id} was queued before a move waited for a yes; nobody was shown its list")
 
     def _apply(
         self, conn: sqlite3.Connection, task_id: str, cur: sqlite3.Row, state: str, fields: dict[str, Any], now: str
@@ -585,10 +585,10 @@ class LitigationLedger(StateRecord, ReplyOnce, RecentTasks, SpendMeter):
             cur = conn.execute("SELECT state FROM litigation_tasks WHERE id=?", (task_id,)).fetchone()
             if cur is None:
                 conn.rollback()
-                raise ValueError(f"no such job {task_id}")
+                raise ValueError(f"no such task {task_id}")
             if cur["state"] != "held":
                 conn.rollback()
-                raise ValueError(f"job {task_id} is {cur['state']}; only a held job is closed by SMD")
+                raise ValueError(f"task {task_id} is {cur['state']}; only a held task is closed by SMD")
             conn.execute(
                 "UPDATE litigation_tasks SET state='failed', updated_at=?, reason=?, close_reason=?, close_ref=? "
                 "WHERE id=? AND state='held'",

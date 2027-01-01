@@ -1,7 +1,7 @@
-"""The deadlines report on the litigation lane's broker edge (2026-10-15).
+"""The deadlines report on the litigation kind's broker edge (2026-10-15).
 
 Which report is what the agent read in the email, passed with the person's own
-words and checked in code (``litigation_asked``). A deadlines job files to its own authored folder,
+words and checked in code (``litigation_asked``). A deadlines task files to its own authored folder,
 never blocks or is blocked by a status list for the same people, is not
 refused by a spent month (it spends nothing), and its counts reach the
 agent's status read. Each test fails if the line it defends is removed."""

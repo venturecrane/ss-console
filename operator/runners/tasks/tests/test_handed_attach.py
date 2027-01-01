@@ -345,7 +345,7 @@ def test_a_row_already_delivered_only_asks_for_its_reply_again(tmp_path) -> None
 
 
 def test_the_roles_reply_needs_nothing_of_the_old_records_task() -> None:
-    """In a fresh process, from its own import on. FALSIFIER: import any module of the deleted job in one of these."""
+    """In a fresh process, from its own import on. FALSIFIER: import any module of the deleted task in one of these."""
     code = (
         "import pathlib, sys; from tasks import handed_attach, handed_seat, records;"
         "from tasks.records import send_files, emails;"

@@ -157,7 +157,7 @@ RACE_LOST = "not the one this acceptance says it replaces"
 
 
 def test_two_tasks_that_find_the_same_firm_save_accept_it_once(tmp_path: Path) -> None:
-    """Design piece 4: two drafting jobs find the firm's same new saved version of
+    """Design piece 4: two drafting tasks find the firm's same new saved version of
     its accepted file and each hands its acceptance over, both replacing the
     entry they read. The first takes the slot; the second is refused as already
     replaced, and nothing is written for it (no second copy, no second ledger)."""

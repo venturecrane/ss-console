@@ -30,7 +30,7 @@
 #              inert, where it is validated.
 # note:        for inert, WHY it is not wired (deliberate vs not-yet); free text.
 # owner:       (top-level only; absent = core) the capability whose code is
-#              the block's ONLY reader (ADR 0100): a job lane key or a connector
+#              the block's ONLY reader (ADR 0100): a kind key or a connector
 #              capability key from overlay shared/capabilities.py, or `core`.
 #              A seat that authors a block without authoring its owner is
 #              refused by the conformance test and the console validator
@@ -327,7 +327,7 @@ top_level:
       malformed block is reported on the filing and the letter still files.
   smokeball_layouts:
     status: implemented
-    owner: smokeball # readers: smokeball_connector/layout_config.py and the negotiation lane's broker edge (workspace_broker/negotiation_intake.py), which hands it to a runner that reads Smokeball
+    owner: smokeball # readers: smokeball_connector/layout_config.py and the negotiation kind's broker edge (workspace_broker/negotiation_intake.py), which hands it to a runner that reads Smokeball
     materializer: >-
       no translate step by design, the vendor_invoice_intake shape: the
       Smokeball connector reads the block directly off the seat's own
@@ -445,22 +445,22 @@ top_level:
       (tests/customer-yaml-matter-records.test.ts).
   limits:
     status: implemented
-    owner: core # read by the broker (workspace_broker/task_measures.py lifted), which stamps each job's queue file
+    owner: core # read by the broker (workspace_broker/task_measures.py lifted), which stamps each task's queue file
     materializer: >-
       no translate step by design: the broker reads the block off the seat's
       customer.yaml (workspace_broker/task_measures.py lifted) when it queues a
-      job and when the chronology reads its allowance, and writes
-      `limits: proceed` into the queue file of every job it queues while
+      task and when the chronology reads its allowance, and writes
+      `limits: proceed` into the queue file of every task it queues while
       `mode` is `proceed`; the runner daemon and the workspace runner act on
       that stamp.
     note: >-
       The Captain's standing order of 2026-12-08 ("we are lifting all of the
       limits for now. track them so we can price/charge for them"). `mode:
-      proceed` lifts the chronology page allowance, each lane's monthly
-      budget, the per-job cost cap and the per-cycle document counts; any
+      proceed` lifts the chronology page allowance, each kind's monthly
+      budget, the per-task cost cap and the per-cycle document counts; any
       other value, or no block, binds every limit. It never invents a limit,
       and it lifts no wall clock, attempt count, usage limit, disk floor,
-      correctness check or the seat's daily cost stop. What every job used and
+      correctness check or the seat's daily cost stop. What every task used and
       the limits it ran under are on its row
       (`python3 -m workspace_broker.task_measures --month YYYY-MM`).
   drafting_cost_limit:
@@ -533,7 +533,7 @@ top_level:
       pinned by operator/tests/test_logic_in_code_sync.py); validated on-box by
       bootstrap/validate.py _validate_logic_in_code and in the console by
       src/lib/operator/customer-yaml/sections-logic-in-code.ts (ADR 0104). Absent is
-      observe, an unreadable value is enforce. Rebuild-class in the config applier. The jobs
+      observe, an unreadable value is enforce. Rebuild-class in the config applier. The tasks
       runner reads status_from_events through the connector's copy in its own venv.
       library_examples (the root library writer, establish_intake/library_accept.py) is the
       exception to the unreadable rule: only an exact enforce accepts a firm example.

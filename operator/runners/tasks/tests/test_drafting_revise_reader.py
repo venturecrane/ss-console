@@ -1,4 +1,4 @@
-"""The revise lane's wave 1 (2026-11-23): duplicate rules folded at freeze, the
+"""The revise kind's wave 1 (2026-11-23): duplicate rules folded at freeze, the
 reader's bare interrogatory heading and its Index of Exhibits and notes
 regions, exhibit letters filled by code from the document's own index, and the
 rehearsal's per-response score.
@@ -110,7 +110,7 @@ def test_freeze_writes_the_folded_rules(tmp_path, monkeypatch) -> None:
     ],
 )
 def test_a_bare_interrogatory_heading_takes_its_kind_from_title_hint_or_number(tmp_path, title, numbers, hint, want):
-    """FALSIFIER: LABELS[label] on a bare heading raises KeyError and the job fails."""
+    """FALSIFIER: LABELS[label] on a bare heading raises KeyError and the task fails."""
     doc = rs.read(md_of(tmp_path, build("INTERROGATORY", numbers, title=title)), hint)
     assert doc.set_type == want and doc.numbers == numbers
     assert all(r.request for r in doc.responses)  # the request as restated is paired

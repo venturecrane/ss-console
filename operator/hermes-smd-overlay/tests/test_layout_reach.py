@@ -1,7 +1,7 @@
 """A layout rule covers the kinds the firm said, never every kind (shared/layout_reach.py).
 
 Each proof can fail on the pre-change code: there, a rule that names no kind
-compiled with ``doc_classes == []`` and the drafting lane applied it to every
+compiled with ``doc_classes == []`` and the drafting kind applied it to every
 kind. Names are made up.
 """
 
@@ -33,7 +33,7 @@ def _adj(text: str, **reach) -> dict:
     return {"id": "b0000001", "text": text, "at": "2026-12-01T00:00:00Z", **reach}
 
 
-# ---- off: main's bytes, but for a rule whose recorded kinds are none the lane lays out --------
+# ---- off: main's bytes, but for a rule whose recorded kinds are none the kind lays out --------
 NOT_LAID_OUT = "a0000009"  # recorded for a demand letter; main compiled it for every kind
 
 

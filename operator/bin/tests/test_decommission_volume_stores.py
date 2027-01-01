@@ -1,6 +1,6 @@
 """Every residue report names the volume's stores of transcribed matter text,
 each with the command that purges one matter and the probe that proves it
-gone (wave 5: the job lanes' page store joined the litigation text cache)."""
+gone (wave 5: the kinds' page store joined the litigation text cache)."""
 
 from __future__ import annotations
 

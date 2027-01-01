@@ -4,11 +4,11 @@ Shipped by ``fleet`` over ``fly ssh console --pty=false -C 'python3 -I -'`` on
 stdin, so it must stand alone: stdlib only, no package imports, and it must
 work on images built before any fleet tooling existed (the first fleet release
 is a bootstrap: old seats emit no jobs_running in their heartbeat). Everything
-it reads has existed on every seat since the runner lanes shipped:
+it reads has existed on every seat since the runner kinds of work shipped:
 
-  /run/smd-tasks/*heartbeat.json   each lane daemon's liveness + counts
-  /run/smd-tasks/*child.pid        a lane's running job child
-  /run/smd-tasks/*tasks/*/daemon.json a finished job's DELIVER wake + reply watch
+  /run/smd-tasks/*heartbeat.json   each kind daemon's liveness + counts
+  /run/smd-tasks/*child.pid        a kind's running task child
+  /run/smd-tasks/*tasks/*/daemon.json a finished task's DELIVER wake + reply watch
                                   (*tasks on a seat with the newer names)
   /opt/data/profiles/*/gateway_state.json  the gateway's own in-flight turn count
   /opt/data/profiles/*/cron/jobs.json Hermes' per-profile cron store
@@ -34,7 +34,7 @@ from datetime import datetime, timezone
 
 RUN = "/run/smd-tasks"
 # This ships from the newest tooling to EVERY seat, one on an earlier release included. That seat has the
-# same tree under an earlier name only, and reading this name alone there would find no lane at work.
+# same tree under an earlier name only, and reading this name alone there would find no kind at work.
 for EARLIER in ("/run/smd-jobs", "/run/smd-medchron"):
     if not os.path.isdir(RUN) and os.path.isdir(EARLIER):
         RUN = EARLIER
@@ -113,10 +113,10 @@ def work_kinds(now, errors):
                 "wakes_pending": hb.get("wakes_pending"),
                 "daemon_alive": alive,
                 # A beat last written before this daemon started was written by
-                # its predecessor: a lane the running daemon does not run.
+                # its predecessor: a kind of work the running daemon does not run.
                 "written_before_daemon": None if polled is None or began is None else polled < began - 5,
                 "quiesced": hb.get("quiesced"),
-                # Jobs this lane paused for a release: [{"job_id", "lane", "fingerprint"}].
+                # Tasks this kind of work paused for a release: [{"job_id", "lane", "fingerprint"}].
                 "paused_for_release": hb.get("paused_for_release") or [],
             }
         )
@@ -136,7 +136,7 @@ def boot_time():
 
 
 def children(errors):
-    """Each lane's job-child pidfile. Believed only when its pid is alive AND it
+    """Each kind's task-child pidfile. Believed only when its pid is alive AND it
     was written this boot, the same test as seat-checks.sh kind_idle_cmd: a
     daemon SIGKILLed mid-task leaves one behind, and a reused pid is not our
     child. Such a file is reported stale, and stale is not busy."""
@@ -191,12 +191,12 @@ def crons(now, errors):
 def turns(now, errors):
     """DELIVER turns the daemons started recently whose reply is not yet seen.
 
-    A consumed wake is a gateway turn, not a lane job: the child is gone and
+    A consumed wake is a gateway turn, not a task: the child is gone and
     the heartbeat says idle while the turn is still sending (2026-11-02 A&P:
     seven offer emails dispatched at 09:48:38, the release restarted the
-    Machine at 09:48:48, and four never went). Only job dirs touched in the
+    Machine at 09:48:48, and four never went). Only task dirs touched in the
     last TURN_SCAN_S are read, so the scan stays small on a seat holding
-    72 h of finished jobs."""
+    72 h of finished tasks."""
     out = []
     # A folder that was renamed stays reachable by its old name, through a link: each file once.
     found = [p for name in ("tasks", "jobs") for p in glob.glob(RUN + "/*" + name + "/*/daemon.json")]
@@ -211,7 +211,7 @@ def turns(now, errors):
             continue
         wake = st.get("wake") if isinstance(st, dict) else None
         if not isinstance(wake, dict) or wake.get("pending"):
-            continue  # a pending wake is already counted by its lane's heartbeat
+            continue  # a pending wake is already counted by its kind's heartbeat
         sent = epoch(wake.get("sent_at"))
         if sent is None:
             continue
@@ -230,7 +230,7 @@ def gateways(errors):
     """Each gateway's in-flight turn count, as the gateway itself publishes it.
 
     Hermes rewrites ``active_agents`` in its launch home's gateway_state.json at
-    every turn boundary. A turn answering an inbound email is no lane job and no
+    every turn boundary. A turn answering an inbound email is no task and no
     cron: before this read, a restart killed it with "drain timed out after 0.0s
     with N active agent(s)" and nothing in the gate could have seen it."""
     out = []

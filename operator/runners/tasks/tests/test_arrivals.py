@@ -1,4 +1,4 @@
-"""arrivals: lane-scoped new-document detection shared by the runner lanes."""
+"""arrivals: kind-scoped new-document detection shared by the runner kinds of work."""
 
 from __future__ import annotations
 

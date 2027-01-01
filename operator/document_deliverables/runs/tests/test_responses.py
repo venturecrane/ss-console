@@ -116,7 +116,7 @@ def test_nothing_is_told_while_the_task_is_in_help(rt: Runtime) -> None:
         store.transition(conn, task_id, "waiting_help", "help_requested", now=NOW)
     effects.send_outbox(rt)
     assert _sent(rt) == []
-    with rt.store.tx() as conn:  # Falsifier: once help hands the job back, it is sent.
+    with rt.store.tx() as conn:  # Falsifier: once help hands the task back, it is sent.
         store.transition(conn, task_id, "queued", "help_cleared", now=NOW)
     effects.send_outbox(rt)
     assert _sent(rt) == [responses.idem_key(task_id, 1, "got_it")]

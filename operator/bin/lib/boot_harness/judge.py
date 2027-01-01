@@ -152,7 +152,7 @@ def check_webhook(bundle: dict[str, Any] | None, logs: str) -> Verdict:
         )
     # v1.0 answers 404 for a route it does not know as well as for a bad
     # signature, so the refusal above proves the adapter is up, not that the
-    # handoff route exists (the #2616 class: job wakes 404, then stall). A bundle
+    # handoff route exists (the #2616 class: task wakes 404, then stall). A bundle
     # collected before this read existed carries no "webhook_routes" key.
     if "webhook_routes" in bundle:
         routes = bundle.get("webhook_routes")

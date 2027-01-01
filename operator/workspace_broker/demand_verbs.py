@@ -1,4 +1,4 @@
-"""The ``demand_*`` broker verbs: the request edge of the demand job (the gap
+"""The ``demand_*`` broker verbs: the request edge of the demand task (the gap
 audit and draft demand a firm administrator asks the Operator for).
 
 Modeled on ``medchron_verbs`` and registered the same way: ``verbs.py``
@@ -21,12 +21,12 @@ Peer gating, per verb:
 
 THE SUBMIT CHECKS, in order, none of which spends anything:
 1. the envelope is exactly ``demand_ledger.validate_envelope``'s shape;
-2. the skill is ENABLED on this seat (the lane is fail-closed by omission:
+2. the skill is ENABLED on this seat (the kind of work is fail-closed by omission:
    a seat that does not list ``demand-letter-drafter`` queues nothing);
 3. a per-cycle allowance is authored (``demand_allowance_per_cycle`` in the
    skill's settings), on the chronology cycle's anchor;
 4. the requester is a Named Administrator (``scope.admins``);
-5. no unfinished demand job on the same matter;
+5. no unfinished demand task on the same matter;
 6. the cycle's allowance has a demand left.
 
 Audit rows carry ids, counts and states, never the request text.
@@ -88,7 +88,7 @@ class DemandVerbs:
 
     @classmethod
     def build(cls, broker: BrokerContext, *, audit_db_path: str | None, queue_dir: str | None) -> DemandVerbs:
-        """Enabled only when the audit ledger is (a job that cannot be recorded
+        """Enabled only when the audit ledger is (a task that cannot be recorded
         must not be queued) and the entrypoint exported the demand queue dir."""
         writer = broker.ledger
         ledger = DemandLedger(audit_db_path, queue_dir) if audit_db_path and queue_dir and writer is not None else None
@@ -142,7 +142,7 @@ class DemandVerbs:
             return {"ok": True, "authored": False, "invalid": True, "reason": str(exc)}
         # The clock read once, before the allowance's own writes move a test's clock.
         exclude, now = str(request.get("exclude_task_id") or ""), self._now()
-        # The job asking (the runner, before a paid stage) is excluded from the
+        # The task asking (the runner, before a paid stage) is excluded from the
         # count as well as from the spend: it must not take its own slot.
         state = self._db.allowance(
             allowance_of(skill_settings(self.customer_yaml, SKILL_NAME)),
@@ -158,15 +158,15 @@ class DemandVerbs:
     _now = staticmethod(lambda: datetime.now(timezone.utc))
 
     def _cents_this_month(self, exclude: str, now: datetime | None = None) -> tuple[str, int]:
-        """("YYYY-MM", SUM(cents)) of the demand jobs created in the current
-        CALENDAR month in America/Los_Angeles, without ``exclude`` (the job about
+        """("YYYY-MM", SUM(cents)) of the demand tasks created in the current
+        CALENDAR month in America/Los_Angeles, without ``exclude`` (the task about
         to run, so a resume does not count its own earlier spend twice).
 
         The spend budget's window (the Captain, 2026-10-06: a monthly demand
         budget per calendar month, Pacific). Deliberately NOT the billing
         cycle the COUNT allowance uses: the count is a contract term, the
         spend budget is ours. Cents are dated when the runner WROTE them
-        (``demand_spend``), not when the job began, and stored in UTC, so the
+        (``demand_spend``), not when the task began, and stored in UTC, so the
         Pacific month's two midnights are converted to UTC bounds."""
         local = (now or self._now()).astimezone(_PACIFIC)
         start = local.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
@@ -196,7 +196,7 @@ class DemandVerbs:
 
     # -- submit ---------------------------------------------------------------
     def _filing_target_ok(self, envelope: dict[str, Any], settings: dict[str, Any]) -> bool:
-        """The job files on the matter it reads, or on the authored rehearsal
+        """The task files on the matter it reads, or on the authored rehearsal
         matter: the id in the demand skill's settings (rehearsal_matter_id) AND
         the number of the firm's own library matter. A right number with a wrong
         id is refused."""
@@ -293,7 +293,7 @@ class DemandVerbs:
         if not task_id or state not in STATES or not isinstance(fields, dict):
             raise ValueError("demand_task_record requires task_id, a known state, and a fields object")
         fields = dict(fields)
-        store = page_store_meta.take(fields)  # audit-only: the job's page-store counts
+        store = page_store_meta.take(fields)  # audit-only: the task's page-store counts
         findings = review_findings_meta.take(fields)  # audit-only: a review hold's every finding
         run = run_meta.take(fields)  # audit-only: the run record (run_meta.py): the workspace's take and end
         row = self._db.record(task_id, state, dict(fields))
@@ -325,14 +325,14 @@ class DemandVerbs:
         return {"ok": True, "job": DemandLedger.project(row)}
 
     def _rerun(self, request: dict[str, Any]) -> dict[str, Any]:
-        """ROOT ONLY: a NEW job, with the same envelope, for a finished one.
+        """ROOT ONLY: a NEW task, with the same envelope, for a finished one.
 
         The broker never holds the request text (the runner moved the queued
-        envelope into its root-only job dir), so root passes the envelope back
+        envelope into its root-only task dir), so root passes the envelope back
         and the broker proves it is the SAME envelope: its digest must equal
-        the finished job's ``envelope_digest``. The new job names the job it
+        the finished task's ``envelope_digest``. The new task names the task it
         supersedes, gets its own id (so its completion reply binds afresh in
-        the requester's thread), and passes every submit check: the lane, the
+        the requester's thread), and passes every submit check: the kind of work, the
         allowance, the requester, nothing unfinished on the matter."""
 
         def refused(reason: str, **extra: Any) -> dict[str, Any]:
@@ -341,9 +341,9 @@ class DemandVerbs:
         task_id = str(request.get("task_id") or "")
         row = self._db.read(task_id)
         if row is None:
-            raise ValueError(f"no such job {task_id}")
+            raise ValueError(f"no such task {task_id}")
         if row["state"] not in ("delivered", "failed", "held"):
-            return refused(f"job {task_id} is {row['state']}; only a finished job is re-run")
+            return refused(f"task {task_id} is {row['state']}; only a finished task is re-run")
         raw = request.get("envelope")
         keys = ("matter", "file_to", "requested_by", "request_ref", "request_text", "deliverables")
         try:
@@ -351,7 +351,7 @@ class DemandVerbs:
         except EnvelopeError as exc:
             return refused(str(exc))
         if digest(env) != row["envelope_digest"]:
-            return refused(f"that envelope is not job {task_id}'s; a re-run carries the original envelope unchanged")
+            return refused(f"that envelope is not task {task_id}'s; a re-run carries the original envelope unchanged")
         return self._submit({"envelope": env}, supersedes=task_id)
 
 
@@ -372,11 +372,11 @@ def demand_dispatch(
 
 def _resolve_request_graph_id(broker: BrokerContext, envelope: dict[str, Any], peer_uid: int | None) -> dict[str, Any]:
     """ROOT ONLY: queue a request whose email the seat knows only by its Graph id
-    (a request answered before the demand lane deployed). The broker resolves
+    (a request answered before the demand kind deployed). The broker resolves
     the id itself, with the reply binding's lookup (Inbox only, never a draft,
     never this mailbox's own mail, no replyTo elsewhere), requires the sender to
     be one the seat may reply to AND to equal ``requested_by``, and sets
-    ``request_ref`` to the email's resolved internetMessageId, so the job's
+    ``request_ref`` to the email's resolved internetMessageId, so the task's
     completion reply threads to that email. The gateway and agent paths never
     reach this: theirs is the origin-injected envelope."""
     if peer_uid != 0:

@@ -164,10 +164,10 @@
       "__path": "<TMP>/inputs"
     },
     "variant": {
-      "raises": "DemandConfigError: no demand variant selected for this job"
+      "raises": "DemandConfigError: no demand variant selected for this task"
     },
     "variant_name": {
-      "raises": "DemandConfigError: no demand variant selected for this job"
+      "raises": "DemandConfigError: no demand variant selected for this task"
     }
   },
   "mutations": {

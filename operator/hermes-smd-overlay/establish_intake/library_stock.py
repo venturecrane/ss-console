@@ -1,9 +1,9 @@
 """SMD stocks a firm's document library from one of the firm's own filed papers.
 
 WHY (2026-11-24). The only way into a firm's library was a firm
-administrator's yes to a "set up our ..." job, so on the one live seat the
+administrator's yes to a "set up our ..." task, so on the one live seat the
 library stayed empty and every discovery paper was drafted on SMD's starter.
-The library is our product; SMD stocks it. The jobs half
+The library is our product; SMD stocks it. The tasks half
 (``tasks/library_setup/stock.py``) makes the library file from the firm's filed
 paper and leaves it in a directory with what it made; this, as root, hands it
 to the SAME writer a firm's own acceptance uses

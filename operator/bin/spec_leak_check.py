@@ -27,7 +27,7 @@ one, and that is a different kind of guarantee from an agent that skips a step.
 N = 8, AND IT IS PRECEDENT RATHER THAN A FRESH GUESS
 -----------------------------------------------------
 `operator/templates/drafting/drafting_gate_check.py` has run this exact check in
-production since the drafting lane shipped, at `_HELD_OUT_NGRAM = 8`, with its
+production since the drafting kind of work shipped, at `_HELD_OUT_NGRAM = 8`, with its
 rationale in place: "Eight is long enough that shared legal boilerplate does not
 trip it." Same threshold, same document type, already CI-covered. This module
 imports that constant rather than restating it, so the two can never drift.

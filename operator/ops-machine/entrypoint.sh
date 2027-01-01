@@ -61,7 +61,7 @@ if [ -n "${OPS_WORKSPACE:-}" ]; then
   chown ops:ops "$HOME_DIR/.ops-secrets"
   grep -q ops-secrets "$HOME_DIR/.bashrc" || echo '[ -f "$HOME/.ops-secrets" ] && . "$HOME/.ops-secrets"' >> "$HOME_DIR/.bashrc"
   install -d -o ops -g ops -m 0700 "$HOME_DIR/work" "$HOME_DIR/work/medchron" "$HOME_DIR/work/filereview" "$HOME_DIR/ledger"
-  # The walled user the agent runs as (bin/walled-agent). Its job dir is
+  # The walled user the agent runs as (bin/walled-agent). Its task dir is
   # a bind mount of a directory on this volume, so the matter text it reads
   # stays on the encrypted volume while that user still cannot enter /home/ops.
   # A failed mount is logged and the self-test fails on it (bin/walls

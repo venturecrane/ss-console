@@ -1,16 +1,16 @@
 """The lead's reach into its own rows on the seat, over calls that already exist. Reads only: nothing here files,
-sends or ends a row (the finish does, bin/ops-monitor).
+sends or ends a row (the finish does, bin/ops-supervisor).
 
     python -m document_deliverables.support.row_tools <verb> <row> [args] [--seat-app A] [--repo R] [--home ~/workrunner]
 
 * ``thread <row>``: the request and its whole thread laid out again (``inputs/request/``), and every message in
   the conversation since the claim in ``thread/`` (``answer_thread``); the files attached to every message, the
   request email's and those before the claim included, in ``thread/files/`` (``answer_file``). Where the
-  Operator's own turn on the email left a note of what it did on the file (the whole-email hand-over), it is
+  Operator's own turn on the email left a note of what it did on the file (the whole-email handed request), it is
   laid out as ``inputs/request/seat-note.txt`` and printed as ``SEAT NOTE <path>``; none, nothing is printed.
 * ``new <row> [--since <ISO UTC>]``: how many emails arrived in the row's conversation since then (by default the newest
   message the lead's last ``thread`` laid out, else the claim), from anyone, the Operator's own and one the seat took as a request
-  of its own left out. bin/ops-monitor asks it before staging and before the finish.
+  of its own left out. bin/ops-supervisor asks it before staging and before the finish.
 * ``matter <row> <number> <id>``: set the row's matter when the row names none, or replace the workspace's own
   choice before staging (lead_seat ``set_matter``; the seat's refusal is the code).
 * ``cases <row> <words>``: the firm's matters whose number, title or parties match a name or number from the
@@ -37,7 +37,7 @@ sends or ends a row (the finish does, bin/ops-monitor).
   is refused to anything but the run its starter began.
 * ``library <row> [<kind>] [--for "<attorney>"]``: the firm's Document Library forms and finished examples for a kind
   (the row's own with none), in ``library/<kind>/base`` and ``library/<kind>/examples``. The kind by any name code knows it by: a
-  lane's (``demand``), the kind's, or one slot's own (``demand_letter.litigation``). With nothing under the name, the
+  kind's (``demand``), the kind's, or one slot's own (``demand_letter.litigation``). With nothing under the name, the
   names the library does hold, ending ``0 empty_slot`` for a kind code knows and ``no_such_name`` for any other;
   ``library_unread`` when no name came back, and ``<n> signer_unread`` when whose examples to take was not read.
   Who signs is the lead's to decide: code starts from the sender, when the roster lists them as an attorney, else the
@@ -45,10 +45,10 @@ sends or ends a row (the finish does, bin/ops-monitor).
   neither the signer nor the firm has an example of is named, and the other attorneys' examples of it are in
   ``library/<kind>/others``, for content and structure only (library_lead.py). The finished papers are printed first.
 * ``related <row>``: this sender's other requests the workspace has had, newest first, each with where its request,
-  its thread and its work are, and how it ended (the monitor's line in ``~/outbox``). Needs ``thread`` first, which
+  its thread and its work are, and how it ended (the Supervisor's line in ``~/outbox``). Needs ``thread`` first, which
   records the sender.
 * ``exhibit <row> records|bills|other <letter> <file id>[:without=<pages>]... [--patient-of-record "<name>|<why>"]``:
-  an exhibit built from the fetched files and saved pages by the drafting lane's exhibit code (exhibit_tool.py).
+  an exhibit built from the fetched files and saved pages by the drafting kind's exhibit code (exhibit_tool.py).
 * ``check <row> <result.json>``: code's check (result_check.run) on a result before it is ended, ``check.json``,
   pictures of each file's pages, beside its example's, to open (page_pairs.py), and ``exhibits.txt``: every place its
   documents speak of an exhibit, beside the files it holds and the firm's own rules for exhibits, for the lead to
@@ -146,8 +146,8 @@ def read_since(home: Path, row: dict[str, Any]) -> str:
 
 def new_mail(seat: SeatCall, row: dict[str, Any], since: str, home: Path | None = None) -> int | str:
     """Every message the seat gives as received in the row's conversation since then (the seat already leaves out
-    the Operator's own), but one the seat took as a request of its own (``queued``: its own job answers it), unless
-    that job came back to this conversation (thread_lines ``ours_to_answer``)."""
+    the Operator's own), but one the seat took as a request of its own (``queued``: its own task answers it), unless
+    that task came back to this conversation (thread_lines ``ours_to_answer``)."""
     from document_deliverables.support import thread_lines
 
     got = seat("answer_thread", {"request_ref": str(row.get("request_ref") or ""), "since": since})
@@ -569,7 +569,7 @@ def run(verb: str, seat: SeatCall, home: Path, rid: str, rest: list[str], since:
 
 def _beside(verb: str, seat: SeatCall, home: Path, row: dict[str, Any], rest: list[str], where: dict[str, Any]) -> str:
     """The verbs whose code lives in its own module, imported when called."""
-    if verb == "seat":  # code's own read before it files (ops-monitor act): open, new or ok
+    if verb == "seat":  # code's own read before it files (ops-supervisor act): open, new or ok
         from document_deliverables.support.handed_task import seat_turn
 
         return seat_turn(row, home)
@@ -616,7 +616,8 @@ def main(argv: list[str] | None = None) -> int:
 
     from document_deliverables.support.seat_calls import RealSeat
 
-    # A lead's tools run without the token (bin/ops-monitor, ops-tool-env): only this program's own seat calls hold it.
+    # A lead's tools run without the token (bin/ops-supervisor, ops-tool-env): only this program's own seat calls hold
+    # it.
     seat_env.seat_token(Path.home() / ".ops-secrets")
 
     ap = argparse.ArgumentParser(prog="python -m document_deliverables.support.row_tools")

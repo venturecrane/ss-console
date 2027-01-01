@@ -1,10 +1,10 @@
-"""A PROOF RUN: the lane's real pipeline on a real matter, stopped before the
+"""A PROOF RUN: the kind's real pipeline on a real matter, stopped before the
 one stage that writes to the firm's system.
 
 WHY (2026-10-13). About 45 of the 52 defects A&P met between 09-01 and 10-13
-happened in a lane's first one to three LIVE uses: the firm's first real
+happened in a kind's first one to three LIVE uses: the firm's first real
 request of each new kind was the test. Wherever a dry run ran first, nothing
-reached the firm. So a kind of job that has not passed a full run on this
+reached the firm. So a kind of task that has not passed a full run on this
 seat's own data waits (``work_kind_proof.py``) until SMD runs it this way
 (``proof_run.py``).
 
