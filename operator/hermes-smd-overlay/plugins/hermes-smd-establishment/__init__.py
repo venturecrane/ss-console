@@ -1772,7 +1772,7 @@ def _sweep_lapses_once() -> lapse_sweeper.SweepResult:
     )
 
 
-#: One per process, like the sweeper thread it spaces (see ``sweeper.Backoff``).
+#: One per load of this plugin, like the pass it spaces (see ``sweeper.Backoff``).
 _SWEEP_BACKOFF = lapse_sweeper.Backoff(time.monotonic)
 
 

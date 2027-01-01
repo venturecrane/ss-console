@@ -43,6 +43,7 @@ from shared import (
     output_checklist,
     policy_profile,
     provenance,
+    refusal_text,
     report_render,
     send_anchor,
     send_dispatch,
@@ -52,7 +53,7 @@ from shared.action_classes import TOOL_ACTION_CLASS_MAP, ActionClass
 from shared.audit_contract import CANONICAL_TOOL_CALL_KEY, agent_event_params
 from shared.audit_contract import INSERT_SQL as _INSERT_SQL
 from shared.audit_status import NoAuditWarner
-from shared.outbound_gate import GateDecision, evaluate
+from shared.outbound_gate import GateDecision, evaluate, untraced_refusal
 
 logger = logging.getLogger(__name__)
 
@@ -580,6 +581,13 @@ def _emit_fabrication_audit(
 #     The SEND gate gets NO such carve: an autonomous external send composed
 #     with an empty register is exactly "cannot verify" — it blocks.
 #
+#   * The firm's own email: a DATE or CASE NUMBER in the email that opened the
+#     turn counts as read (2026-12-31, ``firm_captions.not_in_email``). It is pasted
+#     into the prompt, so no tool read it. So does a PAIR that one email holds
+#     together, as one record would. A message of ours in that thread counts the
+#     same, when the broker's record says it was sent. An SSN, an A-number and a receipt number are
+#     still judged by the records alone.
+#
 #   * Recurring dates, on a seat whose ROLE policy says so (shared/policy_profile,
 #     ``recurring_dates: verify_by_month_day``): a DATE that is this or next
 #     year's occurrence of a yearly date read from the record store this
@@ -682,8 +690,8 @@ def _days_from_today_bucket(canonical: str) -> str:
 def _identifier_refusal_message(
     unverified: list, *, seat_sourced: bool = False, register_was_empty: bool = False
 ) -> str:
-    """What the model sees on a refusal. Names kinds only — never raw values,
-    never scan mechanics (which would teach evasion routes).
+    """The refusal (``outbound_gate.untraced_refusal``): kinds only, never a value and never
+    scan mechanics (which would teach evasion routes).
 
     ``seat_sourced`` adds one sentence when at least one of the hits was found in
     the seat's OWN text this session rather than in a record. Without it the
@@ -692,38 +700,12 @@ def _identifier_refusal_message(
     reason the reader can disprove is a refusal the reader works around; naming
     the actual distinction is what makes it followable.
 
-    ``register_was_empty`` REMOVES the remove-the-value escape hatch. On
-    2026-08-24 the pilot's escalator was refused three times on an empty
-    register, complied with "or remove the unverified value and state that it
-    needs confirmation" fifteen items at a time, and shipped a digest where
-    every line read "matter number unavailable" — an artifact worse than the one
-    refused, passed by the gate that refused it. Removing one stray unverified
-    value from an otherwise-sourced draft is a legitimate path; removing EVERY
-    value because nothing was read is laundering a failed run into a deliverable.
-    When nothing was read this session, the only honest moves are to read the
-    source records or to stop and report the run failed — so that is all the
-    refusal offers.
-    """
-    kinds = sorted({h.kind.value for h in unverified})
-    if register_was_empty:
-        message = (
-            "Refused: this content contains identifier(s) not traceable to anything "
-            f"read this session ({', '.join(kinds)}), and nothing has been read from "
-            "the firm's records this session, so none of it can be verified. Do NOT "
-            "send a version with the unverified values removed — a report that names "
-            "no records is not a deliverable. Read the source records and include "
-            "each value exactly as it appears there, or stop without sending and "
-            "state that this run failed and needs attention. "
-            "Do not guess, derive, or reformat identifiers."
-        )
-    else:
-        message = (
-            "Refused: this content contains identifier(s) not traceable to anything "
-            f"read this session ({', '.join(kinds)}). Re-read the source record that "
-            "contains the correct value and include it exactly as it appears there — "
-            "or remove the unverified value and state that it needs confirmation. "
-            "Do not guess, derive, or reformat identifiers."
-        )
+    ``register_was_empty`` takes away the way out of removing the value: with
+    nothing read, that launders a failed run into a deliverable (2026-08-24)."""
+    message = untraced_refusal(
+        ", ".join(sorted({h.kind.value for h in unverified})),
+        nothing_read=register_was_empty,
+    )
     if seat_sourced:
         message += (
             " You did read at least one of these, but not in the firm's records: it was in "
@@ -849,7 +831,7 @@ def _check_identifiers(
         ambient = _ambient_dates()
         unverified = [
             h
-            for h in result.unverified
+            for h in firm_captions.not_in_email(result.unverified, session_id)
             if h.kind is not identifier_filter.IdKind.NAME and not _is_ambient(h, ambient)
         ]
         known_re = identifier_filter._known_number_re(register.matter_numbers())
@@ -953,14 +935,14 @@ def _check_identifiers(
         )
 
     if should_block:
-        return {
-            "action": "block",
-            "message": _identifier_refusal_message(
+        return refusal_text.block(
+            _identifier_refusal_message(
                 unverified,
                 seat_sourced=seat_sourced,
                 register_was_empty=register_was_empty,
             ),
-        }
+            firm_captions.named(unverified),
+        )
     return None
 
 
@@ -975,13 +957,14 @@ def _evaluate(
     """The fabrication and citation gate with this session's provenance: the
     captions and money it read (ss #1758, ss-console#2258). None of either: the
     gate as it was. The captions also take those the firm wrote in the email the session
-    answers (2026-12-15, ``shared.firm_captions``)."""
+    answers (2026-12-15, ``shared.firm_captions``), and the money the figures in it and in
+    what we had sent in its thread (2026-12-31)."""
     return evaluate(
         body,
         cohort,
         vertical,
         allowed_case_names=firm_captions.quotable(register.captions(), session_id),
-        allowed_money=register.money(),
+        allowed_money=firm_captions.money_read(register.money(), session_id),
     )
 
 
@@ -1065,7 +1048,7 @@ def check_outbound_draft(
             vertical=_resolve_vertical(),
             cohort=_resolve_cohort(),
         )
-        return {"action": "block", "message": decision.reason}
+        return refusal_text.block(decision.reason, decision.not_found)
 
     vertical = _resolve_vertical()
     cohort = _resolve_cohort()
@@ -1121,7 +1104,7 @@ def check_outbound_draft(
         vertical=vertical,
         cohort=cohort,
     )
-    return {"action": "block", "message": decision.reason}
+    return refusal_text.block(decision.reason, decision.not_found)
 
 
 # ---------------------------------------------------------------------------
@@ -1249,7 +1232,7 @@ def check_outbound_send(
                 vertical=_resolve_vertical(),
                 cohort=_resolve_cohort(),
             )
-            return {"action": "block", "message": decision.reason}
+            return refusal_text.block(decision.reason, decision.not_found)
         return None
     vertical = _resolve_vertical()
     cohort = _resolve_cohort()
@@ -1296,7 +1279,7 @@ def check_outbound_send(
         vertical=vertical,
         cohort=cohort,
     )
-    return {"action": "block", "message": decision.reason}
+    return refusal_text.block(decision.reason, decision.not_found)
 
 
 # ---------------------------------------------------------------------------
@@ -1344,7 +1327,7 @@ def check_outbound_attachment(text: str, *, session_id: str, tool_call_id: str =
             vertical=vertical,
             cohort=cohort,
         )
-        return {"action": "block", "message": decision.reason}
+        return refusal_text.block(decision.reason, decision.not_found)
     return _check_identifiers(
         body=text,
         gate="send",

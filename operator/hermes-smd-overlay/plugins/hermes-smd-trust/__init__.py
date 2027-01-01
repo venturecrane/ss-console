@@ -30,6 +30,7 @@ from shared import (
     prerendered_dispatch,
     provenance,
     read_volume,
+    refusal_text,
     rendered_body_gate,
     search_egress,
     send_anchor,
@@ -1254,11 +1255,7 @@ def _dispatch_internal_message(
             )
             attachment_block = {"action": "block", "message": "the attachment could not be checked"}
         if attachment_block is not None:
-            reason = (
-                attachment_block.get("message", "withheld")
-                if isinstance(attachment_block, dict)
-                else "withheld"
-            )
+            reason = attachment_block["message"]
             logger.info("hermes-smd-trust: out-of-turn attachment refused by scan (%s)", reason)
             return DispatchResult(
                 sent=False,
@@ -1573,7 +1570,7 @@ def register(ctx) -> None:
             "dispatch path will resolve it per call",
             exc,
         )
-    ctx.register_hook("pre_tool_call", on_pre_tool_call)
+    ctx.register_hook("pre_tool_call", refusal_text.answering_the_model(on_pre_tool_call))
     ctx.register_hook("post_tool_call", on_post_tool_call)
     ctx.register_hook("pre_llm_call", on_pre_llm_call)
     # ss-console#2546. The rule-request loop sends from three places that are
