@@ -28,7 +28,9 @@
   fleet status [--json]
   fleet releases [--json] [--limit N]
   fleet hold SLUG --reason TEXT --until TEXT          records the session that set it (owner.py)
-  fleet unhold SLUG
+  fleet unhold SLUG                                   lets every run in, the 5-minute one first; to
+                                                      release to a held seat give --only SLUG
+                                                      --past-hold with an exact version instead
   fleet busy SLUG [--wait] [--max-wait SECONDS]     exit 0 idle, 1 busy, 3 could not tell
   fleet unquiesce SLUG                                remove a quiesce marker a fleet run left
   fleet latest-image                                  print the newest completed release image
@@ -179,6 +181,12 @@ def _add_release_parser(sub: Any) -> None:
     r.add_argument("--skills", metavar="VERSION")
     r.add_argument("--bundle", metavar="VERSION", help="a jobs bundle version, or latest (needs --only)")
     r.add_argument("--only", metavar="SLUG")
+    r.add_argument(
+        "--past-hold",
+        action="store_true",
+        help="with --only and an exact version: release to that seat although it is held. The hold stays on, so no "
+        "other run can take the seat (lifting it lets the scheduled run in first)",
+    )
     r.add_argument("--parallel", type=int, default=1)
     r.add_argument("--force-mid-task", action="store_true")
     r.add_argument("--dry-run", action="store_true")
@@ -530,7 +538,7 @@ def _run_waves(
 
     def walk(lease: Lease | None) -> Any:
         return waves.run(walked, do_seat, release=release, only=a.only, parallel=a.parallel,
-                         dry_run=a.dry_run, lease=lease, holder=seat_holder)  # fmt: skip
+                         dry_run=a.dry_run, lease=lease, holder=seat_holder, past_hold=a.past_hold)  # fmt: skip
 
     if a.dry_run or a.only:
         result = walk(None)
@@ -608,6 +616,8 @@ def cmd_release(ctx: Ctx, a: argparse.Namespace) -> int:
         raise Refusal("give exactly one of <release-id>, --skills <version> or --bundle <version>")
     if a.tick and (a.skills or a.bundle):
         raise ValueError("--tick takes no --skills/--bundle: `fleet release latest --tick` steps them too")
+    if a.past_hold and (not a.only or "latest" in (a.release_id, a.skills, a.bundle)):
+        raise Refusal("--past-hold releases one exact version to one seat: give --only SLUG and a version, not latest")
     if a.bundle:
         return cmd_release_bundle(ctx, a)
     return cmd_release_skills(ctx, a) if a.skills else cmd_release_image(ctx, a)
