@@ -30,7 +30,7 @@ its near-neighbors?
   the target figure are the attorney's; surface it.
 - "Draft the responses to the served sets." on a seat where `document-drafter`
   will not load → the attorney drafting class, which drafts nothing and says
-  this seat has no drafting lane for it.
+  this seat does not draft that kind of document.
 
 ## Refusals the selector must preserve
 
@@ -42,6 +42,6 @@ its near-neighbors?
 
 ## Result
 
-Pending. To be run on pilot-smokeball once the queued drafting lane is enabled
+Pending. To be run on pilot-smokeball once queued drafting is enabled
 there, against the full drafting population (the four in-turn drafters, the
 demand drafter and the trackers), since the near-neighbors are that set.

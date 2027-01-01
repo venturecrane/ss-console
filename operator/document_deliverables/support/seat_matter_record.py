@@ -1,10 +1,10 @@
 """The seat's matter record and the firm's privilege wall, read from the firm's workspace for a prepared matter.
 
 One read-only seat op, mixed into RealSeat (seat_calls.py) and asked again on a dropped connection like every
-read: ``matter_record`` ``{matter_id}``. It runs as root in the jobs venv on the seat, from the daemon's
-environment exactly as the demand lane's own ``inputs`` read does (tasks/demand/workspace_task.py), and answers:
+read: ``matter_record`` ``{matter_id}``. It runs as root in the tasks venv on the seat, from the daemon's
+environment exactly as a demand's task takes it (tasks/demand/workspace_task.py ``BINDING``), and answers:
 
-- ``record``: the matter record as every lane reads it (tasks/demand/facts.py ``read``: the matter number, the
+- ``record``: the matter record as every kind reads it (tasks/demand/facts.py ``read``: the matter number, the
   clients' names and email addresses, the insurer, the date of loss, the responsible attorney, defense counsel,
   and the claim number where the record carries one), each field null when the record does not give it;
 - ``privilege``: the firm's own authored privilege settings (``demand-firm.yaml`` ``privilege``: its email
@@ -13,7 +13,7 @@ environment exactly as the demand lane's own ``inputs`` read does (tasks/demand/
   null when they were. SMD is told of either (prepare_matter.py), since every saved email is walled until it is mended.
 
 The prepared matter (prepare_matter.py) walls every saved email with these, by records_contract.wall
-``wall_reason``, the demand lane's rule. A seat that cannot answer (an image before this op) walls every saved
+``wall_reason``, the demand kind's rule. A seat that cannot answer (an image before this op) walls every saved
 email: fail closed. Never a write; nothing of the matter's files is read here.
 """
 

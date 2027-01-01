@@ -1,4 +1,4 @@
-"""The Supervisor's look (README.md, component 6), run by bin/ops-monitor on its timer where the switch is on.
+"""The Supervisor's look (README.md, component 6), run by bin/ops-supervisor on its timer where the switch is on.
 
     python -m document_deliverables.supervisor --seat-app A --repo R --model M
 
@@ -22,7 +22,7 @@ from document_deliverables.plumbing import AWAITING, PAUSED, ready_made, take, t
 from document_deliverables.record import Place, Record, place_from
 
 LOOK_EVERY_S, LOOK_USD = 3600.0, 1.00
-LOOK_S = 600.0  # it runs inside bin/ops-monitor's tick, which nothing else may wait on
+LOOK_S = 600.0  # it runs inside bin/ops-supervisor's tick, which nothing else may wait on
 STARTS, UNFINISHED = 3, "routine_unfinished"  # the code SMD is told a scheduled run under
 ORDER = re.compile(r"^(RESTART|SMD) ([0-9A-HJKMNP-TV-Z]{26})\b:? ?(.*)$", re.M)
 ASK = """
@@ -115,7 +115,7 @@ def resume(rec: Record, why: str, rows: list[str]) -> None:
 
 
 def look(place: Place) -> bool:
-    """False when a request could not be looked at: the others were, and bin/ops-monitor tells SMD."""
+    """False when a request could not be looked at: the others were, and bin/ops-supervisor tells SMD."""
     recs, well, rows = list[tuple[Record, bool]](), True, place.open_rows()
     for row in rows:
         try:

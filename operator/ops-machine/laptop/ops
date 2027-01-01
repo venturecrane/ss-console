@@ -1,7 +1,7 @@
 #!/bin/bash
 # ops <client>: open a client's ops workspace from a laptop. One command, the
 # same every time: starts the workspace if it is stopped, then puts the Captain
-# in its Claude session (a task handed over with ops-handoff opens first).
+# in its Claude session (a task handed with ops-handoff opens first).
 #   ops ap          A&P's workspace (aliases come from workspaces.json)
 #   ops             list the workspaces
 # Uses the laptop's own Fly login (seat work stays on the laptops).

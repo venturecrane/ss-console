@@ -1,4 +1,4 @@
-"""Every sentence the demand lane's CODE writes into something the firm reads.
+"""Every sentence the demand kind's CODE writes into something the firm reads.
 
 The letter's own prose is the drafter's; the gap audit's rows are the
 auditor's. What is left is code's: the attorney-notes lines that say what was
@@ -48,7 +48,7 @@ NOTE_QUOTE_WARNING = "Quotation check: {item}"
 NOTES_TITLE = "# Attorney notes: {name}"
 NOTES_FOR_REVIEW = "## For review"
 
-# ---- the attorney notes: the letter's caption and open items (crosscheck, format_check) -------------
+# ---- the attorney notes: the letter's caption and open items -------------
 NOTE_NO_COURT = "court and case number: the matter record read for this letter carries neither; they come from the file"
 NOTE_CAPTION_MARKER = "caption: left as a marker in the letter"
 NOTE_CAPTION_SURNAME = "caption: {caption!r} does not carry the client's surname as the matter record writes it"

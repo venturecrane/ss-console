@@ -51,7 +51,7 @@ logger = logging.getLogger(__name__)
 _PATH_ENV = "SMD_PARTNER_MESSAGES_PATH"
 _DEFAULT_PATH = "/opt/data/smd-state/partner-messages.jsonl"
 
-#: The longest message a partner can hand over, in characters of their own text.
+#: The longest message a partner can hand, in characters of their own text.
 MAX_TEXT = 2000
 #: The one shaping mode built today: the sender's words, as written.
 MODE_AS_WRITTEN = "as_written"

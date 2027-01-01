@@ -1,33 +1,33 @@
-"""How long a job's working copy stays on the seat.
+"""How long a task's working copy stays on the seat.
 
-A job's workdir holds the matter's source documents and the text extracted
+A task's workdir holds the matter's source documents and the text extracted
 from them -- a firm's client medical records, on our disk. The daemon has
 always said "workdirs are wiped 72 h after a terminal state, never before",
 and that is what it did: `wipe_expired` tested `state in TERMINAL`, and
 TERMINAL is `{delivered, failed}`.
 
-A job that STOPS AND WAITS is in neither. `held` and `refused` are not
+A task that STOPS AND WAITS is in neither. `held` and `refused` are not
 terminal -- that is the point of them, a person is meant to clear them -- so
 nothing ever deleted their workdirs. `finished_at` was already stamped for a
-held job, so the expiry data was sitting right there; only the state test
+held task, so the expiry data was sitting right there; only the state test
 excluded it.
 
-Found live 2026-09-24 on the law firm's seat: four job dirs, 15 to 24 days
+Found live 2026-09-24 on the law firm's seat: four task dirs, 15 to 24 days
 old, 1.77 GB, four separate full copies of the same matter because each
 re-submit downloaded it again. They were deleted by hand. This module is so
 that the next one deletes itself.
 
-WHY A SEPARATE, LONGER WINDOW. A terminal job is finished: 72 hours is a
-grace period for reading the evidence. A held job is UNFINISHED WORK, and the
+WHY A SEPARATE, LONGER WINDOW. A terminal task is finished: 72 hours is a
+grace period for reading the evidence. A held task is UNFINISHED WORK, and the
 question is a different one -- how long before we call it abandoned. Wiping a
 hold at 72 h would destroy a Friday-evening hold before Monday. One working
 week is the answer here: long enough that a person who means to act can, short
 enough that a client's records are never sitting a month later. It is a
 `SMD_TASKS_HELD_WIPE_HOURS` env away from being something else.
 
-WHY THE QUEUE FILE GOES WITH IT. A hard-stopped seat records a job `held` and
+WHY THE QUEUE FILE GOES WITH IT. A hard-stopped seat records a task `held` and
 leaves it QUEUED, on purpose, so it runs when the stop clears. Removing the
-workdir and leaving the envelope in `queue/` would hand the daemon a job it
+workdir and leaving the envelope in `queue/` would hand the daemon a task it
 can claim and cannot run. Non-terminal wipes take both.
 
 WHAT SURVIVES. The ledger row -- the record of what was asked for and what
@@ -37,7 +37,7 @@ since a hold with no workdir can never resume and must not read as waiting;
 SMD is paged once and the firm is sent nothing. A chronology ending that never
 reached the ledger is tried once more and paged before its workdir goes
 (``medchron/unrecorded.py``); nothing of it is kept outside the workdir. A resume
-request for a wiped job already refuses cleanly and says so (`resume.py`):
+request for a wiped task already refuses cleanly and says so (`resume.py`):
 the artifacts are gone and the honest answer is the one the ledger gives.
 """
 
@@ -70,11 +70,11 @@ def _window_hours(d: Any, state: str, terminal: frozenset[str]) -> float | None:
     return None
 
 
-#: The folders a lane sets refused envelopes aside in, inside its queue: an
-#: envelope with no ledger row (``quarantine``) and one whose job had ended
+#: The folders a kind of work sets refused envelopes aside in, inside its queue: an
+#: envelope with no ledger row (``quarantine``) and one whose task had ended
 #: (``smd_stop.ENDED_DIR``). Both hold a firm's request text.
 SET_ASIDE_DIRS = ("quarantine", "ended")
-#: The lane-hold markers set aside with them, under ``kind-holds/``.
+#: The kind-hold markers set aside with them, under ``kind-holds/``.
 HOLDS_SET_ASIDE = "kind-holds/ended"
 
 
@@ -89,8 +89,8 @@ def mark_set_aside(path: Any) -> None:
 
 def prune_set_aside(d: Any) -> list[str]:
     """Delete set-aside envelopes and holds older than the terminal window
-    (``d.wipe_hours``, the 72 h a finished job's workdir is kept). They carry a
-    firm's request text and are never read again by any lane: gone means gone.
+    (``d.wipe_hours``, the 72 h a finished task's workdir is kept). They carry a
+    firm's request text and are never read again by any kind of work: gone means gone.
     Never raises; returns the names removed."""
     removed: list[str] = []
     cutoff = d.clock() - float(d.wipe_hours) * 3600
@@ -106,12 +106,14 @@ def prune_set_aside(d: Any) -> list[str]:
         except OSError as exc:
             logger.warning("could not prune %s: %s", folder, exc)
     if removed:
-        logger.info("%s lane: pruned %d set-aside file(s) past %.0f h", d.WORK_KIND, len(removed), float(d.wipe_hours))
+        logger.info(
+            "%s kind of work: pruned %d set-aside file(s) past %.0f h", d.WORK_KIND, len(removed), float(d.wipe_hours)
+        )
     return removed
 
 
 def wipe_expired(d: Any, terminal: frozenset[str]) -> list[str]:
-    """Delete every job workdir past its window. Returns the ids wiped.
+    """Delete every task workdir past its window. Returns the ids wiped.
 
     `terminal` is passed in rather than imported so there is exactly one
     definition of it on the daemon side; a second copy here is how the two
@@ -134,17 +136,17 @@ def wipe_expired(d: Any, terminal: frozenset[str]) -> list[str]:
         past = now - float(done) - hours * 3600
         if (st.get("wake") or {}).get("pending") and not _wake_spent(d, path.name, st, past):
             continue
-        last = getattr(d, "before_wipe", None)  # a lane's own last word (medchron: an unrecorded ending)
+        last = getattr(d, "before_wipe", None)  # a kind's own last word (medchron: an unrecorded ending)
         if last is not None:
             try:
                 last(path.name)
             except Exception:  # the wipe is the promise: a hook's failure never stops it
                 logger.exception(
-                    "%s lane: the before-wipe step for %s failed; wiping it anyway", d.WORK_KIND, path.name
+                    "%s kind of work: the before-wipe step for %s failed; wiping it anyway", d.WORK_KIND, path.name
                 )
         if state not in terminal:
-            # Worth a line: a job nobody cleared for a week is a fact about us,
-            # not about the job, and the workdir going is the only trace left.
+            # Worth a line: a task nobody cleared for a week is a fact about us,
+            # not about the task, and the workdir going is the only trace left.
             logger.warning(
                 "wiping %s: %s for %.1f days with nobody clearing it", path.name, state, (now - float(done)) / 86400
             )
@@ -159,17 +161,17 @@ def wipe_expired(d: Any, terminal: frozenset[str]) -> list[str]:
     return wiped
 
 
-#: A plan read's kept reads in its job's dir (negotiation ``plan_budget``, which takes these names from here so
-#: retention imports no lane): the folder, its begun stamp, and how long it is kept, whatever the job's state.
+#: A plan read's kept reads in its task's dir (negotiation ``plan_budget``, which takes these names from here so
+#: retention imports no kind): the folder, its begun stamp, and how long it is kept, whatever the task's state.
 PLAN_CHECKPOINT = "plan-checkpoint"
 PLAN_CHECKPOINT_STARTED = "started"
 PLAN_CHECKPOINT_MAX_AGE_S = 2 * 3600
 
 
 def wipe_stale_plan_checkpoints(d: Any, now: float | None = None) -> list[str]:
-    """Remove every job's plan checkpoint begun more than ``PLAN_CHECKPOINT_MAX_AGE_S`` ago, whatever the job's
-    state: it holds document texts and contacts, and a job never ended or given back would otherwise keep them
-    (review of #4645). Wall-clock seconds, as the stamp is written. Never raises; returns the job ids."""
+    """Remove every task's plan checkpoint begun more than ``PLAN_CHECKPOINT_MAX_AGE_S`` ago, whatever the task's
+    state: it holds document texts and contacts, and a task never ended or given back would otherwise keep them
+    (review of #4645). Wall-clock seconds, as the stamp is written. Never raises; returns the task ids."""
     removed: list[str] = []
     tasks = getattr(d, "tasks", None)
     if tasks is None or not Path(tasks).is_dir():
@@ -191,12 +193,15 @@ def wipe_stale_plan_checkpoints(d: Any, now: float | None = None) -> list[str]:
             removed.append(path.name)
     if removed:
         logger.info(
-            "%s lane: removed %d plan checkpoint(s) past %d s", d.WORK_KIND, len(removed), PLAN_CHECKPOINT_MAX_AGE_S
+            "%s kind of work: removed %d plan checkpoint(s) past %d s",
+            d.WORK_KIND,
+            len(removed),
+            PLAN_CHECKPOINT_MAX_AGE_S,
         )
     return removed
 
 
-#: What the name of every folder a workspace call works in starts with (``workspace_scratch``), in the lane's run dir.
+#: What the name of every folder a workspace call works in starts with (``workspace_scratch``), in the kind's run dir.
 WORKSPACE_SCRATCH = "ws-"
 
 
@@ -220,17 +225,17 @@ def wipe_dead_workspace_reads(d: Any, now: float | None = None) -> list[str]:
         shutil.rmtree(path, ignore_errors=True)
         removed.append(path.name)
     if removed:
-        logger.info("%s lane: removed %d folder(s) killed workspace calls left", d.WORK_KIND, len(removed))
+        logger.info("%s kind of work: removed %d folder(s) killed workspace calls left", d.WORK_KIND, len(removed))
     return removed
 
 
-#: Where a redo's staged copy of a delivered job's work waits for its seed
-#: (``medchron/redo_seed.SEED_DIR``; named here so retention imports no lane).
+#: Where a redo's staged copy of a delivered task's work waits for its seed
+#: (``medchron/redo_seed.SEED_DIR``; named here so retention imports no kind of work).
 REDO_STAGING_DIR = "redo-seed"
 
 
 def _wipe_stale_staging(d: Any) -> None:
-    """A staged redo copy is seeded on its job's first tick, then removed; one
+    """A staged redo copy is seeded on its task's first tick, then removed; one
     still here past the terminal window was left by an exit nothing else
     caught, and holds the firm's records: removed like any workdir."""
     root = Path(getattr(d, "run_dir", "")) / REDO_STAGING_DIR
@@ -259,7 +264,7 @@ WAKE_WIPE_GRACE_HOURS = 6.0
 
 
 def _wake_spent(d: Any, task_id: str, st: dict[str, Any], past: float) -> bool:
-    """For a job whose wake is still pending at its wipe time: False (keep it,
+    """For a task whose wake is still pending at its wipe time: False (keep it,
     said once) inside the grace; past it, page SMD once and True (wipe it)."""
     wake = st.get("wake") or {}
     why = str(wake.get("outcome") or "the gateway has not taken it") if d.wake_secret else "the seat has no wake secret"
@@ -272,18 +277,18 @@ def _wake_spent(d: Any, task_id: str, st: dict[str, Any], past: float) -> bool:
     from .proof import watch
 
     logger.error("wiping %s with its wake still pending (%s): the firm was not told", task_id, why)
-    watch.alert(d, task_id, "wake_lost", f"the job's message never went ({why}); its workdir was wiped on schedule",
+    watch.alert(d, task_id, "wake_lost", f"the task's message never went ({why}); its workdir was wiped on schedule",
                 unit=f"wiped:{task_id}")  # fmt: skip
     return True
 
 
-#: The lanes whose ledger row a wiped hold closes. The chronology's ledger
-#: allows ``held -> failed`` and sends the firm nothing for a failed job (it
-#: hears only of a delivered one); other lanes' ledgers and notes differ.
+#: The kinds of work whose ledger row a wiped hold closes. The chronology's ledger
+#: allows ``held -> failed`` and sends the firm nothing for a failed task (it
+#: hears only of a delivered one); other kinds' ledgers and notes differ.
 CLOSES_WIPED_HOLDS = frozenset({"medchron"})
 #: The reason a closed dead hold carries, followed by the hold's own reason.
 WIPED_HOLD_REASON = "expired: held past the retention window with nobody clearing it; workdir wiped"
-#: How often the lane looks for holds wiped before their rows could close.
+#: How often the kind of work looks for holds wiped before their rows could close.
 DEAD_HOLD_SWEEP_SECONDS = 3600
 
 
@@ -331,7 +336,7 @@ def close_dead_holds(d: Any) -> list[str]:
     """Close every ``held`` row whose workdir and queue entry are already gone
     and whose hold is older than the parked window: holds wiped before
     ``close_wiped_hold`` existed, or whose close the broker missed. Runs at
-    most once an hour per lane. Returns the ids closed; never raises."""
+    most once an hour per kind of work. Returns the ids closed; never raises."""
     if d.WORK_KIND not in CLOSES_WIPED_HOLDS:
         return []
     now = d.clock()
@@ -343,7 +348,7 @@ def close_dead_holds(d: Any) -> list[str]:
     try:
         rows = watch._client(d)._request({"action": "medchron_task_list"}).get("jobs") or []
     except Exception as exc:  # noqa: BLE001 - a broker error must not stop the tick
-        logger.warning("could not list chronology jobs for dead holds: %s", exc)
+        logger.warning("could not list chronology tasks for dead holds: %s", exc)
         return []
     cutoff = now - float(getattr(d, "held_wipe_hours", DEFAULT_HELD_WIPE_HOURS)) * 3600
     closed: list[str] = []

@@ -236,18 +236,23 @@ def test_work_under_way_is_finished_once(tmp_path: Path, case: str, reply_lost: 
 
 @pytest.mark.parametrize("case", list(CASES) if os.environ.get(OLD_ENV) else ["release_workspace_first"])
 def test_every_other_kind_is_held_given_back_and_ended(tmp_path: Path, case: str) -> None:
-    """A chronology, a demand and a litigation list, each taken on one pair, given back on the next, and taken again
-    and ended on a third: one row each, in the state the workspace left it."""
+    """A chronology and a litigation list, each taken on one pair, given back on the next, and taken again and ended
+    on a third: one row each, in the state the workspace left it. A demand, which no workspace takes, is read by each
+    pair and stays as it was submitted."""
     begun, carried_on, ended = CASES[case]
     pair = Pair(tmp_path)
 
     def states() -> dict[str, str]:
         rows = pair.on_seat("states")
-        assert len(rows) == len(kinds), rows
-        return dict(rows)
+        assert len(rows) == len(kinds) + 1, rows
+        assert pair.ask("demand_envelope", task=demand)["task"]["task_id"] == demand
+        held = dict(rows)
+        assert held.pop(demand) == "submitted"
+        return held
 
     pair.now(*begun)
     kinds = pair.on_seat("seed_kinds")
+    demand = kinds.pop("demand")
     pair.now(*begun)  # a table made since the last start is under its other name from the next one
     waiting = states()
     for op, task in kinds.items():

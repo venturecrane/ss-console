@@ -1,4 +1,4 @@
-"""The words the Operator says when the firm's workspace finishes a hand-over (the design's section 4).
+"""The words the Operator says when the firm's workspace finishes a handed request (the design's section 4).
 
 Every word is code's. A revision or a new document: one fixed sentence naming the files, by the names
 they were filed under. An answer: the sentences the workspace's code checked (each quoted fact found on
@@ -14,7 +14,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
-#: The forms a hand-over is delivered in (the workspace's result shapes, ``packs/general``).
+#: The forms a handed request is delivered in (the workspace's result shapes, ``packs/general``).
 FORMS = ("revision", "new_document", "answer")
 
 #: The fixed sentences, one per form and count. ``{files}`` is the quoted names, joined by code.

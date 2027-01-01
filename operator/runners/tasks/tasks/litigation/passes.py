@@ -1,12 +1,12 @@
 """The three read stages over every matter, ``read_workers`` matters at once
 (``workers.py``; 1 reads them one at a time, the shape before 2026-10-23).
 
-ONE MATTER'S FAILURE DOES NOT FAIL THE JOB (2026-10-08 seat rehearsal: one
+ONE MATTER'S FAILURE DOES NOT FAIL THE TASK (2026-10-08 seat rehearsal: one
 read hit its call cap and the whole run failed with four matters unread).
 A read that raises is recorded ``unread.json`` on that matter with a coded
 reason; the stage moves on; the gates refuse the list while any matter is
-unread, so the job HOLDS at the end with every other matter read. A limit
-(the job's cap, the month's budget) is not one matter's failure: it stops
+unread, so the task HOLDS at the end with every other matter read. A limit
+(the task's cap, the month's budget) is not one matter's failure: it stops
 the run.
 
 Every artifact a resume trusts is per matter (``m/<id>/readN.json``), so a

@@ -1,7 +1,7 @@
-"""The drafting lane lays a rule over the kinds it was compiled for (drafting/firm_rules.py).
+"""The drafting kind lays a rule over the kinds it was compiled for (drafting/firm_rules.py).
 
 Installed rules are not rewritten (overlay ``shared/layout_reach.py``): a rule
-compiled before kinds were recorded may carry ``doc_classes == []``, and the lane
+compiled before kinds were recorded may carry ``doc_classes == []``, and the kind of work
 keeps applying it to every kind, exactly as before. A rule confirmed with its
 kinds, switched on, is installed with exactly those kinds, never ``[]``, so it
 reaches only them. Names are made up.

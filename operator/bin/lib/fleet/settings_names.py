@@ -1,7 +1,7 @@
 """Never put software that cannot read a seat's customer.yaml on that seat.
 
 A client's settings may be written in the Product Definition's words or in the
-older ones (operator/contracts/client-settings-names.yaml). An image and a jobs
+older ones (operator/contracts/client-settings-names.yaml). An image and a tasks
 bundle built since both were read each declare it: ``settings_names`` in the
 image's image-capabilities.json and in the bundle's manifest, at least the
 version of the table in this checkout. Older software would read every renamed
@@ -85,7 +85,7 @@ class SettingsNames:
             raise
 
     def pointer(self, seat: str) -> Any | None:
-        """The jobs bundle the seat's next boot mounts, or None when it has none."""
+        """The tasks bundle the seat's next boot mounts, or None when it has none."""
         return self.r2.get_json(bundle_pointer_key(seat, TASKS))
 
     def image_refusal(self, seat: str, image: str, target: Any) -> str:
@@ -129,7 +129,7 @@ class SettingsNames:
         lacks = [
             self._image_lacks(image) if image else "",
             self._bundle_lacks(pointer) if pointer is not None else "",
-            "" if manifest is None or declares(manifest) else _undeclared(f"jobs bundle {manifest.get('version')}"),
+            "" if manifest is None or declares(manifest) else _undeclared(f"tasks bundle {manifest.get('version')}"),
         ]
         found = [why for why in lacks if why]
         return f"{file} uses the new settings names, and {'; '.join(found)}. {WAY_BACK}" if found else ""
@@ -149,8 +149,8 @@ class SettingsNames:
         key = pointer.get("manifest_key") if isinstance(pointer, dict) else None
         doc = self.r2.get_json(key) if isinstance(key, str) else None
         if doc is None:
-            return "it cannot be told whether the seat's jobs bundle reads them (its pointer names no manifest)"
-        return "" if declares(doc) else _undeclared(f"jobs bundle {pointer.get('version')}")
+            return "it cannot be told whether the seat's tasks bundle reads them (its pointer names no manifest)"
+        return "" if declares(doc) else _undeclared(f"tasks bundle {pointer.get('version')}")
 
 
 def _undeclared(what: str) -> str:

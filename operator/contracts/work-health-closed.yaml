@@ -1,18 +1,18 @@
-# Jobs SMD has CLOSED for the work-health email: a held or failed job that needs
+# Tasks SMD has CLOSED for the work-health email: a held or failed task that needs
 # no rerun, release, or note to anyone. Read by operator/bin/work-health.py.
 #
-# WHY A FILE. Every held or failed job needs a way to end other than a rerun
-# (team lead, 2026-10-13). The seat's job ledgers have no cancel state: held is
+# WHY A FILE. Every held or failed task needs a way to end other than a rerun
+# (team lead, 2026-10-13). The seat's task ledgers have no cancel state: held is
 # final for demand and drafting, failed is terminal unless a person resumes it,
 # and a same-state note writes no audit row, so nothing the console reads can
 # say "done with this one". Closing here is an SMD-only act, reviewed in a PR,
 # with the reason written down. It changes nothing on the seat; it only stops
 # the email from asking someone to act on work that is already decided.
 #
-# This repository is PUBLIC: name the job by its id only. The reason says why
+# This repository is PUBLIC: name the task by its id only. The reason says why
 # no action is owed in words that name no client, matter, person or document.
 #
-# Fields: seat, job (a job id from the audit row, or a request's card id as
+# Fields: seat, task (a task id from the audit row, or a request's card id as
 # the email prints it), closed (date), closed_by, reason.
 closed:
   - seat: ashton-price
@@ -565,3 +565,10 @@ closed:
     closed_by: SMD request session
     reason: >-
       The documents asked for were filed and the reply naming them went the same evening.
+  - seat: ashton-price
+    job: 01MB79638X342CCXRTSY5YDRFS
+    closed: '2026-12-31'
+    closed_by: SMD request session
+    reason: >-
+      The event left off is a court notice about another matter, not an offer on this one, and the paper not read
+      in full is our own exhibit file with two scanned pages; nothing belongs on either tab and nothing is owed.

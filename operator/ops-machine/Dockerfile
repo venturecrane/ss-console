@@ -33,8 +33,8 @@ RUN apt-get update \
 # Liberation, Carlito and Caladea are metric-compatible with Times New Roman/Arial, Calibri and Cambria, so the
 # page breaks are the ones Word lays out.
 RUN command -v soffice >/dev/null || { echo "FATAL: soffice is missing (the documents' rendered pages)"; exit 1; }
-# python3-docx: the work runner's walled agent builds and reads Word files with the system python3 as the
-# finisher user (bin/walled-agent), which sees no venv and has no network to install anything. Its own
+# python3-docx: the workspace's walled agent builds and reads Word files with the system python3 as the
+# walled user (bin/walled-agent), which sees no venv and has no network to install anything. Its own
 # canary, `workrunner-agent --canary`, failed "python-docx importable" on the first image that carried it
 # (2026-12-07); the rehearsals had run as the ops user, whose tools venv has the library.
 
@@ -77,7 +77,7 @@ RUN chmod 0755 /opt/ops/bin/* \
 # The walled user the agent runs as (bin/walled-agent,
 # docs/runbooks/operator/finisher.md; named finisher until 2026-12-30, the same
 # uid): no way into /home/ops (0700, the entrypoint), no fly or gh (both
-# 0750 root:ops below, so ops and root still run them), and no sudo. Its job dir
+# 0750 root:ops below, so ops and root still run them), and no sudo. Its task dir
 # is a bind mount of /home/ops/finisher-jobs (the entrypoint), so client text
 # stays on the encrypted volume. /var/lib/smd-walled holds root's record of
 # the agent's canary (workrunner-canary.json). The flyctl tarball unpacks owned
@@ -106,6 +106,6 @@ RUN chmod 0644 /opt/ops/walled/settings.json \
 
 # Root only for the entrypoint itself: it chowns the freshly mounted volume and
 # starts cron, which runs the ops user's jobs AS ops. Every interactive session
-# and scheduled job runs as ops (fly ssh console -u ops; crontab -u ops).
+# and scheduled task runs as ops (fly ssh console -u ops; crontab -u ops).
 # nosemgrep: dockerfile.security.missing-user-entrypoint.missing-user-entrypoint
 ENTRYPOINT ["/usr/local/bin/ops-entrypoint"]

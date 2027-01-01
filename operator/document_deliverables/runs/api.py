@@ -1,6 +1,6 @@
 """The only import surface for a plug-in: Ctx, the four outcomes, the check verdict, the ports.
 
-A step cannot end a job or summon a person. It returns one of four outcomes;
+A step cannot end a task or summon a person. It returns one of four outcomes;
 the runner decides everything else (the order of steps, limits, cost, what is
 filed and sent, the words of every response, and when a person checks).
 
@@ -151,7 +151,7 @@ class Ctx(Protocol):
         ...
 
     def answer(self, question_code: str) -> str | None:
-        """The client's answer to this declared question, if one is held for the job."""
+        """The client's answer to this declared question, if one is held for the task."""
         ...
 
     def clearance(self) -> str | None:
@@ -205,13 +205,13 @@ class Ctx(Protocol):
 
         ``reads`` are kept-file references, or ``{"source", "query", "as"}`` naming a Doorway read that
         gives a path, laid out in the run's inputs folder. With ``max_cost_micros`` (one batch of a
-        many-run step), the run reserves that ceiling against the job's cap and allowance and the agent's
-        budget for it is the ceiling; without it, the run reserves the job's whole remaining room. Raises
+        many-run step), the run reserves that ceiling against the task's cap and allowance and the agent's
+        budget for it is the ceiling; without it, the run reserves the task's whole remaining room. Raises
         CostLimitReached when the reservation does not fit. Returns ``{ok, files, files_refused, result,
         usage_micros, error_code}``, ``files`` being kept references to what the run left in its out
         folder. A run whose key and request match a settled one is replayed, never run again, except one
         that ended ``usage_limit`` or ``no_time_left``: that is paid for, the call raises WorkDeferred
-        (the runner puts the job back in the queue, not as an attempt), and the next call runs again.
+        (the runner puts the task back in the queue, not as an attempt), and the next call runs again.
         After help is cleared, the one run whose ending sent the step to help runs anew; the step's
         other settled runs replay.
         """
@@ -231,7 +231,7 @@ class Ctx(Protocol):
         ...
 
     def keep(self, name: str, data: bytes) -> KeptRef:
-        """Store bytes for this job and return their reference, written whole before it returns.
+        """Store bytes for this task and return their reference, written whole before it returns.
 
         At most MAX_KEPT_BYTES. The same bytes kept twice are stored once.
         """
@@ -249,7 +249,7 @@ class Ctx(Protocol):
         ...
 
     def kept(self, ref: KeptRef) -> bytes:
-        """The bytes of a reference this job kept. Refused for another job's reference, or bytes that changed.
+        """The bytes of a reference this task kept. Refused for another task's reference, or bytes that changed.
 
         Not a source read: it adds nothing to the step's fingerprints (the sha256 already fixes the bytes).
         """

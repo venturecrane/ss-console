@@ -1,10 +1,10 @@
-"""A reply sent in a hand-over row's thread after the workspace claimed it, which the job runner's agent could not
+"""A reply sent in a handed request row's thread after the workspace claimed it, which the runner's agent could not
 have seen, stops the finish before anything is filed or sent (handover_finish ``answered_since``): the row runs again
 once with that reply in its thread, a second such reply ends it ``work_not_finished``, and an Operator that does not
-know the check holds the finish. The seat here is the real broker for every hand-over verb; filing and the delivery
+know the check holds the finish. The seat here is the real broker for every handed request verb; filing and the delivery
 are recorded, never done. Every value is invented.
 
-2026-12-15: a second email in a thread was answered by hand while the first email's job ran; the finish would have
+2026-12-15: a second email in a thread was answered by hand while the first email's task ran; the finish would have
 filed and replied beside that answer.
 """
 
@@ -41,7 +41,7 @@ DONE = ("file", "handover_deliver", "read_sha")
 
 
 class BrokerSeat:
-    """Every hand-over verb answered by the real broker; a filing or a delivery only recorded."""
+    """Every handed request verb answered by the real broker; a filing or a delivery only recorded."""
 
     def __init__(self, broker: Any) -> None:
         self.broker, self.ops = broker, []
@@ -215,7 +215,7 @@ def test_an_operator_without_the_answered_check_files_and_sends_nothing(world, m
     seat = OldSeat(broker)
     assert _finish(tmp_path, monkeypatch, owed, seat) == handed_finish.UNREAD
     assert not set(DONE) & set(seat.ops) and "handover_end" not in seat.ops
-    assert handed_finish.UNREAD.startswith("handover_row_")  # bin/ops-monitor: held, tried again next tick
+    assert handed_finish.UNREAD.startswith("handover_row_")  # bin/ops-supervisor: held, tried again next tick
 
 
 def test_an_operator_whose_mailbox_cannot_be_read_waits_files_nothing_and_closes_nothing(world, monkeypatch) -> None:

@@ -2,7 +2,7 @@
 
 The text rules (dates read and written, money, citations, the system's own
 words, markers, garbled text and text layers, Word / PDF / RTF / HTML to text)
-are written several times across the lanes (lanes review 2026-11-10, concept 7).
+are written several times across the kinds of work (kinds of work review 2026-11-10, concept 7).
 Wave 2 gives them one home. This is the instrument that proves the move changed
 no answer. By calling each REAL checker:
 
@@ -96,7 +96,6 @@ def _pdf(pages: list[str]) -> bytes:
 
 def synthetic(tmp: Path) -> dict[str, Any]:
     """Every checker over the sample deliverable, in each form it reads."""
-    from tasks.demand import review as demand_review
     from tasks.drafting.citations import Policy
     from tasks.litigation import extract as lit
     from tasks.negotiation import text as neg
@@ -115,27 +114,20 @@ def synthetic(tmp: Path) -> dict[str, Any]:
     calls: dict[str, Callable[[], Any]] = {}
     one_text = [
         ("tasks.proof.checks", "system_vocabulary"),
-        ("tasks.proof.checks", "extraction_vocabulary"),
         ("tasks.proof.checks", "sentinels"),
-        ("tasks.proof.checks", "money"),
         ("tasks.proof.checks", "money_in_sources"),
         ("tasks.proof.checks", "dates"),
         ("tasks.proof.review", "complete"),
         ("tasks.demand.gapaudit", "firm_words"),
-        ("tasks.demand.review", "firm_banned"),
-        ("tasks.demand.review", "malformed_markers"),
         ("tasks.litigation.extract", "garbled"),
     ]
     for mod, fn in one_text:
         for label, text in (("letter", LETTER), ("garbled", GARBLED)):
             calls[f"{mod}.{fn}({label})"] = lambda mod=mod, fn=fn, text=text: kit.target(mod, fn)(text)
     checks = kit.module("tasks.proof.checks")
-    calls["tasks.proof.checks.money_not_in(letter, sources)"] = lambda: checks.money_not_in(LETTER, SOURCES)
-    calls["tasks.proof.checks.dates_not_in(letter, sources)"] = lambda: checks.dates_not_in(LETTER, SOURCES)
     calls["tasks.proof.checks.future(dates(letter))"] = lambda: checks.future(
         checks.dates(LETTER), dt.date(2026, 11, 1)
     )
-    calls["tasks.proof.checks.fmt_cents"] = lambda: [checks.fmt_cents(c) for c in (0, 5, 100, 123456789, -250)]
     calls["tasks.proof.review.parse(review)"] = lambda: kit.target("tasks.proof.review", "parse")(REVIEW, (1, 2, 3, 4))
     cit = kit.module("tasks.drafting.citations")
     calls["tasks.drafting.citations.kind_of"] = lambda: [
@@ -144,15 +136,13 @@ def synthetic(tmp: Path) -> dict[str, Any]:
     ]
     calls["tasks.drafting.citations.apply(letter)"] = lambda: cit.apply(LETTER, policy, texts)
     calls["tasks.drafting.citations.check(letter)"] = lambda: cit.check(LETTER, policy, texts)
-    calls["tasks.demand.review.wording(letter)"] = lambda: demand_review.wording({"Demand.docx": LETTER})
     calls["tasks.litigation.extract.strip_rtf"] = lambda: lit.strip_rtf(RTF)
     calls["tasks.litigation.extract.rtf_text"] = lambda: lit.rtf_text(RTF.encode())
     calls["tasks.litigation.extract.html_text"] = lambda: lit.html_text(HTML)
     calls["tasks.negotiation.text.html_text"] = lambda: neg.html_text(HTML)
     calls["tasks.litigation.extract.ocr_pages"] = lambda: lit.ocr_pages(PAGES)
     calls["tasks.negotiation.text.ocr_pages"] = lambda: neg.ocr_pages(PAGES)
-    # Word, PDF: the readers each lane has of its own.
-    calls["tasks.demand.review.docx_text(docx)"] = lambda: demand_review.docx_text(docx_path)
+    # Word, PDF: the readers each kind of work has of its own.
     calls["tasks.litigation.extract.docx_text(docx)"] = lambda: lit.docx_text(docx_bytes)
     calls["tasks.negotiation.text.docx_text(docx)"] = lambda: neg.docx_text(docx_bytes)
     calls["tasks.litigation.extract.pdf_text(pdf)"] = lambda: lit.pdf_text(pdf, None)

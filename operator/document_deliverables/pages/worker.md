@@ -26,7 +26,20 @@ Do this:
    headings, order and tone. Change only what this matter needs. The caption,
    signature block and personal details are always those of the person who signs.
    Go through it one paragraph at a time: what it says that the work will not is
-   listed in your note under "Left out", each with the reason.
+   listed in your note under "Left out", each with the reason. An item that fits
+   this matter stays in while there is room for it.
+   Before you hand back, run `left <request> <document>` on each document made
+   this way. It prints each paragraph of the Library paper that was plainly
+   dropped and that your note does not account for, with its place. It cannot see
+   one dropped where you wrote something else: that is yours to list. Put back
+   what fits.
+   For the rest write one line under "Left out" for each place or run of places:
+   `body 14-22: <reason>`, or `body 14-22 of <document>: <reason>` when you made
+   more than one. Where the reason is a limit on how many, give how many the
+   work has, how many are allowed and, while there is still room, why those left
+   out do not fit: `body 41-44: LIMIT 31/35, <what sets it>; <why no more fit>`,
+   with the limit's official source in the note. Run it again after you write
+   the lines, to see that each was read.
 4. Every fact you write comes from the client's file. Keep a note of where each
    one came from. If the file does not say, leave it out or mark it plainly as
    not found; never fill a gap. If you write a sentence that states a fact the
@@ -105,6 +118,34 @@ Do this:
     nothing cut off, no table broken. On numbered paper, each line a rule puts on
     a line of its own prints level with a number, not between two, and a part
     whose line a rule names starts level with that number.
+    Before anything goes to a court or to anyone outside the client, look at
+    every page of it, exhibits and records above all, for details about a person
+    that must not reach that reader in full. A Social Security or financial
+    account number is one; what else is, rules.txt, the court's rule for that
+    filing and the law say. Look at the pages, not only their text: a scan has
+    none. Where a paper came with a detail already covered, run `look` on each
+    such place: if it can still be seen or copied out, or `look` says NOT PROVEN
+    SAFE, hide it again.
+    What must be kept from the reader of a PDF, hide with `redact` and nothing else: never draw
+    over a page, paint a picture or cut a page out with a script of your own.
+    Finish the paper first, pages in order and numbered. Then write each place
+    in a file, with its page and its reason, never the detail itself in the
+    reason, and run `redact`. Run it on the client's own uncovered original,
+    never on top of an old bar: its leftover edge can swallow a digit that is to stay. Give the box round the words: how tall the bar must
+    be is worked out for you. Where it says a bar also covers something else, see
+    that what is to stay can still be read, or take that place back and give a tighter box. Open both close-ups it names for each place: if any
+    part of a line to be hidden still shows in either, run it again with that part. Look at
+    the lines around each for the same detail said again. Hand back the file it
+    names as it is, and not the unhidden one beside it. It is a new file under a
+    name of its own ("Exhibits, redacted"), never a new version of the client's
+    paper: they keep that one whole, and a version saved over it would lose what
+    was hidden. If the paper has to change again, change the one you ran it on
+    and run it again. What was hidden in a paper stays hidden in every later run
+    on it, so list only what is new. To take a place back, list
+    {"uncover": its number on that page, "why": "..."} on that page. Where it says
+    a place is NOT hidden now, the paper changed there: find it and hide it
+    again. The reply says how many places were hidden and under which
+    rule, never what they held.
 14. List under "rules" in the hand-back what the conversation teaches about how
     work is done here. Say nothing of it in the reply.
     Only how documents are written, laid out, named or saved, or how the

@@ -1,4 +1,5 @@
-"""``row_tools thread`` lays out the Operator's own note on a whole-email hand-over (``seat_notes``). Invented values.
+"""``row_tools thread`` lays out the Operator's own note on a whole-email handed request (``seat_notes``). Invented
+values.
 
 The seat's turn on an email the workspace has sends nothing and leaves its closing text on the row
 (``workspace_broker/seat_note.py``); the lead reads it beside the request before writing the one reply. A row
@@ -55,7 +56,7 @@ def test_seat_waits_while_the_turn_runs_resumes_once_for_a_late_note_then_files(
     late = {**ROW_DATA, "seat_turn_open": False, "envelope": {"seat_notes": notes}}
     unread = row_tools.run("seat", Seat(row=late), home, ROW, [])
     assert unread.startswith("new ")
-    # Not read yet: the same set of notes names the same digest (the monitor resumes once for it).
+    # Not read yet: the same set of notes names the same digest (the Supervisor resumes once for it).
     assert row_tools.run("seat", Seat(row=late), home, ROW, []) == unread
     assert row_tools.run("thread", Seat(row=late), home, ROW, []) == "0"  # the lead read them
     assert row_tools.run("seat", Seat(row=late), home, ROW, []) == "ok"

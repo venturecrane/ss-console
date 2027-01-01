@@ -1,8 +1,8 @@
 """What a seat is for: the capabilities a seat authors, and the one predicate that says so.
 
 WHY THIS EXISTS (ADR 0100, 2026-10-31). Every seat ran the same image and the image
-started everything in it: the job runner, every lane's boot fetches and checks, every
-lane's gateway tools, the Smokeball webhook routes. On the 1 GB seats that left 15-60
+started everything in it: the runner, every kind's boot fetches and checks, every
+kind's gateway tools, the Smokeball webhook routes. On the 1 GB seats that left 15-60
 MB free, and captain-mark stopped heartbeating for 24 minutes. Nothing asked what the
 seat was for, because nothing could: there was no single answer to ask.
 
@@ -10,11 +10,11 @@ THE MODEL. There is one Operator. A seat is the core every Operator has plus the
 capabilities its engagement authored. Authored is DERIVED from config the seat
 already carries, never a separate flag that can disagree with it:
 
-* a job lane is authored when a persona enables the lane's skill;
+* a kind of work is authored when a persona enables the kind's skill;
 * a connector capability is authored when the seat binds that connector backend.
 
 Nothing here reads ``vertical`` or a customer slug. A seat that
-needs a lane says so by enabling its skill, whatever business it is in.
+needs a kind says so by enabling its skill, whatever business it is in.
 
 ONE SOURCE. Boot (``entrypoint.sh``), the gateway plugins, translate, the self-test
 and the release controller all ask this module, so what runs, what is offered to
@@ -27,7 +27,7 @@ The image installs ``shared`` in the Hermes venv, so this runs before the overla
 is on any path. The file is read with the one shared reader (``shared.seat_config``).
 
 READ FAILURES. Boot adopts only a customer.yaml the on-box validator accepted
-(entrypoint.sh, before any lane work), so an unreadable file here means something
+(entrypoint.sh, before any work of a kind starts), so an unreadable file here means something
 is badly wrong. The readers return "nothing authored" and say why on stderr; callers
 that must not lose a capability on a transient read (the skills prune) check
 :func:`read` themselves and keep what they have.
@@ -41,7 +41,7 @@ from typing import Any
 
 from shared import seat_config
 
-#: Job lane -> the skill whose being enabled authors it. The runner's own constants
+#: Kind of work -> the skill whose being enabled authors it. The runner's own constants
 #: (jobs/*_work_kind.py ``SKILL``) must agree; tests/test_capabilities.py pins them.
 WORK_KINDS: dict[str, str] = {
     "medchron": "medical-chronology-maintainer",
@@ -86,7 +86,7 @@ def enabled_skills(doc: dict[str, Any] | None) -> set[str]:
 
 
 def authored_work_kinds(doc: dict[str, Any] | None) -> list[str]:
-    """The job lanes this seat authors, in :data:`WORK_KINDS` order."""
+    """The kinds of work this seat authors, in :data:`WORK_KINDS` order."""
     skills = enabled_skills(doc)
     return [work_kind for work_kind, skill in WORK_KINDS.items() if skill in skills]
 
@@ -113,8 +113,8 @@ def _main(argv: list[str]) -> int:
     if len(argv) == 2 and argv[0] == "work-kinds":
         doc = read(argv[1])
         if doc is None:
-            # Cannot evaluate is not "no lanes": boot then starts every lane and the
-            # self-test runs every lane check (a client must not lose one to a bad read).
+            # Cannot evaluate is not "no kinds of work": boot then starts every kind of work and the
+            # self-test runs every kind check (a client must not lose one to a bad read).
             return 3
         for work_kind in authored_work_kinds(doc):
             print(work_kind)

@@ -4,7 +4,7 @@ matter numbers (filtered to the number alphabet), and fixed tokens. Never a
 client's name, a task's words or the runner's free-text reason.
 
 The detail is the runner's verdict file (``verdict.json`` ``reassign``), read
-by the lane when it composes the wake; the counts ride the ledger row too.
+by the kind of work when it composes the wake; the counts ride the ledger row too.
 """
 
 from __future__ import annotations
@@ -62,7 +62,7 @@ def compose(
     d = detail if isinstance(detail, dict) else {}
     statuses = [s for s in d.get("statuses") or [] if s in ("Open", "Pending", "Closed")]
     lines = [
-        f"Run the {skill} skill's DELIVER mode for litigation job {task_id}.",
+        f"Run the {skill} skill's DELIVER mode for litigation task {task_id}.",
         load_line(skill),
         "Kind: litigation. Report: reassign.",
         f"Trigger: {trig if trig in ('request', 'scheduled') else 'unknown'}.",

@@ -80,7 +80,7 @@ decides. Surfaced, held.
    blockquoted DRAFT, never dispatched by the skill.
 2. **The skill never identifies or rules on the deficiencies** - it drafts from the
    attorney's flags; if none are supplied, it is Shape C, not a manufactured letter.
-3. **The compel window is read, not computed as final** - show the deadline lane's date,
+3. **The compel window is read, not computed as final** - show the deadline tracker's date,
    or a "proposed, confirm" date with the verified-response service date, method, and
    statute; flag it unconfirmed if the trigger facts can't be read (Shape C).
 4. **No legal argument, no case authority, no merits ruling** appears in the letter.

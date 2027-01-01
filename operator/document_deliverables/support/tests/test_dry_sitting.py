@@ -70,7 +70,7 @@ def test_a_dry_sitting_makes_no_seat_write_and_leaves_what_a_real_one_files(
 
 
 def _recorder() -> None:
-    """The seat recorder's code, as the workspace's jobs venv holds it (it needs the connector and httpx)."""
+    """The seat recorder's code, as the workspace's tasks venv holds it (it needs the connector and httpx)."""
     import sys
 
     for rel in ("connectors/smokeball", "connectors/_sdk"):
@@ -198,7 +198,7 @@ def test_the_command_line_takes_a_task_or_a_matter_and_builds_the_brokers_envelo
 
 def test_a_task_no_queue_holds_ends_envelope_not_found_and_never_raises(tmp_path: Path) -> None:
     """A dry sitting of an id the seat keeps nowhere (2026-12-13, the first field replay): every queue says so,
-    or a lane's read comes back ok with no envelope; the sitting ends ``envelope_not_found``, a declared ending,
+    or a kind's read comes back ok with no envelope; the sitting ends ``envelope_not_found``, a declared ending,
     never ``KeyError: 'job'``."""
 
     def seat(op: str, args: dict[str, Any]) -> dict[str, Any]:
@@ -211,15 +211,15 @@ def test_a_task_no_queue_holds_ends_envelope_not_found_and_never_raises(tmp_path
 
 
 def test_every_work_kinds_envelope_read_is_a_read_in_a_dry_sitting() -> None:
-    """A lane's envelope op the dry seat did not know was answered as a write ("ok", no envelope): the class
-    behind the field KeyError. Each lane's envelope read passes through as a read."""
+    """A kind's envelope op the dry seat did not know was answered as a write ("ok", no envelope): the class
+    behind the field KeyError. Each kind's envelope read passes through as a read."""
     from document_deliverables.support.sitting_work_kinds import WORK_KIND_TASKS
 
     assert {work_kind.envelope_op for work_kind in WORK_KIND_TASKS} | {"envelope"} <= dry_sitting.READ_OPS
 
 
 class _PastChronSeat(ChronSeat):
-    """A past chronology: the seat's daemon claimed it, so its queue file is gone and only its job dir keeps it."""
+    """A past chronology: the seat's daemon claimed it, so its queue file is gone and only its task dir keeps it."""
 
     def op_chron_envelope(self, task: str) -> dict[str, Any]:
         return {"ok": False, "error": "not_queued"}
@@ -235,8 +235,8 @@ class _PastChronSeat(ChronSeat):
 def test_a_hand_run_dry_sitting_of_a_past_chronology_is_refused_by_finish_from(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Review of #4608: a dry sitting reads a claimed job's dir copy (a dry read only), and its manifest says the
-    job was not waiting then: ``--finish-from`` never files it. A waiting job's dry run stays finishable."""
+    """Review of #4608: a dry sitting reads a claimed task's dir copy (a dry read only), and its manifest says the
+    task was not waiting then: ``--finish-from`` never files it. A waiting task's dry run stays finishable."""
     from document_deliverables.support import finish_from
 
     monkeypatch.setattr(seat_task, "PACK_KINDS", STAND_IN)
@@ -252,7 +252,7 @@ def test_a_hand_run_dry_sitting_of_a_past_chronology_is_refused_by_finish_from(
 
 
 class _WorkKind:
-    """A lane row standing in for the chronology's, to see which job the table runs."""
+    """A kind row standing in for the chronology's, to see which task the table runs."""
 
     work_kind, envelope_op, envelope_file = "chron", "chron_envelope", "fake-envelope.json"
 
@@ -302,15 +302,15 @@ def test_a_past_requests_work_kind_reads_are_dry_reads(tmp_path: Path) -> None:
         return {"ok": False, "error": "inputs_refused:not_waiting"}
 
     dry = dry_sitting.DrySeat(seat, tmp_path)
-    for op in ("demand_inputs", "negotiation_plan"):
+    for op in ("litigation_inputs", "negotiation_plan"):
         dry(op, {"task": "01JX"})
     assert [a.get("dry") for _op, a in seen] == [True, True]
-    assert dry.refusals[0] == {"op": "demand_inputs", "error": "inputs_refused:not_waiting"}
+    assert dry.refusals[0] == {"op": "litigation_inputs", "error": "inputs_refused:not_waiting"}
 
 
 def test_a_real_envelope_read_is_the_queues_alone_and_the_task_dir_copy_is_a_dry_read_only(tmp_path: Path) -> None:
-    """Review of #4608: the copy a drafting job's dir keeps exists only once the seat's daemon claimed the job. A
-    real sitting's or a finish's envelope read is the queue's alone (a claimed job is never drafted or filed
+    """Review of #4608: the copy a drafting task's dir keeps exists only once the seat's daemon claimed the task. A
+    real sitting's or a finish's envelope read is the queue's alone (a claimed task is never drafted or filed
     again); only the dry sitting, replaying a past request, reads that copy (``kept_envelope``)."""
     from document_deliverables.support.seat_calls import RealSeat
 
@@ -324,21 +324,6 @@ def test_a_real_envelope_read_is_the_queues_alone_and_the_task_dir_copy_is_a_dry
     dry = dry_sitting.DrySeat(seat, tmp_path)
     assert dry("envelope", {"task": "01JKEPT"})["task"]["task_id"] == "01JKEPT"  # the dry sitting's read only
     assert dry("envelope", {"task": "01JGONE"}) == {"ok": False, "error": "not_queued"}
-
-
-def test_a_demand_inputs_refusal_is_its_fixed_code() -> None:
-    """The demand reader refuses as the plan readers do (``code``), read by the one helper."""
-    from document_deliverables.support.seat_demand import DemandOps
-
-    out = '{"ok": false, "error": "refused", "why": "job 01JX is failed", "code": "not_waiting"}\n'
-
-    class Seat(DemandOps):
-        layout = {"TASKS_PYTHON": "/py"}
-
-        def _root(self, argv: list[str]) -> subprocess.CompletedProcess[bytes]:
-            return subprocess.CompletedProcess(argv, 2, out.encode(), b"")
-
-    assert Seat().op_demand_inputs("01JX") == {"ok": False, "error": "inputs_refused:not_waiting"}
 
 
 def test_a_seat_on_a_release_before_its_dry_reads_says_so_never_unreachable() -> None:

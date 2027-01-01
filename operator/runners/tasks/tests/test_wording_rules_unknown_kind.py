@@ -1,8 +1,8 @@
-"""A stored rule for a kind this release does not know stops no job (2026-12-23).
+"""A stored rule for a kind this release does not know stops no task (2026-12-23).
 
-The image and the jobs bundle are released apart and either can be rolled back,
+The image and the tasks bundle are released apart and either can be rolled back,
 so this reader can meet a ``wording.json`` a newer writer made. One rule naming
-a kind outside ``KINDS`` used to make the whole file UNUSABLE, and every job of
+a kind outside ``KINDS`` used to make the whole file UNUSABLE, and every task of
 every kind was held ``rule_store_unusable``. Now such a rule is kept and selected
 by nobody; only a malformed kind is a broken file. The kind used here,
 ``fee_addendum``, appears nowhere in production code. Names are made up.

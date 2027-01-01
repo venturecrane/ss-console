@@ -16,7 +16,7 @@ starts at the gateway's first answer after a boot, within :data:`BOOT_CEILING_S`
 WHAT IS NEVER RUN. Trying again is safe while the gateway may hold the email
 already: it answers ``duplicate`` from its admission ledger. What that ledger
 cannot know is an email somebody else has dealt with since. A held or listed one
-whose reply or job is on the audit ledger, or that the NO REPLY check already
+whose reply or task is on the audit ledger, or that the NO REPLY check already
 owns, is counted as seen and nobody is told (:func:`dealt_with`): nobody is
 waiting on it. One an
 image older than this module was holding past :data:`OLDER_IMAGE_AFTER` is set
@@ -262,7 +262,7 @@ def dealt_with(
     try:
         listed = request_index.read_request(message_id, internet_id)
         if listed and no_reply_handed.due(listed, at):
-            return True  # the NO REPLY check's, handed over or about to be
+            return True  # the NO REPLY check's, handed or about to be
         if not listed and not failing:
             return False
         if not ledger or not os.path.exists(ledger):

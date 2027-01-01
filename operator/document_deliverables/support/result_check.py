@@ -1,4 +1,4 @@
-"""CHECK, the third of the job runner's four steps: code's checks on a worker's result before anything is held.
+"""CHECK, the third of the runner's four steps: code's checks on a worker's result before anything is held.
 
 Called first thing in handed_from_worker ``stage_result``, the only way a ``staged/`` folder is made, so a
 staged result proves this check passed. It writes ``<home>/check.json`` every time:
@@ -10,18 +10,19 @@ staged result proves this check passed. It writes ``<home>/check.json`` every ti
 never matter text. A finding refuses; a note (a name or number no matter source gives, or one only in the firm's
 examples) is for the lead to judge and never refuses. ``fixable: false`` marks what the lead cannot fix
 (``check_unavailable``, ``check_crashed``, and ``chronology_not_measured`` once no recipe run can bring a measured one;
-bin/ops-monitor hands only that last to SMD, with one page; a crashed or unavailable check resumes the lead). ``repeat``: every finding's code and paragraph were in the last failed check, so the
-agent ends the row rather than send it back again; except that a repeat whose findings are all ``format_differs``
-passes, those findings kept as notes for the agent to judge (a good document costs one more worker pass at most); beside
-another finding it is a note too, and only the other refuses. Each
-``format_differs`` names its ``differences`` from one example (result_format.py); table rows on no
-rendered page among them; the example missing is a note. A drafted document's sections and tables are compared
-with the firm's base and examples of its kind (result_structure.py): a difference two or more papers agree on refuses
-by its own code, one a single paper shows is a ``format_differs`` line (part ``structure``). A refusal by a structure
-code found again unchanged (the same file, code, section and table: ``structure_seen``, a count per finding carried from
-the last check, held at 3 so the same check writes the same check.json) refuses twice, then passes as the note
-``structure_passed_over`` (``was``: its code); a crashed check keeps the count. Where the checking agent runs (check_questions
-``mode`` is ``agent``) this code check is skipped: its structure question (structure_question.py) judges it.
+bin/ops-supervisor hands only that last to SMD, with one page; a crashed or unavailable check resumes the lead).
+``repeat``: every finding's code and paragraph were in the last failed check, so the agent ends the row rather than send
+it back again; except that a repeat whose findings are all ``format_differs`` passes, those findings kept as notes for
+the agent to judge (a good document costs one more worker pass at most); beside another finding it is a note too, and
+only the other refuses. Each ``format_differs`` names its ``differences`` from one example (result_format.py); table
+rows on no rendered page among them; the example missing is a note. A drafted document's sections and tables are
+compared with the firm's base and examples of its kind (result_structure.py): a difference two or more papers agree on
+refuses by its own code, one a single paper shows is a ``format_differs`` line (part ``structure``). A refusal by a
+structure code found again unchanged (the same file, code, section and table: ``structure_seen``, a count per finding
+carried from the last check, held at 3 so the same check writes the same check.json) refuses twice, then passes as the
+note ``structure_passed_over`` (``was``: its code); a crashed check keeps the count. Where the checking agent runs
+(check_questions ``mode`` is ``agent``) this code check is skipped: its structure question (structure_question.py)
+judges it.
 
 THE LEAD NAMES WHAT IS FILED. Each file keeps its own name, type and folder (a folder not given is code's,
 tasks/drafting/folder.py). A new version's base is the live file's own bytes, by the file id the lead names: the copy
@@ -31,7 +32,7 @@ attorney renamed or edited is revised as it is; its ``base_sha256`` is those byt
 
 Each check is an existing one, never a copy:
 
-* every file, through the shared check before filing (records_contract.filing_check ``check``, the hand-over's
+* every file, through the shared check before filing (records_contract.filing_check ``check``, the handed request's
   parts from packs.general.handed.flow ``checks_for``) on the filing scrub's bytes, which are the bytes held. Word
   files only: their markup and our ids in the words (documents/code_checks), a .docx that is no Word file, and no
   full Social Security number in their words. Any other file is filed as the lead made it; a full number in a PDF's
@@ -115,7 +116,7 @@ DEMAND_WORK_KIND, CHRONOLOGY_WORK_KIND = "demand", "medchron"
 UNFIXABLE = frozenset({"check_unavailable", "check_crashed"})
 FORMS = frozenset({"new_document", "revision", "answer"})
 FORMAT_DIFFERS = result_format.FORMAT_DIFFERS
-#: Only where the document's own name gives none: each lane's document title.
+#: Only where the document's own name gives none: each kind's document title.
 WORK_KIND_TITLES = {DEMAND_WORK_KIND: "Demand Letter", CHRONOLOGY_WORK_KIND: "Medical Chronology"}
 #: The lists of result.json the check reads each entry of against its file: (key, kind, the field holding the
 #: value). Whoever writes result.json by hand must know each: no brief names them since 2026-12-24.

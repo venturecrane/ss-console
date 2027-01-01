@@ -1,4 +1,4 @@
-"""The hand-over claim's driver (handed_task ``run_task``) against a fake seat: every row goes to the workspace's
+"""The handed request claim's driver (handed_task ``run_task``) against a fake seat: every row goes to the workspace's
 lead with its request laid out, and nothing is filed from the claim.
 
 No seat, workspace or model is reached: every seat call goes to ``FakeSeat``, which answers as root's
@@ -183,7 +183,7 @@ class _RulesSeat(FakeSeat):
     [
         ({"work_kind": "drafting"}, "", {"kind": "", "every": True}),  # a drafting ask naming no listed document
         ({"work_kind": "drafting"}, "mediation_brief", {"kind": "mediation_brief"}),  # its class's, as before
-        ({}, "", {"kind": "memo"}),  # a row of no lane and no class: as before
+        ({}, "", {"kind": "memo"}),  # a row of no kind of work and no class: as before
     ],
 )
 def test_a_class_less_drafting_row_is_given_no_kinds_rules(tmp_path, envelope, klass, want) -> None:
@@ -218,7 +218,7 @@ class _OneGone(FakeSeat):
 def test_a_class_less_row_opens_with_an_earlier_draft_unreadable_and_names_it(tmp_path, envelope, opens) -> None:
     """Review 1 of #4846: a request naming no listed document is shown every earlier draft on its matter, so one old
     file moved or deleted must not end the row: it opens, and the lead is told which draft could not be read. The
-    control: a stopped job's row (no lane) still needs every one of its own files."""
+    control: a stopped task's row (no kind of work) still needs every one of its own files."""
     seat = _OneGone(delivered=True)
     row = {**seat("handover_row", {"owed_id": OWED})["row"], "envelope": envelope}
     got = handed_task.lay_out(seat, row, tmp_path / "inputs")

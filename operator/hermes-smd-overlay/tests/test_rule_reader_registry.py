@@ -1,7 +1,7 @@
 """Which modules read a client's installed document rules, and for which kinds.
 
 The spec store is written by root and read by the document work. A third reader,
-or a kind of document claimed as read with no lane behind it, is a rule that looks
+or a kind of document claimed as read with no task behind it, is a rule that looks
 installed and shapes nothing (an audit of a live seat, 2026-11-04), so both sets
 are pinned here.
 """
@@ -15,7 +15,7 @@ from shared import layout_rules, seat_layout
 
 _TASKS_RUNNER = Path(__file__).resolve().parents[2] / "runners" / "tasks"
 
-#: Anything that would mean a lane reads the installed spec store. A reader names
+#: Anything that would mean a kind reads the installed spec store. A reader names
 #: the store either by its literal path or, since the seat-layout migration, by
 #: the generated constant ``seat_layout.SPECS``; both count.
 _SPEC_STORE_READS = re.compile(
@@ -33,8 +33,8 @@ _SPEC_DIR_CONSTANT = "seat_layout.SPECS"
 
 def test_the_tasks_runner_reads_the_spec_store_only_through_its_two_readers():
     """The other half of the parity (rewritten 2026-11-05, when the drafting
-    lane gained its first reader, and 2026-11-06, when the job lanes gained the
-    wording reader). The ONLY jobs-runner modules that read the installed spec
+    kind gained its first reader, and 2026-11-06, when the kinds of work gained the
+    wording reader). The ONLY runner modules that read the installed spec
     store are ``drafting/firm_rules.py`` (the ``layout.json`` of each class
     :data:`shared.layout_rules.LAYOUT_RULE_CLASSES` names) and ``firm_wording.py``
     (``work_product/wording.json``), each through its byte twin of the overlay's
@@ -82,7 +82,7 @@ def test_the_tasks_runner_reads_the_spec_store_only_through_its_two_readers():
     applier_main = Path(__file__).resolve().parents[1] / "spec_applier" / "__main__.py"
     assert f"_DEFAULT_SPEC_DIR = {_SPEC_DIR_CONSTANT}" in applier_main.read_text("utf-8")
     # The constant both sides name resolves to the one install dir, in each
-    # tree's generated copy (the jobs bundle and the overlay never share one).
+    # tree's generated copy (the tasks bundle and the overlay never share one).
     for layout in (_TASKS_RUNNER / "tasks" / "seat_layout.py", Path(seat_layout.__file__)):
         assert f'SPECS = "{_SPEC_DIR_DEFAULT}"' in layout.read_text("utf-8"), layout
 
@@ -98,12 +98,12 @@ def test_the_spec_store_scan_sees_a_reader_that_names_only_the_constant():
 # ---- the letter tells the truth clause by clause (2026-11-05) --------------------------------
 
 
-# ---- a wording rule is "in effect" only for a kind a job lane reads it for (2026-11-06) ------
+# ---- a wording rule is "in effect" only for a document kind some task reads it for (2026-11-06) ------
 def test_the_work_kind_kinds_are_exactly_the_kinds_the_task_work_kinds_read_rules_for():
     """PARITY, the wording half. :data:`shared.wording_rules_store.TASK_KINDS` is
-    what a job lane reads rules for. It must be the drafting lane's
-    classes plus the demand lane's kind, so a kind added to the set with no
-    lane behind it (a letter, a chronology) fails here."""
+    what a task reads rules for. It must be drafting's
+    classes plus demand's one, so a document kind added to the set with no
+    task behind it (a letter, a chronology) fails here."""
     from shared import wording_rules_store
 
     assert _TASKS_RUNNER.is_dir(), f"the jobs runner is not at {_TASKS_RUNNER}"

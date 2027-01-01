@@ -90,8 +90,8 @@ def claimed_for_graph_id(db_path: str, graph_message_id: str) -> bool:
 
 def no_reply_handed_answered(db_path: str, internet_message_id: str) -> bool:
     """Whether the workspace has answered this email as a request NOTHING had answered. Then the whole
-    email was its to answer. A hand-over for another reason (one ask of the email, passed on at intake) says
-    nothing about the email's other asks, so a job's own reply still goes. Keyed on the RFC id, which a
+    email was its to answer. A handed request for another reason (one ask of the email, passed on at intake) says
+    nothing about the email's other asks, so a task's own reply still goes. Keyed on the RFC id, which a
     message keeps when it is moved between folders."""
     conn = _connect(db_path)
     try:
@@ -191,7 +191,7 @@ def spent(db_path: str, key: str, who: str, reply: str) -> tuple[str, str] | Non
 
 
 def unreplied(ledger: Any, ident: str, key: str) -> bool:
-    """Whether a job's own ledger still shows this outcome unreplied: what its ``mark_replied`` would answer, read and
+    """Whether a task's own ledger still shows this outcome unreplied: what its ``mark_replied`` would answer, read and
     never written. The mark is the reply's time, written once the reply went (``went``); the claim holds the one reply."""
     row = ledger.read(ident)
     if row is None:
@@ -200,7 +200,7 @@ def unreplied(ledger: Any, ident: str, key: str) -> bool:
 
 
 def went(ledger: Callable[[], Any], ident: str, key: str) -> None:
-    """The reply went: its time, on the job's own ledger, before the claim settles. The message is gone, so a time
+    """The reply went: its time, on the task's own ledger, before the claim settles. The message is gone, so a time
     that could not be written is logged and is never a failed send."""
     try:
         ledger().mark_replied(ident, key)

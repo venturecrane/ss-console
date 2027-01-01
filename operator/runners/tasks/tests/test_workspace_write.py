@@ -1,8 +1,8 @@
 """`tasks.workspace_write` and `tasks.workspace_plan`: the seat writes what the firm's workspace decided, for
-any lane, once, and reads what a job works from, writing nothing.
+any kind of work, once, and reads what a task works from, writing nothing.
 
-A made-up lane: its records are a list of numbers, its plan is their sum read from a seat value, and its
-apply adds each number to a list on the lane, saving each before the next (so a crash partway is finished,
+A made-up kind: its records are a list of numbers, its plan is their sum read from a seat value, and its
+apply adds each number to a list on the kind, saving each before the next (so a crash partway is finished,
 never doubled, by the same confirm).
 """
 
@@ -30,7 +30,7 @@ class Broker:
 
 
 class WorkKind:
-    """A lane as the frame sees it: daemon state per job, a broker's rows, a queue, a run dir."""
+    """A kind as the frame sees it: daemon state per task, a broker's rows, a queue, a run dir."""
 
     def __init__(self, root: Path) -> None:
         self.run_dir = root
@@ -38,7 +38,7 @@ class WorkKind:
         self.queue.mkdir()
         self.broker = Broker()
         self.states: dict[str, dict[str, Any]] = {}
-        #: The seat's value the plan reads, and the writes the lane made, in order.
+        #: The seat's value the plan reads, and the writes the kind of work made, in order.
         self.seat_base = 100
         self.written: list[int] = []
         self.plans = 0
@@ -137,7 +137,7 @@ def test_a_dry_run_is_refused_for_a_task_the_seats_own_route_claimed(tmp_path, c
     work_kind.states[TASK] = {"claimed": True}
     work_kind.broker.rows[TASK] = {"state": "running", "reason": ""}
     code, out = _run(work_kind, capsys, REC, dry_run=True, confirm=None)
-    assert code == ww.REFUSED and "only a waiting job" in out["refused"]
+    assert code == ww.REFUSED and "only a waiting task" in out["refused"]
 
 
 def test_a_live_write_needs_the_open_take(tmp_path, capsys) -> None:
@@ -219,8 +219,8 @@ def test_a_write_begun_holds_the_take_until_its_confirm_finishes(tmp_path, capsy
 
 
 def test_a_work_kind_whose_apply_ends_the_task_is_finished_by_the_same_confirm_after_a_crash(tmp_path, capsys) -> None:
-    """A lane's apply may record the job delivered (its daemon state no longer the take's) and then die before
-    ``written`` is saved: the same confirm finishes it, the lane's apply running once more, idempotently."""
+    """A kind's apply may record the task delivered (its daemon state no longer the take's) and then die before
+    ``written`` is saved: the same confirm finishes it, the kind's apply running once more, idempotently."""
     work_kind = _taken(tmp_path)
     dry = _dry(work_kind, capsys)
     real = WRITER.apply

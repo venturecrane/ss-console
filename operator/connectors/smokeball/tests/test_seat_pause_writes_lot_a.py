@@ -300,7 +300,7 @@ def test_the_operator_itself_is_never_asked_here(
 def test_a_child_of_the_seats_own_task_is_never_asked_here(
     save: Callable[..., Any], firm: Firm, broker: Broker, stop: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The jobs daemon reads the stop itself before it starts a child."""
+    """The tasks daemon reads the stop itself before it starts a child."""
     monkeypatch.setattr(wr, "_user", lambda: wr.EXEMPT_USER)
     monkeypatch.setenv(wr.TASKS_TASK_MARKER_ENV, "01HEXAMPLE")
     stop("HARD_STOP")

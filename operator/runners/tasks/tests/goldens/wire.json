@@ -6657,29 +6657,6 @@
         }
       }
     ],
-    "demand_task_resume": [
-      {
-        "reply": {
-          "error": "ValueError",
-          "message": "demand_task_resume requires task_id",
-          "ok": false
-        },
-        "request": {
-          "action": "demand_task_resume"
-        }
-      },
-      {
-        "reply": {
-          "error": "ValueError",
-          "message": "demand_task_resume requires a reason: what was fixed, and why the done stages still hold",
-          "ok": false
-        },
-        "request": {
-          "action": "demand_task_resume",
-          "task_id": "<ULID1>"
-        }
-      }
-    ],
     "drafting_allowance": [
       {
         "reply": {
@@ -7046,7 +7023,7 @@
       {
         "reply": {
           "error": "ValueError",
-          "message": "library_setup_accept_status names no spooled accept job",
+          "message": "library_setup_accept_status names no spooled accept task",
           "ok": false
         },
         "request": {
@@ -7056,7 +7033,7 @@
       {
         "reply": {
           "error": "ValueError",
-          "message": "library_setup_accept_status names no spooled accept job",
+          "message": "library_setup_accept_status names no spooled accept task",
           "ok": false
         },
         "request": {
@@ -7069,7 +7046,7 @@
       {
         "reply": {
           "error": "ValueError",
-          "message": "library_setup_accept_submit names no running accept job",
+          "message": "library_setup_accept_submit names no running accept task",
           "ok": false
         },
         "request": {
@@ -7079,7 +7056,7 @@
       {
         "reply": {
           "error": "ValueError",
-          "message": "library_setup_accept_submit names no running accept job",
+          "message": "library_setup_accept_submit names no running accept task",
           "ok": false
         },
         "request": {
@@ -7465,7 +7442,7 @@
       {
         "reply": {
           "error": "ValueError",
-          "message": "task_measures_record: unknown lane None",
+          "message": "task_measures_record: unknown kind of work None",
           "ok": false
         },
         "request": {
@@ -7475,7 +7452,7 @@
       {
         "reply": {
           "error": "ValueError",
-          "message": "task_measures_record: unknown lane None",
+          "message": "task_measures_record: unknown kind of work None",
           "ok": false
         },
         "request": {
@@ -7679,24 +7656,6 @@
           },
           "state": "str",
           "task_id": "str"
-        }
-      ]
-    },
-    "demand_task_resume": {
-      "replies": [
-        {
-          "error": "str",
-          "message": "str",
-          "ok": "bool"
-        }
-      ],
-      "requests": [
-        {
-          "action": "str",
-          "task_id": "str"
-        },
-        {
-          "action": "str"
         }
       ]
     },

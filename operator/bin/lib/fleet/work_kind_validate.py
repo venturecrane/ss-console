@@ -1,15 +1,15 @@
 """Ask a release's own validator whether a seat's staged firm inputs still fit.
 
-The lane-input preflight (preflight.py, check 3) exists for one risk: a seat
-boots an image whose lane validator refuses the firm inputs already staged in
-its vault, and the lane comes up without its configuration. Until 2026-11-05
+The kind-input preflight (preflight.py, check 3) exists for one risk: a seat
+boots an image whose kind validator refuses the firm inputs already staged in
+its vault, and the kind of work comes up without its configuration. Until 2026-11-05
 the gate asked a cheaper question, whether the schema MODULE's bytes changed,
 and twice in two days the answer was yes for an edit that changed nothing a firm
 may write (ADR 0103's package rename; #3774's one import line). Each time every
 seat was refused and a person had to declare the change harmless.
 
-This asks the real question. For a lane whose module digest differs, it reads
-the seat's staged marker yaml from the vault (``vaults/<slug>/<lane>/<lane>-firm.yaml``,
+This asks the real question. For a kind of work whose module digest differs, it reads
+the seat's staged marker yaml from the vault (``vaults/<slug>/<kind>/<kind>-firm.yaml``,
 or ``vaults/<slug>/medchron-firm.yaml``), takes the runner package out of git at
 the RELEASE's commit (``git archive``, never the checkout's working tree, which
 may be newer), and runs that tree's ``validate(data)`` on it in a child of this
@@ -18,13 +18,13 @@ problem: refused, by count only (a validator's words can quote a firm's own
 values, and a rollout's detail leaves the seat's vault for D1 and the ledger).
 
 Three answers, never a guess: True, False, or None when the question could not
-be asked (no marker in the vault, a commit this clone has never seen, a lane with
+be asked (no marker in the vault, a commit this clone has never seen, a kind of work with
 no validator here, the child failing for its own reason). None falls back to the
 refusal the gate always gave, so a broken instrument cannot pass a seat.
 
 What it does not judge: the files a marker PINS (demand and drafting name
 exemplars by path and sha256). Those are client documents that live only in the
-vault (Law 15) and are checked against their pins when the lane boots. A schema
+vault (Law 15) and are checked against their pins when the kind of work boots. A schema
 change that alters what a pin means is a person's call, as before.
 """
 
@@ -43,16 +43,16 @@ from . import ids
 from .runner import ToolingError
 
 #: The runner's source root, and the file listing every root its modules import from (the
-#: seat's jobs venv installs the same ones). A release older than that file imports from the
+#: seat's tasks venv installs the same ones). A release older than that file imports from the
 #: runner root alone.
 RUNNER_ROOT = "operator/runners/tasks"
 IMPORT_ROOTS_FILE = f"{RUNNER_ROOT}/import-roots"
 #: Where a release cut before 2026-12-29 keeps the runner, whose package it calls ``jobs``.
 EARLIER_ROOT = "operator/runners/jobs"
 
-#: lane -> (the marker's key under vaults/<slug>/, the module whose validate() judges it).
-#: (operator/contracts/work-kinds.yaml: a file lane's marker is its one file, a
-#: dir lane's is <lane>/<lane>-firm.yaml; the module is the lane's firm_module.)
+#: kind of work -> (the marker's key under vaults/<slug>/, the module whose validate() judges it).
+#: (operator/contracts/work-kinds.yaml: a file kind's marker is its one file, a
+#: dir kind's is <kind>/<kind>-firm.yaml; the module is the kind's firm_module.)
 WORK_KIND_VALIDATORS: dict[str, tuple[str, str]] = {
     work_kind: (
         f"{work_kind}-firm.yaml"

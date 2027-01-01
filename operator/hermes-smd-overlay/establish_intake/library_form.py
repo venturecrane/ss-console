@@ -78,7 +78,7 @@ COPY = "court-form.pdf"
 SIDECAR = "court-form.json"
 KIND = "discovery_set"
 #: The court forms, and the revisions of each, this code keeps. DISC-001 at the
-#: current revision, the court's blank the jobs runner fills
+#: current revision, the court's blank the runner fills
 #: (``runners/tasks/tools/forms/disc001-rev-2024-01-01.pdf``), and at Rev. January 1,
 #: 2008, the revision most of the firm's own past sets were served on. A kept 2008
 #: copy is BOX EVIDENCE ONLY: the forms package reads which boxes it checks and maps

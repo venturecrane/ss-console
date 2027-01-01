@@ -1,19 +1,19 @@
-"""How each jobs lane reads a firm's file: one declared row per lane.
+"""How each kind of work reads a firm's file: one declared row per kind of work.
 
 WHY (wave 5, the 2026-11-10 code review's items 3.1 and 3.2). A firm's files
-were read by about 29 functions across the lanes, with five "no text" rules,
+were read by about 29 functions across the kinds of work, with five "no text" rules,
 five Word readers and three paid transcription methods, so a reader fix reached
-only some jobs. The readers now live in ``tasks/matter/`` (``pdf``, ``readable``,
-``word``, ``paid``, ``store``) and every lane's own rules are a row here.
+only some tasks. The readers now live in ``tasks/matter/`` (``pdf``, ``readable``,
+``word``, ``paid``, ``store``) and every kind's own rules are a row here.
 
-THE ROWS ARE NOT UNIFIED, on purpose. Each value below is what that lane read
+THE ROWS ARE NOT UNIFIED, on purpose. Each value below is what that kind of work read
 with before the move, byte for byte (the ``reader`` goldens hold it): the
-litigation lane's 25-character floor and garble test, the chronology's pypdf
+litigation kind's 25-character floor and garble test, the chronology's pypdf
 text layer and its glyph, cipher, thin and drawn-text tests, demand's control
 character share, the 3 first + 2 last scanned pages a long court paper or
-offer letter has transcribed at extract, each lane's page marker and prompt,
+offer letter has transcribed at extract, each kind's page marker and prompt,
 and negotiation's fixed transcription model. Folding two rows into one changes
-what a lane finds, and each such change is its own reviewed step.
+what a kind of work finds, and each such change is its own reviewed step.
 
 Nothing here imports the rest of the bundle: every module may read its row.
 """
@@ -22,12 +22,12 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-#: The court lanes' page marker (litigation, negotiation).
+#: The court kinds' page marker (litigation, negotiation).
 COURT_MARK = "===== page {n} ====="
 #: The chronology's and demand's page marker.
 RECORD_MARK = "[p.{n}]"
 
-#: The court lanes' transcription prompt (one user text block after the image).
+#: The court kinds' transcription prompt (one user text block after the image).
 COURT_PROMPT = (
     "Transcribe every word on this page exactly as printed, top to bottom, including stamps, handwriting you can "
     "read, and form labels. For a checkbox write [X] when it is marked and [ ] when it is empty. Output the text only."
@@ -47,7 +47,7 @@ RECORD_SYSTEM = (
 )
 RECORD_USER_TEXT = "Transcribe this page."
 
-#: How a court lane renders a page for vision: a PNG whose long side is this
+#: How a court kind of work renders a page for vision: a PNG whose long side is this
 #: many pixels (``pdf.render_png``).
 COURT_LONG_SIDE = 1600
 COURT_RENDER = f"png-long-side-{COURT_LONG_SIDE}"
@@ -55,15 +55,15 @@ COURT_RENDER = f"png-long-side-{COURT_LONG_SIDE}"
 #: 150 dpi, its long side capped at each of these pixel counts in turn until
 #: the base64 PNG fits the API's limit.
 RECORD_RENDER = "dpi150-caps-2000-1500-1100-800-b64-4500000"
-#: A court lane's image file (``.jpg``, ``.png``, ``.tif``) is sent as it is.
+#: A court kind's image file (``.jpg``, ``.png``, ``.tif``) is sent as it is.
 RAW_IMAGE = "raw-image-bytes"
 
 
 @dataclass(frozen=True)
 class Policy:
-    """One lane's reading rules (see the module's docstring)."""
+    """One kind's reading rules (see the module's docstring)."""
 
-    #: The PDF library whose text layer the lane reads: ``pymupdf`` or ``pypdf``.
+    #: The PDF library whose text layer the kind of work reads: ``pymupdf`` or ``pypdf``.
     library: str
     #: The marker before each page's text.
     marker: str
@@ -75,7 +75,7 @@ class Policy:
     #: ``tail`` are transcribed at extract (None: every page the family picks).
     head: int | None
     tail: int | None
-    #: What a scanned page left unread says (None: the lane marks none).
+    #: What a scanned page left unread says (None: the kind of work marks none).
     deferred: str | None
     #: The paid read: its system prompt, its user text, its model (None: the
     #: firm's ``transcription`` tier), its max tokens and how the page is rendered.
@@ -148,7 +148,7 @@ DEMAND = Policy(
     render=RECORD_RENDER,
     word="nonblank-paragraphs-then-stripped-rows",
 )
-#: The drafting lane reads a corpus through demand's preflight and transcription.
+#: The drafting kind of work reads a corpus through demand's preflight and transcription.
 DRAFTING = DEMAND
 
 __all__ = [

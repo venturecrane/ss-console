@@ -283,7 +283,6 @@ operator/hermes-smd-overlay/tests_e2e/test_guide_training_rehearsal.py	job	all		
 operator/ops-machine/tests/test_workrunner_agent_client_key.py	job	mixed	JOBS, "JOBS"	the walled run's folder, as the program in the workspace's image names it
 operator/ops-machine/tests/test_workrunner_agent_subscription.py	job	mixed	JOBS, "JOBS"	the walled run's folder, as the program in the workspace's image names it
 operator/ops-machine/tests/test_workrunner_chronology.py	job	mixed	"job"	the key of a claim's record, written by a program in the workspace's image
-operator/ops-machine/tests/test_workrunner_demand.py	job	mixed	"job_id"	rows of the Record from before the move, which the workspace still finds
 operator/ops-machine/tests/test_workrunner_wall_and_mail.py	job	mixed	"job"	the key of a claim's record, written by a program in the workspace's image
 operator/packs/law_ca/chronology/provider_groups.py	lane	all		a medical provider's row group in the chronology
 operator/packs/law_ca/chronology/provider_merge.py	lane	all		a street-address word
@@ -354,7 +353,6 @@ operator/workspace_broker/task_intake.py	job	mixed	KIND_JOB_REQUEST	a firm perso
 operator/workspace_broker/tests/test_agentmail_calendar.py	lane	all		send lane skill:calendar
 operator/workspace_broker/tests/test_agentmail_send.py	lane	all		the reply path for email
 operator/workspace_broker/tests/test_broker_context.py	lane	all		send lane: staff send-as
-operator/workspace_broker/tests/test_demand_take.py	lane	mixed	test_the_release_edge_is_refused_for_a_demand_the_old_lane_runs	the seat's own runner, as against the workspace
 operator/workspace_broker/tests/test_drafting_limit_seat.py	lane	mixed	lanes, LANE_DRAFTING_COST	the send lane of the cost emails
 operator/workspace_broker/tests/test_drafting_revise_units_notes.py	lane	all		"the Word lane": the program path that rewrites Word files
 operator/workspace_broker/tests/test_drafting_stopped_notes.py	job	mixed	handover_job	a whole request (the hand-over row, its id in job_id); the Product Definition says a request holds one or more tasks

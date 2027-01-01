@@ -1,41 +1,41 @@
 """FINISH FROM A DRY RUN: file a checked dry sitting's work for real, without doing the work again.
 
-    python -m document_deliverables.support.seat_task <job_id> --finish-from <dry out dir> --seat-app hermes-<slug>
+    python -m document_deliverables.support.seat_task <task_id> --finish-from <dry out dir> --seat-app hermes-<slug>
         --repo <checkout> [--home ~/workrunner]
 
-A dry sitting (dry_sitting.py) of a real waiting job does all of a chronology's work and files nothing; it
+A dry sitting (dry_sitting.py) of a real waiting task does all of a chronology's work and files nothing; it
 leaves ``<out>/filed/``, ``<out>/record.json`` and ``<out>/dry-manifest.json``. This does only what a real
 sitting does after the work is done, against the real seat, with no model call:
 
-1. Refuses, touching nothing, unless the dry run is this job's and is intact: the manifest names this job (a
-   dry run made by matter has none), the seat's envelope for the job is the same matter and request, the
+1. Refuses, touching nothing, unless the dry run is this task's and is intact: the manifest names this task (a
+   dry run made by matter has none), the seat's envelope for the task is the same matter and request, the
    record and every file in ``filed/`` are the bytes the dry run left (size and sha256), and the matter's
    file listing is the one the dry run pulled (no file added, removed or changed since:
    ``matter_changed_since_dry_run``).
-2. Takes the job on the seat (``take``), then checks the record's pages against the cycle's pages left and
-   approved (over: the allowance wait, as a real sitting) and its cost against the job's cap and the month's
+2. Takes the task on the seat (``take``), then checks the record's pages against the cycle's pages left and
+   approved (over: the allowance wait, as a real sitting) and its cost against the task's cap and the month's
    budget left (over: ``cost_limit:<setting>``, held for SMD), as the seat reads them now.
 3. Files each document once, in the dry run's order, the way the seat driver files (seat_calls ``file`` and
-   ``file_version`` with their read-back by sha256): each filing's intent is written to the job's
+   ``file_version`` with their read-back by sha256): each filing's intent is written to the task's
    ``filed.json`` before it is sent, so a run cut short is never filed twice (a new file cut short is a
    person's to look at, never searched for by name; a new version is checked by its own file id).
 4. Records the delivery with the dry run's record, its file ids, folder and exhibits replaced by the real
    ones and its cost and pages as recorded: the recorder's dry run, then ``--confirm`` with its digest, a
    lost answer sent once more with the same digest. The recorder sends the one code-worded reply.
 
-A second run finds the job delivered and does nothing.
+A second run finds the task delivered and does nothing.
 
-A STAGED HAND-OVER (its manifest says ``lane: handover``; handed_staged.py) is finished by its own route
+A STAGED HANDED REQUEST (its manifest says ``lane: handover``; handed_staged.py) is finished by its own route
 (``handover_finish.finish_handover``): the same output checks and the same filing, once, read back, then the
 row's delivery on the seat, which sends the one reply.
 
-A DOCUMENT JOB (its manifest says ``lane: drafting``) is finished only from a dry-run folder that ALREADY
-EXISTS. No new one can be made: since 2026-12-27 a dry run of a document job ends ``kind_not_built:<class>``
-and leaves nothing to file. An existing folder of a drafting job (a first draft or a revision) is finished
-the same way through its own lane (``finish_document``): no take (the drafting lane's job waits queued until
+A DOCUMENT TASK (its manifest says ``lane: drafting``) is finished only from a dry-run folder that ALREADY
+EXISTS. No new one can be made: since 2026-12-27 a dry run of a document task ends ``kind_not_built:<class>``
+and leaves nothing to file. An existing folder of a drafting task (a first draft or a revision) is finished
+the same way through its own kind of work (``finish_document``): no take (the drafting kind's task waits queued until
 its delivery stops it), its envelope from the drafting queue, a revision's documents filed as new versions of
 the delivered files with the bytes the dry run read them at (the seat's compare-and-stop refuses a file the
-firm changed since), and the delivery recorded by the drafting lane's own path (seat_task ``deliver``).
+firm changed since), and the delivery recorded by the drafting kind's own path (seat_task ``deliver``).
 """
 
 from __future__ import annotations
@@ -62,26 +62,26 @@ from document_deliverables.support.seat_upload import UPLOAD_PENDING
 
 #: A sitting's receipts (seat_doorway.py, chron_doorway.py): a finish never files over them.
 FILED = "filed.json"
-#: The finish's own receipts, never mixed with a sitting's: while it exists the job is the finish's
+#: The finish's own receipts, never mixed with a sitting's: while it exists the task is the finish's
 #: (seat_task ``run_task`` ends ``finish_in_progress``, and the claim's restart guard reads it).
 FINISH_FILED = "finish-filed.json"
 #: A new file sent from the workspace's disk records its begin here, by filing, before its PUT (seat_upload.py).
 BEGUN = "finish-begun"
-#: Its ending while such a file reads no bytes yet: tried again next tick (ops-monitor ``unreached``).
+#: Its ending while such a file reads no bytes yet: tried again next tick (ops-supervisor ``unreached``).
 UPLOAD_WAIT = "finish_upload_pending"
 #: A filing the finish could not prove landed, written as the finish ends with it (``CUT_SHORT``, ``UNPROVEN``): the
 #: filing's place, name, kind and sha256. While it stands, a newer staging of the row carries what did land and files
 #: only the rest (handed_from_worker ``stage_result``, matter_copies.py).
 CUT_MARK = "cut-short.json"
-#: The work runner's claims on this workspace (bin/ops-finisher-claim ``CLAIMS``): one record per job,
-#: ``<job>.json``, whose ``state`` says whether a sitting may be on the job now or next tick.
+#: The workspace's claims on this workspace (bin/ops-coordinator-take ``CLAIMS``): one record per task,
+#: ``<task>.json``, whose ``state`` says whether a sitting may be on the task now or next tick.
 CLAIMS_ENV = "OPS_FINISHER_CLAIMS"
-#: A claim that has ended: nothing runs on the job and no tick starts it again.
+#: A claim that has ended: nothing runs on the task and no tick starts it again.
 CLAIM_ENDED = ("done", "held")
 
 
 def claim_open(task_id: str, claims: Path | None = None) -> str | None:
-    """Why a finish may not file this job now: the work runner's claim on it is open (running, pending, or
+    """Why a finish may not file this task now: the workspace's claim on it is open (running, pending, or
     released to be started again: retry, continue, asked, waiting), so a sitting may be filing it or start
     to. None when there is no claim or it has ended (done, held). An unreadable record is open: never a
     second filer on a guess."""
@@ -107,14 +107,14 @@ def listing_key(files: list[dict[str, Any]], dated: bool = True) -> dict[str, tu
 
 
 def check_outputs(task_id: str, out: Path) -> dict[str, Any] | str:
-    """The dry run's manifest when it is this job's and its outputs are as it left them; else the code."""
+    """The dry run's manifest when it is this task's and its outputs are as it left them; else the code."""
     if not (out / FINISH).is_file():
-        return "finish_no_dry_run"  # no dry run of a waiting job reached its delivery in that folder
+        return "finish_no_dry_run"  # no dry run of a waiting task reached its delivery in that folder
     m = known_fields(json.loads((out / FINISH).read_text(encoding="utf-8")))
     if m.get("replay"):
         return "finish_replay_manifest"  # a dry run marked a replay of a past request (none is made now): never filed
     if m.get("dry") and m.get("waiting_at_dry") is not True:
-        return "finish_not_waiting_at_dry"  # its job was not waiting when the dry run read it: a past request
+        return "finish_not_waiting_at_dry"  # its task was not waiting when the dry run read it: a past request
     if m.get("task_id", m.get("job_id")) != task_id:
         return "finish_other_job"
     if not (out / "record.json").is_file() or sha256_of(out / "record.json") != m.get("record_sha256"):
@@ -133,8 +133,8 @@ def check_dry_run(seat: SeatCall, task_id: str, out: Path) -> tuple[dict[str, An
         return m
     got = seat("chron_envelope", {"task": task_id})
     if got.get("error") == "not_queued":
-        # Not in the queue: only a job the workspace itself holds may go on (the take's claim check, ``finish``),
-        # from the copy its job dir keeps; a job the seat's daemon claimed is refused there.
+        # Not in the queue: only a task the workspace itself holds may go on (the take's claim check, ``finish``),
+        # from the copy its task dir keeps; a task the seat's daemon claimed is refused there.
         kept = seat("kept_envelope", {"task": task_id, "envelope_op": "chron_envelope"})
         got = {**kept, "kept": True} if kept.get("ok") else got
     if not got.get("ok"):
@@ -288,7 +288,7 @@ def before_filing(seat: SeatCall, home: Path, m: dict[str, Any]) -> str | None:
     if _filed_so_far(home):
         return None  # this finish already began: its own receipts say what is left
     if sitting_filed(home):
-        return "finish_after_sitting_filed"  # a sitting filed some of this job: a person looks, nothing more filed
+        return "finish_after_sitting_filed"  # a sitting filed some of this task: a person looks, nothing more filed
     return revised_changed(seat, m)
 
 
@@ -298,7 +298,7 @@ def _filed_so_far(home: Path) -> bool:
 
 
 def sitting_filed(home: Path) -> bool:
-    """Whether a real sitting of this job filed (or began to file) anything: its own receipts."""
+    """Whether a real sitting of this task filed (or began to file) anything: its own receipts."""
     path = home / FILED
     return path.exists() and bool(json.loads(path.read_text() or "{}"))
 
@@ -348,7 +348,7 @@ def finish(
     held: Callable[[], bool] | None = None,
 ) -> str:  # fmt: skip
     """File a checked dry run of ``job_id`` for real; the ending code (the claim's, as a real sitting's). ``held``
-    is a staged hand-over's person-hold check (handover_finish ``finish_handover``)."""
+    is a staged handed request's person-hold check (handover_finish ``finish_handover``)."""
     home = home_root / task_id
     if (home / "delivered.json").exists():
         return "already_delivered"
@@ -357,14 +357,14 @@ def finish(
     )
     if work_kind == "drafting":
         return finish_document(task_id, out=out, home=home, seat=seat, claims=claims)
-    if work_kind == "handover":  # a staged hand-over (handed_finish.py): its row's delivery, not a job's
+    if work_kind == "handover":  # a staged handed request (handed_finish.py): its row's delivery, not a task's
         from document_deliverables.support import handed_finish
 
         return handed_finish.finish_handed(task_id, out=out, home=home, seat=seat, claims=claims, held=held)
     filed = all_filed(task_id, home, out)
     if filed is not None:
         # Every filing already landed (a finish whose answer was lost after it): the matter has its documents
-        # now, so its listing is no longer the dry run's, and the job may already be recorded delivered. Only
+        # now, so its listing is no longer the dry run's, and the task may already be recorded delivered. Only
         # the recording is left, and the recorder's own dry run says whether it is done.
         m, record = filed
         return _recorded(seat, task_id, home, out, record, m)
@@ -374,7 +374,7 @@ def finish(
     m, env = checked
     before = before_filing(seat, home, m)
     if before:
-        return before  # read only: nothing taken, the job waits as it was
+        return before  # read only: nothing taken, the task waits as it was
     taken = seat("chron_take", {"task": task_id})
     if not taken.get("ok"):
         return f"take_{taken.get('error')}"  # the seat's daemon holds it, or it ended: nothing filed
@@ -384,7 +384,7 @@ def finish(
     refused = limits_refusal(seat, task_id, env, record)
     if refused:
         # A wait on SMD (the allowance, a cost limit) keeps the take, as a sitting's does; a read that failed
-        # gives back a take this finish made, so the job is never left running with nothing to finish it.
+        # gives back a take this finish made, so the task is never left running with nothing to finish it.
         return _given_back(seat, task_id, taken, home, refused)
     home.mkdir(parents=True, exist_ok=True)
     names = seat("chron_facts", {"task": task_id, "matter_id": m["matter_id"], "request_ref": m["request_ref"],
@@ -408,7 +408,7 @@ def all_filed(task_id: str, home: Path, out: Path) -> tuple[dict[str, Any], dict
 
 
 def _recorded(seat: SeatCall, task_id: str, home: Path, out: Path, record: dict[str, Any], m: dict[str, Any]) -> str:
-    """The filed documents recorded as the job's delivery, once, and the job marked delivered here."""
+    """The filed documents recorded as the task's delivery, once, and the task marked delivered here."""
     held = json.loads((home / FINISH_FILED).read_text())
     receipts = [held[str(n)] for n in range(len(m["filings"]))]
     end = record_delivery(seat, task_id, real_record(record, receipts), bool(m["update"]))
@@ -432,17 +432,17 @@ def _given_back(seat: SeatCall, task_id: str, taken: dict[str, Any], home: Path,
 
 
 def finish_document(task_id: str, *, out: Path, home: Path, seat: SeatCall, claims: Path | None = None) -> str:
-    """A document job's dry run, from a folder that already exists (no new one can be made: the module's words),
+    """A document task's dry run, from a folder that already exists (no new one can be made: the module's words),
     filed for real (a first draft, or a revision's new versions): the same checks
     of the dry run, its envelope read from the drafting queue (the same matter and request), each document
     filed once (a revision's as a new version of the delivered file, refused if the firm changed it since the
-    dry run read it), and the delivery recorded by the drafting lane's own path (seat_task ``deliver``: the
-    queued job stopped, then the recorder's dry run and confirm, which sends the one reply)."""
+    dry run read it), and the delivery recorded by the drafting kind's own path (seat_task ``deliver``: the
+    queued task stopped, then the recorder's dry run and confirm, which sends the one reply)."""
     from document_deliverables.support import seat_task
 
     if claim_open(task_id, claims) is not None:
-        # The work runner's own sitting may be on this job (review of #4446, 2026-12-08): two filers of one
-        # first draft file it twice. End the claim first (bin/ops-finisher-claim), then finish.
+        # The workspace's own sitting may be on this task (review of #4446, 2026-12-08): two filers of one
+        # first draft file it twice. End the claim first (bin/ops-coordinator-take), then finish.
         return "finish_claim_open"
     m = check_outputs(task_id, out)
     if isinstance(m, str):
@@ -479,7 +479,7 @@ def finish_document(task_id: str, *, out: Path, home: Path, seat: SeatCall, clai
 
 
 def _hold(a: argparse.Namespace) -> Callable[[], bool] | None:
-    """bin/ops-monitor's finish (``--unless-held``) asks whether a person holds the row, a check that cannot run
+    """bin/ops-supervisor's finish (``--unless-held``) asks whether a person holds the row, a check that cannot run
     being a hold; a person's own finish, run from their task without the flag, is never stopped by their hold."""
     if not a.unless_held:
         return None
@@ -503,21 +503,21 @@ def main(argv: list[str]) -> int:
     ap.add_argument("--finish-from", required=True, help="the dry sitting's out folder")
     ap.add_argument("--seat-app", required=True)
     ap.add_argument("--repo", required=True, help="this workspace's checkout")
-    ap.add_argument("--home", default=str(Path.home() / "workrunner"), help="the work runner's job homes")
+    ap.add_argument("--home", default=str(Path.home() / "workrunner"), help="the workspace's task homes")
     ap.add_argument("--unless-held", action="store_true",
                     help="bin/ops-monitor's finish: wait, filing and sending nothing, while a person holds the row")  # fmt: skip
     a = ap.parse_args(argv)
     manifest = Path(a.finish_from) / FINISH
     work_kind = known_fields(json.loads(manifest.read_text())).get("work_kind") if manifest.is_file() else None
     if refused_here(work_kind if work_kind in ("drafting", "handover") else "chron"):
-        return 2  # never a run in a python the lane cannot load in
+        return 2  # never a run in a python the kind of work cannot load in
     scratch = Path(a.home) / a.task_id / "readback"
     seat = RealSeat(a.seat_app, Path(a.repo), log=lambda line: print(line, file=sys.stderr), scratch=scratch)
     end = finish(a.task_id, out=Path(a.finish_from), home_root=Path(a.home), seat=seat, held=_hold(a))
     if end == "finish_claim_open":
         print(
-            f"refused: the work runner's claim on {a.task_id} is {claim_open(a.task_id)}, so a sitting may be filing "
-            "it or start to. Nothing was filed. End the claim first (bin/ops-finisher-claim end <job> <attempt> "
+            f"refused: the workspace's claim on {a.task_id} is {claim_open(a.task_id)}, so a sitting may be filing "
+            "it or start to. Nothing was filed. End the claim first (bin/ops-finisher-claim end <task> <attempt> "
             "held <reason>), then finish.",
             file=sys.stderr,
         )

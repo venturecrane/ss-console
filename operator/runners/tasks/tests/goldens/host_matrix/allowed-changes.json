@@ -89,7 +89,13 @@
     "2.wire.0.request.kind",
     "3.daemon.litigation-tasks/<ULID1>.reply_watch.kind",
     "3.wire.0.request.job_id",
-    "3.wire.0.request.kind"
+    "3.wire.0.request.kind",
+    "1.daemon.litigation-tasks/<ULID1>.wake.task",
+    "1.log.0",
+    "1.readers.busy_probe.reasons.0",
+    "2.daemon.litigation-tasks/<ULID1>.wake.task",
+    "2.wake_posts.0.body.task",
+    "3.daemon.litigation-tasks/<ULID1>.wake.task"
   ],
   "litigation__broker_unreachable": [
     "2.wire.0.reply.job.row.answers_ask",
@@ -174,7 +180,11 @@
     "3.daemon.litigation-tasks/<ULID1>.reply_watch.kind",
     "3.wire.0.reply.expected_key",
     "3.wire.0.request.job_id",
-    "3.wire.0.request.kind"
+    "3.wire.0.request.kind",
+    "2.daemon.litigation-tasks/<ULID1>.wake.task",
+    "2.readers.busy_probe.reasons.0",
+    "3.daemon.litigation-tasks/<ULID1>.wake.task",
+    "3.wake_posts.0.body.task"
   ],
   "litigation__busy": [
     "1.wire.0.reply.job.row.answers_ask",
@@ -266,7 +276,13 @@
     "3.daemon.litigation-tasks/<ULID1>.reply_watch.kind",
     "3.wire.0.reply.expected_key",
     "3.wire.0.request.job_id",
-    "3.wire.0.request.kind"
+    "3.wire.0.request.kind",
+    "1.readers.busy_probe.reasons.0",
+    "1.readers.busy_probe.reasons.1",
+    "2.daemon.litigation-tasks/<ULID1>.wake.task",
+    "2.readers.busy_probe.reasons.0",
+    "3.daemon.litigation-tasks/<ULID1>.wake.task",
+    "3.wake_posts.0.body.task"
   ],
   "litigation__delivered": [
     "1.wire.0.reply.job.row.answers_ask",
@@ -350,7 +366,11 @@
     "2.daemon.litigation-tasks/<ULID1>.reply_watch.kind",
     "2.wire.0.reply.expected_key",
     "2.wire.0.request.job_id",
-    "2.wire.0.request.kind"
+    "2.wire.0.request.kind",
+    "1.daemon.litigation-tasks/<ULID1>.wake.task",
+    "1.readers.busy_probe.reasons.0",
+    "2.daemon.litigation-tasks/<ULID1>.wake.task",
+    "2.wake_posts.0.body.task"
   ],
   "litigation__failed": [
     "1.wire.0.reply.job.row.answers_ask",
@@ -425,7 +445,6 @@
     "2.tree.24",
     "1.children.0.job_id",
     "1.children.0.lane",
-    "1.log.0",
     "1.wire.0.reply.job.job_id",
     "1.wire.0.request.job_id",
     "1.wire.1.reply.jobs.0.job_id",
@@ -440,7 +459,13 @@
     "1.wire.5.request.job_id",
     "1.wire.6.request.code",
     "1.wire.6.request.job_id",
-    "1.wire.6.request.lane"
+    "1.wire.6.request.lane",
+    "1.audit.2.metadata.detail",
+    "1.daemon.litigation-tasks/<ULID1>.wake.task",
+    "1.readers.busy_probe.reasons.0",
+    "1.wire.6.request.detail",
+    "2.daemon.litigation-tasks/<ULID1>.wake.task",
+    "2.wake_posts.0.body.task"
   ],
   "litigation__held": [
     "1.wire.0.reply.job.row.answers_ask",
@@ -527,7 +552,12 @@
     "1.wire.5.reply.job.job_id",
     "1.wire.5.request.job_id",
     "1.wire.6.reply.job.job_id",
-    "1.wire.6.request.job_id"
+    "1.wire.6.request.job_id",
+    "1.daemon.litigation-tasks/<ULID1>.wake.task",
+    "1.log.0",
+    "1.readers.busy_probe.reasons.0",
+    "2.daemon.litigation-tasks/<ULID1>.wake.task",
+    "2.wake_posts.0.body.task"
   ],
   "litigation__lane_unproven": [
     "1.wire.0.reply.job.row.answers_ask",
@@ -547,12 +577,10 @@
     "3.wire.0.reply.job.row.plan_json",
     "3.children.0.argv.8",
     "1.audit.0.metadata.reason",
-    "1.audit.1.metadata.detail",
     "1.wire.1.reply.job.reason",
     "1.wire.1.request.fields.reason",
     "1.wire.2.reply.job.reason",
     "1.wire.2.reply.job.row.reason",
-    "1.wire.3.request.detail",
     "3.children.0.env.JOBS_LITIGATION_TEXTCACHE_DIR",
     "3.wire.0.reply.job.reason",
     "3.wire.0.reply.job.row.reason",
@@ -581,7 +609,6 @@
     "1.audit.1.metadata.lane",
     "1.audit.1.metadata.task_id",
     "1.audit.1.metadata.work_kind",
-    "1.log.0",
     "1.tree.10",
     "1.tree.11",
     "2.tree.10",
@@ -659,7 +686,12 @@
     "4.daemon.litigation-tasks/<ULID1>.reply_watch.kind",
     "4.wire.0.reply.expected_key",
     "4.wire.0.request.job_id",
-    "4.wire.0.request.kind"
+    "4.wire.0.request.kind",
+    "1.log.1",
+    "3.daemon.litigation-tasks/<ULID1>.wake.task",
+    "3.readers.busy_probe.reasons.0",
+    "4.daemon.litigation-tasks/<ULID1>.wake.task",
+    "4.wake_posts.0.body.task"
   ],
   "litigation__machine_stop": [
     "1.wire.0.reply.job.row.answers_ask",
@@ -786,7 +818,15 @@
     "3.daemon.litigation-tasks/<ULID1>.reply_watch.kind",
     "3.wire.0.reply.expected_key",
     "3.wire.0.request.job_id",
-    "3.wire.0.request.kind"
+    "3.wire.0.request.kind",
+    "1.log.0",
+    "1.log.1",
+    "1.log.2",
+    "1.readers.busy_probe.reasons.0",
+    "2.daemon.litigation-tasks/<ULID1>.wake.task",
+    "2.readers.busy_probe.reasons.0",
+    "3.daemon.litigation-tasks/<ULID1>.wake.task",
+    "3.wake_posts.0.body.task"
   ],
   "litigation__no_verdict_usage": [
     "1.wire.0.reply.job.row.answers_ask",
@@ -861,7 +901,6 @@
     "2.tree.24",
     "1.children.0.job_id",
     "1.children.0.lane",
-    "1.log.0",
     "1.wire.0.reply.job.job_id",
     "1.wire.0.request.job_id",
     "1.wire.1.reply.jobs.0.job_id",
@@ -876,7 +915,13 @@
     "1.wire.5.request.job_id",
     "1.wire.6.request.code",
     "1.wire.6.request.job_id",
-    "1.wire.6.request.lane"
+    "1.wire.6.request.lane",
+    "1.audit.2.metadata.detail",
+    "1.daemon.litigation-tasks/<ULID1>.wake.task",
+    "1.readers.busy_probe.reasons.0",
+    "1.wire.6.request.detail",
+    "2.daemon.litigation-tasks/<ULID1>.wake.task",
+    "2.wake_posts.0.body.task"
   ],
   "litigation__queued_behind_same_lane": [
     "2.wire.0.reply.job.row.answers_ask",
@@ -1061,7 +1106,16 @@
     "4.wire.0.request.kind",
     "4.wire.1.reply.expected_key",
     "4.wire.1.request.job_id",
-    "4.wire.1.request.kind"
+    "4.wire.1.request.kind",
+    "2.daemon.litigation-tasks/<ULID1>.wake.task",
+    "2.readers.busy_probe.reasons.0",
+    "3.daemon.litigation-tasks/<ULID1>.wake.task",
+    "3.daemon.litigation-tasks/<ULID2>.wake.task",
+    "3.readers.busy_probe.reasons.0",
+    "3.wake_posts.0.body.task",
+    "4.daemon.litigation-tasks/<ULID1>.wake.task",
+    "4.daemon.litigation-tasks/<ULID2>.wake.task",
+    "4.wake_posts.0.body.task"
   ],
   "litigation__resume_failed": [
     "1.wire.0.reply.job.row.answers_ask",
@@ -1202,7 +1256,6 @@
     "4.tree.24",
     "1.children.0.job_id",
     "1.children.0.lane",
-    "1.log.0",
     "1.wire.0.reply.job.job_id",
     "1.wire.0.request.job_id",
     "1.wire.1.reply.jobs.0.job_id",
@@ -1237,7 +1290,17 @@
     "4.daemon.litigation-tasks/<ULID1>.reply_watch.kind",
     "4.wire.0.reply.expected_key",
     "4.wire.0.request.job_id",
-    "4.wire.0.request.kind"
+    "4.wire.0.request.kind",
+    "1.audit.2.metadata.detail",
+    "1.daemon.litigation-tasks/<ULID1>.wake.task",
+    "1.readers.busy_probe.reasons.0",
+    "1.wire.6.request.detail",
+    "2.daemon.litigation-tasks/<ULID1>.wake.task",
+    "2.readers.busy_probe.reasons.0",
+    "3.daemon.litigation-tasks/<ULID1>.wake.task",
+    "3.readers.busy_probe.reasons.0",
+    "4.daemon.litigation-tasks/<ULID1>.wake.task",
+    "4.wake_posts.0.body.task"
   ],
   "litigation__seat_paused": [
     "1.wire.0.reply.job.row.answers_ask",
@@ -1339,7 +1402,13 @@
     "4.daemon.litigation-tasks/<ULID1>.reply_watch.kind",
     "4.wire.0.reply.expected_key",
     "4.wire.0.request.job_id",
-    "4.wire.0.request.kind"
+    "4.wire.0.request.kind",
+    "1.readers.busy_probe.reasons.0",
+    "2.readers.busy_probe.reasons.0",
+    "3.daemon.litigation-tasks/<ULID1>.wake.task",
+    "3.readers.busy_probe.reasons.0",
+    "4.daemon.litigation-tasks/<ULID1>.wake.task",
+    "4.wake_posts.0.body.task"
   ],
   "litigation__settings_missing": [
     "2.wire.0.reply.job.row.answers_ask",
@@ -1355,7 +1424,6 @@
     "2.log.0",
     "2.wire.0.request.action",
     "3.audit.1.metadata.reason",
-    "3.audit.2.metadata.detail",
     "3.daemon.litigation-jobs/<ULID1>.reason",
     "3.wire.0.request.action",
     "3.wire.1.reply.job.reason",
@@ -1364,7 +1432,6 @@
     "3.wire.2.reply.job.reason",
     "3.wire.2.reply.job.row.reason",
     "3.wire.2.request.action",
-    "3.wire.3.request.detail",
     "4.daemon.litigation-jobs/<ULID1>.reason",
     "0.tree.10",
     "1.tree.10",
@@ -1415,7 +1482,13 @@
     "3.wire.2.request.job_id",
     "3.wire.3.request.code",
     "3.wire.3.request.job_id",
-    "3.wire.3.request.lane"
+    "3.wire.3.request.lane",
+    "2.readers.busy_probe.reasons.0",
+    "3.daemon.litigation-tasks/<ULID1>.wake.task",
+    "3.log.0",
+    "3.readers.busy_probe.reasons.0",
+    "4.daemon.litigation-tasks/<ULID1>.wake.task",
+    "4.wake_posts.0.body.task"
   ],
   "litigation__stopped_by_smd_running": [
     "1.wire.0.reply.job.row.answers_ask",
@@ -1487,7 +1560,11 @@
     "1.wire.3.reply.job.job_id",
     "1.wire.3.request.job_id",
     "1.wire.4.reply.job.job_id",
-    "1.wire.4.request.job_id"
+    "1.wire.4.request.job_id",
+    "1.log.0",
+    "1.log.1",
+    "1.log.2",
+    "1.readers.busy_probe.reasons.0"
   ],
   "litigation__wake_lost": [
     "1.wire.0.reply.job.row.answers_ask",
@@ -1654,7 +1731,21 @@
     "6.wire.1.reply.job.job_id",
     "6.wire.1.request.job_id",
     "6.wire.2.request.job_id",
-    "6.wire.2.request.lane"
+    "6.wire.2.request.lane",
+    "1.daemon.litigation-tasks/<ULID1>.wake.task",
+    "1.readers.busy_probe.reasons.0",
+    "2.daemon.litigation-tasks/<ULID1>.wake.task",
+    "2.wake_posts.0.body.task",
+    "3.daemon.litigation-tasks/<ULID1>.wake.task",
+    "3.wake_posts.0.body.task",
+    "4.daemon.litigation-tasks/<ULID1>.wake.task",
+    "4.wake_posts.0.body.task",
+    "5.daemon.litigation-tasks/<ULID1>.wake.task",
+    "5.wake_posts.0.body.task",
+    "6.daemon.litigation-tasks/<ULID1>.wake.task",
+    "6.log.1",
+    "6.wake_posts.0.body.task",
+    "7.daemon.litigation-tasks/<ULID1>.wake.task"
   ],
   "litigation__wake_paused": [
     "1.wire.0.reply.job.row.answers_ask",
@@ -1752,7 +1843,13 @@
     "3.daemon.litigation-tasks/<ULID1>.reply_watch.kind",
     "3.wire.0.reply.expected_key",
     "3.wire.0.request.job_id",
-    "3.wire.0.request.kind"
+    "3.wire.0.request.kind",
+    "1.daemon.litigation-tasks/<ULID1>.wake.task",
+    "1.readers.busy_probe.reasons.0",
+    "2.daemon.litigation-tasks/<ULID1>.wake.task",
+    "2.wake_posts.0.body.task",
+    "3.daemon.litigation-tasks/<ULID1>.wake.task",
+    "3.wake_posts.0.body.task"
   ],
   "library_setup__broker_down_mid_run": [
     "1.children.0.argv.8",
@@ -1827,7 +1924,12 @@
     "2.wire.1.request.kind",
     "3.daemon.drafting-tasks/<ULID1>.reply_watch.kind",
     "3.wire.0.request.job_id",
-    "3.wire.0.request.kind"
+    "3.wire.0.request.kind",
+    "1.daemon.drafting-tasks/<ULID1>.wake.task",
+    "1.readers.busy_probe.reasons.0",
+    "2.daemon.drafting-tasks/<ULID1>.wake.task",
+    "2.wake_posts.0.body.task",
+    "3.daemon.drafting-tasks/<ULID1>.wake.task"
   ],
   "library_setup__broker_unreachable": [
     "2.children.0.argv.8",
@@ -1893,7 +1995,11 @@
     "3.wire.0.request.kind",
     "3.wire.1.reply.expected_key",
     "3.wire.1.request.job_id",
-    "3.wire.1.request.kind"
+    "3.wire.1.request.kind",
+    "2.daemon.drafting-tasks/<ULID1>.wake.task",
+    "2.readers.busy_probe.reasons.0",
+    "3.daemon.drafting-tasks/<ULID1>.wake.task",
+    "3.wake_posts.0.body.task"
   ],
   "library_setup__delivered": [
     "1.children.0.argv.8",
@@ -1958,7 +2064,11 @@
     "2.wire.0.request.kind",
     "2.wire.1.reply.expected_key",
     "2.wire.1.request.job_id",
-    "2.wire.1.request.kind"
+    "2.wire.1.request.kind",
+    "1.daemon.drafting-tasks/<ULID1>.wake.task",
+    "1.readers.busy_probe.reasons.0",
+    "2.daemon.drafting-tasks/<ULID1>.wake.task",
+    "2.wake_posts.0.body.task"
   ],
   "library_setup__failed": [
     "1.children.0.argv.8",
@@ -2018,14 +2128,16 @@
     "2.tree.19",
     "1.children.0.job_id",
     "1.children.0.lane",
-    "1.log.0",
     "1.wire.0.request.job_id",
     "1.wire.1.request.job_id",
     "1.wire.2.request.job_id",
     "1.wire.3.request.job_id",
     "1.wire.4.request.code",
     "1.wire.4.request.job_id",
-    "1.wire.4.request.lane"
+    "1.wire.4.request.lane",
+    "1.audit.1.metadata.detail",
+    "1.readers.busy_probe.reasons.0",
+    "1.wire.4.request.detail"
   ],
   "library_setup__held": [
     "1.children.0.argv.8",
@@ -2087,22 +2199,22 @@
     "2.tree.20",
     "1.children.0.job_id",
     "1.children.0.lane",
-    "1.log.0",
     "1.wire.0.request.job_id",
     "1.wire.1.request.job_id",
     "1.wire.2.request.job_id",
     "1.wire.3.request.job_id",
     "1.wire.4.request.code",
     "1.wire.4.request.job_id",
-    "1.wire.4.request.lane"
+    "1.wire.4.request.lane",
+    "1.audit.1.metadata.detail",
+    "1.readers.busy_probe.reasons.0",
+    "1.wire.4.request.detail"
   ],
   "library_setup__lane_unproven": [
     "3.children.0.argv.8",
-    "1.audit.0.metadata.detail",
     "1.wire.1.reply.job.reason",
     "1.wire.1.request.fields.reason",
     "1.wire.2.reply.job.reason",
-    "1.wire.3.request.detail",
     "3.wire.0.reply.job.reason",
     "1.wire.0.request.action",
     "1.wire.1.request.action",
@@ -2123,7 +2235,6 @@
     "1.audit.0.metadata.lane",
     "1.audit.0.metadata.task_id",
     "1.audit.0.metadata.work_kind",
-    "1.log.0",
     "1.tree.13",
     "1.tree.14",
     "1.wire.0.reply.job.job_kind",
@@ -2196,7 +2307,12 @@
     "4.wire.0.request.kind",
     "4.wire.1.reply.expected_key",
     "4.wire.1.request.job_id",
-    "4.wire.1.request.kind"
+    "4.wire.1.request.kind",
+    "1.log.1",
+    "3.daemon.drafting-tasks/<ULID1>.wake.task",
+    "3.readers.busy_probe.reasons.0",
+    "4.daemon.drafting-tasks/<ULID1>.wake.task",
+    "4.wake_posts.0.body.task"
   ],
   "library_setup__machine_stop": [
     "1.children.0.argv.8",
@@ -2274,14 +2390,18 @@
     "3.tree.21",
     "1.children.0.job_id",
     "1.children.0.lane",
-    "1.log.2",
     "1.wire.0.request.job_id",
     "1.wire.1.request.job_id",
     "1.wire.2.request.job_id",
     "1.wire.3.request.job_id",
     "1.wire.4.request.code",
     "1.wire.4.request.job_id",
-    "1.wire.4.request.lane"
+    "1.wire.4.request.lane",
+    "1.audit.1.metadata.detail",
+    "1.log.0",
+    "1.log.1",
+    "1.readers.busy_probe.reasons.0",
+    "1.wire.4.request.detail"
   ],
   "library_setup__no_verdict_usage": [
     "1.children.0.argv.8",
@@ -2345,14 +2465,16 @@
     "2.tree.21",
     "1.children.0.job_id",
     "1.children.0.lane",
-    "1.log.0",
     "1.wire.0.request.job_id",
     "1.wire.1.request.job_id",
     "1.wire.2.request.job_id",
     "1.wire.3.request.job_id",
     "1.wire.4.request.code",
     "1.wire.4.request.job_id",
-    "1.wire.4.request.lane"
+    "1.wire.4.request.lane",
+    "1.audit.1.metadata.detail",
+    "1.readers.busy_probe.reasons.0",
+    "1.wire.4.request.detail"
   ],
   "library_setup__seat_paused": [
     "3.children.0.argv.8",
@@ -2435,7 +2557,13 @@
     "4.wire.0.request.kind",
     "4.wire.1.reply.expected_key",
     "4.wire.1.request.job_id",
-    "4.wire.1.request.kind"
+    "4.wire.1.request.kind",
+    "1.readers.busy_probe.reasons.0",
+    "2.readers.busy_probe.reasons.0",
+    "3.daemon.drafting-tasks/<ULID1>.wake.task",
+    "3.readers.busy_probe.reasons.0",
+    "4.daemon.drafting-tasks/<ULID1>.wake.task",
+    "4.wake_posts.0.body.task"
   ],
   "library_setup__stopped_by_smd_running": [
     "1.children.0.argv.8",
@@ -2497,14 +2625,18 @@
     "2.tree.20",
     "1.children.0.job_id",
     "1.children.0.lane",
-    "1.log.2",
     "1.wire.0.request.job_id",
     "1.wire.1.request.job_id",
     "1.wire.2.request.job_id",
     "1.wire.3.request.job_id",
     "1.wire.4.request.code",
     "1.wire.4.request.job_id",
-    "1.wire.4.request.lane"
+    "1.wire.4.request.lane",
+    "1.audit.1.metadata.detail",
+    "1.log.0",
+    "1.log.1",
+    "1.readers.busy_probe.reasons.0",
+    "1.wire.4.request.detail"
   ],
   "library_setup__wake_lost": [
     "1.children.0.argv.8",
@@ -2658,7 +2790,21 @@
     "6.wire.3.request.job_id",
     "6.wire.3.request.kind",
     "6.wire.4.request.job_id",
-    "6.wire.4.request.lane"
+    "6.wire.4.request.lane",
+    "1.daemon.drafting-tasks/<ULID1>.wake.task",
+    "1.readers.busy_probe.reasons.0",
+    "2.daemon.drafting-tasks/<ULID1>.wake.task",
+    "2.wake_posts.0.body.task",
+    "3.daemon.drafting-tasks/<ULID1>.wake.task",
+    "3.wake_posts.0.body.task",
+    "4.daemon.drafting-tasks/<ULID1>.wake.task",
+    "4.wake_posts.0.body.task",
+    "5.daemon.drafting-tasks/<ULID1>.wake.task",
+    "5.wake_posts.0.body.task",
+    "6.daemon.drafting-tasks/<ULID1>.wake.task",
+    "6.log.1",
+    "6.wake_posts.0.body.task",
+    "7.daemon.drafting-tasks/<ULID1>.wake.task"
   ],
   "library_setup__wake_paused": [
     "1.children.0.argv.8",
@@ -2739,7 +2885,13 @@
     "3.wire.0.request.kind",
     "3.wire.1.reply.expected_key",
     "3.wire.1.request.job_id",
-    "3.wire.1.request.kind"
+    "3.wire.1.request.kind",
+    "1.daemon.drafting-tasks/<ULID1>.wake.task",
+    "1.readers.busy_probe.reasons.0",
+    "2.daemon.drafting-tasks/<ULID1>.wake.task",
+    "2.wake_posts.0.body.task",
+    "3.daemon.drafting-tasks/<ULID1>.wake.task",
+    "3.wake_posts.0.body.task"
   ],
   "demand__orphan_envelope": [
     "1.wire.0.request.action",
@@ -2781,7 +2933,8 @@
     "3.tree.14",
     "3.tree.15",
     "3.tree.18",
-    "2.wire.0.request.job_id"
+    "2.wire.0.request.job_id",
+    "2.log.0"
   ],
   "drafting__orphan_envelope": [
     "1.wire.0.request.action",
@@ -2823,7 +2976,8 @@
     "3.tree.15",
     "3.tree.16",
     "3.tree.18",
-    "2.wire.0.request.job_id"
+    "2.wire.0.request.job_id",
+    "2.log.0"
   ],
   "library_setup__stopped_by_smd_queued": [
     "2.wire.0.request.action",
@@ -2861,7 +3015,8 @@
     "3.tree.15",
     "3.tree.16",
     "3.tree.18",
-    "2.wire.0.request.job_id"
+    "2.wire.0.request.job_id",
+    "2.log.0"
   ],
   "litigation__orphan_envelope": [
     "1.wire.0.request.action",
@@ -2904,7 +3059,8 @@
     "3.tree.17",
     "3.tree.18",
     "2.wire.0.reply.job.job_id",
-    "2.wire.0.request.job_id"
+    "2.wire.0.request.job_id",
+    "2.log.0"
   ],
   "medchron__orphan_envelope": [
     "1.wire.0.request.action",
@@ -2955,7 +3111,8 @@
     "3.tree.19",
     "3.tree.20",
     "3.tree.21",
-    "2.wire.1.request.job_id"
+    "2.wire.1.request.job_id",
+    "2.log.0"
   ],
   "negotiation__orphan_envelope": [
     "1.wire.0.request.action",
@@ -2998,6 +3155,7 @@
     "3.tree.17",
     "3.tree.18",
     "2.wire.0.reply.job.job_id",
-    "2.wire.0.request.job_id"
+    "2.wire.0.request.job_id",
+    "2.log.0"
   ]
 }

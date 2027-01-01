@@ -1,6 +1,6 @@
-"""The work runner's checkout on a client workspace (bin/ops-coordinator-run, checkout_to_main), against real git:
+"""The workspace's checkout on a client workspace (bin/ops-coordinator-run, checkout_to_main), against real git:
 a bare origin and a clone of it, so what is proven is git's own answer, not the strings the script sends. A
-job runs only on a commit main had: on main, no tracked change, no commit of its own, fetched and
+task runs only on a commit main had: on main, no tracked change, no commit of its own, fetched and
 fast-forwarded; a fetch that fails runs on the commit it has only while a fetch worked within a day."""
 
 from __future__ import annotations
@@ -50,7 +50,7 @@ def _launcher(seed: Path) -> None:
 
 
 def _workspace(tmp: Path, case: str) -> tuple[Path, Path, Path]:
-    """A bare origin whose main holds the lane check, a second clone to push from, and the workspace's clone at
+    """A bare origin whose main holds the kind check, a second clone to push from, and the workspace's clone at
     <case>/repo with a venv whose check passes and a driver that prints no ending (so a run reads ``held``).
     Returns (case folder, the workspace's clone, the pushing clone)."""
     root = tmp / case
@@ -78,7 +78,7 @@ def _ran(root: Path, **extra: str) -> list[str]:
     env = {**GIT_ENV, **extra, "PATH": f"{root / 'bin'}:{os.environ['PATH']}", "HOME": str(root / "home"),
            "OPS_REPO": str(root / "repo"), "OPS_FINISHER_BIN": str(root / "bin"),
            "OPS_WORKRUNNER_AGENT": "true", **extra}  # fmt: skip
-    subprocess.run([str(BIN / "ops-coordinator-run"), TASK, "1"], env=env, check=True, timeout=120)  # noqa: S603 - the script under test and a fixed job id
+    subprocess.run([str(BIN / "ops-coordinator-run"), TASK, "1"], env=env, check=True, timeout=120)  # noqa: S603 - the script under test and a fixed task id
     return (root / "claim.log").read_text().splitlines()[-1].split()[3:]  # this run's ending
 
 
@@ -188,7 +188,7 @@ def test_a_person_opening_a_session_leaves_the_code_of_a_running_request_where_i
 
 
 def test_a_main_with_a_commit_of_its_own_waits_whether_the_fetch_works_or_not(tmp_path: Path) -> None:
-    """``merge --ff-only`` says "Already up to date" for a main ahead of origin: the job would run on a commit
+    """``merge --ff-only`` says "Already up to date" for a main ahead of origin: the task would run on a commit
     main never had. Its HEAD must be an ancestor of origin/main."""
     for case, offline in (("ahead", False), ("ahead-offline", True)):
         root, repo, _ = _workspace(tmp_path, case)
@@ -308,7 +308,7 @@ def test_a_checkout_whose_worker_predates_the_subscription_wrapper_waits(tmp_pat
     assert "older than this image's subscription wrapper" in _log(root)
 
 
-# The finisher tick on smd-ops (bin/ops-coordinator-tick) brings its own checkout to origin's main with the same
+# The tick on smd-ops (bin/ops-coordinator-tick) brings its own checkout to origin's main with the same
 # helper (bin/ops-checkout-lib.sh) before it reads workspaces.json and runs candidates.py. Unlike the runner it
 # also moves a detached HEAD on main's history (bin/ops-triage keeps smd-ops's checkout detached at
 # origin/main), and a checkout it may not move, or a fetch that fails, never stops the tick: it runs on it.
@@ -418,7 +418,7 @@ def test_the_tick_never_moves_a_branch_a_commit_of_its_own_or_a_head_off_main_an
 
 def test_a_failed_fetch_never_stops_the_tick(tmp_path: Path) -> None:
     """Within a day of a good fetch it runs on main's commit (the helper's note); past a day, or never fetched,
-    it says so and still runs: the tick never stops finishing jobs because GitHub cannot be reached."""
+    it says so and still runs: the tick never stops starting tasks because GitHub cannot be reached."""
     root, repo, _ = _smd_ops(tmp_path, "tick-offline")
     assert _ticked(root) == _spaces([])  # online: fetched, and the good fetch recorded
     _break_origin(repo)

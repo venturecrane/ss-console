@@ -1,5 +1,5 @@
 """What the readers' lists for one matter become: the rows to write, the notices the firm is sent, what SMD
-is told, the lane's state and the matter's cursor. Pure: the seat plan (``enter_plan``) reads, ``votes``
+is told, the kind's state and the matter's cursor. Pure: the seat plan (``enter_plan``) reads, ``votes``
 settles, this decides, the apply (``enter_apply``) writes.
 
 WHAT EACH ENDING SAYS, AND TO WHOM:
@@ -19,9 +19,10 @@ WHAT EACH ENDING SAYS, AND TO WHOM:
 * ONLY MENTIONED, NOT MADE, IN THESE PAPERS: SMD is told once per matter, side and amount, however many papers
   mention it.
 * NOT ENTERED, WITH AN EARLIER PAPER AMONG ITS SOURCES (``_earlier``): the firm is sent nothing, it heard when that
-  paper was new. SMD is told, an agreed event once or set aside once (``had.heard``); what the readers do not agree on may
-  be a new thing about the same papers, so it is told each time. The firm is sent "not entered" once for a figure and
-  a day of it (``had.told``).
+  paper was new. One no run read as new (``Papers.near``, an earlier email a look found) is none of these. SMD
+  is told, an agreed event once or set aside once (``had.heard``); what the readers do not agree on may be a new thing
+  about the same papers, so it is told each time. The firm is sent "not entered" once for a figure and a day of it
+  (``had.told``).
 * A NEW DOCUMENT WITH A PAGE OR ATTACHMENT NOBODY COULD READ, not a source of a row entered: held for SMD, also
   when an event of it is held for another reason; the firm told nothing. An EARLIER one is not told: it was judged
   when it was new, and whether it gave a row then is not known here.
@@ -33,16 +34,27 @@ WHAT EACH ENDING SAYS, AND TO WHOM:
 
 THE EMAILS LOOKED AT (``look``): a yes makes an email an offer paper from the next run on, and it stays new until then.
 A no lets it go. One asked about and not answered three times is a yes; one that could not be fetched has a paper's
-three tries; one not asked about yet waits. No one is told of any of them.
+three tries; one not asked about yet waits. No one is told of any of them but one left unasked ``look.WAITS`` runs in a
+row: SMD hears of it once, by count (``looks_waiting``), and its count ends when it is asked.
+
+THE EARLIER EMAILS NOBODY HAD LOOKED AT (``Looked``'s ``back_`` fields): none is ever new, so an answer about one
+moves no cursor, keeps nothing new and is no news to the firm. A yes is one of the matter's earlier papers, in this run
+and from then on; what it alone shows ends as any earlier paper's does (``_missed``). Each is asked about once
+(``state.ASKED_BACK``); one with no answer, or not fetched, has three tries (``enter_plan``).
 
 One sitting decides: a document that was read is never read again as new, whatever came of it. What rests
-only on papers saved earlier is not entered and told to no one: they were judged when they were new.
+only on papers saved earlier is never entered, and the firm is told nothing: they were judged when they were new.
+
+* AGREED, FROM EARLIER PAPERS ALONE, AND NO ROW OF ITS TAB HOLDS IT (``_missed``, ``EARLIER_ONLY``): held for SMD once per
+  matter, tab, side, amount and day, unless SMD already heard of that figure in any way (``had.surfaced``) or took it
+  back. A mention, and what the readers do not agree on, is told to no one. KNOWN LIMIT: a row once entered that the
+  firm then deletes, or gives another amount, is told once.
 
 SMD hears by count, with the matter's number (``events_for_smd``, of which ``papers_for_smd`` are papers that
 could not be read, which the delivered verdict's proof block carries to the hourly triage:
 ``offer_check.proof``); what each one is about is kept in ``held.json``.
 
-A DOCUMENT LEFT FOR THE NEXT SITTING (``later``: this one's reads would have passed the job's spend limit) stays
+A DOCUMENT LEFT FOR THE NEXT SITTING (``later``: this one's reads would have passed the task's spend limit) stays
 NEW, no try is counted, and SMD hears once per document.
 
 A RECORD READ UNDER OTHER INSTRUCTIONS (``votes.ASKS``) decides nothing: its documents stay NEW, no try is
@@ -71,7 +83,7 @@ from . import (
     state as state_mod,
     votes,
 )
-from .had import TAKEN_BACK
+from .had import EARLIER_ONLY, TAKEN_BACK
 from .votes import ACCEPTANCE, Agreed, Papers, Question
 
 GAVE_UP = "the Operator could not read it after three tries"
@@ -83,7 +95,7 @@ NO_TEXT = "a page or attachment has no readable text"
 #: What the firm is told of a figure the readers agree on but not on its day or its row.
 UNSETTLED = "its date, or the row it belongs on, could not be settled"
 #: The keys a kept document carries once SMD was told that it was read under other instructions, or not read
-#: for the job's spend limit.
+#: for the task's spend limit.
 _STALE, _LATER = "smd:stale", "smd:later"
 
 
@@ -283,7 +295,7 @@ def _quoted(sources: list[votes.Source], p: Papers) -> bool:
 
 
 def _earlier(sources: list[votes.Source], p: Papers) -> bool:
-    """One of its papers is an earlier one: the firm heard of the event when that paper was new."""
+    """One of its papers was new in an earlier run: the firm heard of the event then."""
     return any(p.judged(f) for f, _n in sources)
 
 
@@ -309,18 +321,33 @@ def _say(pm: _Matter, p: Papers, sources: list[votes.Source], about: dict[str, A
     pm.notices.append({"type": "fixed", "text": text, "matter": pm.matter})
 
 
+def _about(a: Agreed) -> dict[str, Any]:
+    """The event as an outcome and a hold keep it."""
+    e = a.entries[0]
+    return {"tab": e.key[0] if e.key else None, "side": e.said["side"], "kind": e.said["kind"], "cents": e.cents,
+            "date": e.said["date"], "row": e.said["row"]}  # fmt: skip
+
+
+def _day_of(row: dict[str, Any], side: str) -> str:
+    return str(row.get(f"{'demand' if side == 'ours' else 'offer'}_date") or "")[:10]
+
+
+def _is_row(row: dict[str, Any], about: dict[str, Any]) -> bool:
+    """The row holds the event's amount, whatever its day, or, with no amount stated, its day."""
+    same_day = about["cents"] is None and _day_of(row, about["side"]) == about["date"]
+    return same_day or rows_mod.same_amount(row, about["side"], about["cents"])
+
+
 def _settled(pm: _Matter, a: Agreed, tabs: dict[int, _Tab], p: Papers) -> None:
     """One agreed event: entered, already there, or told."""
     e = a.entries[0]
     side, cents, when = e.said["side"], e.cents, e.said["date"]
-    tab = e.key[0] if e.key else None
-    t = tabs.get(id(votes.tab_of(tab, p)))
-    about = {"tab": tab, "side": side, "kind": e.said["kind"], "cents": cents, "date": when, "row": e.said["row"]}
+    about = _about(a)
+    t = tabs.get(id(votes.tab_of(about["tab"], p)))
     if e.said["row"] is not None and t is not None:
         row = t.rows.get(e.said["row"] - 1) or {}
-        same_day = cents is None and str(row.get(f"{'demand' if side == 'ours' else 'offer'}_date") or "")[:10] == when
-        if same_day or rows_mod.same_amount(row, side, cents):
-            has = str(row.get(f"{'demand' if side == 'ours' else 'offer'}_date") or "")[:10]
+        if _is_row(row, about):
+            has = _day_of(row, side)
             why = (
                 "" if has == when else f"row {e.said['row']} of the tab dates it {has or 'nowhere'}, its papers {when}"
             )
@@ -348,6 +375,24 @@ def _settled(pm: _Matter, a: Agreed, tabs: dict[int, _Tab], p: Papers) -> None:
         why,
         event if side == "theirs" and why not in (TWICE, TAKEN_BACK) and not there else None,
     )
+
+
+def _missed(pm: _Matter, earlier: list[Agreed], tabs: dict[int, _Tab], p: Papers, coming: set[str]) -> None:
+    """The agreed events of earlier papers alone: one that no row holds, this run's own among them, and SMD never heard
+    of is held for SMD. ``coming``: the files that stay new; what one of them shows is judged when it is read."""
+    for a in earlier:
+        about = _about(a)
+        side, cents, when = about["side"], about["cents"], about["date"]
+        on = [t for t in tabs.values() if about["tab"] == "all" or t.tab is votes.tab_of(about["tab"], p)]
+        if (
+            coming & {f for f, _n in a.sources}
+            or any(_is_row(r, about) for t in on for r in t.rows.values())
+            or any(had.taken_back(pm.ctx.state, pm.m.id, t.tab, side, cents, when) for t in on)
+            or had.surfaced([*pm.ctx.holds, *pm.held], pm.m.id, about)
+        ):
+            continue
+        pm.outcome("surfaced", about, a.sources, EARLIER_ONLY)
+        pm.hold(a.sources[0][0], about, EARLIER_ONLY, sorted({f for f, _n in a.sources}))
 
 
 def _asked(pm: _Matter, q: Question, p: Papers) -> None:
@@ -430,12 +475,13 @@ def matter_plan(
         elif "later" not in d:
             pm.counts["docs_read"] += 1
             pm.attempts[d["file_id"]] = None
-    agreed, questions = votes.settle(reads, p)
+    agreed, earlier, questions = votes.settle(reads, p)
     tabs = {id(t): _Tab.of(t) for t in p.tabs}
     for a in agreed:
         _settled(pm, a, tabs, p)
     for q in questions:
         _asked(pm, q, p)
+    _missed(pm, earlier, tabs, p, pm.kept.union(*_unread_yet(pm, set(fids), looked)))
     _unread(pm, [d["file_id"] for d in docs if "failed" not in d and "later" not in d], p)
     return _finish(pm, set(fids), looked)
 
@@ -448,14 +494,35 @@ def _emails(pm: _Matter, looked: look.Looked) -> None:
     over = {*looked.answers, *looked.gone, *looked.unanswered}
     pm.kept |= looked.yes | looked.again | looked.unanswered
     pm.attempts |= {k: None for k in tries if k in over or k.removeprefix(state_mod.LOOK) in over - looked.unanswered}
-    pm.attempts |= {k: int(tries.get(k) or 0) + 1 for k in again}
+    pm.attempts |= {k: None for k in tries if k.removeprefix(state_mod.LOOK) in looked.back_done}
+    pm.attempts |= {k: int(tries.get(k) or 0) + 1 for k in [*again, *(state_mod.LOOK + f for f in looked.back_again)]}
+    _waits(pm, looked)
+
+
+def _waits(pm: _Matter, looked: look.Looked) -> None:
+    """Each new email this run asked nothing about counts one more run of waiting; every other count ends. A record with
+    no answers at all counts too: it is what the workspace sends when the day's look money is gone."""
+    tries, mine = pm.ctx.attempts, state_mod.wait_key(pm.m.id, "")
+    asked = {*looked.answers, *looked.unanswered, *looked.again, *looked.gone}
+    waits = {
+        k: int(tries.get(k) or 0) + 1 for f in pm.m.emails if (k := mine + str(f["id"])) and str(f["id"]) not in asked
+    }
+    pm.attempts |= {k: None for k in tries if k.startswith(mine)} | waits
+    if due := sum(n == look.WAITS for n in waits.values()):
+        pm.counts["looks_waiting"] += due
+        pm.counts["matters_waiting"] += 1
+
+
+def _unread_yet(pm: _Matter, read: set[str], looked: look.Looked) -> tuple[set[str], set[str]]:
+    """Its new files this run did not get to: the offer papers past the most a run reads, and the emails not looked at."""
+    past_cap = {str(f["id"]) for f in pm.m.named} - read
+    return past_cap, {str(f["id"]) for f in pm.m.emails} - set(looked.answers) - looked.gone
 
 
 def _finish(pm: _Matter, read: set[str], looked: look.Looked) -> dict[str, Any]:
     """The matter's cursor, its quiet files, its retry record and the files it did not read."""
     m = pm.m
-    past_cap = {str(f["id"]) for f in m.named} - read
-    waiting = {str(f["id"]) for f in m.emails} - set(looked.answers) - looked.gone
+    past_cap, waiting = _unread_yet(pm, read, looked)
     pm.counts["emails_waiting"] += len(waiting)
     kept = pm.kept | past_cap | waiting
     base = m.prior if m.prior is not None else arrivals.manifest_of(m.seeded)
@@ -473,15 +540,17 @@ def _finish(pm: _Matter, read: set[str], looked: look.Looked) -> dict[str, Any]:
         "quiet": sorted(m.quiet & kept),
         "retrying": {"number": pm.matter["number"], "title": pm.matter["title"], "files": files} if files else None,
         "not_read": sorted({str(f["id"]) for f in m.unnamed} - kept),
-        "moves": {"since": pm.ctx.first_look, "files": sorted(looked.yes)}
-        if looked.answers or looked.unanswered
+        "moves": {"since": pm.ctx.first_look, "files": sorted(looked.yes | looked.back_moved)}
+        if looked.answers or looked.unanswered or looked.back_moved or looked.back_no
         else None,
+        "asked_back": sorted(looked.back_done),
         "counts": dict(pm.counts),
         "outcomes": pm.outcomes,
     }
 
 
 __all__ = [
+    "EARLIER_ONLY",
     "FIRM_KEEPS",
     "FULL",
     "GAVE_UP",

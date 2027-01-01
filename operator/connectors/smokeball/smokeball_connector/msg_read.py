@@ -3,10 +3,9 @@
 An email a firm saves into a matter is an Outlook message: an OLE compound
 file holding the subject, the parties, the date, the body and the attachments.
 Three places read them, and they read them here: ``read_document`` and the
-drafting record check (``extract.py``, the agent's in-turn reading), the job
-lanes' attachment index (``tasks/stages/msg.py``), and the job lanes' email text
-(``tasks/demand/pull.py``, which the litigation and negotiation lanes
-reach through). Before 2026-11-24 the two job readers each opened the message
+drafting record check (``extract.py``, the agent's in-turn reading), the kinds' attachment index (``tasks/stages/msg.py``), and the kinds' email text
+(``tasks/demand/pull.py``, which the litigation and negotiation kinds of work
+reach through). Before 2026-11-24 the two task readers each opened the message
 themselves and ``read_document`` refused every .msg as "a legacy Office file
 ... needs manual review"; on one A&P matter that was 261 saved emails the
 Operator could not read during a conversation.
@@ -17,7 +16,7 @@ emails are walled, how an email is rendered for a model, all stay with the
 caller.
 
 ``extract_msg`` is imported inside the functions, never at module level: the
-job lanes' tests put a stand-in for it in ``sys.modules`` and the import must
+kinds' tests put a stand-in for it in ``sys.modules`` and the import must
 find that stand-in, and a caller that never opens an email never pays for the
 import.
 """
@@ -33,7 +32,7 @@ from .xlsx_io import OLE_MAGIC
 #: The code page a message is retried in when its strings do not decode as
 #: declared. Found twice live: 2026-10-06 (cp1252 curly quotes in a body, a
 #: trial matter) and 2026-10-23 (a cp1252 en dash in a subject, A&P matter
-#: 299001, which killed a chronology job at index_msg).
+#: 299001, which killed a chronology task at index_msg).
 FALLBACK_ENCODING = "cp1252"
 
 #: An Exchange-internal (X500) address, ``/O=EXCHANGELABS/OU=.../CN=...``. It has
@@ -45,7 +44,7 @@ INTERNAL_ADDRESS = "internal Exchange address"
 def party_text(raw: Any) -> str:
     """A From/To/Cc value as a person reading the email sees it: display names
     kept, an X500 address named as internal. For the TEXT a reader sees only;
-    the job lanes' wall decides on addresses, never on this.
+    the kinds' wall decides on addresses, never on this.
 
     WHY (2026-10-21): the email head rendered only the SMTP addresses a regex
     found, so every display name was dropped and a sender stored as an X500

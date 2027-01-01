@@ -1,4 +1,4 @@
-"""A litigation job the seat keeps no envelope for (a delivered one's is wiped) is read from the envelope
+"""A litigation task the seat keeps no envelope for (a delivered one's is wiped) is read from the envelope
 the workspace hands it (``inputs --dry --envelope-stdin``, document_deliverables/support/litigation_sitting.py). Invented
 values only.
 """
@@ -20,7 +20,7 @@ def _wiped(seat) -> tuple[str, dict]:
     jid = _waiting(seat)
     queued = work_kind.queue / f"{jid}.json"
     env = json.loads(queued.read_text())
-    queued.unlink()  # as the seat wipes a delivered job's copies
+    queued.unlink()  # as the seat wipes a delivered task's copies
     return jid, env
 
 

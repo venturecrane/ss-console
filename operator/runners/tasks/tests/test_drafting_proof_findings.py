@@ -6,16 +6,15 @@ settles that class before a review is paid for.
    ABOUT discovery read as a possible prior set (``render.proof``).
 2. A note on a set of admissions counting "1 special interrogatory" because a
    request cited a served interrogatory response (``render.special_count``).
-3. A caption note that said nothing (``notes.attorney_notes``, ``wording``).
+3. A caption note that said nothing (``notes.attorney_notes``).
 4. Findings the audit flagged and nobody fixed, forwarded as "open items"
    (``compose.STRICT_CLASSES``, ``finish._draft``).
 5. A request whose premise the record does not bear out (the same: a served
-   paper's audit finding is repaired or the job fails, never marked in place).
+   paper's audit finding is repaired or the task fails, never marked in place).
 6. A defined term worded differently from the served response, and
 7. the attorney block and a shared term worded differently across the sets of
    one request (``sets.align``, ``sets.authored_head``).
-8. Notes that hedge on who the handling attorney is (``finish._request_facts``,
-   ``wording.hedges``), and the system's own words in the notes.
+8. The system's own words in a served paper (``wording.document_vocabulary``).
 
 Every name, number and sentence is invented (Example / Exampletown).
 """
@@ -50,7 +49,7 @@ def _checker(monkeypatch):
 # ---- 3. a note that says nothing never reaches the attorney -----------------------------------
 
 
-# ---- 4 and 5. a served paper's audit findings are applied, or the job fails -------------------
+# ---- 4 and 5. a served paper's audit findings are applied, or the task fails -------------------
 
 
 # ---- 6 and 7. one front matter across the sets of one request ----------------------------------
@@ -150,22 +149,17 @@ def test_an_unfilled_slot_in_a_served_paper_is_found(text, found):
     assert bool(wording.slots("discovery_set", text)) is found
 
 
-def test_the_systems_words_and_hedges_are_found_in_notes_but_the_codes_name_is_not():
-    assert wording.vocabulary("Open items from the audit") and wording.vocabulary("counted by code")
-    assert (
-        wording.vocabulary("All DOCUMENTS showing the audit trail of the chart; return to this job; by Code, § 250")
-        == []
-    )
+def test_the_systems_words_are_found_in_a_document_but_a_papers_own_words_are_not():
+    assert wording.document_vocabulary("The record digest shows it.") == ["record digest"]
     assert wording.document_vocabulary("REQUEST FOR PRODUCTION NO. 1 the audit trail, the pipeline") == []
-    assert wording.hedges('The ER note reads "possibly a sprain."') == []
-    assert wording.empty_lines("- Prior sets:\n  - Set One, served 03/01/2026") == []
-    assert (
-        wording.vocabulary("under Code of Civil Procedure section 2030.050, as required by Code of Civil Procedure")
-        == []
-    )
-    assert wording.vocabulary("He was injured on the job at the gate.") == []
-    assert wording.hedges("It is unclear whether Alpha Example is the handling attorney.")
-    assert wording.hedges("Alpha Example is the responsible attorney (matter record).") == []
+    assert wording.document_vocabulary('The note reads "record digest".') == []
+    assert wording.document_vocabulary("Job ID 01J0") != []
+    # "Task" is a served paper's own word. FALSIFIER: add "task id" beside "job id".
+    for asked in (
+        "Produce all documents identifying the task ID for each repair.",
+        "DESCRIBE each task YOU performed for the task force under the task order, and the task's duration.",
+    ):
+        assert wording.document_vocabulary(asked) == [], asked
 
 
 # ---- what the replay of the held run showed (2026-10-14) ------------------------------------
@@ -277,8 +271,7 @@ def test_a_system_heading_never_reaches_a_served_paper():
     assert "PREAMBLE" not in out and "Alpha Example" in out and notes
 
 
-def test_a_hedge_on_an_unserved_set_is_caught_and_the_caps_note_says_what_code_did():
-    assert wording.hedges("If the earlier set was served, this paper is Set Two.")
+def test_the_caps_note_says_what_code_did():
     out, lines = sets.enforce_caps(
         '# DEFINITIONS\n\n1. "DOCUMENT" means a writing.\n\n# X\n\nAll documents.\n\nDated: x\n'
     )
@@ -338,7 +331,7 @@ def test_the_code_written_notes_read_as_the_attorneys_language():
         "own details"
     ]
     for line in notes:
-        assert wording.vocabulary(line) == [] and "authored" not in line
+        assert "authored" not in line
 
 
 # ---- grounded notes (2026-10-14, the lead's C): rows the code checks word for word ----------

@@ -5,10 +5,10 @@ the broker itself and never taken off the wire:
 
 * a MESSAGE anchor (``graph_message`` / ``agentmail_message``) is read from the
   seat's own mailbox: who sent it, and who was on To and Cc;
-* a JOB anchor (``medchron_job`` / ``demand_job`` / ``drafting_job`` and the
-  rest of ``participant_fence.JOB_KINDS``, an SMD ``note_job`` included) is the
-  job's ledger row: its request email (``request_ref``) is found in the Inbox
-  and its From must be the job's ``requester``. A job with no request email
+* a TASK anchor (``medchron_job`` / ``demand_job`` / ``drafting_job`` and the
+  rest of ``participant_fence.TASK_KINDS``, an SMD ``note_job`` included) is the
+  task's ledger row: its request email (``request_ref``) is found in the Inbox
+  and its From must be the task's ``requester``. A task with no request email
   is no anchor at all, and neither is a new-message note
   (``trigger='scheduled'``, 2026-10-16): it answers no email;
 * a RULE anchor is the pending-rules row: the origin the broker recorded when
@@ -18,7 +18,7 @@ Every failure to read is ``FENCE_UNVERIFIABLE``: a refusal recorded as one,
 never a transport error, because nothing was attempted.
 
 WHO PASSES THE ANCHOR. The overlay, from code: this turn's prompt-carried
-origin, the wake's job id, the rule row's id, or the anchor a held send was
+origin, the wake's task id, the rule row's id, or the anchor a held send was
 captured with. Not the model. The broker cannot see the turn, so what it
 guarantees is narrower and still the point: whatever anchor arrives, the people
 it vouches for are the ones the MAILBOX says were on it.
@@ -99,10 +99,10 @@ def _task(broker: BrokerContext, channel: str, anchor: Anchor) -> Participants:
     from .reply_binding import task_ledger
 
     if channel != "msgraph" or broker.msgraph is None or not broker.audit_db_path:
-        raise _unverifiable("a job's request email is readable only on the msgraph channel")
+        raise _unverifiable("a task's request email is readable only on the msgraph channel")
     row = task_ledger(broker, anchor.kind).read(anchor.ident)
     if row is None:
-        raise _unverifiable("there is no such job")
+        raise _unverifiable("there is no such task")
     if anchor.kind == "note_task" and row.get("trigger") == "scheduled":
         # A new-message note answers no email (2026-10-16): its ref is
         # ``new:<key>``, never a Message-ID or a Graph id to look up.
@@ -110,17 +110,17 @@ def _task(broker: BrokerContext, channel: str, anchor: Anchor) -> Participants:
     ref = str(row.get("request_ref") or "").strip()
     requester = normalize_address(row.get("requester"))
     if not ref or not requester:
-        raise _unverifiable("the job records no request email to anchor on")
+        raise _unverifiable("the task records no request email to anchor on")
     if "@" in ref:
         found = msgraph_lookup.find_received(broker.msgraph, ref)
         if found is None:
-            raise _unverifiable("the job's request email is not in this seat's Inbox")
+            raise _unverifiable("the task's request email is not in this seat's Inbox")
         graph_id = found["graph_message_id"]
     else:
         graph_id = ref
     home = _message(broker, channel, Anchor("graph_message", graph_id))
     if home.sender != requester:
-        raise _unverifiable("the job's request email was not sent by the job's requester")
+        raise _unverifiable("the task's request email was not sent by the task's requester")
     return home
 
 
@@ -207,7 +207,7 @@ def enforce(
     anchor = parse_anchor(request.get("anchor"))
     lane = internal_lane or parse_lane(request.get("lane"))
     resolve = resolver(broker, channel)
-    # A bound send is a reply, except a scheduled job's one new message (the
+    # A bound send is a reply, except a scheduled task's one new message (the
     # scheduled litigation list or a negotiation notice), which the broker
     # marks with its own authored lane.
     # The rehearsal fence (rehearsal_fence.py) runs first and on every lane: a

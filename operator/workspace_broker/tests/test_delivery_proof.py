@@ -1,6 +1,6 @@
 """Proven delivery, the broker's half (``delivery_proof.py``): the alert row the
-overlay heartbeat pages on, the evidence row a delivered job rests on, the
-runner daemon's read of a job's bound replies, the bound reply's own Sent
+overlay heartbeat pages on, the evidence row a delivered task rests on, the
+runner daemon's read of a task's bound replies, the bound reply's own Sent
 Items proof, and the resume verbs' release / redo of a review hold.
 
 Every test is a falsifier (run red with its guard removed, then green): the
@@ -156,9 +156,9 @@ def test_reply_status_reads_only_that_tasks_rows(tmp_path):
     db = broker.audit_db_path
     _claim(db, "demand_task:01J:1:delivered")
     bound_replies.settle(db, "demand_task:01J:1:delivered", "sent", True)
-    _claim(db, "demand_task:01JX:1:delivered")  # another job whose id starts the same
+    _claim(db, "demand_task:01JX:1:delivered")  # another task whose id starts the same
     _claim(db, "demandXjob:01J:1:delivered")  # a LIKE wildcard would match this
-    _claim(db, "drafting_task:01J:1:delivered")  # another lane
+    _claim(db, "drafting_task:01J:1:delivered")  # another kind of work
     _claim(db, "message:<01J@x>")
     out = _root(broker, "delivery_reply_status", kind="demand_task", task_id="01J")
     assert [(r["key"], r["outcome"], r["located"]) for r in out["replies"]] == [
@@ -191,8 +191,8 @@ def test_reply_status_counts_the_holds_in_that_tasks_own_wake_since_the_watch(tm
     mine = {"wake_kind": "negotiation_task", "wake_task_id": "01N", "reason": "output_checklist"}
     _held_row(db, "2026-10-20T19:33:02.942Z", mine)
     _held_row(db, "2026-10-20T19:00:00.000Z", {**mine, "reason": "before the watch"})
-    _held_row(db, "2026-10-20T19:34:00.000Z", {**mine, "wake_task_id": "01NX"})  # another job
-    _held_row(db, "2026-10-20T19:34:01.000Z", {**mine, "wake_kind": "demand_task"})  # another lane
+    _held_row(db, "2026-10-20T19:34:00.000Z", {**mine, "wake_task_id": "01NX"})  # another task
+    _held_row(db, "2026-10-20T19:34:01.000Z", {**mine, "wake_kind": "demand_task"})  # another kind of work
     _held_row(db, "2026-10-20T19:34:02.000Z", {**mine, "held_for_release": True})  # it goes by itself
     _held_row(db, "2026-10-20T19:34:03.000Z", {"reason": "an inbound turn's hold"})
     out = _root(
@@ -204,7 +204,7 @@ def test_reply_status_counts_the_holds_in_that_tasks_own_wake_since_the_watch(tm
 
 def test_reply_status_names_the_key_the_reply_is_owed_under(tmp_path):
     """The daemon's own attempt counter is not the reply key's: the broker
-    names the one ``reply_binding`` claims, from the job's ledger row."""
+    names the one ``reply_binding`` claims, from the task's ledger row."""
     task = rb._task(tmp_path, ["failed"])
     ledger = DemandLedger(str(tmp_path / "audit.db"), tmp_path / "q")
     ledger.record(task, "running", {})
@@ -281,7 +281,7 @@ def test_a_task_reply_settles_located_and_an_unlocated_one_pages(tmp_path, monke
 
 
 def test_a_bare_message_reply_that_is_not_located_pages_nothing(tmp_path, monkeypatch):
-    """Only a job's reply is a delivery; an ordinary bound reply is not."""
+    """Only a task's reply is a delivery; an ordinary bound reply is not."""
     monkeypatch.setattr(
         MsGraphOps, "_locate_sent", lambda self, _audit_ref, conversation_id="": {"lookup": "failed: x"}
     )
@@ -378,30 +378,11 @@ def test_a_review_release_on_a_hold_that_is_not_the_reviews_is_refused(tmp_path)
         mt.call(v, "medchron_task_resume", peer_uid=ROOT, task_id=j, reason="x", redo=[], release_review=True)
 
 
-def test_a_failed_demand_resume_carries_the_release_into_its_marker(tmp_path):
-    import test_demand_verbs as dt
-    from workspace_broker.audit_ledger import LedgerWriter
-    from workspace_broker.demand_verbs import DemandVerbs
-    from workspace_broker.server import Broker
-
-    db = str(tmp_path / "audit.db")
-    yaml_path = tmp_path / "customer.yaml"
-    yaml_path.write_text(dt.YAML.format(allowance=25))
-    queue = tmp_path / "demand-queue"
-    broker = Broker.__new__(Broker)
-    broker.gateway_pid = dt.GATEWAY_PID
-    broker.agent_uid = dt.AGENT_UID
-    broker.ledger = LedgerWriter(db)
-    broker.demand = DemandVerbs(
-        DemandLedger(db, queue), customer_yaml=str(yaml_path), audit_append=broker.ledger.append
-    )
-    task = rb._task(tmp_path, ["running"])
-    DemandLedger(db, queue).record(task, "failed", {"reason": "review_held: a false declaration"})
-    out = dt.call(broker, "demand_task_resume", uid=ROOT, task_id=task, reason="read; file it", release_review=True)
-    assert out["queued"] is True
-    assert json.loads((queue / f".resume-{task}.json").read_text())["release_review"] is True
-    with pytest.raises(ValueError):
-        dt.call(broker, "demand_task_resume", uid=ROOT, task_id=task, reason="x", release_review=True, redo_review=True)
+def test_a_resume_carries_one_review_decision_and_never_both():
+    assert delivery_proof.resume_extras({"release_review": True}) == {"release_review": True}
+    assert delivery_proof.resume_extras({"redo_review": True}) == {"redo": ["review"]}
+    with pytest.raises(ValueError, match="two different decisions"):
+        delivery_proof.resume_extras({"release_review": True, "redo_review": True})
 
 
 # ---- AgentMail seats: dispatched sends are the reply evidence ---------------------

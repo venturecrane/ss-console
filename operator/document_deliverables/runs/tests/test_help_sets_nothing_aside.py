@@ -1,7 +1,7 @@
 """A stop that says the step could not run at all sets no settled run aside: after the clearance, nothing is
 paid twice.
 
-The case (the second money read of the brief guard, 2026-12-07): a job planned on brief version v3 settles a
+The case (the second money read of the brief guard, 2026-12-07): a task planned on brief version v3 settles a
 run and waits between runs (here a usage limit); the release is taken back, and on v2 code the step stops at
 help, brief_version_unknown, before any run. Help used to set the step's newest settled run aside, as for a
 bad answer, so when v3 came back and help was cleared that run was paid for again. Here on the real runner, in
@@ -80,7 +80,7 @@ class Sittings:
         key = str(task["brief"]).replace("read ", "read:")
         self.runs.append(key)
         if key == "read:1" and self.runs.count("read:1") == 1:
-            return WorkerReply(ok=False, usage_micros=200, error_code="usage_limit")  # the job waits, unhelped
+            return WorkerReply(ok=False, usage_micros=200, error_code="usage_limit")  # the task waits, unhelped
         (Path(task["out_dir"]) / "read.json").write_text("{}")
         return WorkerReply(ok=True, usage_micros=500)
 

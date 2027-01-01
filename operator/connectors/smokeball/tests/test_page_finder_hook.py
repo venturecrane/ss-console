@@ -1,4 +1,4 @@
-"""The page finder's paid-call seam (ADR 0102 amendment 4): a job's cost cap
+"""The page finder's paid-call seam (ADR 0102 amendment 4): a task's cost cap
 stops a build mid-batch, the index keeps every page already paid for, and a
 file whose index covers every page makes no request at all."""
 

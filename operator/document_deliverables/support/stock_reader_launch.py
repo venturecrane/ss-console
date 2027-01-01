@@ -21,7 +21,7 @@ project file is near it. The run gets no seat token (``OPS_LEAD=1``: ops-tool-en
 
 It is NOT run under ops-job, whose log copy in ``~/logs`` is never deleted and would keep the model's answer, and
 with it words of the firm's papers. :func:`launch` holds the same busy mark itself (``~/locks/<pid>.lock``, which
-ops-idle-stop reads as a job running), sends the run's standard output to the pass's ``run.json`` only and its
+ops-idle-stop reads as a task running), sends the run's standard output to the pass's ``run.json`` only and its
 standard error to ``run.err`` beside it; both go with the pass's folder. The run's result is the last line of its
 output that is a JSON object of ``"type": "result"`` (:func:`result_of`).
 """
@@ -108,7 +108,7 @@ def result_of(text: str) -> dict[str, Any] | None:
 
 @contextlib.contextmanager
 def busy(home: Path) -> Iterator[Path]:
-    """``~/locks/<pid>.lock`` held for the run, as ops-job holds it: ops-idle-stop reads a live one as a job."""
+    """``~/locks/<pid>.lock`` held for the run, as ops-job holds it: ops-idle-stop reads a live one as a task."""
     lock = home / "locks" / f"{os.getpid()}.lock"
     lock.parent.mkdir(parents=True, exist_ok=True)
     lock.write_text(f"{os.getpid()}\n", encoding="utf-8")

@@ -6,10 +6,10 @@ tell the two apart, so this module decides it, by what the tool writes:
 
 * **Acts for the firm**: anything that lands in the firm's systems or work, or that someone at the firm or SMD is
   given: a file, note, task, matter field or calendar entry on its systems; a mail, message or invitation drafted
-  or sent; a job queued or cancelled; a rule, setting, reminder or request the firm asked for.
+  or sent; a task queued or cancelled; a rule, setting, reminder or request the firm asked for.
 * **The Operator's own state**: what only the Operator itself reads back, and nobody asked for: its scratch files,
   to-do list, memory and preferences, its own records and counters, its ledgers of corrections, escalations and
-  verdicts, its help-guide marks, a job's idempotency journal.
+  verdicts, its help-guide marks, a task's idempotency journal.
 
 Hermes's own tools are decided by Hermes: its registry's ``core_tool_names`` (``tools/toolsets.py``
 ``_HERMES_CORE_TOOLS`` in the pinned Hermes, read live by :func:`agents_own_tools`) are the agent's own. A
@@ -85,7 +85,7 @@ ACTS_FOR_THE_FIRM = frozenset(
         "workspace_docs_create",
         "workspace_sheets_create",
         "workspace_sheets_update_values",
-        # Jobs queued or cancelled on the firm's work.
+        # Tasks queued or cancelled on the firm's work.
         "demand_task_submit",
         "drafting_task_add_to_request",
         "drafting_task_submit",

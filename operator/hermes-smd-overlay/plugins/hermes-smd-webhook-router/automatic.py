@@ -1,7 +1,7 @@
 """A machine's answer to the Operator's own email: dropped before any turn.
 
 An out-of-office reply to a notice the Operator sent opens no model turn, no
-request card, no hand-over row and no NO REPLY alarm. The rule is
+request card, no handed request row and no NO REPLY alarm. The rule is
 ``shared.automatic_mail.drops`` (automatic by its own headers or type, AND an
 answer to mail this seat sent, AND no attachment, AND not an authored
 ``scope.device_senders`` sender); every other email flows exactly as before.

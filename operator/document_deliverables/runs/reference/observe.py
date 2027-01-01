@@ -234,7 +234,7 @@ def check_kill(row: Scenario, obs: Observed, kills: int) -> list[str]:
     if twice:
         out.append(f"responses sent more than once: {twice}")
     # A kill cannot lose a response either: each is sent exactly once. The one permitted
-    # alternative (D14) is the job in help over an act whose outcome cannot be known.
+    # alternative (D14) is the task in help over an act whose outcome cannot be known.
     want = Counter((s.response, s.code) for s in e.responses)
     got = Counter(obs.responses)
     if not unknown_ok and got != want:

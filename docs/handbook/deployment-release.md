@@ -463,7 +463,7 @@ For each seat, in order, every step recorded in D1 `fleet_rollouts`:
   idle and deploys, and the task resumes from that point once the marker is cleared after the
   verdict (and after any rollback). A paused task counts as idle only for a release whose
   fingerprint for its kind equals the one it paused under; for any other release it is busy
-  ("paused job ... would resume on changed lane code") and that release waits and skips the seat.
+  ("paused job ... would resume on changed kind code") and that release waits and skips the seat.
   There is no new clock and nothing is ever killed: a task the seat does not pause within the usual
   idle wait is left running and the seat is skipped as `waiting_idle`, with the reason "<kind>: the
   seat did not pause it in <n>s (no safe point reached, its code changes in this release, or the
@@ -512,7 +512,7 @@ For each seat, in order, every step recorded in D1 `fleet_rollouts`:
   `bundle alignment: on (...)`, and the pointer moves as in the tick. Off: the
   switch is a decision someone made, so every path (the tick, the urgent run, a
   laptop) deploys the image with the pointer untouched, logs
-  `bundle alignment: OFF (switch off): image released without moving the jobs bundle`,
+  `bundle alignment: OFF (switch off): image released without moving the tasks bundle`,
   and each such seat's `fleet_rollouts` detail begins with the same words,
   which `fleet status` and the pager show. Cannot be read, with such a seat in
   the run: it refuses (exit 4) and names the command to run instead;
@@ -950,6 +950,13 @@ which it can undo is in its capabilities file as `stored_names`, and the tool
 compares that with every image the seat was ever on. The old folder names
 stay as links, because a task's saved files name their own folder in full.
 
+An image can also be too new for a seat that was stopped for a long time. Once an
+image stops carrying those moves it says so in the same place (`reads_from`), and
+a release, a rollback or a `provision-customer.sh --build` that would take a seat
+straight from the older names to it is refused. The refusal names the release to
+take first. Start the seat on its own image, release that one to it with
+`--only` (and `--past-hold` when it is held), then release as usual. No image says it yet.
+
 **Putting a seat back by hand on an image from before 2026-12-31.** Put the
 skills back first, then the image: the older image does not have the tools the
 newer skills name, and the release refuses that order the other way round. Then
@@ -962,7 +969,7 @@ the tree once, binds it at `/run/smd-tasks`, and writes the regular-file count
 before and after the move to `/opt/data/tasks/volume-epoch.state`. When both
 names exist it never merges them. An old tree that holds directories only (what an R1 boot leaves
 when its task workers never started) is removed with `rmdir` and the boot goes on; an
-old tree that holds any file means no task worker boots, one `JOBS VOLUME REFUSED`
+old tree that holds any file means no task worker boots, one `TASKS VOLUME REFUSED`
 line is logged, and the self-test fails until a root hand leaves exactly one
 tree. The self-test asserts the result at every boot and every hour
 (`operator/templates/seat-checks.sh`): `jobs-volume-old-tree-holds-no-files`,
@@ -1225,9 +1232,10 @@ suite never touches a client seat or a client-visible address
      `WEBHOOK_SECRET_AGENTMAIL__<SLUG>`, the signing secret of that webhook.
      The webhook secret has no fallback: provisioning refuses without it
      (`operator/bin/lib/stage-agentmail.sh`).
-  5. **A clone of the engagements repository**, at `~/dev/engagements` or
+  5. **A fresh clone of the engagements repository**, at `~/dev/engagements` or
      wherever `SS_ENGAGEMENTS_DIR` points: provisioning refuses when it is
-     missing (`operator/bin/lib/firm-config-currency.sh`). Run
+     missing (`operator/bin/lib/firm-config-currency.sh`). The laptop keeps no
+     standing copy, so clone it for the task and delete it afterwards. Run
      `reprovision.sh` from a clean checkout of current main; with `--build`,
      a dirty tree or one behind origin/main is refused
      (`operator/bin/lib/build-source-guard.sh`).
@@ -1274,8 +1282,8 @@ the new name and deletes.
    `operator/customers/ap-staging/<kind>/` in `venturecrane/engagements`
    (medchron `firm.yaml`; demand, drafting and litigation
    `<kind>-firm.yaml` with what each pins), in A&P's shape with fictional
-   content: pilot-smokeball's fictional exemplars where engagements has them,
-   never an A&P document (Law 15). Merge to engagements main.
+   content, never an A&P document (Law 15). Settings only: document formats and
+   examples go in the twin's Document Library. Merge to engagements main.
    Probe: `git -C ~/dev/engagements show origin/main:operator/customers/ap-staging/medchron/firm.yaml >/dev/null && echo ok`,
    once per kind. The medchron config is what the self-test count turns on: A&P
    runs 101 checks, smd-staging 92, and the 9 between them are the medchron

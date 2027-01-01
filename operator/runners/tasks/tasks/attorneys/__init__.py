@@ -7,6 +7,6 @@
 * ``firm``: the validator, ``python -m tasks.attorneys.firm <dir>``, run by the
   publish (``operator/bin/lib/publish-firm-inputs.sh``) and by the seat's
   firm-inputs applier before a roster is swapped in.
-* ``agree``: the seat check that counts each way a lane's own attorney list
+* ``agree``: the seat check that counts each way a kind's own attorney list
   disagrees with an installed roster, so SMD is paged and nothing differs silently.
 """

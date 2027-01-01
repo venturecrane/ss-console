@@ -66,7 +66,7 @@ def _vouched(root: Path, manifest: dict[str, Any], section: str, rel: str) -> by
 
 def wording_rules(root: str | Path) -> tuple[list[dict[str, Any]] | None, str]:
     """The installed wording rules, or ``(None, why)`` when the store cannot be
-    trusted. The lanes' reader's checks: the manifest names the file and its
+    trusted. The kinds' reader's checks: the manifest names the file and its
     digest matches."""
     root = Path(root)
     try:

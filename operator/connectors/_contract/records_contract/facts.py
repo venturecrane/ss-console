@@ -103,7 +103,7 @@ HEADING_ATTACHED = "attached"
 HEADING_NOT_FOUND = "not_found"
 HEADING_NOT_ESTABLISHED = "not_established"
 #: A found item none of whose ranges is on the reply: the block does not
-#: mention it. The lane decides what that means; the renderer only says so.
+#: mention it. The kind of work decides what that means; the renderer only says so.
 HEADING_UNPLACED = "unplaced"
 
 

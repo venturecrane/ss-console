@@ -1,5 +1,5 @@
 """Two intake helpers: the firm's library matter number, read here for every
-kind of work, and the drafting lane's own copy of the Graph id lookup.
+kind of work, and the drafting kind's own copy of the Graph id lookup.
 
 ``resolve_request_graph_id`` is a copy of
 ``demand_verbs._resolve_request_graph_id`` as of 2026-10-07, held here so a
@@ -35,7 +35,7 @@ def resolve_request_graph_id(broker: BrokerContext, envelope: dict[str, Any], pe
     only, never a draft, never this mailbox's own mail, no replyTo elsewhere),
     requires the sender to be one the seat may reply to AND to equal
     ``requested_by``, and sets ``request_ref`` to the email's resolved
-    internetMessageId, so the job's completion reply threads to that email."""
+    internetMessageId, so the task's completion reply threads to that email."""
     if peer_uid != 0:
         raise PermissionError("request_graph_id is accepted from root only")
     from . import msgraph_lookup

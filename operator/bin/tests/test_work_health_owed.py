@@ -99,12 +99,12 @@ def test_a_help_question_is_listed_in_its_own_words() -> None:
         ("rule_install_failed", "did not install"),
     ):
         (it,) = owed_wh.smd_owed_items(SEAT, [_owed(NOW - timedelta(hours=1), kind)], CFG, NOW)
-        assert words in it.what and "note lane" in it.todo
+        assert words in it.what and "SMD note" in it.todo
 
 
 def test_an_addition_to_a_stopped_draft_tells_staff_to_make_it_by_hand() -> None:
     """Owner's ruling, 2026-11-20: the requester was given the revise
-    acknowledgment, so the line names the ended job and how to deliver it."""
+    acknowledgment, so the line names the ended task and how to deliver it."""
     task = "01JENDEDJOBAAAAAAAAAAAAAAA"
     row = {
         "id": OWED,
@@ -117,7 +117,7 @@ def test_an_addition_to_a_stopped_draft_tells_staff_to_make_it_by_hand() -> None
         "detail": f"addition to the memo for matter 4417; job {task} had ended failed",
     }
     (it,) = owed_wh.smd_owed_items(SEAT, [], CFG, NOW, open_owed={"owed": [row], "owed_tasks": []})
-    assert "added to a draft whose job had stopped" in it.what and REF in it.what
+    assert "added to a draft whose task had stopped" in it.what and REF in it.what
     assert f"jobs.drafting.deliver_by_smd {task}" in it.todo and "file the new version" in it.todo
     assert it.task == OWED
 
@@ -134,11 +134,11 @@ def test_a_waiting_change_nothing_will_run_is_named_as_one() -> None:
         "document_class": "memo",
         "matter_number": "4417",
         "refusal_code": None,
-        "detail": "a change waiting for job 01JENDEDJOBAAAAAAAAAAAAAAA (delivered) that nothing will run",
+        "detail": "a change waiting for task 01JENDEDJOBAAAAAAAAAAAAAAA (delivered) that nothing will run",
     }
     (it,) = owed_wh.smd_owed_items(SEAT, [], CFG, NOW, open_owed={"owed": [row], "owed_tasks": []})
     assert "kept waiting for a draft will not run" in it.what and "01JENDEDJOB" in it.what
-    assert "resume the job" in it.todo and it.task == "waiting-7"
+    assert "resume the task" in it.todo and it.task == "waiting-7"
 
 
 def test_with_nothing_recorded_the_unsent_request_is_listed_unanswered() -> None:
@@ -217,7 +217,7 @@ def _handed(taker: str, **over) -> dict:
 
 
 def test_a_hand_over_row_is_listed_from_the_minute_it_opens_as_with_the_workspace() -> None:
-    """The design's section 2: the hourly triage lists a hand-over from the minute it opens,
+    """The design's section 2: the hourly triage lists a handed request from the minute it opens,
     labelled as with the workspace. FALSIFIER: list it as SMD's to do and a person steps in on
     work the workspace has."""
     open_owed = {"owed": [_handed("workspace")], "owed_tasks": []}
@@ -236,7 +236,7 @@ def test_a_hand_over_the_workspace_could_not_finish_is_ours_again() -> None:
 def test_a_stopped_task_handed_over_is_named_as_one() -> None:
     row = _handed("workspace", kind="drafting_task_stopped", detail="memo job J1 for matter 4417 stopped: rule_unmet")
     (it,) = owed_wh.smd_owed_items(SEAT, [], CFG, NOW, None, {"owed": [row], "owed_tasks": []})
-    assert "drafting job stopped" in it.what
+    assert "drafting task stopped" in it.what
 
 
 def hhmm_due() -> str:
@@ -262,7 +262,7 @@ def _handed_stop(minutes: int, claimed: str = "", **over) -> dict:
 
 
 def test_a_hand_over_never_started_past_the_bound_is_flagged_as_a_miss() -> None:
-    """Nothing sits unseen (the Captain, 12-14): a held job handed to the workspace that no run has read within
+    """Nothing sits unseen (the Captain, 12-14): a held task handed to the workspace that no run has read within
     the bound is a new MISS line, never "nothing to do". FALSIFIER: drop the claimed_at check and this row reads
     as with the workspace, nothing to do, until its deadline."""
     open_owed = {"owed": [_handed_stop(61)], "owed_tasks": []}

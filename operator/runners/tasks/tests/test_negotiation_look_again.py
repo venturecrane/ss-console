@@ -251,9 +251,11 @@ def test_an_email_asked_about_three_times_with_no_answer_is_read(tmp_path, monke
     _save(seat, "e1", carrier_email(OFFER, 5))
     _save(seat, "e2", carrier_email("Hello.", 5), mid=M2)
     seen = []
-    for _ in range(3):
+    for n in range(1, 4):
         _task, plan, _dry = _slot(seat, capsys, {"e1": None})  # e2 was not carried by the call
-        seen.append((_asked(plan), _state(seat, state_mod.ATTEMPTS)))
+        tries = _state(seat, state_mod.ATTEMPTS)
+        assert tries.pop(state_mod.wait_key(M2, "e2")) == n  # one more check of waiting, and no try
+        seen.append((_asked(plan), tries))
     assert seen == [(["e1", "e2"], {"look:e1": 1}), (["e1", "e2"], {"look:e1": 2}), (["e1", "e2"], {})]
     task, plan, _dry = _slot(seat, capsys, {}, both(_offer("e1")))
     assert (plan["planned"], _asked(plan)) == (["e1"], ["e2"])

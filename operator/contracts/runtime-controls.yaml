@@ -304,7 +304,7 @@ controls:
       infer one — pre_tool_call carries only tool_name/args/task_id/session_id/
       tool_call_id, content_ceiling has no runtime counterpart at all, and the
       one skill-name resolver is dead code documented "never an entitlement
-      input" (vfy_01KYZF6CYFRQ9SJDWQF0FDNX7W). So the lane DECLARES its class by
+      input" (vfy_01KYZF6CYFRQ9SJDWQF0FDNX7W). So the kind of work DECLARES its class by
       calling a tool that means it, rather than being guessed at from a generic
       write that create_memo also serves for chronology rows. Runs the same
       shared.spec_gate.check_spec_gate as its sibling, with output_class passed
@@ -686,9 +686,9 @@ controls:
 
   # ---- the medical chronology's content controls (ADR 0087, ss#2611) ----
   # Until 2026-12-12 these four were gate modules of the seat's own chronology
-  # run (runners/tasks/tasks/medchron/gates/), each planted by `jobs probe` in the
+  # run (runners/tasks/tasks/medchron/gates/), each planted by `tasks probe` in the
   # boot smoke test. That run is removed: the firm's workspace makes every
-  # chronology through the work runner's chronology kind (packs/law_ca/chronology,
+  # chronology through the workspace's chronology kind (packs/law_ca/chronology,
   # a fixed step order declared in kinds/medical_chronology/kind.toml), and each
   # control is a step of that kind. The seat's self-test cannot plant them,
   # because the kind runs on the workspace, not the seat, so the rows are
@@ -730,7 +730,7 @@ controls:
       tests below run on every PR at $0. What is unproven is only that a seat
       boot re-earns it; a regression would be caught by CI, not by a boot.
     note: >-
-      The chronology is composed by code from the facts read off each visit's pages, and its exhibits are cut by code from the records' own pages: a citation of a page no exhibit holds, an exhibit title without its dates, or an Exhibit List that does not match the filed exhibits holds the job before filing (exhibits.py missing, exhibits_missing); a row citing a file that is not a file of the records is dropped with its reason (cite_files.py hold_to_records). Tests: packs/law_ca/tests/test_chronology_exhibit_cuts.py and test_chronology_compose.py.
+      The chronology is composed by code from the facts read off each visit's pages, and its exhibits are cut by code from the records' own pages: a citation of a page no exhibit holds, an exhibit title without its dates, or an Exhibit List that does not match the filed exhibits holds the task before filing (exhibits.py missing, exhibits_missing); a row citing a file that is not a file of the records is dropped with its reason (cite_files.py hold_to_records). Tests: packs/law_ca/tests/test_chronology_exhibit_cuts.py and test_chronology_compose.py.
   medchron_cross_client_gate:
     control: medchron_cross_client_gate
     class: dispatch-guard
@@ -749,7 +749,7 @@ controls:
       tests below run on every PR at $0. What is unproven is only that a seat
       boot re-earns it; a regression would be caught by CI, not by a boot.
     note: >-
-      Whose each read page is, decided by code from the name and birth date each page prints (whose.py decide): a co-client's page is left out of this chronology and counted in one line, another patient's page is left out, and more than half the pages naming another patient holds the job (client_identity_unclear, task.py). Tests: packs/law_ca/tests/test_chronology_decisions.py (test_whose_by_name_and_birth_date and its neighbours).
+      Whose each read page is, decided by code from the name and birth date each page prints (whose.py decide): a co-client's page is left out of this chronology and counted in one line, another patient's page is left out, and more than half the pages naming another patient holds the task (client_identity_unclear, task.py). Tests: packs/law_ca/tests/test_chronology_decisions.py (test_whose_by_name_and_birth_date and its neighbours).
   medchron_provenance_gate:
     control: medchron_provenance_gate
     class: dispatch-guard
@@ -768,4 +768,4 @@ controls:
       tests below run on every PR at $0. What is unproven is only that a seat
       boot re-earns it; a regression would be caught by CI, not by a boot.
     note: >-
-      Every file the seat's driver laid out from the matter is in a list code reads (a record read or set aside with its reason, covered by the earlier delivery, a Word file, unread with its reason, or a duplicate), or the job holds before anything is paid or filed (sorting.py inventory_step over pages.py unaccounted, records_unaccounted); every read and set-aside file is named in the review notes. Tests: packs/law_ca/tests/test_chronology_accounting.py.
+      Every file the seat's driver laid out from the matter is in a list code reads (a record read or set aside with its reason, covered by the earlier delivery, a Word file, unread with its reason, or a duplicate), or the task holds before anything is paid or filed (sorting.py inventory_step over pages.py unaccounted, records_unaccounted); every read and set-aside file is named in the review notes. Tests: packs/law_ca/tests/test_chronology_accounting.py.

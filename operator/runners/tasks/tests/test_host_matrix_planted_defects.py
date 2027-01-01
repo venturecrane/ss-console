@@ -1,5 +1,5 @@
 """The host matrix catches a broken host: each test plants one defect in a
-REAL lane host (a wrong wake text, a skipped ledger record, a child env that
+REAL kind host (a wrong wake text, a skipped ledger record, a child env that
 grew a name, a lost wake that is never recorded) and proves the cell's golden
 comparison then FAILS. An instrument that cannot fail measured nothing.
 """

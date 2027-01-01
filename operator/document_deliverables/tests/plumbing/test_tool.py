@@ -34,6 +34,9 @@ FITTING = {
     "fetch": ["file-1"],
     "read": ["file-1", "1"],
     "save": ["file-1", "1", "/nowhere"],
+    "redact": ["/nowhere.pdf", "/nowhere.json"],
+    "look": ["/nowhere.pdf", "/nowhere.json"],
+    "left": ["/nowhere"],
 }
 SECRET = "Zebra-umbrella"
 
