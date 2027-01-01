@@ -352,6 +352,11 @@ before `b1075258c` (#5105): the workspace's code runs `tasks.handed_seat` there
 (`operator/runners/tasks/tasks/handed_seat.py`), which an earlier image does not
 have, so no handed request could be taken or returned. Nothing refuses it for you.
 
+The release that drops the older names (#5130) goes the other way round: the
+workspace takes #5129 first, then the Operator takes the image. An older workspace
+asks a chronology's facts by a broker name that image does not have. From then on
+the workspace does not go back to a commit before #5129. Nothing refuses it for you.
+
 For each seat, in order, every step recorded in D1 `fleet_rollouts`:
 
 - **Already done.** A full run skips a seat whose latest rollout of this
