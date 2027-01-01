@@ -15,7 +15,7 @@ Steps (kind.toml declares them):
    other new emails, and at the earlier emails nobody ever looked at of each matter being read (sift.py). A matter
    with such an email is not batched here: its documents are kept whole (``open``) for the next step.
 2. ``read`` (paid): first, on a job planned on direct calls, the look at those emails (sift.py), whose failure
-   stops nothing. Each open matter is then batched, with the earlier documents a yes puts in front of its readers
+   stops nothing, and which stops before a call that could take the day's looks past what the seat gave. Each open matter is then batched, with the earlier documents a yes puts in front of its readers
    (``opened``); one whose yes what is left cannot pay for waits for the next slot (``later``), which has it as any
    earlier paper. A run taken up again has the same answers, so the same batches. Then as many readers as the seat
    asks for (its plan's ``readers``) on the same documents and the same brief, keys ``read:<r>:<batch>``, none seeing another's answer, a batch's reads one after another so the
@@ -130,7 +130,8 @@ def documents_step(ctx: Ctx) -> Outcome:
             f"expected to cost ${batches.estimate_micros(sizes, readers) / 1e6:.2f}, over the ${left / 1e6:.2f} the "
             "job may spend, and no other fits",
         )
-    left -= sum(batches.cost_of(m, room, readers) for m in read)
+    # Rounded down once, over every batch: once for each matter would leave a few micros more, and one email more.
+    left -= batches.estimate_micros([batches.size_of(c) for m in read for c in batches.calls_of(m, room)], readers)
     emails = sift.asked(laid, {m.id for m in read}, BATCH_CHARS, left) if calls == direct.DIRECT else []
     asked = {e["file_id"] for call in emails for e in call}
     back = {m.id: [d for d in laid.get("back") or [] if d["matter"] == m.id and asked & set(d["when"])] for m in read}
@@ -143,7 +144,7 @@ def documents_step(ctx: Ctx) -> Outcome:
         for d in m.new
     ]
     planned = {"briefs": BRIEFS, "readers": readers, "batches": kept, "documents": new, "calls": calls}
-    looks = {"emails": sift.kept(ctx, emails), "look_counted": "look_left_micros" in laid}
+    looks = {"emails": sift.kept(ctx, emails), "look_left": laid.get("look_left_micros")}  # None: an older seat's
     return Done({**planned, **looks, "open": common.keep_json(ctx, "open.json", opened) if whole else None})
 
 
@@ -209,6 +210,22 @@ def read_batch(
     return {"code": UNUSABLE, "why": f"read {r} of batch {b}: no usable {ANSWER} after one more run"}, spent
 
 
+def _looked(ctx: Ctx, planned: dict[str, Any], brief: str) -> tuple[dict[str, bool | None], int] | None:
+    """(the answer of each email asked about, what the calls really cost); None when the run is to pause. On a seat
+    that counts a day's looks, no call that could take them past what it gave (sift.py ``most``) and none after it. A
+    settled call costs again what it cost, so a run taken up again stops at the same one."""
+    looked: dict[str, bool | None] = {}
+    spent, today = 0, planned.get("look_left")
+    for c, call in enumerate(planned.get("emails") or [], start=1):
+        if ctx.should_pause():
+            return None
+        if today is not None and spent + sift.most(ctx, call, c, brief) > today:
+            break
+        said, cost = sift.look(ctx, call, c, brief, READ_TIMEOUT_S)
+        looked, spent = {**looked, **said}, spent + cost
+    return looked, spent
+
+
 def read_step(ctx: Ctx) -> Outcome:
     """The look at the emails, the matters left open for its answers batched, then each reader's list of each matter,
     every batch by every reader in a row (its inputs stay cached between them); a matter read over several batches has each reader's lists of them joined. A matter one read of which
@@ -223,14 +240,11 @@ def read_step(ctx: Ctx) -> Outcome:
     failed: dict[str, dict[str, Any]] = {}
     calls = direct.on(ctx, planned)
     sifting = common.brief("sift", planned["briefs"], BRIEF_DIR, BRIEFS)
-    looked: dict[str, bool | None] = {}
-    spent = 0
-    for c, call in enumerate(planned.get("emails") or [] if calls else [], start=1):
-        if ctx.should_pause():
-            return Retry()
-        said, cost = sift.look(ctx, call, c, sifting, READ_TIMEOUT_S)
-        looked, spent = {**looked, **said}, spent + cost
-    look_micros = spent
+    answered = _looked(ctx, planned, sifting) if calls else ({}, 0)
+    if answered is None:
+        return Retry()
+    looked, look_micros = answered
+    spent = look_micros
     built, later = opened(ctx, planned, looked, spent)
     for b, batch in enumerate([*planned["batches"], *built], start=1):
         mid = str(batch["index"][0]["matter"])
@@ -278,7 +292,7 @@ def stage_step(ctx: Ctx) -> Outcome:
     matters = [{"matter": mid, "reads": each} for mid, each in got["lists"].items()]
     record = {"job": _task(ctx), "asks": BRIEFS, "documents": documents, "matters": matters}
     looks = {"looked": got["looked"]} if got.get("looked") else {}
-    looks |= {"look_micros": got["look_micros"]} if looks and planned.get("look_counted") else {}
+    looks |= {"look_micros": got["look_micros"]} if looks and planned.get("look_left") is not None else {}
     ctx.effect(STAGE, "seat", {**record, **looks})
     return Done({"documents": len(documents)})
 

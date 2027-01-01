@@ -35,6 +35,8 @@ from typing import Any
 CHARS_PER_TOKEN = 1.77
 #: The read model's price of one input token, in micros ($4 per million).
 INPUT_MICROS_PER_TOKEN = 4
+#: And of one output token ($20 per million).
+OUTPUT_MICROS_PER_TOKEN = 20
 #: How much of a read's ceiling a batch may fill: the rest is room for the brief, the answer, and documents that
 #: count more tokens a character than the ones measured.
 SAFETY = 0.9

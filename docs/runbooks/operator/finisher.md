@@ -290,7 +290,8 @@ revoked for the task program in `kind-proofs.yaml`.
   and its tabs as they stand. Before them, calls of twenty look at the slot's other new emails (300 at most) and say
   which move money between the two sides; the seat keeps those (`moves.json`) and gives them to the readers in the
   next slot, as it does one asked about three times with no answer. The look is paid from what the readers leave, and
-  all of one day's looks cost $7 at most (`look_left_micros` in the seat's plan, `look-spend.json` on the seat).
+  all of one day's looks cost $7 at most (`look_left_micros` in the seat's plan, `look-spend.json` on the seat): a call is made only when the most it could
+  cost still fits, so a day can stop up to about $3 short, and the emails not asked about wait.
   After the new emails, the looks ask of the **earlier emails nobody ever looked at** of each matter being read (the
   plan's `back`: 40 a matter, 100 a slot, inside the 300). One that moves money, and the short papers saved beside it, are read with its
   matter in the same slot, as earlier papers; when what is left cannot pay for them, the matter waits for the next

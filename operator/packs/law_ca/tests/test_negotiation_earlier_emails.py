@@ -12,12 +12,26 @@ from typing import Any
 import pytest
 
 from document_deliverables.runs.api import Done, Retry
+from document_deliverables.runs.core import declaration
 from document_deliverables.runs.ports.model import ModelReply
 from packs.law_ca.negotiation import batches, sift, task
-from packs.law_ca.tests.test_negotiation_batches import MARK, NO_LISTS, Ctx, _body, _cost, _doc, _emails, _long
+from packs.law_ca.tests.test_negotiation_batches import KIND, MARK, NO_LISTS, Ctx, _body, _cost, _doc, _emails, _long
 
+ROOT = Path(__file__).resolve().parents[3]
 #: In an email's text, the look answers that it moves money.
 MOVES = "MOVES"
+
+
+def _card() -> dict[str, float]:
+    """The price table's row of the model the readers run on, in micros a token."""
+    table = json.loads((ROOT / "adapter" / "cost_telemetry" / "anthropic_pricing.json").read_text())
+    (model,) = [s.model for s in declaration.load(KIND / "kind.toml").steps if s.id == "read"]
+    row = table["models"][model]
+    return {"in": row["input_per_million_cents"] / 100, "out": row["output_per_million_cents"] / 100,
+            "write": table["_meta"]["multipliers"]["cache_write_5m"]}  # fmt: skip
+
+
+CARD = _card()
 #: The day's money when it is no part of a test.
 PLENTY = 7_000_000
 
@@ -54,6 +68,8 @@ class Run(Ctx):
         #: Pause once this many calls are paid.
         self.pause_at: int | None = None
         self.look_cost = 500
+        #: Every look costs the most its calls may: a token a byte, each answer cut off at its limit.
+        self.greedy = False
 
     def should_pause(self) -> bool:
         return self.pause_at is not None and len(self.paid) >= self.pause_at
@@ -69,6 +85,8 @@ class Run(Ctx):
     def _answer(self, key: str, request: dict[str, Any]) -> ModelReply:
         blocks = [b["text"].partition("\n")[::2] for b in request["messages"][0]["content"]]
         files = {n.removeprefix("=== inputs/").removesuffix(" ==="): t for n, t in blocks}
+        if self.greedy and key.startswith(sift.KEY):
+            return self._most(key, request, json.loads(files[sift.EMAILS]))
         if not key.startswith(sift.KEY):
             self.seen[key] = json.loads(files["index.json"])
             return super().model(key, request)
@@ -77,6 +95,14 @@ class Run(Ctx):
         said = {"emails": [{"n": e["n"], "moves": MOVES in e["email"]} for e in asked]}
         reply = {"error": "OverloadedError"} if key in self.silent else {"json": said, "stop_reason": "end_turn"}
         return ModelReply(content=reply, cost_micros=self.look_cost)
+
+    def _most(self, key: str, request: dict[str, Any], asked: list[dict[str, Any]]) -> ModelReply:
+        said = request["system"] + "".join(b["text"] for b in request["messages"][0]["content"])
+        cost = len(said.encode()) * CARD["in"] * CARD["write"] + request["max_tokens"] * CARD["out"]
+        if not key.endswith(":long"):
+            return ModelReply(content={"json": None, "stop_reason": "max_tokens"}, cost_micros=int(cost))
+        answers = {"emails": [{"n": e["n"], "moves": MOVES in e["email"]} for e in asked]}
+        return ModelReply(content={"json": answers, "stop_reason": "max_tokens"}, cost_micros=int(cost))
 
 
 def _run(ctx: Run) -> dict[str, Any]:
@@ -189,14 +215,77 @@ def test_with_no_look_money_left_today_nothing_is_asked_and_the_matter_is_read_a
     assert "looked" not in record and "look_micros" not in record
 
 
-def test_new_emails_are_asked_first_and_earlier_ones_from_what_is_left_of_the_day(tmp_path: Path) -> None:
-    """FALSIFIER: ask of the earlier ones first, or each from the whole allowance, and the day's stop is passed."""
-    new, back = _emails(2), [_back("e-back-1"), _back("e-back-2")]
-    one = sift.cost([{"text": back[0]["look"]}])
-    docs = [_doc("f1", [MARK])]
+def _wide(count: int, chars: int = 8_000) -> list[dict[str, Any]]:
+    """New emails as long as the seat gives them."""
+    return [{"file_id": f"w{n:03d}", "text": f"{n} " + "word " * (chars // 5)} for n in range(count)]
 
-    def asked(name: str, look_left: int) -> list[str]:
-        return list(_run(Run(tmp_path / name, docs, back, look_left=look_left, emails=new)).get("looked") or {})
+
+def test_the_prices_a_look_is_bounded_by_are_the_price_tables() -> None:
+    assert (batches.INPUT_MICROS_PER_TOKEN, batches.OUTPUT_MICROS_PER_TOKEN) == (CARD["in"], CARD["out"])
+    assert batches.CACHE_WRITE == CARD["write"]
+
+
+@pytest.mark.parametrize("look_cost", [None, 1_100_000, 250_000], ids=["at-the-limits", "dear", "usual"])
+def test_the_looks_of_one_day_never_pass_the_days_money_whatever_their_answers_cost(
+    tmp_path: Path, look_cost: int | None
+) -> None:
+    """Three checks of 300 emails in one day, the seat giving each what the day has left. FALSIFIER: hold the day to
+    what the calls were expected to cost, and their answers and second tries pass it."""
+    spent, asked = 0, 0
+    for n in range(3):
+        ctx = Run(tmp_path / str(n), [_doc("new", [MARK])], [_back("b1")], look_left=PLENTY - spent, emails=_wide(300))
+        ctx.greedy, ctx.look_cost = look_cost is None, look_cost or 0
+        record = _run(ctx)
+        really = sum(r.cost_micros for k, (_q, r) in ctx.settled.items() if k.startswith(sift.KEY))
+        assert record.get("look_micros", 0) == really  # what the seat takes off the day is the real total
+        assert {m["matter"] for m in record["matters"]} == {"m-1"}
+        spent, asked = spent + really, asked + len(record.get("looked") or {})
+    assert 0 < spent <= PLENTY and asked > 0
+
+
+def test_an_email_the_days_money_did_not_reach_is_not_in_the_record_and_its_matter_is_read(tmp_path: Path) -> None:
+    """FALSIFIER: name it with no answer, and the seat counts a failed try of an email nobody asked about."""
+    new = _emails(sift.EACH)
+    ctx = Run(tmp_path, [_doc("new", [MARK])], [_back("b1"), _back("b2", 2)], look_left=2_500_000, emails=new)
+    ctx.look_cost = 2_000_000
+    record = _run(ctx)
+    assert ctx.paid == ["look:1", "read:1:1", "read:2:1"]
+    assert list(record["looked"]) == [e["file_id"] for e in new] and record["look_micros"] == 2_000_000
+    assert _read(ctx) == ["new"] and record["documents"] == [{"file_id": "new", "sha256": "new"}]
+
+
+@pytest.mark.parametrize("at", range(1, 6))
+def test_a_run_taken_up_again_stops_at_the_same_look(tmp_path: Path, at: int) -> None:
+    """FALSIFIER: count only what this sitting paid, and a run taken up again asks one call more."""
+    docs, back, new = [_doc("new", [MARK])], [_back("b1")], _emails(6 * sift.EACH)
+
+    def run(name: str) -> Run:
+        ctx = Run(tmp_path / name, docs, back, look_left=4_500_000, emails=new)
+        ctx.look_cost = 1_000_000
+        return ctx
+
+    whole, ctx = run("whole"), run("again")
+    record = _run(whole)
+    assert whole.paid == ["look:1", "look:2", "look:3", "look:4", "read:1:1", "read:2:1"]
+    ctx.results["documents"] = json.loads(json.dumps(task.run_step("documents", ctx).result))  # type: ignore[arg-type, union-attr]
+    ctx.pause_at = at
+    assert isinstance(task.run_step("read", ctx), Retry)  # type: ignore[arg-type]
+    ctx.pause_at = None
+    for step in ("read", "stage"):
+        ctx.results[step] = task.run_step(step, ctx).result  # type: ignore[arg-type, union-attr]
+    assert ctx.paid == whole.paid and ctx.results["effect"] == record and len(record["looked"]) == 4 * sift.EACH
+
+
+def test_new_emails_are_asked_first_and_earlier_ones_from_what_the_readers_leave(tmp_path: Path) -> None:
+    """FALSIFIER: ask of the earlier ones first, or each from the whole of what is left, and the task's cap is passed."""
+    new, back, docs = _emails(2), [_back("e-back-1"), _back("e-back-2")], [_doc("f1", [MARK])]
+    one = sift.cost([{"text": back[0]["look"]}])
+    room = task.BATCH_CHARS - len(json.dumps({"firm": {"names": ["Example Law"]}, "matters": [{"matter": "m-1"}]}))
+    reads = batches.cost_of(batches.matters_of(docs)[0], room, 2)
+
+    def asked(name: str, left: int) -> list[str]:
+        ctx = Run(tmp_path / name, docs, back, emails=new, cap_left=reads + left)
+        return list(_run(ctx).get("looked") or {})
 
     assert asked("one-new", sift.cost(new[:1])) == ["e1"]
     assert asked("new", sift.cost(new)) == ["e1", "e2"]
