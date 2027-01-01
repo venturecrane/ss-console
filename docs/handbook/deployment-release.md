@@ -359,6 +359,10 @@ call its tools by names the image does not have. An older workspace
 asks a chronology's facts by a broker name that image does not have. From then on
 the workspace does not go back to a commit before #5129. Nothing refuses it for you.
 
+From #5138 on, an Operator with a workspace does not go back to an image before
+#5134's. That older image still answers the `jobs.*` programs, and the workspace's
+settings no longer refuse them to its agents. Nothing refuses it for you.
+
 For each seat, in order, every step recorded in D1 `fleet_rollouts`:
 
 - **Already done.** A full run skips a seat whose latest rollout of this
