@@ -42,7 +42,7 @@ def _tree(sha: str, into: Path) -> Path:
     have = subprocess.run(["git", "-C", repo, "ls-tree", "--name-only", sha, "operator/"], capture_output=True, text=True, check=False)  # noqa: S603 - a pinned commit of this repo  # fmt: skip
     assert have.returncode == 0, f"{sha} is not in this clone: fetch main's full history"
     paths = [p for p in have.stdout.split() if p.removeprefix("operator/") in FOLDERS]
-    got = subprocess.run(["git", "-C", repo, "archive", sha, *paths], capture_output=True, check=True)  # noqa: S603 - as above
+    got = subprocess.run(["git", "-C", repo, "archive", sha, *paths], capture_output=True, check=True)  # noqa: S603 - a fixed argv over this repo's own pinned commits
     with tarfile.open(fileobj=io.BytesIO(got.stdout)) as tar:
         tar.extractall(into, filter="data")
     return into / "operator"
