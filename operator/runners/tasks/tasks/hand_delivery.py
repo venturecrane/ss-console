@@ -18,7 +18,7 @@ every kind of work and lives here:
 
 Nothing here verifies against the matter itself: the filing step already read
 each file back by id, and the person running the tool supplies what it read.
-Telling the attorney is a separate act, never the default: a recorder arms its
+Telling the attorney is a separate act, never the default: recording one arms its
 DELIVER wake only with ``--notify``, after ``hand_notify.py`` has read every
 file on the matter (2026-11-24).
 

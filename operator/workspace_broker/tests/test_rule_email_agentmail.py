@@ -88,7 +88,7 @@ def test_the_seat_records_a_stated_rule_as_on_a_microsoft_seat(tmp_path: Path) -
     assert rule_said.said_of(str(broker.audit_db_path), out["proposal_id"], MID) == out["say"]
 
 
-def test_smds_recorder_takes_the_same_email(tmp_path: Path) -> None:
+def test_smds_rule_record_takes_the_same_email(tmp_path: Path) -> None:
     broker = _seat(tmp_path)
     out = smd._record(broker, message_id=MID)
     assert out["accepted"] is True, out
@@ -123,7 +123,7 @@ NEW = "Please send the draft today."
         ({"extracted_text": NEW}, {}, "from the email"),
     ],
 )
-def test_the_same_checks_hold_for_both_recorders(tmp_path: Path, message: dict, asked: dict, why: str) -> None:
+def test_the_same_checks_hold_for_both_rule_record_steps(tmp_path: Path, message: dict, asked: dict, why: str) -> None:
     broker = _seat(tmp_path, **message)
     for out in (
         _stated(broker, **{k: v for k, v in asked.items() if k != "text"}),

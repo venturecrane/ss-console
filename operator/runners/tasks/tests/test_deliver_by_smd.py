@@ -332,7 +332,7 @@ def test_main_applies_and_a_refusal_exits_nonzero(tmp_path, monkeypatch, capsys)
 
 
 def test_the_default_records_with_no_wake_and_never_reads_the_matter(tmp_path):
-    """FALSIFIER (2026-11-24, drafting): a recorder that wakes DELIVER by default
+    """FALSIFIER (2026-11-24, drafting): a delivery record that wakes DELIVER by default
     tells the firm a document is filed before it is."""
     d, broker = _seat(tmp_path)
     empty = _MatterSeat([])

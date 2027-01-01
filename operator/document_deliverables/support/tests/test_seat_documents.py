@@ -288,7 +288,7 @@ def _exhibit_receipt() -> dict[str, Any]:
 def test_a_revision_that_changed_only_an_exhibit_is_delivered_and_answered() -> None:
     """Review of #4446 (2026-12-08): "Add pages 1 to 2 of 101 Scene Photos to Exhibit 1" files only a new
     version of the exhibit. The record named no draft, so the task was never delivered and the firm never
-    answered. A revision's record may name only new versions of delivered files; the recorder (deliver_by_smd
+    answered. A revision's record may name only new versions of delivered files; the delivery record step (deliver_by_smd
     ``parse_record``) accepts it for a revision alone (runners/tasks/tests/test_drafting_deliver_exhibit_revision.py)."""
     seat = FakeSeat()
     seen: list[dict[str, Any]] = []
@@ -374,7 +374,7 @@ def test_a_version_this_task_filed_whose_receipt_was_cut_short_is_never_the_firm
     assert door.delivered_unchanged([DELIVERED]) == {"changed": [DELIVERED], "unknown": []}
 
 
-def test_the_recorder_is_asked_for_the_email_unless_told_not_to(
+def test_the_delivery_record_asks_for_the_email_unless_told_not_to(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """op_deliver's ``notify`` defaults on: every caller before this one is unchanged."""

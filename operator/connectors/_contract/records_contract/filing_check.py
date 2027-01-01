@@ -1,9 +1,9 @@
 """The one check before any document the firm will read is filed (docs/plans/document-deliverables/map.md).
 Trade-neutral: it names no trade, no document kind and no vendor. Stdlib only.
 
-Every route that files a firm document calls :func:`check`: the recipe kinds, a handed request, and SMD's
-recorder. Its four parts, each a callable the caller passes in, so the check itself holds no pattern of any
-trade:
+Every route that files a firm document calls :func:`check`: the recipe kinds, a handed request, and what
+SMD records as filed by hand. Its four parts, each a callable the caller passes in, so the check itself
+holds no pattern of any trade:
 
 * ``format``: the firm's formatting kept, measured against its own library examples (the pack's
   format check, ``documents/reference.py`` ``findings``);

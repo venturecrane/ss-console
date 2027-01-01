@@ -2,7 +2,7 @@
 
 Split out of ``establishment_store.py`` (2026-09-11); see
 :mod:`.establishment_lifecycle` for the shape. ``propose`` has one caller, the
-recorder (``rule_record_verbs``), in this process: a rule is recorded from its
+rule record step (``rule_record_verbs``), in this process: a rule is recorded from its
 author's own email and committed in the same step, so nobody is shown one to
 confirm and no verb of the wire reaches it.
 """

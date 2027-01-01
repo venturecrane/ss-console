@@ -44,21 +44,21 @@ ADDED_COLUMNS = (
     # every reader of what the firm holds (``_live_deliveries``).
     ("redo_of", "ALTER TABLE medchron_tasks ADD COLUMN redo_of TEXT"),
     ("superseded_by", "ALTER TABLE medchron_tasks ADD COLUMN superseded_by TEXT"),
-    # 2026-12-07: a delivery whose pages debit the cycle at any cents, set by the delivery recorder on
+    # 2026-12-07: a delivery whose pages debit the cycle at any cents, set by the delivery record step on
     # each delivery from then on (``medchron_ledger.PAGES_DEBIT``). 0 on every row recorded before: those
     # count exactly as they did.
     ("pages_debit", "ALTER TABLE medchron_tasks ADD COLUMN pages_debit INTEGER NOT NULL DEFAULT 0"),
 )
 
 
-#: The delivery recorder's field (and the row's column) saying this delivery's pages debit the cycle at
+#: The delivery record's field (and the row's column) saying this delivery's pages debit the cycle at
 #: any cents (``medchron_ledger._DEBITS_SQL``). Set on each delivery recorded from 2026-12-07; 0 on every
 #: earlier row.
 PAGES_DEBIT = "pages_debit"
 
 
 def pages_debit_sets(fields: dict[str, Any], state: str) -> list[str]:
-    """The row's ``SET`` fragment for the flag, when the record carries it. Only a delivery's recorder sets it,
+    """The row's ``SET`` fragment for the flag, when the record carries it. Only the delivery record step sets it,
     and only on the delivered row: a hold or a failure never debits pages without cents."""
     if fields.get(PAGES_DEBIT) is None:
         return []

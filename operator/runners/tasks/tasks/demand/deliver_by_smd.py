@@ -4,7 +4,7 @@
     python -m tasks.demand.deliver_by_smd <task_id> --filed <file_id>[:<role>] ... --by <you> [--notify] --confirm <digest>
 
 WHY THIS EXISTS (2026-12-09). The drafting kind of work and the chronology each had a
-recorder for a document SMD finished by hand (``drafting/deliver_by_smd.py``,
+delivery record step for a document SMD finished by hand (``drafting/deliver_by_smd.py``,
 ``medchron/deliver_by_smd.py``); the demand kind of work had none. A demand letter SMD
 finished and filed by hand left its task ``failed`` for good: the delivery was
 never recorded, and nothing proved which files were filed.

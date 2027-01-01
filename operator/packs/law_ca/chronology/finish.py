@@ -9,7 +9,7 @@ no text layer). A page the run left out reads as nothing seen, which confirms no
 
 ``file`` writes the chronology (update.py), the review notes and the billing worksheet (paper.py), and
 stages one filing per file through the Doorway, as the document job does. Its result is what the seat's
-recorder needs: the files read and the pages read of each (every page of a file the plan read is in a
+delivery record needs: the files read and the pages read of each (every page of a file the plan read is in a
 settled batch, so each such file is covered), and what the runs spent.
 """
 

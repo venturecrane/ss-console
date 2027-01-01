@@ -282,7 +282,7 @@ def test_a_task_debits_the_month_whenever_it_recorded_cents(verbs):
     a = call(v, "medchron_allowance")
     assert a["used"] == 150 and a["cents_used"] == 440  # a ZERO-CENT hold does NOT debit
 
-    # A hold never carries the page-debit flag: the recorder sets it on a delivery only.
+    # A hold never carries the page-debit flag: the delivery record step sets it on a delivery only.
     with pytest.raises(ValueError, match="only on a delivered row"):
         call(v, "medchron_task_record", peer_uid=ROOT, task_id=free, state="held",
              fields={"pages": 9_000, "cents": 0, "pages_debit": True})  # fmt: skip
@@ -293,7 +293,7 @@ def test_a_task_debits_the_month_whenever_it_recorded_cents(verbs):
     a = call(v, "medchron_allowance")
     assert a["used"] == 150 and a["cents_used"] == 440
 
-    # A chronology read on SMD's subscription is delivered at zero cents by the recorder, which flags it:
+    # A chronology read on SMD's subscription is delivered at zero cents by the delivery record step, which flags it:
     # its pages are the firm's all the same, debited once, and the month's money (cents_used, the firm's
     # month budget) is untouched.
     sub = call(v, "medchron_task_submit", envelope=other(204))["task_id"]

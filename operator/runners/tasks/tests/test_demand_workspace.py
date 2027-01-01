@@ -31,7 +31,7 @@ def test_the_matter_record_script_a_workspace_sends_finds_every_name_it_uses() -
 
 
 def test_a_delivery_by_the_workspaces_name_is_refused(seat) -> None:
-    """The hand recorder is for a person at SMD."""
+    """Recording a hand delivery is for a person at SMD."""
     broker, _client, work_kind, _db, _queue = seat
     out = broker.handle(
         {"action": "demand_task_submit", "envelope": _envelope()}, peer_pid=GATEWAY_PID, peer_uid=AGENT_UID

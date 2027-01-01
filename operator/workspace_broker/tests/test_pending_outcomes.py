@@ -60,7 +60,7 @@ def _held(broker: Broker, text: str = ACT, instructed_by: str = PARALEGAL) -> di
 
 
 def _stated(broker: Broker, text: str = RULE, instructed_by: str = PARALEGAL) -> dict:
-    """A rule the recorder proposes; it commits in the same step."""
+    """A rule the rule record step proposes; it commits in the same step."""
     return broker.establishment.propose(
         {
             "subject": {"output_class": "outbound", "property": "voice"},

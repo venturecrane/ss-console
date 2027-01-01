@@ -20,8 +20,8 @@ sitting does after the work is done, against the real seat, with no model call:
    ``filed.json`` before it is sent, so a run cut short is never filed twice (a new file cut short is a
    person's to look at, never searched for by name; a new version is checked by its own file id).
 4. Records the delivery with the dry run's record, its file ids, folder and exhibits replaced by the real
-   ones and its cost and pages as recorded: the recorder's dry run, then ``--confirm`` with its digest, a
-   lost answer sent once more with the same digest. The recorder sends the one code-worded reply.
+   ones and its cost and pages as recorded: the seat's dry run, then ``--confirm`` with its digest, a
+   lost answer sent once more with the same digest. That command sends the one code-worded reply.
 
 A second run finds the task delivered and does nothing.
 
@@ -365,7 +365,7 @@ def finish(
     if filed is not None:
         # Every filing already landed (a finish whose answer was lost after it): the matter has its documents
         # now, so its listing is no longer the dry run's, and the task may already be recorded delivered. Only
-        # the recording is left, and the recorder's own dry run says whether it is done.
+        # the recording is left, and the seat's own dry run of it says whether it is done.
         m, record = filed
         return _recorded(seat, task_id, home, out, record, m)
     checked = check_dry_run(seat, task_id, out)
@@ -437,7 +437,7 @@ def finish_document(task_id: str, *, out: Path, home: Path, seat: SeatCall, clai
     of the dry run, its envelope read from the drafting queue (the same matter and request), each document
     filed once (a revision's as a new version of the delivered file, refused if the firm changed it since the
     dry run read it), and the delivery recorded by the drafting kind's own path (seat_task ``deliver``: the
-    queued task stopped, then the recorder's dry run and confirm, which sends the one reply)."""
+    queued task stopped, then the delivery record's dry run and confirm, which sends the one reply)."""
     from document_deliverables.support import seat_task
 
     if claim_open(task_id, claims) is not None:

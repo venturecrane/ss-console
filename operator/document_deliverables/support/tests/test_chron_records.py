@@ -358,7 +358,7 @@ def test_the_facts_program_is_valid_python() -> None:
         (2, b"", b"REFUSED: something", {"ok": False, "error": "deliver_exit_2"}),
     ],
 )  # fmt: skip
-def test_the_recorders_answer_is_read_as_a_digest_a_record_already_made_or_a_refusal(
+def test_the_answer_to_a_delivery_record_is_read_as_a_digest_a_record_already_made_or_a_refusal(
     code: int, stdout: bytes, stderr: bytes, want: dict
 ) -> None:
     done = subprocess.CompletedProcess([], code, stdout, stderr)

@@ -173,7 +173,7 @@ The Captain set these words on 2026-12-26, in the [Product Definition](/admin/pl
 
 **Enforcer.** Checks permissions before the Operator acts. Today it checks what the Operator Agent does on the seat; what the ops workspace saves first asks the seat for the client's own limit, and what it sends goes through that work's own checks.
 
-**Recorder.** Writes down everything the Operator did. Some code and runbooks also say "the recorder" for a step that records one delivery or one rule; that is not this component.
+**Recorder.** Writes down everything the Operator did. The step that records one delivery or one rule is not this component: call it the delivery record step or the rule record step.
 
 **Caretaker.** Picks up changes to the settings and tells SMD the Operator is healthy.
 

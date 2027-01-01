@@ -44,7 +44,7 @@ wake described below, and it is refused unless every file is on the matter in
 Smokeball now and was filed today (or the record carries ``filed_at`` within
 24 hours): ``tasks/hand_notify.py``. A drafting task told an attorney his
 documents were filed more than two hours before they were, because its
-recorder armed the wake by default. ``--quiet`` is accepted and changes nothing.
+delivery record armed the wake by default. ``--quiet`` is accepted and changes nothing.
 
 Root only, on the seat, with the tasks venv's python: the same uid and
 environment as the runner daemon (`SMD_WORKSPACE_BROKER_SOCKET`,

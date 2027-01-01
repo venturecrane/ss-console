@@ -4,7 +4,7 @@ or any of the client's staff's (``rule_record_stated``). The stored name is olde
 When somebody at the firm says how they want work done, the seat keeps it as a rule (``rule_kept.py``).
 Nobody was asked to confirm it and nobody is written to,
 so the two audit rows the firm's feed would show for it carry this mark in ``actor``: the
-``RULE_RECORDED_BY_SMD`` row the recorder writes, and the ``ESTABLISHMENT_RESULT`` row
+``RULE_RECORDED_BY_SMD`` row the rule record step writes, and the ``ESTABLISHMENT_RESULT`` row
 written once it installs. The portal renders the first as one line that says what happened
 and the second as nothing (``src/lib/portal/operator/activity-language.ts``,
 ``STATED_IN_REVISION_ACTOR``), because the feed is given ``actor`` and never the metadata
@@ -30,7 +30,7 @@ RECORDED = "RULE_RECORDED_BY_SMD"
 
 
 def mark_of(db_path: str | None, *, run_id: str = "", proposal_id: str = "") -> bool | None:
-    """Whether a marked recorder row names this run (or this rule); None when the log cannot be read, so no
+    """Whether a marked rule's row names this run (or this rule); None when the log cannot be read, so no
     caller can take "unread" for "not marked". No key, or no log configured, is False: nothing names it."""
     key, value = ("run_id", run_id) if run_id else ("proposal_id", proposal_id)
     if not db_path or not value:

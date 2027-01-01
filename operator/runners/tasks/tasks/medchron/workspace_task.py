@@ -27,7 +27,7 @@ what is the chronology's own:
 * A PAGE-ALLOWANCE WAIT stays ``running``: its reason is ``workrunner: waiting on
   page allowance approval: ...`` with the figures, and the ops machine sends the
   one email; the seat pages nobody. A take of a task in that wait puts it back
-  running (a new cycle or a raised allowance may have freed it; the recorder still
+  running (a new cycle or a raised allowance may have freed it; the delivery record still
   checks the pages);
 * on a seat whose customer.yaml sets ``limits.mode: proceed``, a task past the
   allowance never waits: ``approve-standing`` writes the approval SMD's ``approve`` writes,

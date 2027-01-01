@@ -396,7 +396,7 @@ def test_pages_past_what_the_seat_now_allows_are_never_filed_and_wait_on_the_all
     assert approved.ops.count("file") == 1
 
 
-def test_the_recorders_allowance_refusal_is_the_wait_and_not_a_failure(tmp_path: Path) -> None:
+def test_a_delivery_record_refused_for_the_allowance_is_the_wait_and_not_a_failure(tmp_path: Path) -> None:
     seat = ChronSeat()
     seat.deliver_refuses = True
     assert _run(tmp_path, seat).startswith("waiting_allowance:")

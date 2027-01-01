@@ -67,7 +67,7 @@ def _set(broker: Broker, proposal_id: str, **columns) -> None:
 
 
 def _rule(broker: Broker, text: str = "Keep my memos to one page.", *, by: str = ATTORNEY, subject=None) -> str:
-    """A rule the recorder has proposed and not yet committed."""
+    """A rule the rule record step has proposed and not yet committed."""
     return broker.establishment.propose(
         {"subject": subject or SUBJECT, "text": text, "instructed_by": by, "source_ref": "AAMkRule="}
     )["proposal_id"]

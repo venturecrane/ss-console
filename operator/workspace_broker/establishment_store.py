@@ -298,7 +298,7 @@ class EstablishmentStore:
     # ------------------------------------------------------------------
 
     def propose(self, request: dict[str, Any], **row: Any) -> dict[str, Any]:
-        """The recorder's (``rule_record_verbs``), in process; no wire verb reaches it."""
+        """The rule record step's (``rule_record_verbs``), in process; no wire verb reaches it."""
         return self._rules.propose(request, **row)
 
     def lapse_notified(self, request: dict[str, Any]) -> dict[str, Any]:
@@ -546,7 +546,7 @@ class EstablishmentStore:
 
     def commit_rule(self, request: dict[str, Any], extra: dict[str, Any] | None = None) -> dict[str, Any]:
         """Commit one proposed rule as a standing adjustment. In process only:
-        the recorder (``rule_record_verbs``) calls it with the sentence it
+        the rule record step (``rule_record_verbs``) calls it with the sentence it
         checked against its author's own email; no wire verb reaches it.
 
         ``extra``: the adjustment's ``stated_at`` (the email's received time;
@@ -759,7 +759,7 @@ class EstablishmentStore:
 
         A column on the proposal, written from the root-authored result and from
         the broker's own commit record, never from a request field. It is how
-        the install watch (``own_rule_verbs``) and the recorder know a rule is
+        the install watch (``own_rule_verbs``) and the rule record step know a rule is
         in force when another reader collected the result.
 
         Best-effort: a stamping fault must not cost the caller the result they

@@ -6,16 +6,16 @@ The Captain approved this plan on 2026-12-28 ("yes, approved, start on the conso
 
 The Captain, 2026-12-30: "I'd rather just put the effort in now to get it done and get it cleaned up and get it over with". This replaces "What is not renamed" and the 2026-12-29 decision on piece 4 below. Every old name goes; nothing waits for a change that happens to open its file.
 
-| Slice | What                                                                                                                                                                                                                                                                                                                           | What it reaches                                 |
-| ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------- |
-| A     | Everything outside `operator/`: the console, tests, scripts, our own tools, current docs                                                                                                                                                                                                                                       | the console                                     |
-| A2    | The stored product name `hosted-agent` becomes `operator-online`. Not `operator`: the stored name also decides who opens which page, and one shared name let a client's administrator open an online buyer's card page (found in review, 2026-12-30, never merged). First the code reads both, then a migration moves the rows | the console and its database                    |
-| B0    | Everything that listens to an Operator hears the new names beside the old. **Done:** #5059, live 2026-12-30, with migration 0161                                                                                                                                                                                               | the console and our own tools                   |
-| B     | Everything in the seat image and bundle. Says the new names and hears both; what is stored does not move. **Done**                                                                                                                                                                                                             | one restart of each Operator                    |
-| C     | One image update each of the client's workspace and smd-ops: a launcher in the checkout, the crontab installed whole at boot, `ops-idle-stop` reading its list from that crontab. **Done:** #5060, live 2026-12-30 (the client's workspace 1:52 PM MST, smd-ops 1:53 PM MST)                                                   | the workspace and smd-ops                       |
-| D     | `eight`, `workrunner`, `workrunner_adapters` and `ops-machine/finisher` become `operator/document_deliverables`. **Done** 2026-12-30; the packages that answered the old names go in #5134                                                                                                                                     | the workspace, by itself at its first idle pull |
-| E     | The stored names still left, at boot, with a way back to B. **Done:** every running Operator took them on an image from before #5134                                                                                                                                                                                           | one restart of each Operator                    |
-| F     | Every reader of both names, the links and the rename tool come out: outside the Operator #5129, in it, on the workspace and in the workspace's image #5134, then the last readers on the workspace. The rename tool goes with the next Operator release. On the client seat once released                                      | each Operator, the workspace and smd-ops        |
+| Slice | What                                                                                                                                                                                                                                                                                                                                       | What it reaches                                 |
+| ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------- |
+| A     | Everything outside `operator/`: the console, tests, scripts, our own tools, current docs                                                                                                                                                                                                                                                   | the console                                     |
+| A2    | The stored product name `hosted-agent` becomes `operator-online`. Not `operator`: the stored name also decides who opens which page, and one shared name let a client's administrator open an online buyer's card page (found in review, 2026-12-30, never merged). First the code reads both, then a migration moves the rows             | the console and its database                    |
+| B0    | Everything that listens to an Operator hears the new names beside the old. **Done:** #5059, live 2026-12-30, with migration 0161                                                                                                                                                                                                           | the console and our own tools                   |
+| B     | Everything in the seat image and bundle. Says the new names and hears both; what is stored does not move. **Done**                                                                                                                                                                                                                         | one restart of each Operator                    |
+| C     | One image update each of the client's workspace and smd-ops: a launcher in the checkout, the crontab installed whole at boot, `ops-idle-stop` reading its list from that crontab. **Done:** #5060, live 2026-12-30 (the client's workspace 1:52 PM MST, smd-ops 1:53 PM MST)                                                               | the workspace and smd-ops                       |
+| D     | `eight`, `workrunner`, `workrunner_adapters` and `ops-machine/finisher` become `operator/document_deliverables`. **Done** 2026-12-30; the packages that answered the old names go in #5134                                                                                                                                                 | the workspace, by itself at its first idle pull |
+| E     | The stored names still left, at boot, with a way back to B. **Done:** every running Operator took them on an image from before #5134                                                                                                                                                                                                       | one restart of each Operator                    |
+| F     | Every reader of both names, the links and the rename tool come out: outside the Operator #5129, in it, on the workspace and in the workspace's image #5134, then the last readers on the workspace. The rename tool is gone (#5139). On the client's Operator since 2027-01-01, but for #5139's part, which it takes with its next release | each Operator, the workspace and smd-ops        |
 
 Order: A now. B and C are built side by side. D merges only after B is live and C is deployed, both read back. E after B. F last. Each restart, image update and the merge of D needs the Captain's yes.
 
@@ -42,7 +42,7 @@ Order: A now. B and C are built side by side. D merges only after B is live and 
 - **What a deployed image asks of a checkout** is read off the image's own files by `tests/ops-image-checkout.test.ts`: every path, every program it asks the launcher for, and every setting must be there after a pull.
 - **The programs' venv** is `runners/tasks/.venv`, made by the first tick after the pull. `runners/jobs/.venv`, the one before, was removed from both Machines by hand.
 - **Not moved:** `~/workrunner`, `~/finisher`, `state/monitor/eight`, `needs_smd:*`, `workrunner_*` and the settings keys. They are stored names, slice E.
-- **The tool that made the move** is in `scripts/rename`. It and its tests go with the next Operator release, since removing the tests rebuilds the Operator's image.
+- **The tool that made the move** is gone, with the rest of `scripts/rename`.
 
 ## Slice E: the stored names that move
 
@@ -142,7 +142,7 @@ The image before runs the same list the other way at its own boot. What E wrote 
 
 ### Slice F1, as built: the names inside the code
 
-Every variable, parameter, attribute, function, class, module and test name says task and kind of work, and a program holds a field by the same name it is stored under. `scripts/rename/own_names.py` did it. No listener is gone: `both_names.py` now translates from the old name to the new, so a row, a file or an answer that says the old one is still heard.
+Every variable, parameter, attribute, function, class, module and test name says task and kind of work, and a program holds a field by the same name it is stored under. A program did it, since removed. No listener is gone: `both_names.py` now translates from the old name to the new, so a row, a file or an answer that says the old one is still heard.
 
 `operator/bin/tests/test_seat_stores_new_names.py` fails when a seat program asks a store for something by the name it had before, or stores it so (a table, a column, a field, a folder); it follows what a program read, so it needs no list of excuses now. The month's cost limit merged that way on 2026-12-30: no conflict, and it counted nothing.
 
@@ -167,13 +167,18 @@ Since 2026-12-31 a seat writes `daemon.json`'s `proof_alerts` keys and the Recor
 
 - What the hourly check on smd-ops keeps: the key of a delivery that was not proven (kept as a hash, so no reader can translate it), and a miss's key, report name and `Miss-fixed:` trailer. `bin/lib/seat_names.py`, `kept_code`.
 
-- One constant's name, `JOB_CAP_MICROS` (`packs/law_ca/negotiation/task.py`), which is what one task may spend. The merge check of the Captain's own calls (`scripts/captain-approval-proof.mjs`) reads a limit by its name, so a new name reads as the limit removed. Kept in `scripts/rename/code_words.py`, `SETTLED`.
+- One constant's name, `JOB_CAP_MICROS` (`packs/law_ca/negotiation/task.py`), which is what one task may spend. The merge check of the Captain's own calls (`scripts/captain-approval-proof.mjs`) reads a limit by its name, so a new name reads as the limit removed.
+- `principal`, for an administrator. Open ([alignment.md](alignment.md), row 25): it is stored in the portal's access rows (`product_roles`) and the settings files of every Operator but `ashton-price` and `ap-staging`, which say `administrator`. Nobody at a client sees it, and changing it needs a stored-name move of its own.
 
 To say the hourly check's in the new words, it has to look the old key up beside the new one, since a hash and a file name on smd-ops stay as they were written.
 
 ### What the workspace still calls by the old word, on its own side
 
 The workspace's own calls (`handover_row`, `handover_deliver` and the other nine, `document_deliverables/plumbing/__init__.py` `OPS`) are names inside the workspace: the seat is sent the verb alone (`row`, `deliver`). They stay until the agents' settings file is changed with them, because its refusals name two of them (`document_deliverables/settings.json`), and a call renamed without it would no longer be refused.
+
+### Not built yet, and what each waits for
+
+These are missing pieces, not old names, so no slice here covers them. Each has its row in [alignment.md](alignment.md): the Library beyond documents (5), handing a departing client's data back by a program (32), the Document Deliverables System reaching a system other than Smokeball (33), and "Asks first" in the portal (2) are built when a client needs them. Experience (4) is built when a point about a client's work is found corrected twice for want of it.
 
 ## Before the finish
 

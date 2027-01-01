@@ -457,7 +457,7 @@ def test_an_incomplete_file_triple_is_refused(seat, change, match):
 
 def test_exhibits_are_recorded_as_exhibits_and_a_change_to_them_is_smds_not_too_many_sets(seat):
     """The second review, 2026-12-07: the workspace files code-cut exhibit PDFs beside
-    the responses, and the recorder took only draft and attorney_notes, so they were
+    the responses, and the delivery record took only draft and attorney_notes, so they were
     recorded as drafts. A change request then counted every exhibit part as a set to
     revise: 26 parts and two responses are 28 units, about the most a revision takes
     (30), so the reply was refused as too many sets, and the broker's own exhibit rule

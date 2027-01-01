@@ -1,6 +1,6 @@
 """One rule from its proposal to its commit, and an act held for a yes.
 
-A rule (ss-console#2529) is a sentence somebody wrote; the recorder checks it
+A rule (ss-console#2529) is a sentence somebody wrote; the rule record step checks it
 against their own email and calls ``propose`` then ``commit_rule`` in one step
 (``rule_record_verbs``; its own tests drive the check). What is held here:
 
@@ -334,7 +334,7 @@ def test_a_non_boolean_append_is_refused(tmp_path):
 
 @pytest.mark.parametrize("scope", ["firm_adjust", "act", "ops"])
 def test_no_submission_from_the_wire_commits_a_pending_row(tmp_path, scope):
-    """The agent has no verb that puts a rule in force from a row: the recorder
+    """The agent has no verb that puts a rule in force from a row: the rule record step
     checks the author's email first. FALSIFIER: accept the scope on submit."""
     broker = _broker(tmp_path)
     proposed = _propose(broker)

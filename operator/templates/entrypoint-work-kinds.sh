@@ -50,7 +50,7 @@ SMD_LITIGATION_FIRM_CONFIG="" SMD_NEGOTIATION_QUEUE_DIR=""
 MEDCHRON_FIRM_CONFIG="${CONFIG_DIR}/medchron-firm.yaml"
 # The fetch verdict is recorded like every other kind's inputs (fetched | kept |
 # absent | unreachable in /run/smd-kinds/medchron.inputs; entrypoint-fetch-inputs.sh
-# defines the recorder and why): a seat that enables the chronology skill with no
+# defines how it is recorded and why): a seat that enables the chronology skill with no
 # firm config in its vault (a cleanly empty listing) passes the self-test with a
 # note, as demand does, while an unreachable vault still fails it (2026-10-31,
 # smd-staging halted ring 0 on five chronology input checks).

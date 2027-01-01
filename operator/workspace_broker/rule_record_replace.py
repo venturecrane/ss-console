@@ -2,7 +2,7 @@
 
 A firm restates a rule more narrowly ("for the form interrogatories only: ...")
 or gives a bare pointing rule the words before it that it points at. Recorded as a second
-rule, the wider (or bare) one would keep applying beside it. So the recorder
+rule, the wider (or bare) one would keep applying beside it. So the rule record step
 names the rules the new one REPLACES, carries them on the adjustment
 (``replaces``), and the root intake re-checks each before dropping it: the same
 person stated it, under the same property, in the same words (or the new rule's
@@ -112,7 +112,7 @@ def _automatic(pending: Any, p: dict[str, Any], scope: str, state_of: Callable[[
 
 
 def _theirs(row: dict[str, Any], p: dict[str, Any]) -> bool:
-    """Whether the old rule is the recorder's own, or a lesson about their own documents."""
+    """Whether the old rule is one recorded as stated, or a lesson about their own documents."""
     lesson = (row["payload"] or {}).get("how") == LEARNED and p.get("own_name")
     return row["instructed_by"] == p["sender"] or bool(
         lesson and owner(row["subject"]) == owner({"attorney": p["own_name"]})

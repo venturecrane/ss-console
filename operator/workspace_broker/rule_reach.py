@@ -10,7 +10,7 @@ the person confirmed is what is installed.
 
 SET TYPES (2026-12-02). A discovery-response rule may name the served sets it
 covers (``set_types``, the runner's ``drafting/set_types.py`` keys). Only SMD's
-recorder gives them; whether the sender meant those sets is SMD's to read in the
+rule record step gives them; whether the sender meant those sets is SMD's to read in the
 dry run.
 """
 
@@ -156,7 +156,7 @@ def adjustment_for(
     """The committed adjustment for a confirmed rule row. The reach the person was
     shown and confirmed is carried from the row unchanged; absent on a rule without.
 
-    SMD's recorder adds three (2026-12-02): ``stated_at``, the email's received
+    SMD's rule record step adds three (2026-12-02): ``stated_at``, the email's received
     time, is the adjustment's ``at`` (the ordering key the store keeps), and an
     empty one leaves ``at`` (now), since an empty ``at`` refuses the whole spec
     document; ``replaces``, the installed rules this one takes the place of,
