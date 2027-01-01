@@ -19,9 +19,10 @@ WHAT EACH ENDING SAYS, AND TO WHOM:
 * ONLY MENTIONED, NOT MADE, IN THESE PAPERS: SMD is told once per matter, side and amount, however many papers
   mention it.
 * NOT ENTERED, WITH AN EARLIER PAPER AMONG ITS SOURCES (``_earlier``): the firm is sent nothing, it heard when that
-  paper was new. SMD is told, an agreed event once or set aside once (``had.heard``); what the readers do not agree on may
-  be a new thing about the same papers, so it is told each time. The firm is sent "not entered" once for a figure and
-  a day of it (``had.told``).
+  paper was new. One no run read as new (``Papers.near``, an earlier email a look found) is none of these. SMD
+  is told, an agreed event once or set aside once (``had.heard``); what the readers do not agree on may be a new thing
+  about the same papers, so it is told each time. The firm is sent "not entered" once for a figure and a day of it
+  (``had.told``).
 * A NEW DOCUMENT WITH A PAGE OR ATTACHMENT NOBODY COULD READ, not a source of a row entered: held for SMD, also
   when an event of it is held for another reason; the firm told nothing. An EARLIER one is not told: it was judged
   when it was new, and whether it gave a row then is not known here.
@@ -33,7 +34,13 @@ WHAT EACH ENDING SAYS, AND TO WHOM:
 
 THE EMAILS LOOKED AT (``look``): a yes makes an email an offer paper from the next run on, and it stays new until then.
 A no lets it go. One asked about and not answered three times is a yes; one that could not be fetched has a paper's
-three tries; one not asked about yet waits. No one is told of any of them.
+three tries; one not asked about yet waits. No one is told of any of them but one left unasked ``look.WAITS`` runs in a
+row: SMD hears of it once, by count (``looks_waiting``), and its count ends when it is asked.
+
+THE EARLIER EMAILS NOBODY HAD LOOKED AT (``Looked``'s ``back_`` fields): none is ever new, so an answer about one
+moves no cursor, keeps nothing new and is no news to the firm. A yes is one of the matter's earlier papers, in this run
+and from then on; what it alone shows ends as any earlier paper's does (``_missed``). Each is asked about once
+(``state.ASKED_BACK``); one with no answer, or not fetched, has three tries (``enter_plan``).
 
 One sitting decides: a document that was read is never read again as new, whatever came of it. What rests
 only on papers saved earlier is never entered, and the firm is told nothing: they were judged when they were new.
@@ -288,7 +295,7 @@ def _quoted(sources: list[votes.Source], p: Papers) -> bool:
 
 
 def _earlier(sources: list[votes.Source], p: Papers) -> bool:
-    """One of its papers is an earlier one: the firm heard of the event when that paper was new."""
+    """One of its papers was new in an earlier run: the firm heard of the event then."""
     return any(p.judged(f) for f, _n in sources)
 
 
@@ -487,7 +494,23 @@ def _emails(pm: _Matter, looked: look.Looked) -> None:
     over = {*looked.answers, *looked.gone, *looked.unanswered}
     pm.kept |= looked.yes | looked.again | looked.unanswered
     pm.attempts |= {k: None for k in tries if k in over or k.removeprefix(state_mod.LOOK) in over - looked.unanswered}
-    pm.attempts |= {k: int(tries.get(k) or 0) + 1 for k in again}
+    pm.attempts |= {k: None for k in tries if k.removeprefix(state_mod.LOOK) in looked.back_done}
+    pm.attempts |= {k: int(tries.get(k) or 0) + 1 for k in [*again, *(state_mod.LOOK + f for f in looked.back_again)]}
+    _waits(pm, looked)
+
+
+def _waits(pm: _Matter, looked: look.Looked) -> None:
+    """Each new email this run asked nothing about counts one more run of waiting; every other count ends. A record with
+    no answers at all counts too: it is what the workspace sends when the day's look money is gone."""
+    tries, mine = pm.ctx.attempts, state_mod.wait_key(pm.m.id, "")
+    asked = {*looked.answers, *looked.unanswered, *looked.again, *looked.gone}
+    waits = {
+        k: int(tries.get(k) or 0) + 1 for f in pm.m.emails if (k := mine + str(f["id"])) and str(f["id"]) not in asked
+    }
+    pm.attempts |= {k: None for k in tries if k.startswith(mine)} | waits
+    if due := sum(n == look.WAITS for n in waits.values()):
+        pm.counts["looks_waiting"] += due
+        pm.counts["matters_waiting"] += 1
 
 
 def _unread_yet(pm: _Matter, read: set[str], looked: look.Looked) -> tuple[set[str], set[str]]:
@@ -517,9 +540,10 @@ def _finish(pm: _Matter, read: set[str], looked: look.Looked) -> dict[str, Any]:
         "quiet": sorted(m.quiet & kept),
         "retrying": {"number": pm.matter["number"], "title": pm.matter["title"], "files": files} if files else None,
         "not_read": sorted({str(f["id"]) for f in m.unnamed} - kept),
-        "moves": {"since": pm.ctx.first_look, "files": sorted(looked.yes)}
-        if looked.answers or looked.unanswered
+        "moves": {"since": pm.ctx.first_look, "files": sorted(looked.yes | looked.back_moved)}
+        if looked.answers or looked.unanswered or looked.back_moved or looked.back_no
         else None,
+        "asked_back": sorted(looked.back_done),
         "counts": dict(pm.counts),
         "outcomes": pm.outcomes,
     }
