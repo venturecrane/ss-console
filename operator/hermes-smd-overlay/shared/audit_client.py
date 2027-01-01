@@ -37,7 +37,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from shared import broker_socket
+from shared import broker_socket, check_stalled
 from shared.audit_contract import COLUMNS
 from shared.audit_failure_counter import record_audit_write_failure
 from shared.gateway_identity import _env_says_gateway
@@ -656,7 +656,9 @@ class BrokerAuditClient:
 
     def _request(self, payload: dict[str, Any]) -> dict[str, Any]:
         try:
-            return self._send(payload)
+            # Inside a pre-tool check this shares the check's one wait.
+            with check_stalled.waiting(self._timeout) as seconds:
+                return self._send(payload, timeout=seconds)
         except _BrokerUnreachable as exc:
             raise AuditWriteError(
                 f"audit broker socket error: {exc}",
@@ -670,7 +672,11 @@ class BrokerAuditClient:
         return self._send(payload, late=self._gap.await_late_reply)
 
     def _send(
-        self, payload: dict[str, Any], *, late: Callable[..., None] | None = None
+        self,
+        payload: dict[str, Any],
+        *,
+        late: Callable[..., None] | None = None,
+        timeout: float | None = None,
     ) -> dict[str, Any]:
         """One request. :class:`_BrokerUnreachable` when nothing was delivered.
 
@@ -692,7 +698,7 @@ class BrokerAuditClient:
         buf = bytearray()
         try:
             try:
-                client.settimeout(self._timeout)
+                client.settimeout(self._timeout if timeout is None else timeout)
                 client.connect(self._socket_path)
             except _UNREACHABLE_AT_CONNECT as exc:
                 raise _BrokerUnreachable(str(exc)) from exc

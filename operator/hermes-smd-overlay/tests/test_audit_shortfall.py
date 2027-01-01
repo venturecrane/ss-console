@@ -273,7 +273,7 @@ def test_hook_stamps_split_a_block_from_a_timeout(emit):
         emit,
         FakeD1Client(),
         tool="mcp_smokeball_create_memo",
-        result='{"error": "pre_tool_call callback timed out; hermes-smd-trust is still running"}',
+        result='{"error": "pre_tool_call plugin \'hermes-smd-trust\' timed out or is still running"}',
         hook_status="blocked",
         hook_error_type="plugin_block",
     )

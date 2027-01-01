@@ -44,6 +44,7 @@ from dataclasses import replace
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from shared import check_stalled
 from shared.action_classes import classify_tool
 from shared.trust_decision import TRUST_DECISIONS, TrustDecision
 
@@ -95,6 +96,15 @@ def refused_after_wall(hook_kwargs: dict, held: dict) -> dict:
     return held
 
 
+def _stalled_block(hook_kwargs: dict) -> dict:
+    """The block for a call whose check ran out of time waiting on the broker,
+    recorded under ``check_stalled.CODE`` so no reader takes it for a rule's no."""
+    logger.warning("hermes-smd-trust: the check did not finish in time; blocked", exc_info=True)
+    held = {"action": "block", "message": check_stalled.MESSAGE}
+    _supersede(hook_kwargs, f"{check_stalled.CODE}: {held['message']}")
+    return held
+
+
 def catch_all_block(hook_kwargs: dict, exc: BaseException) -> dict:
     """The pre-hook catch-all's fail-closed block for ``exc``, recorded as the
     call's refusal under a reason that names the catch-all.
@@ -114,7 +124,17 @@ def catch_all_block(hook_kwargs: dict, exc: BaseException) -> dict:
     The exception TYPE and its origin are safe to surface: they name machinery,
     not payload. The exception's message is deliberately excluded, since it can
     carry recipient or content fragments from whatever raised.
+
+    A wait that ran out is slow, not broken: :func:`_stalled_block`.
     """
+    if check_stalled.gave_up_waiting(exc):
+        return _stalled_block(hook_kwargs)
+    logger.error(
+        "hermes-smd-trust: pre_tool_call raised; FAILING CLOSED — blocking "
+        "the tool call (safety: an indeterminate trust decision must not "
+        "allow a sensitive action; issue #12)",
+        exc_info=exc,
+    )
     origin = "unknown"
     tb = exc.__traceback__
     while tb is not None:  # innermost frame, where it actually raised
