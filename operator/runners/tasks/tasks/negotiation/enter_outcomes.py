@@ -36,7 +36,12 @@ A no lets it go. One asked about and not answered three times is a yes; one that
 three tries; one not asked about yet waits. No one is told of any of them.
 
 One sitting decides: a document that was read is never read again as new, whatever came of it. What rests
-only on papers saved earlier is not entered and told to no one: they were judged when they were new.
+only on papers saved earlier is never entered, and the firm is told nothing: they were judged when they were new.
+
+* AGREED, FROM EARLIER PAPERS ALONE, AND NO ROW OF ITS TAB HOLDS IT (``_missed``, ``EARLIER_ONLY``): held for SMD once per
+  matter, tab, side, amount and day, unless SMD already heard of that figure in any way (``had.surfaced``) or took it
+  back. A mention, and what the readers do not agree on, is told to no one. KNOWN LIMIT: a row once entered that the
+  firm then deletes, or gives another amount, is told once.
 
 SMD hears by count, with the matter's number (``events_for_smd``, of which ``papers_for_smd`` are papers that
 could not be read, which the delivered verdict's proof block carries to the hourly triage:
@@ -71,7 +76,7 @@ from . import (
     state as state_mod,
     votes,
 )
-from .had import TAKEN_BACK
+from .had import EARLIER_ONLY, TAKEN_BACK
 from .votes import ACCEPTANCE, Agreed, Papers, Question
 
 GAVE_UP = "the Operator could not read it after three tries"
@@ -309,18 +314,33 @@ def _say(pm: _Matter, p: Papers, sources: list[votes.Source], about: dict[str, A
     pm.notices.append({"type": "fixed", "text": text, "matter": pm.matter})
 
 
+def _about(a: Agreed) -> dict[str, Any]:
+    """The event as an outcome and a hold keep it."""
+    e = a.entries[0]
+    return {"tab": e.key[0] if e.key else None, "side": e.said["side"], "kind": e.said["kind"], "cents": e.cents,
+            "date": e.said["date"], "row": e.said["row"]}  # fmt: skip
+
+
+def _day_of(row: dict[str, Any], side: str) -> str:
+    return str(row.get(f"{'demand' if side == 'ours' else 'offer'}_date") or "")[:10]
+
+
+def _is_row(row: dict[str, Any], about: dict[str, Any]) -> bool:
+    """The row holds the event's amount, whatever its day, or, with no amount stated, its day."""
+    same_day = about["cents"] is None and _day_of(row, about["side"]) == about["date"]
+    return same_day or rows_mod.same_amount(row, about["side"], about["cents"])
+
+
 def _settled(pm: _Matter, a: Agreed, tabs: dict[int, _Tab], p: Papers) -> None:
     """One agreed event: entered, already there, or told."""
     e = a.entries[0]
     side, cents, when = e.said["side"], e.cents, e.said["date"]
-    tab = e.key[0] if e.key else None
-    t = tabs.get(id(votes.tab_of(tab, p)))
-    about = {"tab": tab, "side": side, "kind": e.said["kind"], "cents": cents, "date": when, "row": e.said["row"]}
+    about = _about(a)
+    t = tabs.get(id(votes.tab_of(about["tab"], p)))
     if e.said["row"] is not None and t is not None:
         row = t.rows.get(e.said["row"] - 1) or {}
-        same_day = cents is None and str(row.get(f"{'demand' if side == 'ours' else 'offer'}_date") or "")[:10] == when
-        if same_day or rows_mod.same_amount(row, side, cents):
-            has = str(row.get(f"{'demand' if side == 'ours' else 'offer'}_date") or "")[:10]
+        if _is_row(row, about):
+            has = _day_of(row, side)
             why = (
                 "" if has == when else f"row {e.said['row']} of the tab dates it {has or 'nowhere'}, its papers {when}"
             )
@@ -348,6 +368,24 @@ def _settled(pm: _Matter, a: Agreed, tabs: dict[int, _Tab], p: Papers) -> None:
         why,
         event if side == "theirs" and why not in (TWICE, TAKEN_BACK) and not there else None,
     )
+
+
+def _missed(pm: _Matter, earlier: list[Agreed], tabs: dict[int, _Tab], p: Papers, coming: set[str]) -> None:
+    """The agreed events of earlier papers alone: one that no row holds, this run's own among them, and SMD never heard
+    of is held for SMD. ``coming``: the files that stay new; what one of them shows is judged when it is read."""
+    for a in earlier:
+        about = _about(a)
+        side, cents, when = about["side"], about["cents"], about["date"]
+        on = [t for t in tabs.values() if about["tab"] == "all" or t.tab is votes.tab_of(about["tab"], p)]
+        if (
+            coming & {f for f, _n in a.sources}
+            or any(_is_row(r, about) for t in on for r in t.rows.values())
+            or any(had.taken_back(pm.ctx.state, pm.m.id, t.tab, side, cents, when) for t in on)
+            or had.surfaced([*pm.ctx.holds, *pm.held], pm.m.id, about)
+        ):
+            continue
+        pm.outcome("surfaced", about, a.sources, EARLIER_ONLY)
+        pm.hold(a.sources[0][0], about, EARLIER_ONLY, sorted({f for f, _n in a.sources}))
 
 
 def _asked(pm: _Matter, q: Question, p: Papers) -> None:
@@ -430,12 +468,13 @@ def matter_plan(
         elif "later" not in d:
             pm.counts["docs_read"] += 1
             pm.attempts[d["file_id"]] = None
-    agreed, questions = votes.settle(reads, p)
+    agreed, earlier, questions = votes.settle(reads, p)
     tabs = {id(t): _Tab.of(t) for t in p.tabs}
     for a in agreed:
         _settled(pm, a, tabs, p)
     for q in questions:
         _asked(pm, q, p)
+    _missed(pm, earlier, tabs, p, pm.kept.union(*_unread_yet(pm, set(fids), looked)))
     _unread(pm, [d["file_id"] for d in docs if "failed" not in d and "later" not in d], p)
     return _finish(pm, set(fids), looked)
 
@@ -451,11 +490,16 @@ def _emails(pm: _Matter, looked: look.Looked) -> None:
     pm.attempts |= {k: int(tries.get(k) or 0) + 1 for k in again}
 
 
+def _unread_yet(pm: _Matter, read: set[str], looked: look.Looked) -> tuple[set[str], set[str]]:
+    """Its new files this run did not get to: the offer papers past the most a run reads, and the emails not looked at."""
+    past_cap = {str(f["id"]) for f in pm.m.named} - read
+    return past_cap, {str(f["id"]) for f in pm.m.emails} - set(looked.answers) - looked.gone
+
+
 def _finish(pm: _Matter, read: set[str], looked: look.Looked) -> dict[str, Any]:
     """The matter's cursor, its quiet files, its retry record and the files it did not read."""
     m = pm.m
-    past_cap = {str(f["id"]) for f in m.named} - read
-    waiting = {str(f["id"]) for f in m.emails} - set(looked.answers) - looked.gone
+    past_cap, waiting = _unread_yet(pm, read, looked)
     pm.counts["emails_waiting"] += len(waiting)
     kept = pm.kept | past_cap | waiting
     base = m.prior if m.prior is not None else arrivals.manifest_of(m.seeded)
@@ -482,6 +526,7 @@ def _finish(pm: _Matter, read: set[str], looked: look.Looked) -> dict[str, Any]:
 
 
 __all__ = [
+    "EARLIER_ONLY",
     "FIRM_KEEPS",
     "FULL",
     "GAVE_UP",
