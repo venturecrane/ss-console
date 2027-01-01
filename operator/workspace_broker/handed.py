@@ -161,7 +161,7 @@ DEADLINE = timedelta(hours=3)
 #: for the longest kind's own wall there (each kind's ``[limits] wall_s``, else the general wall,
 #: ``document_deliverables/support/seat_task.py`` ``WALL_S``, 7 hours, which no kind overrides today), plus the claim and
 #: the stage. The workspace stops its worker at the kind's wall or this deadline, whichever comes first
-#: (bin/ops-monitor). Bug review of PR #4664: with
+#: (bin/ops-supervisor). Bug review of PR #4664: with
 #: :data:`DEADLINE` a chronology or demand was swept could-not mid-run and could never be filed.
 REQUEST_DEADLINE = timedelta(hours=12)
 #: A row the workspace finished and STAGED for SMD's check (document_deliverables/support/handed_staged.py): its deadline
@@ -290,7 +290,7 @@ _STAGE_IN_REASON = re.compile(r"\b(upload|update_upload|deliver|filing):")
 
 def filing_stage(text: str) -> bool:
     """Whether an ending or a seat reason comes from a filing, upload or delivery stage (see FILING_PREFIXES)."""
-    text = str(text or "").strip().removeprefix("workrunner_")
+    text = str(text or "").strip()
     return text.startswith(FILING_PREFIXES) or bool(_STAGE_IN_REASON.search(text))
 
 
