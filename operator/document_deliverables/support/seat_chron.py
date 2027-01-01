@@ -11,7 +11,7 @@
   exhibits group a provider's names by them, records_contract/providers.py), the month's
   cents spent and the cycle's pages left without this job (the broker's
   ``medchron_allowance``), the files every
-  delivered chronology on the matter covers (``medchron_job_status`` by matter),
+  delivered chronology on the matter covers (``medchron_task_status`` by matter),
   the firm's delivery names, and the request's own words from the seat's request
   index. Every figure is read again at every sitting, never carried.
 - ``client_names``: each client contact of the matter, its name and the other
@@ -81,7 +81,7 @@ out["providers"] = {
     "aliases": [{"match": str(a["match"]), "label": str(a["label"])} for a in aliases if isinstance(a, dict) and a.get("match") and a.get("label")],
     "status_suffix_regex": str(cfg.get("folders", "status_suffix_regex") or ""),
 }
-cov = (b._request({"action": "medchron_job_status", "matter_id": matter_id}).get("matter") or {})
+cov = (b._request({"action": "medchron_task_status", "matter_id": matter_id}).get("matter") or {})
 out["covered"] = sorted(str(x) for x in cov.get("covered_document_ids") or [])
 out["names"] = {
     "folder": str(cfg.get("delivery", "folder_template") or "MEDICAL CHRONOLOGY - {CLIENT} {MM-DD-YY}"),
