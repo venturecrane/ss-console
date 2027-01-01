@@ -8,7 +8,7 @@ one it sent), into the email's Graph id and its conversation id, and keeps both 
 each sweep and at the workspace's read; a lookup that fails leaves the row as it was, and it is tried again.
 Ids only on the row (Law 15).
 
-THE TEXT GOES TO THE WORKSPACE ONLY. ``handed_mail`` (root only, root's ``tasks.handover_seat``) answers
+THE TEXT GOES TO THE WORKSPACE ONLY. ``handed_mail`` (root only, root's ``tasks.handed_seat``) answers
 the request email and the thread as the workspace lays them out: each message this mailbox received in that
 conversation, and each it sent there (a reply already given, by the Operator or by a person through it), up to
 the moment the workspace claimed the row (``claimed_at``), oldest first, as plain text: the job runner's agent

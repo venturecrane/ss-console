@@ -10,7 +10,7 @@ through the seat, each in one place here:
   number. With no ``message`` the reply is code's fixed sentence, as before (``handover_reply.compose``). An
   answer files nothing and needs no matter;
 * the matter (:func:`set_matter`, verb ``handed_matter``): the workspace sets the matter on a row that has
-  none. Root's ``tasks.handover_seat`` resolves the number through the seat's own connector first and refuses
+  none. Root's ``tasks.handed_seat`` resolves the number through the seat's own connector first and refuses
   an id that is not that number's, so the broker is only ever handed the connector's own pair. Until the row is
   staged the workspace may replace a matter it set or one the seat inferred (``smd_owed.INFERRED``); a matter a
   job or intake settled, or a number the row already named, is never replaced;
@@ -433,7 +433,7 @@ def set_matter(db_path: str, owed_id: str, matter_id: Any, number: Any) -> dict[
 
 
 def verb(broker: BrokerContext, action: str, request: dict[str, Any], _pid: int, _uid: int | None) -> dict[str, Any]:
-    """``handed_matter`` (root only): ``{owed_id, id, number}``, the pair root's ``tasks.handover_seat`` read
+    """``handed_matter`` (root only): ``{owed_id, id, number}``, the pair root's ``tasks.handed_seat`` read
     from the seat's connector."""
     from .handed_return import _answer, _db, _owed_id
 

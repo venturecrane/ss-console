@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import ast
 import fnmatch
-import importlib
 import json
 import os
 import pkgutil
@@ -233,14 +232,13 @@ def test_what_saves_sends_or_spends_is_refused(command: str) -> None:
     assert denied(command)
 
 
-def test_a_program_that_runs_under_two_names_is_refused_under_both() -> None:
-    """``jobs.x`` is the program ``tasks.x``: one the list refuses by either name is refused by the other too."""
+def test_a_program_is_refused_by_its_old_name_too() -> None:
+    """``jobs.x`` runs on an Operator whose image is from before 2026-12-31: what the list refuses as ``tasks.x`` it
+    refuses as that too, until no Operator runs one."""
     pairs = [(f"jobs.{m.name}", f"tasks.{m.name}") for m in pkgutil.iter_modules(tasks.__path__)]
     refused = [pair for pair in pairs if any(denied(f"{CALL} -m {name} x") for name in pair)]
-    assert ("jobs.handover_seat", "tasks.handover_seat") in refused
+    assert ("jobs.handed_seat", "tasks.handed_seat") in refused
     assert [name for pair in refused for name in pair if not denied(f"{CALL} -m {name} x")] == []
-    same = [importlib.import_module(old).__name__ == importlib.import_module(new).__name__ for old, new in refused]
-    assert all(same)
 
 
 def test_a_program_of_this_system_is_refused_by_its_old_name_and_its_new_one() -> None:

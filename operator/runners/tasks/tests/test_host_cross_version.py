@@ -284,7 +284,7 @@ def _recorded(steps: Any) -> Any:
 def _said_today(x: Any) -> Any:
     """What was recorded, with the names a rename changed as they are said today, so only another difference shows."""
     if isinstance(x, dict):
-        asked = {was: now for now, was in both_names.ASKED.items()}
+        asked = {was: now for now, was in (("exclude_task_id", "exclude_job_id"), ("for_task", "for_job"))}
         return {
             ":".join(map(both_names.heard, asked.get(k, k).split(":"))): _said_today(v)
             for k, v in both_names.fields(x).items()

@@ -1,8 +1,7 @@
 /**
  * ADR 0103 R2: the seat volume's task tree is /opt/data/tasks, bound at
  * /run/smd-tasks. The old names (/opt/data/medchron, /run/smd-medchron) may be
- * written only where the move itself, the fleet tools that may meet a seat not
- * yet moved, the record-store fence or dated history needs them. Any other tracked file that
+ * written only where the fleet tools that may meet a seat not yet moved, the record-store fence or dated history needs them. Any other tracked file that
  * names one fails here, so a later kind of work cannot quietly read or write the old
  * tree: on a moved seat that path is gone.
  *
@@ -28,12 +27,6 @@ const OLD_PATH = 'opt/data/medchron|run/smd-medchron'
 
 /** Why each file may still name the old tree. A trailing slash is a directory. */
 const ALLOWED: Record<string, string> = {
-  'operator/templates/entrypoint-work-kinds.sh':
-    'the move itself, and the epoch-1 names it moves from',
-  'operator/templates/entrypoint.sh':
-    'the boot chown sweep prunes the old name too, so an old tree is never handed to the agent',
-  'operator/templates/seat-checks.sh': 'the self-test asserts the old tree holds no file',
-  'operator/templates/tests/test_selftest.py': 'plants an old tree to prove that check can fail',
   'operator/bin/lib/fleet/remote_busy_probe.py':
     'the busy gate runs from the newest tooling on a seat not yet moved: old run dir when the new one is absent',
   'operator/bin/lib/fleet/remote_quiesce.py':
@@ -41,8 +34,6 @@ const ALLOWED: Record<string, string> = {
   'operator/bin/lib/fleet/volume_epoch.py':
     'names the epoch-1 layout a rollback must never land on',
   'operator/bin/tests/test_fleet_release.py': 'drives the rollback refusal across the epoch change',
-  'operator/bin/tests/fixtures/stored_names/release-before.txt':
-    'the boot block of the release before, run by the round trip as it was written',
   'migrations/0150_fleet_releases_volume_epoch.sql':
     'documents what epoch 1 and 2 mean on the volume',
   'operator/bin/tests/test_fleet_busy.py':
@@ -51,7 +42,7 @@ const ALLOWED: Record<string, string> = {
     'reserved prefix: a record store may be authored under neither name',
   'src/lib/operator/customer-yaml/sections-record-stores.ts':
     'reserved prefix: the validator twin of record_store.py',
-  'tests/operator-entrypoint.test.ts': 'drives the move, the refusals and the binds',
+  'tests/operator-entrypoint.test.ts': 'plants a folder of the agent own under the old name',
   'tests/jobs-volume-old-path-allowlist.test.ts': 'this test names what it forbids',
   'docs/adr/0024-hermes-consumption-and-update-cadence.md':
     'dated history: item 5 as decided, and the amendment that moved it',
@@ -67,8 +58,6 @@ const ALLOWED: Record<string, string> = {
     'its left_out list names the old paths so the census cannot treat them as undeclared',
   'scripts/sprawl/snapshot.json':
     'the sprawl census of the tree, which counts the old path where it still appears',
-  'operator/templates/tests/fixtures/seat-checks-golden.txt':
-    'the seat check list as composed, captured: its old-tree checks name the old path',
   'operator/hermes-smd-overlay/tests/test_seat_layout_tasks_golden.py':
     "pins the record-store fence's reserved prefixes, the old name among them",
   'tests/record-stores-seat-layout.test.ts':
@@ -96,11 +85,11 @@ const allowedBy = (file: string): string | undefined =>
     entry.endsWith('/') ? file.startsWith(entry) : file === entry
   )
 
-describe('the old task tree path is named only where the move needs it (ADR 0103 R2)', () => {
+describe('the old task tree path is named only where something still needs it (ADR 0103 R2)', () => {
   const files = tracked(OLD_PATH)
 
-  it('the search itself works: it finds the file that performs the move', () => {
-    expect(files).toContain('operator/templates/entrypoint-work-kinds.sh')
+  it('the search itself works: it finds a file that may meet a seat not yet moved', () => {
+    expect(files).toContain('operator/bin/lib/fleet/remote_busy_probe.py')
     // And the kind's name alone is not a match.
     expect(tracked('tasks/medchron/work_kind').length).toBeGreaterThan(0)
     expect(files).not.toContain('operator/runners/tasks/tasks/medchron/work_kind.py')

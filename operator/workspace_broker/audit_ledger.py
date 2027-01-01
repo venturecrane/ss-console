@@ -181,6 +181,10 @@ class LedgerWriter:
                 except sqlite3.OperationalError as err:
                     if "duplicate column" not in str(err):
                         raise
+            # The image before this one made a view of each task table under the table's earlier name. This database
+            # has no view of its own, so none stays; that image, put back, makes them again.
+            for (view,) in conn.execute("SELECT name FROM sqlite_master WHERE type = 'view'").fetchall():
+                conn.execute(f'DROP VIEW "{view}"')
             conn.commit()
         finally:
             conn.close()

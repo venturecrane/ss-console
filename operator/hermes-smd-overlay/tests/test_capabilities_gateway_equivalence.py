@@ -17,7 +17,7 @@ import pytest
 import webhook_gate as gate
 from bootstrap.permission_words import permission_section
 from shared import capabilities
-from tests.conftest import FakePluginContext, load_plugin, offered
+from tests.conftest import FakePluginContext, load_plugin
 
 CUSTOMERS = Path(__file__).resolve().parents[2] / "customers"
 # Not a seat: an ``_`` scaffold, or a decommissioned seat's
@@ -95,7 +95,7 @@ def test_each_seat_loads_exactly_its_authored_surface(seat, name):
     work_kinds = capabilities.authored_work_kinds(doc)
     smokeball = capabilities.authors_connector(doc, "smokeball")
     work_kinds_plugin = load_plugin("hermes-smd-tasks")
-    assert _registered("hermes-smd-tasks") == offered(_authored(work_kinds_plugin, work_kinds, doc))
+    assert _registered("hermes-smd-tasks") == set(_authored(work_kinds_plugin, work_kinds, doc))
     escalation = _registered("hermes-smd-escalation")
     assert (CASEWORK <= escalation) is smokeball
     assert not (CASEWORK & escalation) or smokeball
@@ -114,7 +114,7 @@ def test_ashton_price_loads_exactly_what_it_loads_today(seat):
     # 2026-11-03 after the release that carried it), and the two about what
     # drafting has cost (the firm's limit, 2026-12-30).
     assert capabilities.authored_work_kinds(doc) == list(capabilities.WORK_KINDS)
-    assert _registered("hermes-smd-tasks") == offered(
+    assert _registered("hermes-smd-tasks") == set(
         _medchron_today() | set(load_plugin("hermes-smd-tasks").drafting_usage.TOOLS)
     )
     assert _registered("hermes-smd-escalation") == set(load_plugin("hermes-smd-escalation").TOOLS)
@@ -162,7 +162,7 @@ def test_a_seat_with_work_kinds_and_no_smokeball_loads_only_its_work_kinds(
     work_kinds = capabilities.authored_work_kinds(doc)
     assert work_kinds, "the derived seat authors at least one lane"
     assert capabilities.authors_connector(doc, "smokeball") is False
-    assert _registered("hermes-smd-tasks") == offered(_authored(work_kinds_plugin, work_kinds, doc))
+    assert _registered("hermes-smd-tasks") == set(_authored(work_kinds_plugin, work_kinds, doc))
     assert not (CASEWORK & _registered("hermes-smd-escalation"))
     assert gate._route_served("smokeball") is False
     assert _destructive_line(doc, as_today=False) is False

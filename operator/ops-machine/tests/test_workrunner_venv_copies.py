@@ -24,7 +24,6 @@ OPERATOR = Path(__file__).resolve().parents[2]
 PROJECTS = {  # pyproject folder under operator: (its distribution's name, its packages), as a checkout declares
     ".": ("smd-operator", ["document_deliverables", "workrunner", "packs"]),
     "runners/tasks": ("tasks", ["tasks"]),
-    "runners/jobs": ("jobs", ["jobs"]),
     "connectors/_sdk": ("operator-connector-sdk", ["operator_connector_sdk"]),
     "connectors/_contract": ("operator-records-contract", ["records_contract"]),
     "connectors/smokeball": ("smokeball-connector", ["smokeball_connector"]),

@@ -44,8 +44,6 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Callable
 
-from records_contract.older_names import by_older_name
-
 from .broker_context import BrokerContext
 from . import audit_verbs, casework_verbs, establish_verbs, send_as_acts, transmit_verbs, workspace_verbs
 from . import dispatch_read, drafting_usage_verbs
@@ -244,7 +242,7 @@ VERBS: tuple[Verb, ...] = (
     Verb("smd_owed_open", ROOT_OR_AGENT, smd_owed.open_verb),
     # The hand-over's clock on the seat: each lane daemon's tick ends rows past their deadline (handed.py).
     Verb("handed_sweep", _only(ROOT), handed.sweep_verb),
-    # The hand-over's return from the firm's workspace (handed_return.py): root's tasks.handover_seat.
+    # The hand-over's return from the firm's workspace (handed_return.py): root's tasks.handed_seat.
     Verb("handed_row", _only(ROOT), handed_return.verb),
     Verb("handed_mail", _only(ROOT), handed_return.verb),
     Verb("handed_deliver", _only(ROOT), handed_return.verb),
@@ -491,14 +489,8 @@ def check_auth(broker: BrokerContext, action: str, auth: frozenset[str], peer_pi
         raise _refusal(action, auth)
 
 
-#: What each verb was called before 2026-12-30, which the firm's workspace and a skill of the release before still say
-#: (old name -> the verb).
-OLDER: dict[str, str] = by_older_name(TABLE)
-
-
 def dispatch(broker: BrokerContext, request: dict[str, Any], peer_pid: int, peer_uid: int | None) -> dict[str, Any]:
     action = request.get("action")
-    action = OLDER.get(action, action) if isinstance(action, str) else action
     verb = TABLE.get(action) if isinstance(action, str) else None
     if verb is not None:
         check_auth(broker, verb.name, verb.auth, peer_pid, peer_uid)

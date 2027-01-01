@@ -1,4 +1,4 @@
-"""Root's half of a hand-over on the seat (``tasks/handover_seat.py``): each subcommand is one broker verb,
+"""Root's half of a hand-over on the seat (``tasks/handed_seat.py``): each subcommand is one broker verb,
 and a delivery always asks the broker to send its one reply in code. Every value is invented."""
 
 from __future__ import annotations

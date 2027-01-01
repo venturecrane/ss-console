@@ -103,16 +103,6 @@ def verbs_from_table(source: str) -> list[str]:
     return verbs
 
 
-def also_heard(names: list[str]) -> list[str]:
-    """``names``, with what each was called before 2026-12-30. A seat takes its image first and its skills after, so a
-    skill of the release before still says the old ones, and this image answers to them: it offers each renamed tool
-    under both names (``shared/tool_registration.py``) and the broker takes an old verb as the new one
-    (``workspace_broker/verbs.py`` ``OLDER``)."""
-    from records_contract.older_names import by_older_name
-
-    return sorted({*names, *by_older_name(names)})
-
-
 def tools_and_classes() -> tuple[list[str], list[str]]:
     """The overlay's enforced tool map, minus banned tools, and the action-class vocabulary."""
     from shared.action_classes import BANNED_TOOLS, TOOL_ACTION_CLASS_MAP, ActionClass
@@ -189,7 +179,7 @@ def main(argv: list[str]) -> int:
     tools, classes = tools_and_classes()
     verbs = verbs_from_table(Path(args.verbs_file).read_text(encoding="utf-8"))
     paths = walk_paths(args.roots or DEFAULT_ROOTS)
-    doc = build(paths, also_heard(tools), also_heard(verbs), classes, bundle_paths(Path(args.bundle_paths)))
+    doc = build(paths, tools, verbs, classes, bundle_paths(Path(args.bundle_paths)))
     Path(args.out).write_text(json.dumps(doc, indent=0, sort_keys=True) + "\n", encoding="utf-8")
     print(
         f"image capabilities: {len(paths)} path(s), {len(tools)} tool(s), {len(verbs)} verb(s), {len(classes)} class(es)"

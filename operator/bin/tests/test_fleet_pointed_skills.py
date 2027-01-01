@@ -7,9 +7,7 @@ refusal: drop the check from ``SettingsNames.image_refusal`` and the deploy appe
 
 from __future__ import annotations
 
-import importlib.util
 import json
-from pathlib import Path
 from typing import Any
 
 import pytest
@@ -22,7 +20,6 @@ from bin.lib.fleet.smoke import Check
 from bin.tests.fleet_fakes import DIGEST, OLD_DIGEST, FakeFly, FakeR2, FakeStore, fresh_status
 from bin.tests.test_fleet_parts import ScriptRunner
 from bin.tests.test_fleet_settings_names import BAD, OLD, SEAT, ImageWorld
-from records_contract.older_names import older_name
 
 NOW, BEFORE = "202612301200-cccccccc", "202612291200-bbbbbbbb"
 NOW_SHA, BEFORE_SHA = "c" * 40, "b" * 40
@@ -32,6 +29,18 @@ NEEDS = [
     ("matter-inbox-router", "tools", "records_task_submit"),
     ("invented-skill", "paths", "/opt/invented/added_later.py"),
 ]
+
+
+#: What each was called in the release before, as an image that answers to both names of a renamed thing says.
+WAS = {"litigation_task_submit": "litigation_older_submit", "records_task_submit": "records_older_submit"}
+
+
+def older_name(need: str) -> str:
+    return WAS.get(need, need)
+
+
+def _also_heard(names: list[str]) -> list[str]:
+    return sorted({*names, *map(older_name, names)})
 
 
 def _skills(w: ImageWorld, version: str, sha: str, needs: dict[str, Any]) -> None:
@@ -76,15 +85,6 @@ def test_going_back_under_the_later_skills_is_refused_and_says_what_goes_first(
     assert out.state == "failed" and w.ev.log == [], out.detail
     assert f"{skill}: {kind[:-1]} {need}" in out.detail
     assert f"fleet release --skills {BEFORE} --only {SEAT}" in out.detail
-
-
-def _also_heard(names: list[str]) -> list[str]:
-    path = Path(__file__).resolve().parents[2] / "templates/gen-image-capabilities.py"
-    spec = importlib.util.spec_from_file_location("gen_image_capabilities", path)
-    assert spec and spec.loader
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod.also_heard(names)
 
 
 @pytest.mark.parametrize("skill, kind, need", NEEDS)

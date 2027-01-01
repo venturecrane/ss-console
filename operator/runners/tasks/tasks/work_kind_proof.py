@@ -524,16 +524,6 @@ def validate(path: Path) -> list[str]:
     return problems
 
 
-def older_copy(text: str) -> str:
-    """An authored file as the vault holds it under its older name: each hand-over switch under both its keys, for a
-    seat on a release that knows only the older one. The vault's copy under the new name is the file as reviewed."""
-    import yaml
-
-    doc = yaml.safe_load(text)
-    also = {was: doc[new] for new, was in both_names.SWITCHES.items() if new in doc and was not in doc}
-    return text if not also else text.rstrip("\n") + "\n" + yaml.safe_dump(also)
-
-
 __all__ = [
     "AUTHORED_NAME",
     "HANDED_KEY",
@@ -561,17 +551,14 @@ __all__ = [
     "read_events",
     "seat_paused",
     "set_aside_hold",
-    "older_copy",
     "validate",
 ]
 
 
-if __name__ == "__main__":  # the publisher's check: python -m tasks.work_kind_proof <file> [copy]
+if __name__ == "__main__":  # the publisher's check: python -m tasks.work_kind_proof <file>
     import sys
 
     found = validate(Path(sys.argv[1]))
     for p in found:
         print(f"{sys.argv[1]}: {p}", file=sys.stderr)
-    if not found and len(sys.argv) > 2:  # the publisher's: and write the copy it keeps under the older name
-        Path(sys.argv[2]).write_text(older_copy(Path(sys.argv[1]).read_text(encoding="utf-8")), encoding="utf-8")
     sys.exit(1 if found else 0)

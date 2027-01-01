@@ -6,6 +6,7 @@ bytes. Every name, id and address here is invented."""
 from __future__ import annotations
 
 import ast
+from typing import Any
 
 import pytest
 
@@ -13,7 +14,7 @@ from document_deliverables.support.seat_matter_record import RECORD_SCRIPT
 from test_demand_deliver_by_smd import GATEWAY_PID, AGENT_UID, _MatterSeat, _envelope, seat  # noqa: F401 - pytest finds the imported fixture by name
 
 from tasks import demand_work_kind
-from tasks.demand import deliver_by_smd as dbs, workspace_task
+from tasks.demand import deliver_by_smd as dbs
 from tasks.hand_delivery import Refused
 
 
@@ -24,9 +25,9 @@ def test_the_matter_record_script_a_workspace_sends_finds_every_name_it_uses() -
     head += [
         n for n in ast.parse(RECORD_SCRIPT).body if isinstance(n, ast.Assign) and ast.unparse(n.targets[0]) == "ENV"
     ]
-    names: dict[str, object] = {}
+    names: dict[str, Any] = {}
     exec(compile(ast.Module(body=head, type_ignores=[]), "RECORD_SCRIPT", "exec"), names)  # noqa: S102 - our own script's first lines
-    assert names["ENV"] == workspace_task.BINDING.env and demand_work_kind.INPUTS_ENV in workspace_task.BINDING.env
+    assert {demand_work_kind.QUEUE_ENV, demand_work_kind.INPUTS_ENV} < set(names["ENV"]) and all(names["ENV"])
 
 
 def test_a_delivery_by_the_workspaces_name_is_refused(seat) -> None:
