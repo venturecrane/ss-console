@@ -3,9 +3,11 @@ Every case runs the real take, plan, writer and broker ledger (``negotiation_ws_
 
 from __future__ import annotations
 
+import json
 from datetime import datetime, timezone
 from email.message import EmailMessage
 from email.policy import SMTP
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -13,7 +15,7 @@ from jobs_testkit import make_pdf
 from negotiation_ws_kit import M1, Seat, aside, both, carrier_email, docx, eml, event, listed
 
 from tasks import arrivals
-from tasks.negotiation import state as state_mod
+from tasks.negotiation import offer_check, state as state_mod
 from tasks.negotiation.enter_outcomes import EARLIER_ONLY, FIRM_KEEPS
 
 NO_TEXT = "a page or attachment has no readable text"
@@ -375,3 +377,45 @@ def test_a_later_mention_of_what_smd_was_told_of_an_earlier_paper_is_not_told(
     blob = carrier_email(f"As to the ${cents:,} we wrote of, please call. Dana Example", 10)
     assert _slot(seat, capsys, "n10", blob, mention, 10) == (0, int(cents != 15000))
     assert len(_held(seat)) == 1 + int(cents != 15000)
+
+
+# -- holds the release before this one saved ----------------------------------------------------------------------
+
+#: What main at 119fccb91 wrote to held.json when its own code ran ``_before_the_release``.
+SAVED = json.loads((Path(__file__).parent / "fixtures" / "negotiation_held_119fccb91.json").read_text())
+
+
+def _before_the_release(seat: Seat, capsys: Any) -> dict[str, Any]:
+    """An offer on a tab the firm keeps, a figure only mentioned, one the readers do not settle, and a scan. Returns
+    the offer."""
+    offer = _offer("o1")
+    _slot(seat, capsys, "o1", carrier_email(f"{OFFER} Dana Example", 5), both(offer), 5)
+    mention = aside([("o2", 0)], "not_on_tab", 22000)
+    _slot(
+        seat, capsys, "o2", carrier_email("As to the $22,000 we wrote of, please call.", 6), both(asides=[mention]), 6
+    )
+    alone = event([("o3", 0)], "We offer $18,000.", "offer", 18000, "2026-10-07")
+    _slot(seat, capsys, "o3", carrier_email("We offer $18,000. Dana Example", 7), [listed(alone), listed()], 7)
+    _slot(seat, capsys, "s1", _scan(), both(), 8, ext=".pdf")
+    return offer
+
+
+def test_what_the_release_before_told_smd_is_not_told_again_and_none_of_it_is_lost(tmp_path, monkeypatch, capsys):
+    kept = {"row": 0, "offer_amount": "9000", "offer_date": "2026-09-01"}
+    seat = _seat(tmp_path, monkeypatch, kept, details="Ours.")
+    offer = _before_the_release(seat, capsys)
+    written_now = _held(seat)
+    state_mod.dump(seat.state / state_mod.HELD, SAVED)
+    got = []
+    for day in (11, 12):
+        new = f"n{day}"
+        again = offer | {"sources": [*offer["sources"], *aside([(new, 0)], "")["sources"]]}
+        settled = event([("o3", 0)], "We offer $18,000.", "offer", 18000, "2026-10-07")
+        mention = aside([(new, 0)], "not_on_tab", 22000)
+        blob = carrier_email(f"As to the $22,000 we wrote of, please call. {OFFER} {day}", day)
+        # The offer from its own earlier paper alone, then named in the new one as well.
+        lists = both(offer if day == 11 else again, settled, asides=[mention])
+        got.append(_slot(seat, capsys, new, blob, lists, day))
+    assert got == [(0, 0), (0, 0)] and _held(seat) == SAVED
+    offer_check.remember(seat.state, written_now)
+    assert _held(seat) == SAVED and len(SAVED) == 4
