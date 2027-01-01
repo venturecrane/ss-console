@@ -285,12 +285,18 @@ revoked for the task program in `kind-proofs.yaml`.
   submission row was read and that carries the waiting-for-proof note
   `lane_unproven: negotiation-watch`, or that the workspace already holds.
 - **A slot.** Two readers, each alone, get every matter that has a new
-  document, one matter a call: the new documents, its other offer papers of the last 60 days, the emails
+  document, one matter a call: the new documents, its other offer papers of the last 60 days, the emails and short papers
   saved within an hour of a new one (one may be what sent it)
-  and its tabs as they stand. Before them, one call looks at the slot's other new emails (60 at most) and says
+  and its tabs as they stand. Before them, calls of twenty look at the slot's other new emails (300 at most) and say
   which move money between the two sides; the seat keeps those (`moves.json`) and gives them to the readers in the
-  next slot, as it does one asked about three times with no answer. The look is paid from what the readers leave. A
-  workspace that cannot make direct model calls looks at none, and they wait. Each returns the finished list of the matter's
+  next slot, as it does one asked about three times with no answer. The look is paid from what the readers leave, and
+  all of one day's looks cost $7 at most (`look_left_micros` in the seat's plan, `look-spend.json` on the seat): a call is made only when the most it could
+  cost still fits, so a day can stop up to about $3 short, and the emails not asked about wait.
+  After the new emails, the looks ask of the **earlier emails nobody ever looked at** of each matter being read (the
+  plan's `back`: 40 a matter, 100 a slot, inside the 300). One that moves money, and the short papers saved beside it, are read with its
+  matter in the same slot, as earlier papers; when what is left cannot pay for them, the matter waits for the next
+  slot (`later`). With the day's money spent none is asked about and the matter is read at once. A
+  workspace that cannot make direct model calls looks at none, and the new ones wait. Each reader returns the finished list of the matter's
   offers, demands and acceptances, quoting the words; the kind stages the lists,
   and the seat's writer (`enter_by_workspace`) holds every entry to the papers,
   needs both readers to give the identical entry (`tasks/negotiation/votes.py`,
