@@ -14,8 +14,6 @@ import re
 from datetime import date
 from typing import Iterable
 
-from records_contract import both_names
-
 from ..text_rules import SENTINEL_LINE as _SENTINEL
 
 #: The system's own words, which never belong in what a firm reads. Each one
@@ -24,7 +22,7 @@ from ..text_rules import SENTINEL_LINE as _SENTINEL
 #: (ss#2819), job/auditor vocabulary in attorney notes (2026-10-12).
 #: Three phrases are fenced against the firm's own English, because a hit is a
 #: MUST-FIX hold: "by Code of Civil Procedure" (statute citations), "the model
-#: year" / "the make and model" (vehicle cases), "the task's duties" (a lost-wage
+#: year" / "the make and model" (vehicle cases), "the job's duties" (a lost-wage
 #: claim). Without the fences a correct declaration would hold on its citation.
 #: "by code only" / "by code alone" / "by code number" is a record's own
 #: wording too: a diagnosis a form lists as a code with no description (a
@@ -35,7 +33,7 @@ from ..text_rules import SENTINEL_LINE as _SENTINEL
 #: that gives its diagnoses as codes beside a handwritten entry).
 _SYSTEM = re.compile(
     r"(?i)\b(this chunk|in this chunk|the pipeline|the auditor|the drafter|drafting gate|compose stage|"
-    rf"{both_names.phrases('under', 'own', 'rule')}|"
+    r"under the job|the job's(?=\s+(?:stage|run|rule|budget|ledger|verdict|folder|cap)\b)|job rule|"
     r"counted by code|(?<!diagnoses )(?<!diagnosis )by code(?!\s+(?:of|section|sections|§|(?:only|alone|numbers?)\b))|"
     r"the model(?!\s+(?:year|number|name|of)\b)(?!'s\s+(?:year|number|name)\b)|as an ai)\b"
 )

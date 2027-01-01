@@ -962,7 +962,7 @@ the tree once, binds it at `/run/smd-tasks`, and writes the regular-file count
 before and after the move to `/opt/data/tasks/volume-epoch.state`. When both
 names exist it never merges them. An old tree that holds directories only (what an R1 boot leaves
 when its task workers never started) is removed with `rmdir` and the boot goes on; an
-old tree that holds any file means no task worker boots, one `JOBS VOLUME REFUSED`
+old tree that holds any file means no task worker boots, one `TASKS VOLUME REFUSED`
 line is logged, and the self-test fails until a root hand leaves exactly one
 tree. The self-test asserts the result at every boot and every hour
 (`operator/templates/seat-checks.sh`): `jobs-volume-old-tree-holds-no-files`,

@@ -22,8 +22,6 @@ from __future__ import annotations
 
 import re
 
-from records_contract import both_names
-
 #: The served papers this module checks (a propounded set): a NOT IN RECORD
 #: slot in one is unfilled, not a marker. Responses and briefs are not checked
 #: here yet: no proof run has measured these rules against them.
@@ -38,7 +36,7 @@ GUIDANCE = re.compile(r"(?i)<!--|\bGUIDANCE\s*(?:\(|:)")
 #: format check reads documents for these): an RFP asks for "the audit trail",
 #: a wage claim says "this job", a product case names "the pipeline".
 DOCUMENT_VOCABULARY = re.compile(
-    rf"(?i)\b({both_names.phrases('id')}|record digest|drafting system|drafting gate|language model|audit finding|final audit|"
+    r"(?i)\b(job id|record digest|drafting system|drafting gate|language model|audit finding|final audit|"
     r"appears in the record as|"
     r"compose stage|repair pass|final pass|=== attorney notes ===)"
 )

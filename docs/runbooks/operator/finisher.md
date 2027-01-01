@@ -1168,7 +1168,7 @@ What clears it:
 
 ## A held claim
 
-The email reads `[SMD Ops] Finisher held: <workspace> drafting job <ref>` (for
+The email reads `[SMD Ops] Coordinator held: <workspace> drafting task <ref>` (for
 a chronology, `... medical chronology <ref>`) and
 names the task id, its kind, the attempts used and why it held:
 

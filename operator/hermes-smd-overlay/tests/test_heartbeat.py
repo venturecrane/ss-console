@@ -2722,6 +2722,7 @@ def test_lookup_and_access_errors_get_their_own_codes(tmp_path):
     assert _error_codes(
         tmp_path,
         "no such task",
+        "no such job",  # a row written before the word changed
         "matter Testclient not found",
         "permission denied for this mailbox",
         "the API answered Forbidden",
@@ -2729,6 +2730,7 @@ def test_lookup_and_access_errors_get_their_own_codes(tmp_path):
         "Too Many Requests",
         "request was unauthorized",
     ) == [
+        "no_such_job",
         "no_such_job",
         "not_found",
         "permission_denied",

@@ -153,11 +153,13 @@ def test_the_systems_words_are_found_in_a_document_but_a_papers_own_words_are_no
     assert wording.document_vocabulary("The record digest shows it.") == ["record digest"]
     assert wording.document_vocabulary("REQUEST FOR PRODUCTION NO. 1 the audit trail, the pipeline") == []
     assert wording.document_vocabulary('The note reads "record digest".') == []
-    # Today's words. FALSIFIER: leave them out of ``both_names.PHRASES``.
-    for line in ("Task ID 01J0", "task_id 01J0"):
-        assert wording.document_vocabulary(line), line
-    ordinary = "DESCRIBE each task YOU performed for the task force under the task order, and the task's duration."
-    assert wording.document_vocabulary(ordinary) == []
+    assert wording.document_vocabulary("Job ID 01J0") != []
+    # "Task" is a served paper's own word. FALSIFIER: add "task id" beside "job id".
+    for asked in (
+        "Produce all documents identifying the task ID for each repair.",
+        "DESCRIBE each task YOU performed for the task force under the task order, and the task's duration.",
+    ):
+        assert wording.document_vocabulary(asked) == [], asked
 
 
 # ---- what the replay of the held run showed (2026-10-14) ------------------------------------

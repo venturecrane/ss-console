@@ -1261,6 +1261,7 @@ _ERROR_PHRASES: tuple[tuple[str, str], ...] = (
     # 2026-10-27: an A&P page read "job_status ... error" for "no such job",
     # and SMD could not tell a lookup miss from a broken tool.
     ("no such task", "no_such_job"),
+    ("no such job", "no_such_job"),  # rows written before 2026-12-30
     ("not found", "not_found"),
     ("permission denied", "permission_denied"),
     ("forbidden", "forbidden"),

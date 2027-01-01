@@ -525,19 +525,6 @@ def _vocab(body: str, surface: str = oc.STAFF_SEND) -> bool:
         "The language model drafted the summary.",
         "The model drafted section four.",
         "The drafting lane is not enabled.",
-        # The same in today's words. FALSIFIER: take the "task" half out of _SYSTEM_VOCAB.
-        "The task searched his reports.",
-        "The task's source for this is the complaint.",
-        "This task could not find a DME report in the file.",
-        "The drafting task filed both documents.",
-        "The chronology task is still running.",
-        "The task also flagged two caption discrepancies.",
-        "The task’s own search covered 14 files.",
-        "The litigation task is queued.",
-        "Task ID 01J0000000000000000000000Z.",
-        "task_id 01J0000000000000000000000Z is done.",
-        "It was filed under the task.",
-        "The drafting kind of work is not enabled.",
     ],
 )
 def test_a_task_reply_naming_our_work_is_refused(body: str) -> None:
@@ -553,13 +540,18 @@ def test_a_task_reply_naming_our_work_is_refused(body: str) -> None:
         "His job was full time, and the job site was in Mesa.",
         "She lost the job after the collision.",
         "The job held by the plaintiff paid hourly.",
-        # The same words of a person's work, and of a court's or an agency's.
+        # "Task" is the firm's own everyday word: its Smokeball tasks, a worker's duties, a court's or an
+        # agency's. FALSIFIER: add "task" beside "job" in _SYSTEM_VOCAB.
+        "The negotiation task is due Friday.",
+        "The records task you assigned to Maria is done.",
+        "The brief is listed under the task list.",
+        "The requests ask for documents identifying the task ID for each repair.",
+        "The drafting task was closed by your paralegal on Monday.",
+        "That task found its way onto the wrong matter.",
+        "The demand task is overdue, and the task's notes name the adjuster.",
+        "The litigation task for the site inspection is still open.",
         "Each task listed in the job description requires lifting.",
-        "The task's physical demands are not in the record.",
-        "He could not finish the task or return to his usual tasks.",
-        "The task found in section 4 of the protocol was never assigned.",
         "The deputy was assigned to the task force under the task order.",
-        "Counsel spent 4.2 hours on litigation tasks and drafting tasks.",
         "What kind of work did he do before the collision?",
         "The job's physical demands are not in the record.",
         "He was injured on the job.",
@@ -575,6 +567,17 @@ def test_a_task_reply_naming_our_work_is_refused(body: str) -> None:
 )
 def test_ordinary_words_in_a_task_reply_pass(body: str) -> None:
     assert not _vocab(body)
+
+
+def test_our_own_task_id_is_refused_whatever_it_is_called() -> None:
+    """What no person writes, our 26-character id, is the internal-id rule's on every reply, "task" or not.
+    FALSIFIER: drop ``_ULID`` from the internal-id rule."""
+    for said in (
+        "The task id is 01M7ABCDEFGHJKMNPQRSTVWXYZ.",
+        "It is filed, 01M7ABCDEFGHJKMNPQRSTVWXYZ.",
+    ):
+        for surface in (oc.STAFF_SEND, oc.EXTERNAL_REPLY):
+            assert "internal_id" in [v.rule for v in oc.check(said, surface, task_reply=True)]
 
 
 def test_the_rule_runs_only_on_a_task_reply() -> None:
