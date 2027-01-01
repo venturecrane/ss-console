@@ -329,6 +329,11 @@ revoked for the task program in `kind-proofs.yaml`.
   read again. It stays listed until the task is closed in
   `work-health-closed.yaml` or ages out. The hold itself is in the kind's
   `held.json`. Documents about another matter count once per matter and run.
+- **An event it missed earlier.** An offer or demand both readers agree on, that no
+  row of its tab holds and that rests only on papers saved before this run, is not
+  entered and the firm is told nothing. SMD hears of it once per matter, tab, side,
+  amount and day, in that same line, unless it already heard of that figure for any
+  reason; the hold's reason in `held.json` starts "no row of the tab holds it".
 - **A paper it could not read in full.** A new paper with a page or attachment
   that has no readable text, or that no try could read, is counted apart in that
   same line ("; 1 paper could not be read in full"), unless a row was entered from

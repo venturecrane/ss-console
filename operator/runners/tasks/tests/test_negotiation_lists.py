@@ -13,6 +13,7 @@ from negotiation_ws_kit import M1, Seat, aside, both, carrier_email, docx, eml, 
 from tasks import arrivals
 from tasks.negotiation import doc_text, state as state_mod, votes
 from tasks.negotiation.enter_apply import TAB_CHANGED
+from tasks.negotiation.enter_outcomes import EARLIER_ONLY
 from tasks.workspace_write import Transient
 from workspace_broker.negotiation_ledger import subject
 
@@ -264,8 +265,9 @@ def test_what_rests_only_on_papers_saved_earlier_says_nothing(tmp_path, monkeypa
     assert code == 0 and _alerts(seat) == 1 and len(_held(seat)) == 1
 
 
-def test_the_first_run_after_a_release_enters_and_emails_nothing_for_old_letters(tmp_path, monkeypatch, capsys):
-    """Both readers list an old offer the tab lacks, beside a new one: only the new one is the firm's news."""
+def test_the_first_run_after_a_release_emails_the_firm_nothing_for_old_letters(tmp_path, monkeypatch, capsys):
+    """Both readers list an old offer the tab lacks, beside a new one: only the new one is entered and the firm's news;
+    SMD is told of the old one."""
     seat = _seat(tmp_path, monkeypatch)
     _save(seat, "o1", "Offer", carrier_email(OFFER, 5))
     arrivals.commit("negotiation", M1, seat.sb.list_files(M1), data=seat.state)  # judged by an earlier release
@@ -275,7 +277,8 @@ def test_the_first_run_after_a_release_enters_and_emails_nothing_for_old_letters
     task, _dry = seat.run(both(_offer(), new, asides=[copy]), capsys)
     assert [r["offer_amount"] for r in _rows(seat).values()] == ["20000"]
     (notice,) = seat.notices(task)
-    assert "$20,000" in notice["text"] and _alerts(seat) == 0 and _held(seat) == []
+    assert "$20,000" in notice["text"] and _alerts(seat) == 1
+    assert [(h["cents"], h["reason"]) for h in _held(seat)] == [(1_500_000, EARLIER_ONLY)]
     # A new copy of an old letter among the sources is something new: it is entered.
     _save(seat, "o2", "Offer copy", carrier_email(f"{OFFER} Second copy.", 5), 8)
     seat.run(both(_offer("o1", "o2")), capsys)
