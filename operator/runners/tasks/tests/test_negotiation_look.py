@@ -152,13 +152,15 @@ def test_a_no_lets_the_email_go_and_only_its_id_is_kept(tmp_path, monkeypatch, c
 
 @pytest.mark.parametrize("answer", [None, {}, {"someone-elses": True}, "words"])
 def test_an_email_with_no_answer_waits_and_holds_no_offer_back(tmp_path, monkeypatch, capsys, answer):
-    """A workspace of the release before sends no answers at all; an email no call carried is in none. No try counts."""
+    """A workspace of the release before sends no answers at all; an email no call carried is in none. It counts one more check of waiting, and no failed read or unanswered look."""
     seat = _seat(tmp_path, monkeypatch)
     _save(seat, "o1", carrier_email(OFFER, 5), name="Offer")
     _save(seat, "e1", carrier_email("Hello.", 5))
     task, plan, _dry = _slot(seat, capsys, answer, both(_offer("o1")))
     assert plan["planned"] == ["o1"] and [n["status"] for n in seat.notices(task)] == ["entered"]
-    assert [_state(seat, n) for n in (state_mod.MOVES, state_mod.RETRYING, state_mod.ATTEMPTS)] == [{}, {}, {}]
+    assert [_state(seat, n) for n in (state_mod.MOVES, state_mod.RETRYING)] == [{}, {}]
+    tries = _state(seat, state_mod.ATTEMPTS)
+    assert tries == {state_mod.wait_key(M1, "e1"): 1} and not {"e1", f"{state_mod.LOOK}e1"} & set(tries)
     _task, plan, _dry = _slot(seat, capsys)
     assert (plan["planned"], _asked(plan)) == ([], ["e1"])
 

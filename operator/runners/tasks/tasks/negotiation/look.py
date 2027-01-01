@@ -64,10 +64,25 @@ class Looked:
     #: The earlier emails asked about (the plan's ``back``), by their answer: never in ``answers``, for none is new.
     back_yes: frozenset[str] = frozenset()
     back_no: frozenset[str] = frozenset()
+    #: And of those no answer came for. Asked for again; silent for the third time, so the matter's next readers are
+    #: given it (these ones were not); and never asked about again: past its tries to fetch, or never to be opened.
+    back_again: frozenset[str] = frozenset()
+    back_silent: frozenset[str] = frozenset()
+    back_gone: frozenset[str] = frozenset()
 
     @property
     def yes(self) -> set[str]:
         return {fid for fid, moves in self.answers.items() if moves}
+
+    @property
+    def back_moved(self) -> set[str]:
+        """The earlier emails the matter's readers are given from now on."""
+        return {*self.back_yes, *self.back_silent}
+
+    @property
+    def back_done(self) -> set[str]:
+        """The earlier emails never to be asked about again."""
+        return {*self.back_moved, *self.back_no, *self.back_gone}
 
 
 #: A matter with no email looked at.

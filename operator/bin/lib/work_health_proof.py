@@ -195,11 +195,17 @@ class _ProofLedger(NamedTuple):
     owed: dict[str, tuple[datetime, dict]] = {}
     #: What a delivered negotiation run left off a tab (``_LEFT_OFF``), kept apart the same way.
     left_off: dict[str, tuple[datetime, str]] = {}
+    #: The new emails it says no run has looked at (``_WAITING``): (which, how many checks).
+    waiting: dict[str, tuple[datetime, str, str]] = {}
 
 
 #: A delivered run's own count of the events it did not enter and their matters
 #: (``tasks/negotiation/offer_check.left_off``). SMD hears of them here and nowhere else, once per event.
-_LEFT_OFF = re.compile(r"delivered, and its lane raised review_held: (\d+ events? left off; matters? .+)$")
+_LEFT_OFF = re.compile(r"delivered, and its lane raised review_held: (?:.+; )?(\d+ events? left off; matters? .+)$")
+#: In the same page, before it: the new emails no run has looked at yet (``offer_check.waiting``). No offer is held.
+_WAITING = re.compile(
+    r"delivered, and its lane raised review_held: (\d+ new emails? on \d+ matters?) left waiting (\d+) checks"
+)
 
 #: The code of a chronology ending the broker did not take (``tasks/medchron/unrecorded.py``).
 UNRECORDED = "ending_unrecorded"
@@ -214,6 +220,7 @@ def _proof_ledger(rows: list[dict]) -> _ProofLedger:
     unrecorded: dict[str, tuple[datetime, dict]] = {}
     owed: dict[str, tuple[datetime, dict]] = {}
     left_off: dict[str, tuple[datetime, str]] = {}
+    waiting: dict[str, tuple[datetime, str, str]] = {}
     ended_bad: dict[str, datetime] = {}
     ended: dict[str, datetime] = {}
     for ts, row in stamped(rows):
@@ -228,8 +235,12 @@ def _proof_ledger(rows: list[dict]) -> _ProofLedger:
             proven[task_id] = ts
         elif row.get("action_type") == "DELIVERY_PROOF_FAILED":
             code = reason_token(md.get("code"))
-            if said := _LEFT_OFF.search(str(md.get("detail") or "")):
+            late, said = (p.search(str(md.get("detail") or "")) for p in (_WAITING, _LEFT_OFF))
+            if late:
+                waiting[task_id] = (ts, late.group(1), late.group(2))
+            if said:
                 left_off[task_id] = (ts, said.group(1))
+            if late or said:
                 continue
             (unrecorded if code == UNRECORDED else owed if code == OWED else failures)[task_id] = (ts, md)
         elif (entry := task_entry(row)) and entry[1] in ("FAILED", "HELD", "DELIVERED"):
@@ -237,7 +248,7 @@ def _proof_ledger(rows: list[dict]) -> _ProofLedger:
             if entry[1] != "DELIVERED":
                 ended_bad[task_id] = ts
     rejected = {r.task: r.at for r in review_rejections(rows)}
-    return _ProofLedger(proven, replied, failures, ended_bad, rejected, unrecorded, ended, owed, left_off)
+    return _ProofLedger(proven, replied, failures, ended_bad, rejected, unrecorded, ended, owed, left_off, waiting)
 
 
 def _unrecorded_items(seat: str, cfg: Config, now: datetime, led: _ProofLedger, closed: Optional[set]) -> list[Item]:
@@ -320,6 +331,24 @@ def _left_off_items(seat: str, cfg: Config, now: datetime, led: _ProofLedger, cl
             task=task_id,
         )
         for task_id, (ts, said) in led.left_off.items()
+        if now - ts <= timedelta(hours=cfg.ended_task_hours) and not (closed and (seat, task_id) in closed)
+    ]
+
+
+def _waiting_items(seat: str, cfg: Config, now: datetime, led: _ProofLedger, closed: Optional[set]) -> list[Item]:
+    """New emails a negotiation run says no run has looked at yet. It says so once for each email."""
+    return [
+        item(
+            seat,
+            "job_hand_step",
+            f"proof:{task_id}:waiting",
+            ts,
+            f"{which[0].upper()}{which[1:]} waited {checks} negotiation checks without being looked at ({hhmm(ts)}, "
+            f"ref {task_id[-8:]}). They are waiting emails, not held offers.",
+            "Find why the checks do not reach them: the day's look money is used up, or more emails come than a check asks about.",
+            task=task_id,
+        )
+        for task_id, (ts, which, checks) in led.waiting.items()
         if now - ts <= timedelta(hours=cfg.ended_task_hours) and not (closed and (seat, task_id) in closed)
     ]
 
@@ -432,6 +461,7 @@ def delivery_proof_items(
     (``work-health-closed.yaml``) is not listed here either (triage, 2026-11-06)."""
     led = _proof_ledger(rows)
     out: list[Item] = _unrecorded_items(seat, cfg, now, led, closed) + _left_off_items(seat, cfg, now, led, closed)
+    out += _waiting_items(seat, cfg, now, led, closed)
     # Served sets SMD owes: from the delivered ledger rows when the caller reads
     # them (no lookback, ``owed_tasks``), else from the served_owed pages.
     if owed_tasks is not None:
