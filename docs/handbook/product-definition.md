@@ -176,3 +176,4 @@ Onboarding is the six questions, asked before it starts:
 | Admin console | Admin portal |
 | Hosted agent, or a self-serve version | The Operator |
 | The roles | The Document Deliverables System, or the component by name |
+| Persona | The Operator; a second identity is a second Operator |

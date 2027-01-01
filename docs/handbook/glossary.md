@@ -300,7 +300,7 @@ The Captain set these words on 2026-12-26, in the [Product Definition](/admin/pl
 
 **shortfall.** A time the Operator could not give a person what they asked: refused, hit a limit, failed, or did only part of it. The seat reports shortfalls on its heartbeat and SMD is paged (migration 0120).
 
-**persona.** A distinct identity an Operator can present, implemented as a Hermes profile (ADR 0011). One customer can have multiple personas; v1 ships one. Switching is done through Hermes' native `/handoff`.
+**persona.** Retired (the Captain, 2027-01-01): say the Operator; a second identity is a second Operator. It was a distinct identity one Operator could present (ADR 0011); every Operator has had exactly one. Settings, stored names and pages still carry the word until the alignment list's row 34 is closed.
 
 ## Governance and safety
 
