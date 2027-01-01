@@ -302,10 +302,10 @@ def test_a_past_requests_work_kind_reads_are_dry_reads(tmp_path: Path) -> None:
         return {"ok": False, "error": "inputs_refused:not_waiting"}
 
     dry = dry_sitting.DrySeat(seat, tmp_path)
-    for op in ("demand_inputs", "negotiation_plan"):
+    for op in ("litigation_inputs", "negotiation_plan"):
         dry(op, {"task": "01JX"})
     assert [a.get("dry") for _op, a in seen] == [True, True]
-    assert dry.refusals[0] == {"op": "demand_inputs", "error": "inputs_refused:not_waiting"}
+    assert dry.refusals[0] == {"op": "litigation_inputs", "error": "inputs_refused:not_waiting"}
 
 
 def test_a_real_envelope_read_is_the_queues_alone_and_the_task_dir_copy_is_a_dry_read_only(tmp_path: Path) -> None:
@@ -324,21 +324,6 @@ def test_a_real_envelope_read_is_the_queues_alone_and_the_task_dir_copy_is_a_dry
     dry = dry_sitting.DrySeat(seat, tmp_path)
     assert dry("envelope", {"task": "01JKEPT"})["task"]["task_id"] == "01JKEPT"  # the dry sitting's read only
     assert dry("envelope", {"task": "01JGONE"}) == {"ok": False, "error": "not_queued"}
-
-
-def test_a_demand_inputs_refusal_is_its_fixed_code() -> None:
-    """The demand reader refuses as the plan readers do (``code``), read by the one helper."""
-    from document_deliverables.support.seat_demand import DemandOps
-
-    out = '{"ok": false, "error": "refused", "why": "job 01JX is failed", "code": "not_waiting"}\n'
-
-    class Seat(DemandOps):
-        layout = {"TASKS_PYTHON": "/py"}
-
-        def _root(self, argv: list[str]) -> subprocess.CompletedProcess[bytes]:
-            return subprocess.CompletedProcess(argv, 2, out.encode(), b"")
-
-    assert Seat().op_demand_inputs("01JX") == {"ok": False, "error": "inputs_refused:not_waiting"}
 
 
 def test_a_seat_on_a_release_before_its_dry_reads_says_so_never_unreachable() -> None:

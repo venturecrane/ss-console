@@ -465,7 +465,7 @@
     "DEMAND_TASK_RUNNING": {
       "side": "ss-console",
       "producerFile": "operator/workspace_broker/demand_ledger.py",
-      "reason": "The runner daemon reported a demand job running (demand_task_record), or a person asked to resume a failed one (demand_task_resume, root only)."
+      "reason": "The runner daemon reported a demand job running (demand_task_record)."
     },
     "DEMAND_TASK_HELD": {
       "side": "ss-console",
@@ -484,23 +484,23 @@
     },
     "DEMAND_TASK_RESUME_REQUESTED": {
       "side": "ss-console",
-      "producerFile": "operator/workspace_broker/demand_verbs.py",
-      "reason": "A person asked the runner to resume a failed demand job (demand_task_resume, root only), with a reason."
+      "producerFile": "operator/workspace_broker/demand_ledger.py",
+      "reason": "Nothing writes it since 2026-12-31 (demands are made on the firm's workspace, so there is no run on the seat to resume); past entries stay readable. A person asked the runner to resume a failed demand job (demand_task_resume, root only), with a reason."
     },
     "DEMAND_TASK_RELEASED": {
       "side": "ss-console",
-      "producerFile": "operator/workspace_broker/demand_take.py",
-      "reason": "2026-12-11. The firm's workspace handed a demand it took back to the lane gate's wait (the release edge running -> submitted, demand_ledger.RELEASE_EDGE; reason 'task_for_workspace: <key>'). Written by demand_verbs.py. Its own row so it is never read as a second submission. The job id, the state, the reason, the cents."
+      "producerFile": "operator/workspace_broker/demand_ledger.py",
+      "reason": "Nothing writes it since 2026-12-31 (the firm's workspace is handed a demand's whole request and takes no demand off the seat); past entries stay readable. 2026-12-11. The firm's workspace handed a demand it took back to the lane gate's wait (the release edge running -> submitted, reason 'task_for_workspace: <key>'). Its own row so it is never read as a second submission. The job id, the state, the reason, the cents."
     },
     "DEMAND_TASK_KIND_HELD": {
       "side": "ss-console",
-      "producerFile": "operator/workspace_broker/demand_take.py",
+      "producerFile": "operator/workspace_broker/demand_ledger.py",
       "reason": "2026-12-11. The lane gate's same-state note on a waiting demand (submitted, reason 'task_for_workspace: <key>'), its own row so the ops machine's pickup and the hourly work-health read the wait. Written by demand_verbs.py. The job id, the state, the reason, the cents; never a matter fact."
     },
     "DEMAND_TASK_PROGRESS": {
       "side": "ss-console",
-      "producerFile": "operator/workspace_broker/demand_take.py",
-      "reason": "2026-12-11. A same-state note while the firm's workspace runs a demand (running, a 'workrunner' reason): its stage or its cost so far. Written by demand_verbs.py. Not a new start. The job id, the state, the stage, the cents; never a matter fact."
+      "producerFile": "operator/workspace_broker/demand_ledger.py",
+      "reason": "Nothing writes it since 2026-12-31 (the firm's workspace is handed a demand's whole request and takes no demand off the seat); past entries stay readable. 2026-12-11. A same-state note while the firm's workspace runs a demand (running, a 'workrunner' reason): its stage or its cost so far. Not a new start. The job id, the state, the stage, the cents; never a matter fact."
     },
     "DRAFTING_TASK_SUBMITTED": {
       "side": "ss-console",
