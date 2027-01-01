@@ -1,7 +1,7 @@
 """The operations request tool's description, schema and concern fields.
 
 Split out of the establishment plugin's ``__init__`` (2026-12-13, the module-size
-ratchet) when the tool gained the job an ask is about (``lane``,
+ratchet) when the tool gained the task an ask is about (``lane``,
 ``matter_number``, ``limit``; the broker's ``ops_concern``).
 """
 
@@ -21,14 +21,14 @@ _OPERATIONS_TOOL_DESCRIPTION = (
     "channel it arrives on, what this Operator remembers, how much it may do on "
     "its own, or turning a routine on or off. Those are SMD changes, not yours. "
     "The request is emailed to SMD with the person's own message attached, and "
-    "the tool returns the sentence to say back to them. A document a job makes, or a "
-    "job's allowance, is NOT an operations request: submit the job (a spent allowance "
-    "never stops one). When the ask is still about a job's document, name its lane and "
+    "the tool returns the sentence to say back to them. A document a task makes, or a "
+    "task's allowance, is NOT an operations request: submit the task (a spent allowance "
+    "never stops one). When the ask is still about a task's document, name its kind of work and "
     "matter_number, and set limit when it is about an allowance, budget or count: the "
     "tool then refuses what SMD has nothing to decide (a seat that proceeds past its "
     "allowances, a document already delivered on that matter) and says what to do. "
-    "Before saying any document is not started, missing or not done, read that lane's "
-    "job status for the matter."
+    "Before saying any document is not started, missing or not done, read that kind's "
+    "task status for the matter."
 )
 
 _OPERATIONS_TOOL_SCHEMA: dict[str, Any] = {
@@ -44,7 +44,7 @@ _OPERATIONS_TOOL_SCHEMA: dict[str, Any] = {
         "work_kind": {
             "type": "string",
             "enum": list(capabilities.WORK_KINDS),
-            "description": "When the ask is about a document a job makes: that job's lane.",
+            "description": "When the ask is about a document a task makes: that task's kind of work.",
         },
         "matter_number": {
             "type": "string",
@@ -60,7 +60,7 @@ _OPERATIONS_TOOL_SCHEMA: dict[str, Any] = {
 
 
 def concern_fields(args: dict[str, Any]) -> dict[str, Any]:
-    """What the request is about when it is about a job's document; the broker validates."""
+    """What the request is about when it is about a task's document; the broker validates."""
     out: dict[str, Any] = {}
     for key in ("work_kind", "matter_number"):
         value = str(args.get(key) or "").strip()

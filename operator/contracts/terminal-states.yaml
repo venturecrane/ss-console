@@ -21,7 +21,7 @@
 #   is told about is indistinguishable from no deliverable.
 #
 #   ss#2136 (2026-08-01). `hermes cron run <id>` printed "Ran now: succeeded."
-#   for two jobs. Audit rows after the trigger: ZERO. The escalation ledger's
+#   for two tasks. Audit rows after the trigger: ZERO. The escalation ledger's
 #   mtime predated the deploy. The audit write path was healthy that hour (the
 #   boot self-check wrote rows at 21:02, 21:32 and 21:40Z), so this was not a
 #   broken emitter: it was a trigger that reported success and executed nothing
@@ -272,7 +272,7 @@ routine_classes:
 # WINDOWS. How long after a trigger a terminal state may still arrive before the
 # run is called silent.
 #
-# 30 minutes for a reply lane and 60 for a scheduled routine are chosen to sit
+# 30 minutes for a reply and 60 for a scheduled routine are chosen to sit
 # far outside observed turn durations (the ss#2367 run went hold-to-turn-end in
 # 23 seconds) while staying inside any cadence a person would call responsive.
 # A run still inside its window is reported as `pending`, never as a finding:

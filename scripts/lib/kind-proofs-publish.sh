@@ -3,7 +3,7 @@
 # (operator/customers/<slug>/kind-proofs.yaml) reach the vault. Two objects until
 # no seat runs a release that reads the older name: vaults/<slug>/kind-proofs.yaml,
 # the file as reviewed, and vaults/<slug>/lane-proofs.yaml, the same file with each
-# hand-over switch under its older key too. Sourced, never run, by:
+# handed request switch under its older key too. Sourced, never run, by:
 #   scripts/ci-publish-customer-configs.sh   every merge to main (Deploy)
 #   operator/bin/lib/stage-work-kind-proofs-inputs.sh   provisioning
 # Needs r2, r2_uri and r2_bucket (scripts/lib/r2-creds.sh) and uv.
@@ -100,7 +100,7 @@ _lane_proofs_remove() {
 kind_proofs_publish() {
   local slug="$1" file="$2" work="$3" key older
   if [[ ! "$slug" =~ ^[a-z0-9][a-z0-9-]{0,38}[a-z0-9]$ ]]; then
-    echo "refusing to publish lane proofs for suspicious slug: ${slug}" >&2
+    echo "refusing to publish kind proofs for suspicious slug: ${slug}" >&2
     return 1
   fi
   key="$(kind_proofs_key "$slug")"

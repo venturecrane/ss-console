@@ -1,13 +1,13 @@
-"""``task_note_send``: the runner daemon has the broker send a job's reply in the
+"""``task_note_send``: the runner daemon has the broker send a task's reply in the
 broker's own words, with no model and no gateway turn.
 
-WHY. A lost DELIVER wake leaves no turn to send a delivered job's reply, so the
+WHY. A lost DELIVER wake leaves no turn to send a delivered task's reply, so the
 broker sends it itself (2026-11-06). The same verb answers what the daemon
-needs for SMD's ``job_stopped`` page (``tasks/task_notes.py``): the job's state,
+needs for SMD's ``job_stopped`` page (``tasks/task_notes.py``): the task's state,
 its stop class and its reason.
 
-A STOPPED JOB IS TOLD NOTHING (Captain, 2026-11-06, ``stop_note``). For a job
-that held, failed or waited on its lane's proof run this verb sends nothing to
+A STOPPED TASK IS TOLD NOTHING (Captain, 2026-11-06, ``stop_note``). For a task
+that held, failed or waited on its kind's proof run this verb sends nothing to
 anyone and answers ``not_owed`` with the class, before the binding is even
 read; the binding refuses those states as well, so a gateway turn cannot send
 one either. (#3816 had this verb send a fixed "we are checking it" note; that
@@ -19,10 +19,10 @@ list's yes answers is opened here, just before the send, and ended if the send
 does not happen.
 
 WHAT IT DOES otherwise. Root only (the runner daemon). For a kind in
-``reply_text.CODE_SENT_KINDS``: verify the job's binding exactly as the
+``reply_text.CODE_SENT_KINDS``: verify the task's binding exactly as the
 gateway's bind does (``reply_binding.verify``: the requester's own email in
 this seat's Inbox, the sender check, once per ``attempt:state``), render the
-job's one text (``reply_text.fixed_texts``), and send it through the same bound
+task's one text (``reply_text.fixed_texts``), and send it through the same bound
 reply verb the gateway uses, so the send check, the claim, the participant
 fence, the audit row and the Sent Items proof are the same ones. A reply
 already sent for that key is ``already_sent``, and one attempted that may not
@@ -75,7 +75,7 @@ def send_verb(
         return {"ok": True, "outcome": outcome, **about, **({"why": why[:REASON_MAX]} if why else {})}
 
     if about["stop_class"]:
-        return answer("not_owed", "a stopped job's requester is told nothing; SMD is paged")
+        return answer("not_owed", "a stopped task's requester is told nothing; SMD is paged")
     if kind == "litigation_task" and not litigation_asks.asks(kind, row):
         return answer("not_owed", "only a staff reassignment's question is sent here")
     try:

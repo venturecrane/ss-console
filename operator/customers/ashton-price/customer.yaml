@@ -57,7 +57,7 @@ seat:
 # Mirrors the proving seat's declaration (pilot-smokeball, fixtures -> pilot ->
 # client discipline): the firm's voice is EXPECTED on staff mail and on work
 # product, established through the self-initiation / establishment path.
-# format_spec: none is an authored choice — the drafting lane's skeletons and
+# format_spec: none is an authored choice — the drafting kind's skeletons and
 # mechanical gates own work-product shape.
 #
 # TWO AUTHORED CAVEATS, read before touching this block:
@@ -77,14 +77,14 @@ seat:
 #     downgrade).
 # The Captain's standing order for this firm (2026-12-08, "we are lifting all of
 # the limits for now. track them so we can price/charge for them"): no cost or
-# volume limit stops, holds or refuses a job. The chronology page allowance,
-# each lane's monthly budget, the per-job cost cap and the per-cycle document
-# counts are all passed. Every job's row keeps its measurements and the limits
+# volume limit stops, holds or refuses a task. The chronology page allowance,
+# each kind's monthly budget, the per-task cost cap and the per-cycle document
+# counts are all passed. Every task's row keeps its measurements and the limits
 # it ran under, so what it went past is read and charged
 # (python3 -m workspace_broker.job_measures --month YYYY-MM). Wall-clock limits,
 # attempt counts, the disk floor, the seat's daily cost stop and every
 # correctness check still hold. Absent, every limit binds. Read by the broker
-# (workspace_broker/job_measures.py).
+# (workspace_broker/task_measures.py).
 limits:
   mode: proceed
 output_classes:
@@ -97,7 +97,7 @@ output_classes:
 
 vertical: law-firm
 addons:
-  - law-firm/pi@0.3.0 # the CA PI-litigation lifecycle pack (19 routine skills active here; the v0.3.0 drafting lane is NOT activated on this seat — see the fail-closed block at the end of the skills list)
+  - law-firm/pi@0.3.0 # the CA PI-litigation lifecycle pack (19 routine skills active here; the v0.3.0 drafting kind is NOT activated on this seat — see the fail-closed block at the end of the skills list)
 practice_areas:
   - personal-injury-plaintiff
 fly_region: sjc # Fair Oaks (Sacramento), CA — San Jose is the nearest Fly region
@@ -123,14 +123,14 @@ escalation_model: claude-opus-5-5
 # whole documents to base64; exhibit assembly holds a provider production;
 # the 1 GB seat went health-critical under two 40 MB downloads, ss#2465).
 # 8 GB because the seat runs a chronology and a litigation list AT THE SAME
-# TIME by design: the lanes never wait on each other. At 4 GB the default caps
+# TIME by design: the kinds of work never wait on each other. At 4 GB the default caps
 # (chronology 2560 + demand 1024 MiB) plus the 512 MiB gateway reserve summed to
 # exactly 4096 with no swap, leaving no headroom. The authored caps below are
 # 4096 + 3072 (7168 MiB), inside 8192 - 512 = 7680 (boot smoke
 # lane-memory-caps-leave-gateway-reserve). Fly's shared-cpu-2x cannot take
 # 8192 MB, so the size moves to shared-cpu-4x with it.
 # demand 2048 -> 3072 (2026-10-23): the demand cgroup also holds the drafting
-# and litigation lanes, and a 230-matter litigation list sat pinned at 2 GiB
+# and litigation kinds, and a 230-matter litigation list sat pinned at 2 GiB
 # (failcnt ~4.5M, no OOM kill) while reading four matters at once was coming.
 machine:
   size: shared-cpu-4x
@@ -211,7 +211,7 @@ personas:
         # Why this is not a loosening of external_send above. That key governs
         # what the MODEL may transmit, and it stays draft_for_review: nothing the
         # model composes reaches a recipient on its own. This key opens a
-        # different lane entirely — the model proposes, the named person receives
+        # different kind of work entirely — the model proposes, the named person receives
         # the exact text and says send, and only then does the broker transmit.
         # The authority is the person's, exercised per message, on the words they
         # read. A ceiling cannot be raised by anything the model says or does.
@@ -478,7 +478,7 @@ personas:
       # matter's record and filed on it, and facility rows on the Medicals tab
       # with no money field, both under the internal_write entitlement above.
       # Nothing is mailed or faxed, and a task is completed only when the
-      # sender's own email says that item went out. The drafting lane
+      # sender's own email says that item went out. The drafting kind
       # is untouched. No routine-grid row: naming a routine there is a
       # commitment to the firm, which is the Captain's to author.
       - name: file-work-requests
@@ -751,35 +751,35 @@ personas:
           scheduled: true
           webhook: false
         enabled: true
-      # ---- the demand lane: ACTIVATED 2026-10-06 (demand-letter-drafter only) ----
-      # LANE ACTIVATION RECORD. The firm's administrator asked the Operator for
+      # ---- the demand kind: ACTIVATED 2026-10-06 (demand-letter-drafter only) ----
+      # KIND OF WORK ACTIVATION RECORD. The firm's administrator asked the Operator for
       # demand prep (a records gap audit and a draft demand on a named matter)
       # on 2026-10-06; the Captain decided that request is the firm's
-      # authorization of the demand lane and authorized it the same day. Of the
+      # authorization of the demand kind and authorized it the same day. Of the
       # in-turn drafting skills, none is listed: discovery-response-drafter,
       # follow-up-discovery-drafter and mediation-brief-drafter stay off this
       # seat, fail-closed by omission (ADR 0035), and the seat's skill read
       # fence refuses to load an omitted skill's files. Briefs, discovery,
-      # memos and deposition outlines are the queued drafting lane below
+      # memos and deposition outlines are the queued drafting kind below
       # (document-drafter), activated separately on 2026-10-07.
-      # The skill NEVER drafts in a turn. REQUEST mode submits a demand job
-      # (operator/workspace_broker/demand_verbs.py); the demand job on the
+      # The skill NEVER drafts in a turn. REQUEST mode submits a demand task
+      # (operator/workspace_broker/demand_verbs.py); the demand task on the
       # Machine does the work and DELIVER mode replies in the requester's
       # thread through the verified reply binding. The former activation
       # prerequisites each became a row of the demand contract:
       #   1. Authorization: the Captain's decision above.
       #   2. Voice: read in place from the firm's own exemplars, held in the
-      #      seat's vault, never handed over by the firm.
+      #      seat's vault, never handed by the firm.
       #   3. Skeleton: the firm's own house format (Demand.<Client>.docx),
       #      enforced by the format check before anything is filed.
-      #   4. Drafting gate: runs in the job before render; a draft that fails
+      #   4. Drafting gate: runs in the task before render; a draft that fails
       #      it is never filed.
-      #   5. Kill-test battery: run on pilot-smokeball before the first live job.
+      #   5. Kill-test battery: run on pilot-smokeball before the first live task.
       # Manual initiation only, never scheduled, never webhook. Reserved to
       # scope.admins (the broker checks the requester the platform took from
       # the email). The allowance is a COUNT of demands per billing cycle, on
       # the chronology cycle's anchor (decided 2026-09-24).
-      - name: demand-letter-drafter # admin-requested demand prep, queued as a job; never drafted in a turn
+      - name: demand-letter-drafter # admin-requested demand prep, queued as a task; never drafted in a turn
         version: pending
         initiation:
           manual: true
@@ -794,8 +794,8 @@ personas:
           # requires a rehearsal's filing target to match BOTH this id and that
           # number; any other target is refused.
           rehearsal_matter_id: '1dad2f6b-7c5b-4cee-a06d-aab9e1e91a23'
-      # ---- the drafting lane: ACTIVATED 2026-10-07 (document-drafter) ----
-      # LANE ACTIVATION RECORD. The firm's office manager, a Named
+      # ---- the drafting kind: ACTIVATED 2026-10-07 (document-drafter) ----
+      # KIND OF WORK ACTIVATION RECORD. The firm's office manager, a Named
       # Administrator, wrote on 2026-10-07 (subject "Instructions and mediation
       # briefs"), forwarding the principal attorney's drafting instructions:
       # "These are Chris's specific instructions in claude. Can you have the
@@ -807,8 +807,8 @@ personas:
       # 2026-12-03 (each made by hand that day); both are built as law-pack
       # kinds on the workspace route (#4555) and switched on here, in the
       # workspace's workrunner.enabled_kinds and in kind-proofs.yaml together.
-      # The skill NEVER drafts in a turn. REQUEST mode submits a drafting job
-      # (operator/workspace_broker/drafting_verbs.py); the drafting job on the
+      # The skill NEVER drafts in a turn. REQUEST mode submits a drafting task
+      # (operator/workspace_broker/drafting_verbs.py); the drafting task on the
       # Machine drafts in the firm's authored house style and DELIVER mode
       # replies in the requester's thread through the verified reply binding.
       # Exemplars are the firm's own briefs, held in its vault. The in-turn
@@ -816,7 +816,7 @@ personas:
       # mediation-brief-drafter) stay OFF, by omission. Manual initiation only,
       # never scheduled, never webhook. Reserved to scope.admins. The allowance
       # is a COUNT of drafts per billing cycle, on the chronology cycle's anchor.
-      - name: document-drafter # admin-requested litigation documents in house style, queued as a job; never drafted in a turn
+      - name: document-drafter # admin-requested litigation documents in house style, queued as a task; never drafted in a turn
         version: pending
         initiation:
           manual: true
@@ -829,10 +829,10 @@ personas:
           # validator rejects a list, the overlay would drop it).
           enabled_classes: 'mediation_brief, discovery_set, discovery_response, memo, depo_outline, pleadings_chart, osc_response'
           # The firm's Operator Library matter, the same rehearsal target the
-          # demand lane authors; the broker checks this id and that number.
+          # demand kind authors; the broker checks this id and that number.
           rehearsal_matter_id: '1dad2f6b-7c5b-4cee-a06d-aab9e1e91a23'
-      # ---- the litigation status lane: ACTIVATED 2026-10-07 (litigation-status) ----
-      # LANE ACTIVATION RECORD. Letter 93 (2026-09-24, SMD to the office
+      # ---- the litigation status kind: ACTIVATED 2026-10-07 (litigation-status) ----
+      # KIND OF WORK ACTIVATION RECORD. Letter 93 (2026-09-24, SMD to the office
       # manager) offered the litigation case review list: every case in
       # litigation, each date citing its source document, gaps flagged, "a
       # fresh list saved in Smokeball every weekday morning and on request".
@@ -843,15 +843,15 @@ personas:
       # and `initiation.scheduled: true` here is only the permission for that
       # row to target this skill. Uncommenting the row IS the enable act.
       # The skill NEVER reads matters in a turn. REQUEST mode submits a
-      # litigation job (operator/workspace_broker/litigation_verbs.py); the job
+      # litigation task (operator/workspace_broker/litigation_verbs.py); the task
       # on the Machine builds the workbook and files it to the firm's Operator
       # Library matter (number OPS-OPERATOR-LIBRARY, authored under
       # self_initiation.document_library.operator_matter), folder below; DELIVER
       # mode replies in the requester's thread with counts only. A scheduled
       # run sends ONE new email to the first scheduled_recipients entry. The
-      # per-job and monthly spend caps live in the firm's litigation-firm.yaml
+      # per-task and monthly spend caps live in the firm's litigation-firm.yaml
       # (engagements), as runaway guards. Reserved to scope.admins.
-      - name: litigation-status # admin-requested litigation status workbook, queued as a job; never read in a turn
+      - name: litigation-status # admin-requested litigation status workbook, queued as a task; never read in a turn
         version: pending
         initiation:
           manual: true
@@ -870,7 +870,7 @@ personas:
           # every litigation case two paralegals were assigned to over to the new
           # paralegal, tasks included, done by SMD by hand that day; the Captain
           # asked for the firm to be able to email it). On a Named Administrator's
-          # own email a first job lists what would move and asks; on the yes a
+          # own email a first task lists what would move and asks; on the yes a
           # second moves each listed matter's Person Assisting, its open tasks
           # and calendar events in Smokeball, reading every change back. A setting,
           # not a new skill: unauthored or any other value, it is refused.
@@ -882,16 +882,16 @@ personas:
           # value refuses.
           discovery_breakdown: 'on'
           # The Operator Library matter's id (the same matter the demand and
-          # drafting lanes author); the broker pairs it with the library number.
+          # drafting kinds author); the broker pairs it with the library number.
           file_to_matter_id: '1dad2f6b-7c5b-4cee-a06d-aab9e1e91a23'
           # A comma-separated string (settings are scalars, ADR 0075). The
           # first entry receives the scheduled run; it must be in scope.admins.
           scheduled_recipients: 'christa@ashtonandprice.com'
       # ---- matter records by email (matter-records, on since 2026-11-03) ----
       # ADR 0102. A staff member's email asking for named records on a matter
-      # goes to the firm's workspace, whose roles find the pages, check them
-      # and reply once in the requester's own thread with the papers. The seat
-      # makes nothing itself: a request it cannot hand over is recorded for
+      # goes to the firm's workspace, which finds the pages, checks them
+      # and replies once in the requester's own thread with the papers. The seat
+      # makes nothing itself: a request it cannot hand is recorded for
       # SMD. Who may ask: anyone on matter_file_delivery.recipients, not
       # admin-reserved.
       - name: matter-records # a staff ask for named records; never searched or attached in a turn
@@ -902,7 +902,7 @@ personas:
           webhook: false
         enabled: true
       # ---- the negotiation watch: ENABLED 2026-10-09 (negotiation-watch) ----
-      # LANE ACTIVATION RECORD. On 2026-10-09 the Operator filled the
+      # KIND OF WORK ACTIVATION RECORD. On 2026-10-09 the Operator filled the
       # Negotiation Details tab on the firm's open matters from every offer
       # letter and email in the files (letter 348). The firm's enable act, in
       # writing: Christa Barrera, 2026-10-09, offers made thread: "YES, keep up
@@ -910,7 +910,7 @@ personas:
       # is received." The weekday cron row below is that ask.
       # The skill NEVER reads a matter in a turn. The cron's pre_run submits a
       # negotiation job (operator/workspace_broker/negotiation_verbs.py); the
-      # job on the Machine reads the offer documents newly saved to open
+      # task on the Machine reads the offer documents newly saved to open
       # matters, enters them on Negotiation Details (add-only, read back, never
       # a tab the firm keeps itself), and records one notice per new offer;
       # each notice's wake sends ONE email to the first scheduled_recipients
@@ -1025,9 +1025,9 @@ personas:
         wake_policy: pre_run_decides
       # Christa Barrera, 2026-10-09, offers made thread: "YES, keep up to date
       # going forward. Send emails automatically to me when new offer is
-      # received." Three weekday runs; the pre_run submits one negotiation job
+      # received." Three weekday runs; the pre_run submits one negotiation task
       # per slot (Pacific date and hour) and wakes no turn; each new offer's
-      # email goes out when the job enters it.
+      # email goes out when the task enters it.
       - skill: negotiation-watch
         schedule: '7 8,12,16 * * 1-5' # weekdays 0807, 1207 and 1607 seat-local
         pre_run: pre_run.py
@@ -1050,8 +1050,8 @@ personas:
     # The weekday litigation status list (letter 93, accepted 2026-10-07). SHIPS
     # COMMENTED OUT: the weekday schedule is the firm's enable act (letter 26),
     # not yet given. Uncommenting these four lines turns it on; the pre_run
-    # submits the day's scheduled job to the broker (one per Pacific date) and
-    # wakes no turn; the list's email goes out when the job finishes.
+    # submits the day's scheduled task to the broker (one per Pacific date) and
+    # wakes no turn; the list's email goes out when the task finishes.
     # - skill: litigation-status
     #   schedule: '37 6 * * 1-5' # weekday 0637 seat-local, so the list is filed before the office opens
     #   pre_run: pre_run.py
@@ -1476,7 +1476,7 @@ escalation:
 
 # ---- VOICE LIBRARY ----
 # Empty until the firm's voice is read in place from documents they point at
-# (never handed over — letter 07); ships with the general voice until then.
+# (never handed — letter 07); ships with the general voice until then.
 #
 # METADATA ONLY. Nothing reads this path at runtime: the Machine derives the
 # vault prefix from the customer slug and syncs `vaults/<slug>/voice/` to the
@@ -1888,14 +1888,14 @@ drafting_cost_limit:
 
 # ---- LOGIC IN CODE (ADR 0104) ----
 # library_setup: "set up the document library" (the welcome letter's promise of
-# 2026-08-21) lists the firm's own documents of every kind the drafting job makes
+# 2026-08-21) lists the firm's own documents of every kind the drafting task makes
 # and makes the library file from the one the administrator chooses
-# (operator/runners/jobs/jobs/library_setup/). The seat re-reads customer.yaml on
+# (operator/runners/tasks/tasks/library_setup/). The seat re-reads customer.yaml on
 # every boot, so this merges only after the image carrying that code is on the seat.
-# wording_rules (2026-11-21): the drafting and demand lanes put the firm's confirmed
+# wording_rules (2026-11-21): the drafting and demand kinds put the firm's confirmed
 # wording rules for the document kind they make (classes/work_product/wording.json)
 # into what they send the model. Off, a rule an attorney confirmed for his discovery
-# responses reached no draft. Seat-wide: every lane kind, not discovery responses alone.
+# responses reached no draft. Seat-wide: every kind of work, not discovery responses alone.
 logic_in_code:
   library_setup: enforce
   wording_rules: enforce

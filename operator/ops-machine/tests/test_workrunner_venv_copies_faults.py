@@ -1,4 +1,4 @@
-"""How removing a copy of ours from the jobs venv can go wrong, each made to happen (the review of the change,
+"""How removing a copy of ours from the tasks venv can go wrong, each made to happen (the review of the change,
 2026-12-07): a removal that fails is never swallowed, a third party's folder that shares one of our names is
 never removed, nothing outside a package folder is ever listed, and a project file that says something odd adds
 nothing. Real venvs, built as in test_workrunner_venv_copies.py."""
@@ -89,7 +89,7 @@ def test_a_copy_that_cannot_be_removed_stops_the_refresh_named_before_any_instal
     assert done.returncode == 1, done.stdout
     assert f"could not remove installed copy: {held}" in done.stdout
     assert f"path {held}" in done.stderr and "not refreshed" in done.stderr
-    assert (venv / STAMP).read_text() == stamped and "jobs venv ready" not in done.stdout
+    assert (venv / STAMP).read_text() == stamped and "tasks venv ready" not in done.stdout
     assert not other.exists()  # the one that could go, went
     assert "--require-hashes" not in _uv_log(tmp_path)  # nothing installed
 
@@ -101,7 +101,7 @@ def test_a_file_an_uninstall_leaves_behind_is_removed_too(tmp_path: Path) -> Non
     stale = _plant(site, owned=True)
     (stale / "leftover_cache.json").write_text("{}")
     said = _tasks_venv(tmp_path, venv, op)
-    assert "jobs venv ready" in said and not stale.exists()
+    assert "tasks venv ready" in said and not stale.exists()
     assert _check(venv, op, "--check-kind", "medical_chronology", child=True).returncode == 0
 
 
@@ -122,7 +122,7 @@ def test_a_third_partys_folder_with_one_of_our_names_is_never_removed(tmp_path: 
 
 def test_a_refresh_stopped_by_a_conflict_leaves_the_held_task_naming_only_the_conflict(tmp_path: Path) -> None:
     """The refresh stops on a conflict before it installs anything, so the pins installed are still this
-    checkout's: the lane check the job is held on names the conflict and not requirements/jobs.txt, which would
+    checkout's: the kind check the task is held on names the conflict and not requirements/jobs.txt, which would
     send SMD to the pins first."""
     venv, site = _venv(tmp_path)
     op = _checkout(tmp_path, site)
@@ -146,7 +146,7 @@ def test_a_project_file_naming_no_package_folder_lists_nothing_outside_one(
     (site / "b").mkdir(parents=True)
     monkeypatch.setattr(tasks_python, "OPERATOR", op)
     monkeypatch.setattr(tasks_python, "_sites", lambda: [site])
-    assert tasks_python.our_packages() == {"b", "x"}  # a path names its last folder; ".", "" and "jobs" none
+    assert tasks_python.our_packages() == {"b", "x"}  # a path names its last folder; ".", "" and "tasks" none
     assert tasks_python.installed_copies() == [("b", site / "b")]
     assert all(path.parent == site and path.name for _, path in tasks_python.installed_copies())
 

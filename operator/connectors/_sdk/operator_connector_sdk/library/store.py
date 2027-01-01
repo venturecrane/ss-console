@@ -31,7 +31,7 @@ or never there) returns an empty listing, which the resolver reports as an
 accepted file gone missing, not as "nothing accepted".
 
 STANDARD LIBRARY ONLY, and no import of any case-system connector:
-``tests/test_library_stdlib_only.py`` fails otherwise. The jobs runner and the
+``tests/test_library_stdlib_only.py`` fails otherwise. The task runner and the
 connector server both install this package; the overlay does not.
 """
 

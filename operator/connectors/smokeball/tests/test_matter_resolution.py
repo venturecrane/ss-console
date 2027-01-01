@@ -507,7 +507,7 @@ def test_a_page_that_is_neither_full_nor_empty_costs_one_query() -> None:
 
 # ---- Names with a middle, a hyphen, or a suffix (2026-09-25) ------------------
 #
-# A read-only replay of the post lane on a client seat returned verdict `none`
+# A read-only replay of the combined-post reader on a client seat returned verdict `none`
 # with ZERO candidates for four letters whose client the firm has: a hyphenated
 # first name, and three names carrying a middle initial or a middle name the
 # firm did not record. The old match required every caller token on the record

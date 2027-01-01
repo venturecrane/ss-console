@@ -13,7 +13,7 @@ from typing import Callable
 
 from smokeball_connector import logic_in_code
 
-#: Where a job keeps its mode in ``data/state.json``.
+#: Where a task keeps its mode in ``data/state.json``.
 STATE_KEY = "status_from_events"
 ENFORCE = logic_in_code.ENFORCE
 

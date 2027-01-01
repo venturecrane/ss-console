@@ -1,4 +1,4 @@
-"""Two or more requests in one email conversation, each its own hand-over row: a delivery closes its own row and no
+"""Two or more requests in one email conversation, each its own handed request row: a delivery closes its own row and no
 other. A sibling ends only by its own ending, which names the reply that answered it (the quiet ending,
 ``already_answered``), and until then it stays open and is the next row the workspace is offered
 (finisher/candidates.py ``handovers``). The 2026-12-23 defect: the second row, never given to any lead, was closed
@@ -30,7 +30,7 @@ def on(monkeypatch):
 
 @pytest.fixture(scope="module")
 def candidates() -> ModuleType:
-    """The workspace's own offer (bin/ops-finisher-tick runs it), loaded from its file: no package holds it."""
+    """The workspace's own offer (bin/ops-coordinator-tick runs it), loaded from its file: no package holds it."""
     spec = importlib.util.spec_from_file_location("finisher_candidates_under_test", CANDIDATES)
     assert spec is not None and spec.loader is not None
     mod = importlib.util.module_from_spec(spec)

@@ -11,9 +11,9 @@ on the firm's client), the other party, the date served, the response due
 date, whether and when a response was served, and any extension, every date
 citing the document it was read from. An empty section prints "None in file".
 
-The reading is the lane's own (``fetch``, ``extract``, the text cache, the
+The reading is the kind's own (``fetch``, ``extract``, the text cache, the
 three passes: read, verify, audit), on the discovery papers only, and it is
-billed as it reads: the job's ``per_job_cap_usd`` and the month's budget stop
-it before the call that would cross either. Nothing is written to the lane's
+billed as it reads: the task's ``per_job_cap_usd`` and the month's budget stop
+it before the call that would cross either. Nothing is written to the kind's
 state: the status list's discovery tab is untouched by this report.
 """

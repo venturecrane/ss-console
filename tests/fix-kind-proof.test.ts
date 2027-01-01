@@ -263,7 +263,7 @@ describe('a typed-in value holds the fix (the planted violation)', () => {
 
   it('stays silent on the false alarms the replay found (2026-12-10, 400 merged PRs)', () => {
     const quiet = [
-      'logger.exception("applier: lane proofs step failed; config apply unaffected")',
+      'logger.exception("applier: kind proofs step failed; config apply unaffected")',
       'except Exception as exc:  # could not look is never "no file is named for it"',
       'UNKNOWN_PRICE_TABLE = "price table unreadable"',
       'rule = {**rules[oldest], **words, "at": rules[newest].get("at", ""), "aliases": aliases}',

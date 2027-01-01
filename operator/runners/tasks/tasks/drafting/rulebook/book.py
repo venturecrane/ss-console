@@ -4,7 +4,7 @@ Authored as an optional top-level section of ``drafting-firm.yaml``::
 
     phrase_book: {path: <a JSON file pinned in inputs>, stages: [revise | first_draft, ...]}
 
-Absent, nothing reads it and every job runs as it did before the section
+Absent, nothing reads it and every task runs as it did before the section
 existed. ``stages`` switches the rules stage on per mode, so revisions can go on
 before first drafts. The file is a list of entries ``{key, kind, text, names,
 sets, source}`` (design C). ``{item}`` in an entry's text is the response's own
@@ -13,7 +13,7 @@ exhibit letters code fills from the document's own index.
 
 A rule whose own words are the firm's wording (quoted, or stated: "state that
 the responding party will not respond further") adds an entry of its own at the
-job's rule read (``reading.py``), keyed ``<rule id>#<clause>``, so such a rule
+task's rule read (``reading.py``), keyed ``<rule id>#<clause>``, so such a rule
 needs no change to the book file.
 """
 
@@ -67,7 +67,7 @@ def fill_item(text: str, word: str) -> str:
     """``text`` with its ``{item}`` slots filled by the response's own word for
     what it answers, in lower case mid-sentence ("objects to this
     interrogatory", "this request") and capitalised only where it starts a
-    sentence. The firm's finals write it so (2026-11-25: the lane wrote "this
+    sentence. The firm's finals write it so (2026-11-25: the kind of work wrote "this
     Interrogatory")."""
     out, at = [], 0
     for m in re.finditer(r"\{item\}", text):

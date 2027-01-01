@@ -1,19 +1,19 @@
-"""The lane-neutral half of recording a delivery SMD made by hand.
+"""The kind-neutral half of recording a delivery SMD made by hand.
 
-Each lane's ``deliver_by_smd`` (``medchron/deliver_by_smd.py``,
+Each kind's ``deliver_by_smd`` (``medchron/deliver_by_smd.py``,
 ``drafting/deliver_by_smd.py``) builds its own delivered record, the fields its
 own ``_report`` would have handed the broker. Everything else is the same for
-every lane and lives here:
+every kind of work and lives here:
 
-* the job checks: the ledger row exists and ended in a state the lane names,
-  nothing for it is queued, its job dir keeps the envelope that names the
+* the task checks: the ledger row exists and ended in a state the kind names,
+  nothing for it is queued, its task dir keeps the envelope that names the
   requester and the request email, no wake is still to go, no delivered wake
   was already written, and no delivered reply was already claimed;
 * a file read back from the matter, checked: its id and size (and, where the
-  lane's revise path pairs files by hash, its sha256);
+  kind's revise path pairs files by hash, its sha256);
 * the ``DELIVERY_PROVEN`` row (``delivery_proof_record``);
 * the write, in the daemon's own order: the ledger records, the proof row, then
-  the job's daemon state (terminal, with the lane's own wake or none);
+  the task's daemon state (terminal, with the kind's own wake or none);
 * the dry run and the CLI flow.
 
 Nothing here verifies against the matter itself: the filing step already read
@@ -44,7 +44,7 @@ class Refused(RuntimeError):
 
 
 def client(d: Any) -> Any:
-    """The broker client under a lane's broker (a drafting lane wraps its client)."""
+    """The broker client under a kind's broker (a drafting kind of work wraps its client)."""
     b = d.broker
     return getattr(b, "client", b)
 
@@ -78,52 +78,52 @@ def check_task(
     finishable: Callable[[dict[str, Any]], bool] | None = None,
     queued_ok: bool = False,
 ) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
-    """(ledger row, daemon state, envelope) of a job this tool may record. Raises Refused.
+    """(ledger row, daemon state, envelope) of a task this tool may record. Raises Refused.
 
     ``recordable``: the ledger states a hand delivery is recorded from.
     ``resumable_daemon``: the daemon states that make a ``running`` ledger row
-    this tool's own half-finished write rather than a job the daemon runs.
+    this tool's own half-finished write rather than a task the daemon runs.
     ``requester_keys``: the envelope's (requester, request email) fields.
-    ``finishable``: a lane may pass a test of a ``delivered`` row; a row that
-    passes it, while the daemon state still says the job ended, is this tool's
+    ``finishable``: a kind of work may pass a test of a ``delivered`` row; a row that
+    passes it, while the daemon state still says the task ended, is this tool's
     own write to finish (the daemon state or the wake did not land)."""
     row = d.broker.status(task_id)
     if row is None:
-        raise Refused(f"there is no {noun} job {task_id}")
+        raise Refused(f"there is no {noun} task {task_id}")
     st = d._daemon_state(task_id)
     # `running` is accepted only as this tool's own half-finished write (the
     # ledger moved, the delivered record did not land): the daemon's state for
-    # the job still says it ended. A job the daemon is running says otherwise.
+    # the task still says it ended. A task the daemon is running says otherwise.
     ended = st.get("state") in set(resumable_daemon)
     resumable = ended and (
         row.get("state") == "running"
         or (row.get("state") == "delivered" and finishable is not None and finishable(row))
     )
     if row.get("state") not in set(recordable) and not resumable:
-        raise Refused(f"job {task_id} is {row.get('state')}; {refused_why}")
-    # ``queued_ok``: a job the firm's workspace took keeps its envelope readable in the
+        raise Refused(f"task {task_id} is {row.get('state')}; {refused_why}")
+    # ``queued_ok``: a task the firm's workspace took keeps its envelope readable in the
     # queue, and the daemon never claims it (``work_kind_proof.WORKSPACE_STATE``).
     if not queued_ok and (d.queue / f"{task_id}.json").exists():
-        raise Refused(f"job {task_id} is still queued; the daemon would run it. Nothing was written.")
+        raise Refused(f"task {task_id} is still queued; the daemon would run it. Nothing was written.")
     jd = d.task_dir(task_id)
     try:
         env = both_names.read_json(jd / "envelope.json")
     except (OSError, ValueError) as exc:
-        raise Refused(f"job {task_id} has no readable envelope in its job dir ({exc}); nothing was written") from exc
+        raise Refused(f"task {task_id} has no readable envelope in its job dir ({exc}); nothing was written") from exc
     who, ref = requester_keys
     if not env.get(who) or not env.get(ref):
-        raise Refused(f"job {task_id}'s envelope names no requester or request email; there is no thread to answer")
+        raise Refused(f"task {task_id}'s envelope names no requester or request email; there is no thread to answer")
     wake = st.get("wake") or {}
-    # A CONSUMED wake for a failed job is replaced: DELIVER sends nothing on
+    # A CONSUMED wake for a failed task is replaced: DELIVER sends nothing on
     # `failed`. A consumed hold wake had its one reply under its own key. A
     # wake still pending is the daemon's to send and is never overwritten,
     # whatever its outcome; a delivered state or a consumed delivered wake
     # means the delivery was already announced.
     if st.get("state") == "delivered" or wake.get("pending") or "Outcome: delivered." in str(wake.get("task") or ""):
-        raise Refused(f"job {task_id} is already delivered or has a wake still to go; one delivery wake per job")
+        raise Refused(f"task {task_id} is already delivered or has a wake still to go; one delivery wake per task")
     replies = client(d)._request({"action": "delivery_reply_status", "kind": reply_kind, "task_id": task_id})
     if any(str(r.get("key") or "").endswith(":delivered") for r in replies.get("replies") or []):
-        raise Refused(f"job {task_id} already has its delivered reply; a second would be a second send")
+        raise Refused(f"task {task_id} already has its delivered reply; a second would be a second send")
     return row, st, env
 
 
@@ -143,8 +143,8 @@ def proof_request(d: Any, task_id: str, files: list[dict[str, Any]], *, review: 
 
 
 def apply(d: Any, p: dict[str, Any]) -> None:
-    """The plan's writes, in the lane's own order: the chronology's daemon
-    records the ledger and then the proof; the drafting lane writes the proof
+    """The plan's writes, in the kind's own order: the chronology's daemon
+    records the ledger and then the proof; the drafting kind of work writes the proof
     first (``proof_first``), so its row is never delivered without one. The
     terminal daemon state is always last."""
     task_id = p["task_id"]
@@ -168,7 +168,7 @@ DAEMON = frozenset({b"tasks.daemon", b"jobs.daemon"})
 
 
 def daemon_env(names: Iterable[str], *, proc: Path = Path("/proc")) -> dict[str, str]:
-    """The named variables from the running jobs daemon's environment, and no
+    """The named variables from the running tasks daemon's environment, and no
     others (the daemon's environment holds secrets; only these names are read).
     {} when no daemon runs or its environment cannot be read. A root shell on
     the seat (``fly ssh console``) does not carry the entrypoint's exports, so
@@ -210,13 +210,13 @@ def run_cli(
     partial: tuple[type[BaseException], ...] = (),
     applier: Callable[[Any, dict[str, Any]], None] | None = None,
 ) -> int:
-    """Plan on the built lane ``d``, print, and (not a dry run) apply. Exit 0
+    """Plan on the built kind of work ``d``, print, and (not a dry run) apply. Exit 0
     done or dry run, 2 refused (nothing written). With ``use_digest`` a live
     run must repeat the dry run's digest. An error of a ``partial`` type during
     the writes exits 3: some may have landed, and a fresh run finishes them."""
     try:
         if d is None:
-            raise Refused("this seat has no such lane running; nothing was written")
+            raise Refused("this seat has no such kind of work running; nothing was written")
         p = make_plan(d)
     except (Refused, OSError, ValueError) as exc:
         print(f"REFUSED: {exc}", file=sys.stderr)

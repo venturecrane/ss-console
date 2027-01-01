@@ -1,6 +1,6 @@
 """A litigation list a request asked for, made by the workspace's roles: ``litigation_sitting build`` (the ready-made
-run), ``litigation_accept`` (asked on every save) and ``commit`` (the job's closing step, once it is saved). The jobs
-runner's own job is stood in for by ``Job``; its real one is run through ``build`` in
+run), ``litigation_accept`` (asked on every save) and ``commit`` (the task's closing step, once it is saved). The
+runner's own task is stood in for by ``Job``; its real one is run through ``build`` in
 runners/tasks/tests/test_litigation_handed_build.py. Every name, id and value here is invented."""
 
 from __future__ import annotations
@@ -156,7 +156,7 @@ def test_a_build_makes_the_files_says_each_one_and_neither_files_nor_marks(home:
         assert f["sha256"] == ls.sha256(Path(f["path"]))
     assert [f["name"] for f in kept(home)["files"]] == names()
     assert "matters_total 12" in line and "flags_new 2" in line
-    assert task.seen[0]["TASKS_PROOF_RUN"] == "1"  # the job's own stop before it files
+    assert task.seen[0]["TASKS_PROOF_RUN"] == "1"  # the task's own stop before it files
     (asked,) = [a for op, a in seat.calls if op == "litigation_inputs"]
     assert asked["dry"] is True and asked["envelope"] == ASK and asked["task"] == ROW
     first, copied, last = seat.told()
@@ -196,7 +196,7 @@ def test_a_build_that_stops_says_why_is_told_to_the_seat_with_its_cost_and_lets_
 def test_a_list_past_the_allowance_starts_nothing_and_says_the_seats_words(home: Path) -> None:
     got = Seat()("litigation_inputs", {"task": ROW})
     seat = Seat(litigation_inputs={**got, "allowance": "list_allowance: 5 of the 5 status lists"})
-    code, line = build(home, seat=seat)  # a start of the job would find no ending to give
+    code, line = build(home, seat=seat)  # a start of the task would find no ending to give
     assert code == 1 and "5 of the 5" in line and judged(home, [])[0] == 3
 
 
@@ -260,7 +260,7 @@ def test_a_verdict_an_earlier_start_left_is_never_this_ones(home: Path) -> None:
 
 @pytest.mark.parametrize("first", ["build", "queued"])
 def test_two_litigation_runs_never_go_at_once_whoever_started_them(tmp_path: Path, first: str) -> None:
-    """FALSIFIER: no lock, or one ``build`` alone takes, and both write the lane's state."""
+    """FALSIFIER: no lock, or one ``build`` alone takes, and both write the kind's state."""
     root, going, went = tmp_path / "workrunner", threading.Event(), list[str]()
 
     def task(argv: list[str], **kw: Any) -> Any:

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Branch coverage of the job hosts' ending, wake and transition code under
+"""Branch coverage of the task hosts' ending, wake and transition code under
 the host matrix, written to ``runners/tasks/tests/goldens/host_matrix_coverage.json``.
 
 WHY. The host matrix (``runners/tasks/tests/test_host_matrix_goldens.py``) is

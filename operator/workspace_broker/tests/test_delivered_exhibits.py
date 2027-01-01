@@ -1,7 +1,7 @@
 """The delivered reply says nothing of the exhibits but the files filed
 (review r32 re-read, 2026-12-02): no sentence reaches the firm without the
 Captain's wording, so the exhibits filed, the pages left out, the pages kept for
-review and another person's records are SMD's to read from the job's record.
+review and another person's records are SMD's to read from the task's record.
 Every value is invented.
 """
 

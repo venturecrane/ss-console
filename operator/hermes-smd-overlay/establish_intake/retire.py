@@ -21,14 +21,14 @@ the broker checks it (``workspace_broker/rule_retire_match.py``): the two
 rules' words are the same once spacing and case are folded. A rule that only
 seems to point back at another is never retired: no word list can tell a
 pointer from a new instruction, so that rule is for the firm to state again.
-And a job stop the firm's drafting file
+And a task stop the firm's drafting file
 (``rules_without_code``) makes for the retired rule, or an id it replaces, must
 stay with the survivor on at least the same set types. A drafting file that
 cannot be read refuses the run.
 
-THE FIRM'S LATEST WORD (review r28, item 5). Jobs rank rules by when each was
+THE FIRM'S LATEST WORD (review r28, item 5). Tasks rank rules by when each was
 said (``at``). When the retired copy is the newer one, the survivor takes its
-date and its place in the list, the way the jobs' ``firm_wording.fold`` ranks
+date and its place in the list, the way the tasks' ``firm_wording.fold`` ranks
 two rows of the same words, so a rule stated between the two copies never
 outranks what the firm said last. A date that cannot be read refuses the run.
 
@@ -38,9 +38,9 @@ retire.
 
 WHAT IS NOT TOUCHED. Every other rule, byte for byte, and the surviving rule's
 words and reach (only its date and place, as above).
-A job already running froze its rules when it started (``firm_wording.freeze``
-in the jobs bundle writes them into the job's own data), so a retire changes
-the next job's rules and never a running one's. Ids only in what this returns.
+A task already running froze its rules when it started (``firm_wording.freeze``
+in the tasks bundle writes them into the task's own data), so a retire changes
+the next task's rules and never a running one's. Ids only in what this returns.
 """
 
 from __future__ import annotations
@@ -153,7 +153,7 @@ def drop(
     lost = _lost_stops(listed or [], gone, survivor)
     if not refused and lost:
         refused = [
-            f"the firm's drafting file stops jobs for rule {rule_id} on {lost} and not for rule {survivor_id}"
+            f"the firm's drafting file stops tasks for rule {rule_id} on {lost} and not for rule {survivor_id}"
         ]
     said, kept_said = _when(gone.get("at")), _when(survivor.get("at"))
     if not refused and (said is None or kept_said is None):

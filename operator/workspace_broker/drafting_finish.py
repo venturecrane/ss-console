@@ -4,9 +4,9 @@ finisher-era row still needs.
 The finisher (``drafting_job_finish_inputs``, ``drafting_job_finish`` and
 ``drafting_job_finish_resume``, 2026-11-30) is removed (2026-12-12, the
 Captain's order to remove the old runner): the firm's workspace finishes a
-stopped job. What stays here is shared by the live drafting verbs: who
+stopped task. What stays here is shared by the live drafting verbs: who
 started a redo (``smd_started``), who a root act names (``who``), who filed a
-delivered job (``take_finished_by``), and ``refuse_partial`` for a row an old
+delivered task (``take_finished_by``), and ``refuse_partial`` for a row an old
 finisher filing left as ``finisher_partial``.
 """
 
@@ -21,18 +21,18 @@ HAND_FINISH_PARTIAL = "finisher_partial"
 
 
 def refuse_partial(task_id: str, row: dict[str, Any]) -> None:
-    """``drafting_task_resume``'s refusal of a ``finisher_partial`` job: a new
-    version is on the matter, and the lane run again would file a second one
+    """``drafting_task_resume``'s refusal of a ``finisher_partial`` task: a new
+    version is on the matter, and the kind of work run again would file a second one
     and send a second reply."""
     if str(row.get("reason") or "").startswith(f"{HAND_FINISH_PARTIAL}:"):
         raise ValueError(
-            f"job {task_id} has a finisher filing on the matter that is not recorded; "
+            f"task {task_id} has a filing by the Coordinator on the matter that is not recorded; "
             "read the matter and record it by hand (deliver_by_smd), never drafting_task_resume"
         )
 
 
 def take_finished_by(state: str, fields: dict[str, Any]) -> dict[str, str]:
-    """Who finished a delivered job, taken out of the ledger fields for its audit
+    """Who finished a delivered task, taken out of the ledger fields for its audit
     row only: ``{"finished_by": "operator"}`` when the finisher filed it, and
     ``{"by": "smd:<who>"}`` when a person at SMD filed it by hand
     (``deliver_by_smd --by``)."""

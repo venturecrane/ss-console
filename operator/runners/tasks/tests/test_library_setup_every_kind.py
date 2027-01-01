@@ -1,4 +1,4 @@
-"""'Set up the document library' (2026-11-09): every kind the drafting job makes,
+"""'Set up the document library' (2026-11-09): every kind the drafting task makes,
 in ONE request, each made the way it can be (the marked plan where one exists and
 fits, else a styles base), the file each kind uses now, and a document the
 administrator points at by matter or by name. Every name, number and document is
@@ -123,7 +123,7 @@ def _seat(tmp_path, monkeypatch):
     monkeypatch.setenv("SMD_SPEC_DIR", str(tmp_path / "spec"))
 
 
-# ---- the hunt knows every kind the drafting job makes -------------------------------------
+# ---- the hunt knows every kind the drafting task makes -------------------------------------
 
 
 @pytest.mark.parametrize(

@@ -4,7 +4,7 @@
 A pass over the seat's library answer, before anything is picked from it (seat_calls.py ``op_library``): where neither
 the signer nor the firm holds a paper pick.py would take, that person's are added again as firm-wide entries, each
 marked ``standard_of``. The falling order (pick.py) is as it was, so the firm's own paper and the signer's, one that
-names no kind of set included, stay ahead of a stand-in. Nothing here holds a job.
+names no kind of set included, stay ahead of a stand-in. Nothing here holds a task.
 """
 
 from __future__ import annotations
@@ -58,7 +58,7 @@ def _said(entries: list[dict[str, Any]], named: str, kind: str) -> str:
 def stand_in(got: dict[str, Any], who: Whose | None, named: Any, kind: str) -> tuple[dict[str, Any], list[str]]:
     """The library answer with the named person's papers standing for the firm's, and what is said of it. With no
     choice of whose (``who`` None) every attorney's are laid out as they are, and nothing is added (:func:`unsigned`)."""
-    from operator_connector_sdk.library.caller import attorney_key  # pyright: ignore[reportMissingImports] - the jobs venv's
+    from operator_connector_sdk.library.caller import attorney_key  # pyright: ignore[reportMissingImports] - the tasks venv's
 
     if named is None:
         return got, []
@@ -86,7 +86,7 @@ def stand_in(got: dict[str, Any], who: Whose | None, named: Any, kind: str) -> t
 def unsigned(got: dict[str, Any], named: Any, kind: str, folders: tuple[Path, ...]) -> list[str]:
     """With nobody settled to sign, which of the files laid in ``folders`` are the firm standard. Told by their bytes:
     a file two attorneys share is laid out once, under either's name."""
-    from operator_connector_sdk.library.caller import attorney_key  # pyright: ignore[reportMissingImports] - the jobs venv's
+    from operator_connector_sdk.library.caller import attorney_key  # pyright: ignore[reportMissingImports] - the tasks venv's
 
     if not isinstance(named, str) or not (key := attorney_key(named)):
         return []

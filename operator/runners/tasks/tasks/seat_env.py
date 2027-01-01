@@ -1,4 +1,4 @@
-"""The environment variable names a seat's jobs daemon reads, and the workspace's seat token, in one stdlib-only module.
+"""The environment variable names a seat's tasks daemon reads, and the workspace's seat token, in one stdlib-only module.
 
 A caller outside the runner (the client workspace's seat calls) names these without
 importing the daemon and everything it loads.
@@ -10,7 +10,7 @@ import os
 import subprocess
 from pathlib import Path
 
-#: The jobs run dir (``seat_layout.TASKS_RUN`` when unset).
+#: The tasks run dir (``seat_layout.TASKS_RUN`` when unset).
 RUN_DIR_ENV = "SMD_TASKS_RUN_DIR"
 #: The workspace broker's socket.
 SOCKET_ENV = "SMD_WORKSPACE_BROKER_SOCKET"

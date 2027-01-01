@@ -1,4 +1,4 @@
-"""The litigation lane's config readers (litigation_intake.py)."""
+"""The litigation kind's config readers (litigation_intake.py)."""
 
 from __future__ import annotations
 

@@ -44,7 +44,7 @@ ALLOWANCE_HOLD = (
     "remain in the cycle ending Nov 14's allowance; the package was not started"
 )
 AUDIT_HOLD = "audit coverage: a live claim is not finally SUPPORTED; last output: GATE FAIL"
-CAP_HOLD = "per_job_cap_usd: this run's projected cost would exceed the job's cost cap before audit"
+CAP_HOLD = "per_job_cap_usd: this run's projected cost would exceed the task's cost cap before audit"
 APPROVAL = {"allowance_approved_pages": 200, "allowance_approved_by": "Scott"}
 
 
@@ -138,7 +138,7 @@ def test_an_approved_overage_is_root_only(verbs):
     assert not (queue / f".resume-{j}.json").exists()
 
 
-# -- a job the firm's workspace took (tasks.medchron.workspace_task, 2026-12-07) ------
+# -- a task the firm's workspace took (tasks.medchron.workspace_task, 2026-12-07) ------
 
 TAKEN = "workrunner: taken by the firm's workspace (medical-chronology-maintainer)"
 WAITS = "workrunner: waiting on page allowance approval: the matter's file is 1,200 pages, 1,000 remain"
@@ -176,7 +176,7 @@ def test_a_workspace_tasks_approval_keeps_it_running_and_is_billed(verbs):
     j = _waiting_task(v)
     assert _back(v, j)["job"]["state"] == "running"
     atype, meta = _last(db)
-    # A note on the running job, not a new start (``test_the_firm_sees_one_building_line...``).
+    # A note on the running task, not a new start (``test_the_firm_sees_one_building_line...``).
     assert atype == "MEDCHRON_TASK_PROGRESS" and meta["reason"] == BACK
     assert meta["allowance_overage_approved"] == {"pages": 200, "by": "Scott"}  # the resume's own record
     assert not (queue / f".resume-{j}.json").exists()  # no daemon woken
@@ -224,11 +224,11 @@ FEED = {
 
 
 def replay(v, matter: str) -> str:
-    """A chronology the firm's workspace runs end to end, as the seat records it: submitted, the lane
+    """A chronology the firm's workspace runs end to end, as the seat records it: submitted, the kind
     gate's note, the take, three stage notes each with its cost, the allowance wait, SMD's approval back,
     a release, the take again, and the delivery."""
     j = call(v, "medchron_task_submit", envelope=_env_of_matter(matter))["task_id"]
-    _record(v, j, "submitted", reason=NOTE)  # the lane gate's same-state note (work_kind_proof.py)
+    _record(v, j, "submitted", reason=NOTE)  # the kind gate's same-state note (work_kind_proof.py)
     _record(v, j, "running", reason=TAKEN)
     for n, cents in enumerate((40, 90, 150)):
         _record(v, j, "running", stage=f"batch_{n}")
@@ -243,7 +243,7 @@ def replay(v, matter: str) -> str:
 
 
 def test_the_firm_sees_one_started_and_one_building_line_for_a_whole_workspace_chronology(verbs):
-    """FALSIFIER: write the lane gate's note as MEDCHRON_TASK_SUBMITTED, or the take after a release as
+    """FALSIFIER: write the kind gate's note as MEDCHRON_TASK_SUBMITTED, or the take after a release as
     MEDCHRON_TASK_RUNNING, and the firm reads "Started" or "Is building" twice for one chronology."""
     v, db, _queue = verbs
     replay(v, "m-9")
@@ -288,7 +288,7 @@ def test_an_old_route_running_record_keeps_its_running_row(verbs):
 @pytest.mark.parametrize(
     ("over", "match"),
     [
-        ({"reason": "resumed"}, "keeps the job in the workspace"),
+        ({"reason": "resumed"}, "keeps the task in the workspace"),
         ({"allowance_overage": {"pages": 0, "by": "Scott"}}, "positive integer"),
         ({"allowance_overage": {"pages": 5, "by": " "}}, "who approved"),
         ({"allowance_overage": 5}, "an object"),
@@ -341,7 +341,7 @@ def test_running_goes_back_to_submitted_only_off_a_workspace_take(verbs):
         _record(v, k, "submitted", reason="back")
     out = _record(v, k, "submitted", **note)
     assert out["job"]["state"] == "submitted"
-    # Its own row, never a second submission: a SUBMITTED row with no request on it blanked the job's
+    # Its own row, never a second submission: a SUBMITTED row with no request on it blanked the task's
     # request in the miss collector (bin/lib/miss_derive.py) and showed the firm a second "Started".
     atype, meta = _last(db)
     assert atype == "MEDCHRON_TASK_RELEASED"
@@ -362,7 +362,7 @@ def test_the_status_read_marks_the_work_runners_delivery_for_the_seats_reply(ver
 
 
 def test_debit_now_dates_only_a_work_runner_tasks_own_records(verbs, monkeypatch):
-    """A work-runner job's spend and delivery are dated for their debit at the record;
+    """A workspace task's spend and delivery are dated for their debit at the record;
     an old-route row is never re-dated (its debit stays on its created cycle)."""
     from workspace_broker import medchron_ledger
 

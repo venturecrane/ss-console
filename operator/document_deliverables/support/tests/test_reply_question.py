@@ -464,7 +464,9 @@ def test_a_reply_still_asking_past_the_bound_is_smds_and_never_filed(tmp_path, m
         end, seat = rc._stage(tmp_path, home, rc._row(), result, monkeypatch)
         rc._refused(end, seat, home)
     bound = [f for f in rc._check(home)["findings"] if f["code"] == reply_question.BOUND]
-    assert len(bound) == 2 and all(f["fixable"] is False for f in bound)  # the monitor takes it to SMD (ops-monitor)
+    assert len(bound) == 2 and all(
+        f["fixable"] is False for f in bound
+    )  # the Supervisor takes it to SMD (ops-supervisor)
     assert "Please confirm both dates" in _quoted(home)
 
 
@@ -499,7 +501,7 @@ def test_once_a_reply_asked_no_reply_of_the_row_goes_out_unread(tmp_path, monkey
     result = rc._new(tmp_path, rc._brief(rc.GOOD_TEXT[0] + " Again.", *rc.GOOD_TEXT[1:]), rc.CLAIMS, message=message)
     end, seat = rc._stage(tmp_path, home, rc._row(), result, monkeypatch)
     rc._refused(end, seat, home)  # nothing filed, nothing sent
-    # Never read now: SMD's (ops-monitor unfixable). Read now (the same sentences answer from the cache): asking.
+    # Never read now: SMD's (ops-supervisor unfixable). Read now (the same sentences answer from the cache): asking.
     assert rc._codes(home) & {reply_question.CLOSED, reply_question.ASKS, reply_question.BOUND}, rc._codes(home)
     if change.strip():  # a new ask: its sentences are new, so it is never read from the cache
         assert rc._codes(home) == {reply_question.CLOSED}

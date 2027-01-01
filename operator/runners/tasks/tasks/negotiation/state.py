@@ -62,7 +62,7 @@ def held_files(hold: dict[str, Any]) -> list[str]:
 
 
 def state_dir(override: str | Path | None = None) -> Path:
-    """The lane's persistent state: an explicit directory, the lane's env, or
+    """The kind's persistent state: an explicit directory, the kind's env, or
     ``<jobs data>/negotiation/state``."""
     if override:
         return Path(override)
@@ -95,7 +95,7 @@ def dump(path: Path, obj: Any) -> None:
 
 
 def _matter_files(state: Path, matter_id: str) -> set[str]:
-    """The file ids the lane's state ties to the matter: its cursor and what the state keeps of it."""
+    """The file ids the kind's state ties to the matter: its cursor and what the state keeps of it."""
     try:
         cur = arrivals.cursor(WORK_KIND, matter_id, data=state) or {}
     except arrivals.ArrivalsError:
@@ -108,7 +108,7 @@ def _matter_files(state: Path, matter_id: str) -> set[str]:
 
 
 def purge_matter(state: Path, matter_id: str, dry_run: bool = False) -> dict[str, int]:
-    """Remove one matter from the lane's state ("gone means gone"): its cursor,
+    """Remove one matter from the kind's state ("gone means gone"): its cursor,
     its quiet-seed list, its kept documents, the rows taken back, the emails that moved money, its documents' attempt counters
     and the holds kept for SMD. Counts what was (or, with ``dry_run``, would
     be) removed; all zero means nothing names the matter."""

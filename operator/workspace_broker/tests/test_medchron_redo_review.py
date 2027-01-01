@@ -2,10 +2,10 @@
 
 * A redo the firm could not be answered for is refused before anything is
   staged: ``redo_form`` sends a check-only submit, every submit check runs and
-  nothing is queued, and the verb table's wrapper resolves the delivered job's
+  nothing is queued, and the verb table's wrapper resolves the delivered task's
   request email with the lookup a reply binds through (``reply_binding``).
 * A failed redo blocks another redo of the same chronology until SMD names it
-  handled (``medchron_redo_handled``): only a failed redo of the same job may be
+  handled (``medchron_redo_handled``): only a failed redo of the same task may be
   named, and the mark is kept with the redo that named it.
 """
 
@@ -102,13 +102,13 @@ def _checked(v, old, broker):
 def test_the_check_refuses_a_redo_whose_reply_the_binding_would_refuse(verbs, monkeypatch, tmp_path):
     """The check-only submit passes only when ``reply_binding.verify`` would bind
     the reply: the request email's sender is one the seat may reply to AND the
-    delivered job's requester (one rule, ``recipient_policy.reply_refusal``)."""
+    delivered task's requester (one rule, ``recipient_policy.reply_refusal``)."""
     v, _db, _queue = verbs
     old = _delivered(v)  # requested by admin@example.test
     seat = _seat(tmp_path)
     for sender, checked, why in (
         ("stranger@example.test", False, "scope.inbound_allow_from"),
-        ("other@example.test", False, "not the person who requested the job"),
+        ("other@example.test", False, "not the person who requested the task"),
         ("admin@example.test", True, ""),
     ):
         found = {"graph_message_id": "g-1", "sender": sender, "conversation_id": "c-1"}
@@ -128,12 +128,12 @@ def test_the_check_refuses_a_redo_whose_requester_is_not_on_record(tmp_path, mon
     broker = SimpleNamespace(msgraph=object(), ledger=object(), audit_db_path="audit.db", customer_path=_seat(tmp_path))
     for missing in (None, ""):
         got = medchron_redo_reply.refusal(broker, "msg-1@example.test", missing)
-        assert got is not None and "not the person who requested the job" in got
+        assert got is not None and "not the person who requested the task" in got
     assert medchron_redo_reply.refusal(broker, "msg-1@example.test", "admin@example.test") is None
 
 
 def test_the_verb_table_refuses_a_checked_redo_whose_request_email_is_not_in_the_inbox(verbs, monkeypatch, tmp_path):
-    """The check-only answer is ``checked`` only when the delivered job's
+    """The check-only answer is ``checked`` only when the delivered task's
     request email resolves as a reply would bind (``reply_binding.request_email``)."""
     v, _db, _queue = verbs
     old = _delivered(v)
@@ -226,9 +226,9 @@ def test_two_earlier_redos_one_stopped_by_smd_and_one_failed_are_both_named_hand
 def test_only_a_failed_redo_of_the_same_task_may_be_named_handled(verbs):
     v, _db, _queue = verbs
     old = _delivered(v)
-    got = _submit_redo(v, old, handled=["01M8TBR8000000000000000009"])  # no such job
+    got = _submit_redo(v, old, handled=["01M8TBR8000000000000000009"])  # no such task
     assert got["accepted"] is False and got["reason"].startswith("redo_refused:bad_handled: "), got
-    got = _submit_redo(v, old, staging=f"{old}-0002", handled=[old])  # the delivered job itself, not a redo
+    got = _submit_redo(v, old, staging=f"{old}-0002", handled=[old])  # the delivered task itself, not a redo
     assert got["reason"].startswith("redo_refused:bad_handled: "), got
     for bad in ("x", ["../x"], [1]):
         got = _submit_redo(v, old, staging=f"{old}-0002", handled=bad)

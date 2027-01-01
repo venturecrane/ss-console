@@ -1,8 +1,8 @@
-"""Every job-lane list the gateway holds equals operator/contracts/work-kinds.yaml.
+"""Every kind of work list the gateway holds equals operator/contracts/work-kinds.yaml.
 
 The declaration is generated into ``shared/work_kinds.py``. Each list below was a
 hand copy; this compares it with the generated constant (by the column that
-says how it differs), so a lane added to the yaml and missed here, or a hand
+says how it differs), so a kind of work added to the yaml and missed here, or a hand
 list edited alone, fails. Where the module now reads the generated constant the
 check still holds the name it exports to its callers.
 """

@@ -69,7 +69,7 @@ def _finished(
 ROWS: tuple[Scenario, ...] = (
     Scenario(
         id="f_batches_all_settle",
-        title="Six batches each reserve their own ceiling, never the job's room, and settle; the job finishes",
+        title="Six batches each reserve their own ceiling, never the task's room, and settle; the task finishes",
         kind="batches",
         inputs=_INPUTS,
         expect=_finished(),
@@ -111,10 +111,10 @@ ROWS: tuple[Scenario, ...] = (
     ),
     Scenario(
         id="f_batches_usage_limit_waits",
-        title="Batch 3 comes back usage_limit: not settled, not an attempt; the job waits and is not claimed early",
+        title="Batch 3 comes back usage_limit: not settled, not an attempt; the task waits and is not claimed early",
         kind="batches",
         # times=2: a usage limit outlives a reply lost to a kill (kill matrix call_returned on b3), so the
-        # re-run after recovery is refused again and the job still waits; unkilled, only the first run is made.
+        # re-run after recovery is refused again and the task still waits; unkilled, only the first run is made.
         inputs=_fail(3, "usage_limit", 2),
         expect=BatchExpect(
             state="queued",
@@ -184,7 +184,7 @@ ROWS: tuple[Scenario, ...] = (
     ),
     Scenario(
         id="f_batches_cap_before_batch_5",
-        title="The job's cap leaves less than one ceiling before batch 5: the client is asked; after yes 5 and 6 run, 1 to 4 replay free",
+        title="The task's cap leaves less than one ceiling before batch 5: the client is asked; after yes 5 and 6 run, 1 to 4 replay free",
         kind="batches",
         inputs=_INPUTS,
         # Before batch 5: 4 x 60,000 spent; 240,000 + one 100,000 ceiling > 300,000. A run that reserved the whole

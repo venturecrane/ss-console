@@ -15,7 +15,7 @@ from document_deliverables.runs.tests._support import KINDS, submit
 
 
 def test_a_rerun_during_approval_posts_only_the_new_entry(tmp_path: Path) -> None:
-    """Finding 1: a re-run merged into a job waiting on approval left the old act held and its wait open,
+    """Finding 1: a re-run merged into a task waiting on approval left the old act held and its wait open,
     so the first approval posted the old entry and a second posted the new one."""
     row = Scenario(
         id="review_rerun_approval",
@@ -35,7 +35,7 @@ def test_a_rerun_during_approval_posts_only_the_new_entry(tmp_path: Path) -> Non
 
 
 def test_a_step_added_before_the_cursor_is_incompatible(rt: Runtime) -> None:
-    """Finding 9: a new version adding a step before the job's place would never run that step."""
+    """Finding 9: a new version adding a step before the task's place would never run that step."""
     task_id = submit(rt, "scripted", {"label": "note-1"})
     with rt.store.tx() as conn:
         conn.execute("UPDATE jobs SET cursor_step = 'work' WHERE id = ?", (task_id,))
@@ -55,7 +55,7 @@ def test_a_step_added_before_the_cursor_is_incompatible(rt: Runtime) -> None:
 
 
 def test_a_stopped_task_keeps_its_stop_through_after_help(rt: Runtime) -> None:
-    """Finding 11: a re-run held during help must not restart a job a person stopped."""
+    """Finding 11: a re-run held during help must not restart a task a person stopped."""
     task_id = submit(rt, "scripted", {"label": "note-1"})
     with rt.store.tx() as conn:
         store.transition(conn, task_id, "stopped", "stopped", now=rt.now(), reason="stop_requested")

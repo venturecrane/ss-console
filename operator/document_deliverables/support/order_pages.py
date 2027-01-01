@@ -1,7 +1,7 @@
 """Two economies on the workspace: the saved emails that may show a
 dismissal, found at $0, and a scanned page read from every store that already holds it before anyone pays.
 
-* ``email_hits`` (the doorway's read ``{matter, records: [names]}``): every saved email the job laid out (a
+* ``email_hits`` (the doorway's read ``{matter, records: [names]}``): every saved email the task laid out (a
   .msg or .eml), read as text (doc_pages ``email_text``), is a hit when it holds a dismissal word (dismiss,
   dismissal, dismissed) and a word of one of the other side's party records the kind passes. The hits, newest
   first by the email's own date, are listed. An email no reader opens is counted (``unread``), never a hold. A dismissal
@@ -76,7 +76,7 @@ def scan(files: Iterable[tuple[str, Path]], records: Iterable[Any], read: Callab
 
 
 def laid_files(folders: dict[str, Path]) -> list[tuple[str, Path]]:
-    """Each file a seat job laid out, by its listing id (file_marks ``write_layout``)."""
+    """Each file a seat task laid out, by its listing id (file_marks ``write_layout``)."""
     root = folders.get("matter_files")
     if root is None:
         return []
@@ -133,7 +133,7 @@ def chained(first: Any, root: Path | None = None) -> Chained:
     return Chained(first, workspace_store(root))
 
 
-#: The doorway's read that keeps a job's paid page readings.
+#: The doorway's read that keeps a task's paid page readings.
 KEEP = "keep_pages"
 _METHOD = frozenset("0123456789abcdef")
 
@@ -147,8 +147,8 @@ def keep(
 ) -> dict[str, Any]:
     """Keep each reading ``{"file", "page", "text"}`` of ``query["readings"]`` in the workspace's page store
     (``workspace_store``'s folder, written), under ``matter_id``, as the store keeps a finished reading, so the
-    draft's own file text and every later job read it for nothing. ``files``: each file id -> its path, whose
-    bytes key the reading. ``forget(path)``: drops the job's kept text of that file (doc_pages ``forget``), so
+    draft's own file text and every later task read it for nothing. ``files``: each file id -> its path, whose
+    bytes key the reading. ``forget(path)``: drops the task's kept text of that file (doc_pages ``forget``), so
     its next read takes the reading. No store folder here, or no matter: nothing kept. ``{"kept": n}``."""
     from document_deliverables.support import chron_page_store
 

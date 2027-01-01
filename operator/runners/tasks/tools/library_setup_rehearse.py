@@ -5,10 +5,10 @@ names only; never a file name, a person's name or a word of any document):
 
 1. The hunt (``tasks.firmbase.hunt``) for the kind over the firm's open and
    pending matters (and closed ones since ``--closed-since``), narrowed to one
-   attorney's own files with ``--attorney`` (matched to the roster the job uses,
+   attorney's own files with ``--attorney`` (matched to the roster the task uses,
    ``tasks.library_setup.roster``). Prints the hunt's counts (a candidate the kind's
    plan cannot adopt is not shown and is counted by reason, ``plan_refused_*``)
-   and the candidates the job would show the firm: file id, saved-on date, score.
+   and the candidates the task would show the firm: file id, saved-on date, score.
 2. On the candidate ``--choose`` (1 = the first shown): the kind's adopt and
    clean (``drafting/brief_base.adopt`` or ``drafting/memo_base.adopt``), then
    the no-client-text check (``establish_intake/blank_form.check``) on the made
@@ -23,14 +23,14 @@ ledger, a vault or a mailbox. The made file is kept in memory only; with
 ``--keep DIR`` it is written there, for an SMD reader on the ops workspace.
 No model is called.
 
-USAGE (from the repo root, in the jobs runner's venv, where the case system's
+USAGE (from the repo root, in the task runner's venv, where the case system's
 client can be built: the client ops workspace):
 
     python operator/runners/tasks/tools/library_setup_rehearse.py --kind memo
     python operator/runners/tasks/tools/library_setup_rehearse.py --kind mediation_brief \\
         --attorney "<a name on the roster>" --inputs <drafting inputs dir> --choose 2
 
-``--accept-dry`` runs, on the chosen candidate, exactly the checks the accept job
+``--accept-dry`` runs, on the chosen candidate, exactly the checks the accept task
 runs before it files anything (``tasks/library_setup/accept.py``, ``make.py``):
 the made file, what its drops removed by category (custom XML parts, template
 links, document variables, mail merge, external links, foreign header and
@@ -44,7 +44,7 @@ that remained. It files nothing:
 
 ``--edited`` runs piece 4's checks on a firm's saved library file against the
 slot's accepted copy (``--accepted``, the seat-kept file), with no hunt and no
-case system: the cleaning, the codes a job would refuse it for, the fixed
+case system: the cleaning, the codes a task would refuse it for, the fixed
 strings read off the accepted copy, the root writer's check on the cleaned
 bytes with them, and the look comparison of the save with what is kept:
 
@@ -64,12 +64,12 @@ ids and key names only:
     python operator/runners/tasks/tools/library_setup_rehearse.py --kind mediation_brief \\
         --layout <compiled layout rules file> --accepted <accepted brief.docx> --inputs <drafting inputs dir>
 
-``--kind library`` runs "set up the document library" exactly as the job does:
+``--kind library`` runs "set up the document library" exactly as the task does:
 ONE listing of the firm's matters, then each kind's hunt, the candidates the
 library file can be made from (``plan.contract_for``: the marked plan where it
 fits, else a styles base, with the firm's identity from ``--customer`` and the
 attorney blocks of ``--inputs``) and each candidate's contract. Every kind the
-drafting job makes (discovery sets and responses, mediation briefs, memos,
+drafting task makes (discovery sets and responses, mediation briefs, memos,
 deposition outlines) can also be named alone, and ``--accept-dry`` then makes
 the chosen candidate with the contract the list named:
 
@@ -210,11 +210,11 @@ def accept_dry(
     donors: list[Any] | None = None,
     pieces: list[str] | None = None,
 ) -> dict[str, Any]:
-    """The accept job's checks on one candidate, writing nothing: adopt and clean,
+    """The accept task's checks on one candidate, writing nothing: adopt and clean,
     custom XML dropped, headers and footers judged against the firm's identity
     (the residue by category, never the words), marked places proven, the root
     writer's no-client-text check with the fixed strings that remained, and the
-    look comparison. A memo with no chart takes its tables' look as the accept job
+    look comparison. A memo with no chart takes its tables' look as the accept task
     does (``accept._made``): the hunt's ``chart_donors`` by rank, else its body look,
     and ``chart_source`` names which."""
     from tasks.library_setup import accept as accept_mod, make as make_mod
@@ -256,7 +256,7 @@ def _roster_attorney(name: str, inputs: str | None, client: Any) -> tuple[Any, s
 
 
 def _pieces(args: argparse.Namespace) -> list[str]:
-    """The allow list the job judges headers and footers by: the firm's identity
+    """The allow list the task judges headers and footers by: the firm's identity
     (``--customer``, else the seat's) and the attorney blocks of ``--inputs``."""
     from tasks.firmbase.cli import _identity
 
@@ -264,7 +264,7 @@ def _pieces(args: argparse.Namespace) -> list[str]:
 
 
 def rehearse_library(args: argparse.Namespace, client: Any) -> dict[str, Any]:
-    """Every kind over one listing, as the "set up the document library" job runs it."""
+    """Every kind over one listing, as the "set up the document library" task runs it."""
     from tasks.firmbase import hunt as hunt_mod
     from tasks.library_setup import KINDS, task as task_mod
 
@@ -329,7 +329,7 @@ def rehearse(args: argparse.Namespace, client: Any) -> dict[str, Any]:
 
 
 def edited_check(kind: str, contract: str, accepted: bytes, edited: bytes) -> dict[str, Any]:
-    """Piece 4's checks on a firm's saved library file, exactly as a job runs them
+    """Piece 4's checks on a firm's saved library file, exactly as a task runs them
     (``tasks/library_edit/check.py``), and the root writer's check on the cleaned
     bytes with the slot's fixed strings (read off the accepted copy). Codes and
     counts only; nothing is written."""
@@ -387,7 +387,7 @@ def main(argv: list[str] | None = None, client: Any = None) -> int:
     p.add_argument(
         "--accept-dry",
         action="store_true",
-        help="run the accept job's checks on the chosen candidate (made file, allow list, proofs); file nothing",
+        help="run the accept task's checks on the chosen candidate (made file, allow list, proofs); file nothing",
     )
     p.add_argument("--edited", default="", help="a firm's saved library file to run piece 4's checks on (no hunt)")
     p.add_argument("--accepted", default="", help="with --edited: the slot's accepted copy (the seat-kept file)")

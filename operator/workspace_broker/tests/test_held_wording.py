@@ -1,6 +1,6 @@
-"""A held job's reply is its hold class's fixed wording, enforced at the send.
+"""A held task's reply is its hold class's fixed wording, enforced at the send.
 
-INCIDENT (2026-10-24 01:19Z, ashton-price). Litigation job
+INCIDENT (2026-10-24 01:19Z, ashton-price). Litigation task
 01M5MWGBKCK2E08FTCSFA03QTW was held; its DELIVER wake carried
 ``Hold class: smd_finishing.`` and the skill held the fixed sentence for that
 class. The model bound the reply and sent its own words instead ("The
@@ -8,16 +8,16 @@ litigation status list was not produced ... tell me if you want the run
 requested again. SMD will also need to look at why it stopped."), and the
 broker transmitted them: the wording was an instruction in a skill, and
 nothing checked it. Now the broker holds the wording (``fixed_wording``) and
-refuses any other body for a held litigation job, naming the exact text so the
+refuses any other body for a held litigation task, naming the exact text so the
 retry succeeds in one step.
 
 A held CHRONOLOGY has no wording at all since 2026-10-24 (the Captain: the
 firm hears about a chronology only when it is delivered): its bind and its
 send are refused whatever the words, before any wording check.
 
-A held LITIGATION job is not replied on either since 2026-11-06 (the Captain:
+A held LITIGATION task is not replied on either since 2026-11-06 (the Captain:
 SMD should know, the firm should not; ``stop_note.SILENT_KINDS``). The wording
-and its enforcement stay for when the lane's held replies reopen, so this file
+and its enforcement stay for when the kind's held replies reopen, so this file
 runs with litigation taken out of the silent set (``_reopened``); the default,
 silent behaviour is pinned in ``test_litigation_stopped_notes``.
 """
@@ -208,7 +208,7 @@ def test_the_bind_names_the_wording_before_the_draft(tmp_path: Path) -> None:
     assert out["bound"] is True and out["held_wording"] == [STATUS_SMD] and "fixed_wording" not in out
 
 
-# -- every class, every lane ------------------------------------------------------
+# -- every class, every kind of work ------------------------------------------------------
 
 LIT_CASES = [
     # (report, reason, the exact text)
@@ -216,7 +216,7 @@ LIT_CASES = [
     ("status", "something nobody classified", STATUS_SMD),
     (
         "status",
-        "scope_empty: no open litigation matters are in this job's scope",
+        "scope_empty: no open litigation matters are in this task's scope",
         "No list was filed: none of the firm's open litigation matters fit this request. Nothing is needed from you.",
     ),
     (
@@ -228,7 +228,7 @@ LIT_CASES = [
     ),
     (
         "deadlines",
-        "scope_empty: no Open or Pending matters are in this job's scope",
+        "scope_empty: no Open or Pending matters are in this task's scope",
         "No report was filed: none of the firm's Open or Pending matters fit this request. Nothing is needed from you.",
     ),
     (
@@ -326,7 +326,7 @@ def test_a_held_chronology_sends_nothing_even_in_its_old_fixed_wording(tmp_path:
     """2026-10-24: the firm hears about a chronology only when it is delivered.
     The bind is refused and so is a send, whatever the words, and the bind
     names no held wording. FALSIFIER: drop the held-chronology refusal in
-    ``reply_binding._verify_job`` and the old wording goes out."""
+    ``reply_binding._verify_task`` and the old wording goes out."""
     task = _chron(tmp_path, "held", reason)
     box = _box()
     bound = _call(_broker(tmp_path, box, LIT_YAML), "msgraph_reply_bind", {"kind": "medchron_task", "task_id": task})
@@ -339,7 +339,7 @@ def test_a_held_chronology_sends_nothing_even_in_its_old_fixed_wording(tmp_path:
 
 
 def test_the_chronology_has_no_held_wording() -> None:
-    """Its delivered reply is worded (KIND_LANE); a held one never is."""
+    """Its delivered reply is worded (KIND_WORK_KIND); a held one never is."""
     from workspace_broker import fixed_wording
 
     assert "medchron" not in fixed_wording.WORDING and "medchron" not in fixed_wording.HELD_CLASS_WORK_KINDS
@@ -381,7 +381,7 @@ def test_a_delivered_reply_is_held_to_its_fixed_wording_when_enforced(tmp_path: 
 
 @pytest.mark.parametrize("kind", ["litigation_task", "medchron_task"])
 def test_a_failed_task_reaches_no_firm_send_at_all(tmp_path: Path, kind: str) -> None:
-    """The brief asked whether a failed job can reach a firm send: it cannot.
+    """The brief asked whether a failed task can reach a firm send: it cannot.
     The bind and the send both refuse before any held-wording check runs."""
     task = _lit(tmp_path, "failed") if kind == "litigation_task" else _chron(tmp_path, "failed")
     box = _box()

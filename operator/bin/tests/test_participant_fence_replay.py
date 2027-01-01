@@ -2,7 +2,7 @@
 
 The replay is the evidence the fence is safe to ship (plan section 6), so it is
 held to the same standard as the fence: the happy paths pass, the incident is
-refused, and each path is pinned to the anchor and lane the new overlay would
+refused, and each path is pinned to the anchor and kind the new overlay would
 pass.
 """
 

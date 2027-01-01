@@ -232,7 +232,7 @@ source "${BIN_DIR}/lib/stage-seat-spec.sh"
 # the PRIVATE engagements repo, never in this one (ADR 0087: a value authored
 # here is world-readable). The entrypoint fetches it from the same vault
 # prefix as customer.yaml into the root-owned config dir. Absent on a seat that
-# runs no chronology routine; the runner refuses every job until it is there.
+# runs no chronology routine; the runner refuses every task until it is there.
 MEDCHRON_FIRM_YAML="${SS_ENGAGEMENTS_DIR:-${HOME}/dev/engagements}/operator/customers/${SLUG}/medchron/firm.yaml"
 # The guards (lib/firm-config-currency.sh) die on a missing engagements checkout
 # and on a firm config that is not engagements origin/main, so no guess reaches R2.
@@ -246,7 +246,7 @@ if . "${BIN_DIR}/lib/firm-config-currency.sh" && assert_engagements_checkout_pre
   # the one writer of firm inputs (the engagements repo's merge workflow runs
   # it too, against the runner the seat runs). The runner's key set is closed
   # and its cost controls are required, so a firm.yaml the seat cannot load
-  # makes every chronology job defer until someone notices; refusing here turns
+  # makes every chronology task defer until someone notices; refusing here turns
   # that silent stall into a refusal while a person is watching. A validator
   # that could not run (exit 4) is never read as a config that is wrong (exit
   # 1): live-caught 2026-09-09, when a bare python3 without PyYAML made the die
@@ -264,7 +264,7 @@ if . "${BIN_DIR}/lib/firm-config-currency.sh" && assert_engagements_checkout_pre
   # <<< medchron-firm-validate
   log "R2 upload OK (medchron-firm.yaml)"
 else
-  assert_kind_not_on_main "operator/customers/${SLUG}/medchron/firm.yaml"; log "No medchron firm config for ${SLUG} (${MEDCHRON_FIRM_YAML}); the chronology runner will refuse jobs"
+  assert_kind_not_on_main "operator/customers/${SLUG}/medchron/firm.yaml"; log "No medchron firm config for ${SLUG} (${MEDCHRON_FIRM_YAML}); the chronology runner will refuse tasks"
 fi
 
 # ---------- Step 2c: stage the chronology runner's install-level tree (2026-09-04) ----------
@@ -274,11 +274,11 @@ fi
 # tables are public CMS data, vendored HERE on the console by the runner's own
 # icd_fetch.vendor() and staged alongside. Both land under
 # vaults/<slug>/medchron-controls/, which the entrypoint pulls into a
-# root-owned 0750 tree on every boot. That tree is read-only to the jobs
+# root-owned 0750 tree on every boot. That tree is read-only to the tasks
 # uid by design (a classifier that can edit its own controls measures
 # nothing), so a seat can never fetch the tables for itself; only a laptop
 # install (install_root == data_root) does. A seat that authors a firm config
-# but no controls would refuse every job at classify_scanned: that is a
+# but no controls would refuse every task at classify_scanned: that is a
 # FATAL here, not a WARN on the seat. The block is sentinel-delimited so
 # tests/provisioner-medchron-controls.test.ts drives it verbatim.
 # >>> medchron-controls-stage
@@ -294,7 +294,7 @@ r2_has() {
 }
 if [ -f "${MEDCHRON_FIRM_YAML}" ]; then
   [ -f "${MEDCHRON_CONTROLS_DIR}/controls.json" ] \
-    || die "medchron firm config is authored for ${SLUG} but ${MEDCHRON_CONTROLS_DIR}/controls.json is not; the scanned-page classifier has no falsifier and every job would refuse at classify_scanned"
+    || die "medchron firm config is authored for ${SLUG} but ${MEDCHRON_CONTROLS_DIR}/controls.json is not; the scanned-page classifier has no falsifier and every task would refuse at classify_scanned"
   # Every page controls.json names must be in the authored set: paths are
   # relative to the install root (controls/<file>), exactly as the seat reads.
   python3 - "${MEDCHRON_CONTROLS_DIR}" <<'PY' \
@@ -317,7 +317,7 @@ PY
     MEDCHRON_ICD_SCRATCH="$(mktemp -d)/icd"
     log "Vendoring the CMS ICD tables on the console for ${SLUG} (the seat's controls tree is read-only; it cannot fetch its own)"
     "${BIN_DIR}/lib/medchron-vendor-icd.sh" "${MEDCHRON_ICD_SCRATCH}" \
-      || die "ICD table vendoring failed; the chronology runner would fail every job at icd_tables"
+      || die "ICD table vendoring failed; the chronology runner would fail every task at icd_tables"
     r2_cp "${MEDCHRON_ICD_SCRATCH}" "${MEDCHRON_CONTROLS_PREFIX}/icd/" --recursive \
       || die "R2 upload of the ICD tables failed"
     rm -rf "$(dirname "${MEDCHRON_ICD_SCRATCH}")"
@@ -328,19 +328,19 @@ else
 fi
 # <<< medchron-controls-stage
 
-# ---------- Steps 2d/2e/2f: the demand, drafting and litigation jobs' firm inputs ----------
+# ---------- Steps 2d/2e/2f: the demand, drafting and litigation tasks' firm inputs ----------
 # lib/stage-demand-inputs.sh, lib/stage-drafting-inputs.sh, lib/stage-litigation-inputs.sh
 # (each after demand skipped
 # quietly for a seat with no such inputs), then lib/stage-marketing-inputs.sh (a marketing seat's
 # advertising-gate registers, ADR 0098; skipped quietly elsewhere), then
-# lib/stage-work-kind-proofs-inputs.sh (the kinds of job proven on the seat,
-# 2026-10-13). One loop line: the ratchet holds this file. The lane stages are the
-# declaration's firm-input directory lanes, in declared order
-# (operator/contracts/work-kinds.yaml, via its generated shell form), so a lane
+# lib/stage-work-kind-proofs-inputs.sh (the kinds of task proven on the seat,
+# 2026-10-13). One loop line: the ratchet holds this file. The kind stages are the
+# declaration's firm-input directory kinds of work, in declared order
+# (operator/contracts/work-kinds.yaml, via its generated shell form), so a kind of work
 # declared there is staged here, and one with no stage script fails loudly.
 # shellcheck source=../templates/_work-kinds.generated.sh
 . "${REPO_ROOT}/operator/templates/_work-kinds.generated.sh"
-# shellcheck disable=SC1090,SC2086 # the stage files are named above; the lane list splits on purpose
+# shellcheck disable=SC1090,SC2086 # the stage files are named above; the kind list splits on purpose
 for _stage in ${SMD_FIRM_INPUT_DIR_KINDS} marketing work-kind-proofs; do source "${BIN_DIR}/lib/stage-${_stage}-inputs.sh"; done
 
 # ---------- Step 3: render fly.toml ----------
@@ -1082,10 +1082,10 @@ if [ "${BUILD_FROM_SOURCE}" = 1 ]; then
   # tree and the heartbeat reports this sha), so a checkout that cannot name it
   # cannot build a seat image. The Dockerfile refuses anything but 40 hex too.
   build_sha="$(git -C "${REPO_ROOT}" rev-parse HEAD 2>/dev/null)" || die "--build needs a git checkout at ${REPO_ROOT}: the image's SS_CONSOLE_SHA is its version"
-  # The jobs bundle floor the image's self-test compares its bundle with (the
+  # The tasks bundle floor the image's self-test compares its bundle with (the
   # Dockerfile refuses a build without it); a shallow checkout is refused there.
   read -r floor_sha floor_seq < <(cd "${REPO_ROOT}" && "${BIN_DIR}/fleet" bundle-floor --sha "${build_sha}") \
-    || die "--build could not compute the jobs bundle floor of ${build_sha} (fleet bundle-floor, above)"
+    || die "--build could not compute the tasks bundle floor of ${build_sha} (fleet bundle-floor, above)"
   (cd "${REPO_ROOT}" && fly deploy --config "${RENDERED_DIR}/fly.toml" --build-arg SS_CONSOLE_SHA="${build_sha}" \
     --build-arg SMD_BUNDLE_FLOOR_SHA="${floor_sha}" --build-arg SMD_BUNDLE_FLOOR_SEQ="${floor_seq}")
 else

@@ -5,7 +5,7 @@ import { readSeatScript } from './_support/seat-layout'
 
 /**
  * The litigation text cache can be written on a real seat (2026-10-24 review
- * of #3473). The runner child (uid jobs) cannot make the cache dir itself:
+ * of #3473). The runner child (uid tasks) cannot make the cache dir itself:
  * its parent, ${TASKS_DATA_DIR}/litigation, is root:tasks 0750. Without
  * the boot making the dir and the kind of work handing its path to the child, every
  * cache write fails and the cache goes quiet on every task, which no unit test

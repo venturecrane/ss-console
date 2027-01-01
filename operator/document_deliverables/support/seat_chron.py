@@ -1,15 +1,15 @@
 """The calls a medical chronology's seat driver makes to the firm's seat (mixed into seat_calls ``RealSeat``).
 
 - ``chron_envelope``: the chronology's queued envelope, root (``cat`` of
-  ``<TASKS_QUEUE>/<job>.json``, written by the broker, workspace_broker/
+  ``<TASKS_QUEUE>/<task>.json``, written by the broker, workspace_broker/
   medchron_ledger.py: the matter, the units with each client's name and birth
   date, the requester and the request's message id, an update's block).
-- ``chron_facts``: one read-only program on the seat, root, in the jobs venv,
-  with the daemon's broker socket: the firm's per-job cap and month budget
-  (``tasks.medchron.config``, the job's own ``cap_usd`` when lower) and its
+- ``chron_facts``: one read-only program on the seat, root, in the tasks venv,
+  with the daemon's broker socket: the firm's per-task cap and month budget
+  (``tasks.medchron.config``, the task's own ``cap_usd`` when lower) and its
   ``chronology.treatment_gap_days`` (None when unset), its provider alias table and status suffix (the
   exhibits group a provider's names by them, records_contract/providers.py), the month's
-  cents spent and the cycle's pages left without this job (the broker's
+  cents spent and the cycle's pages left without this task (the broker's
   ``medchron_allowance``), the files every
   delivered chronology on the matter covers (``medchron_job_status`` by matter),
   the firm's delivery names, and the request's own words from the seat's request
@@ -22,15 +22,15 @@
   chronology by the firm's own file name.
 - ``chron_take``, ``chron_progress``, ``chron_hold_allowance``, ``chron_release``,
   ``chron_end``, ``chron_approved``: ``python -m tasks.medchron.workspace_task
-  <verb> <job> ... --by workrunner`` (runners/tasks/tasks/medchron/workspace_task.py):
-  the job taken (the row RUNNING with a ``workrunner`` reason), its stage note
+  <verb> <task> ... --by workrunner`` (runners/tasks/tasks/medchron/workspace_task.py):
+  the task taken (the row RUNNING with a ``workrunner`` reason), its stage note
   (the same text as the sitting's ``continue:`` marker), its wait for SMD's
   approval of pages past the allowance (still running; the ops machine sends
   the one email), given back to wait, ended failed with a reason code (a true
   could-not only), and the pages SMD approved (an integer). Each exits 0 done,
   4 already so, 2 refused, or 3 failed partway (sent once more). Every line is
   built in one function (``chron_argv``).
-- ``chron_deliver``: ``python -m tasks.medchron.deliver_by_smd <job> <record> --by
+- ``chron_deliver``: ``python -m tasks.medchron.deliver_by_smd <task> <record> --by
   workrunner --notify [--update]``, dry run then ``--confirm <digest>``, root
   (runners/tasks/tasks/medchron/deliver_by_smd.py): the covered set, the pages
   read per file and the run's cost, once; a repeat of the digest records nothing.
@@ -49,7 +49,7 @@ from document_deliverables.support.seat_take import DONE, TAKE_VERBS, WorkKind, 
 from document_deliverables.support.seat_take import answer_of as answer_of
 from document_deliverables.support.seat_take import cents_args as cents_args
 
-#: Run on the seat in the jobs venv (``TASKS_PYTHON``), root, read only. Prints one JSON document after
+#: Run on the seat in the tasks venv (``TASKS_PYTHON``), root, read only. Prints one JSON document after
 #: the sentinel. The broker refuses nothing read here to root.
 FACTS_SCRIPT = """
 import json, sqlite3, sys
@@ -132,7 +132,7 @@ print("@@SEAT@@" + json.dumps({"ok": True, "clients": out}))
 """
 
 
-#: The chronology lane's take (runners/tasks/tasks/medchron/workspace_task.py): every lane's verbs, its wait for
+#: The chronology kind's take (runners/tasks/tasks/medchron/workspace_task.py): every kind's verbs, its wait for
 #: SMD's approval of pages past the allowance, the pages approved, and the approval the firm's standing
 #: setting writes (``limits.mode: proceed``).
 CHRON_VERBS = (*TAKE_VERBS, "hold-allowance", "approved", "approve-standing")
@@ -196,7 +196,7 @@ class ChronOps(TakeOps):
         return self.work_kind_call(CHRON, "hold-allowance", task, str(int(pages)), str(int(left)), str(int(over)))
 
     def op_chron_approve_standing(self, task: str, need: int, pages: int, left: int) -> dict[str, Any]:
-        """The firm's standing setting approves the job's pages past the allowance: refused on a seat
+        """The firm's standing setting approves the task's pages past the allowance: refused on a seat
         without it, already so when the approvals on file cover ``need``."""
         return self.work_kind_call(CHRON, "approve-standing", task, str(int(need)), str(int(pages)), str(int(left)))
 
@@ -208,8 +208,8 @@ class ChronOps(TakeOps):
         return got
 
     def op_chron_approval_file(self, task: str) -> dict[str, Any]:
-        """The pages SMD approved for the job, from the approval file itself (``allowance-approval.json`` in
-        its job dir, tasks/medchron/allowance.py ``approved_pages``): read only, on a seat of any release.
+        """The pages SMD approved for the task, from the approval file itself (``allowance-approval.json`` in
+        its task dir, tasks/medchron/allowance.py ``approved_pages``): read only, on a seat of any release.
         A dry sitting's fallback when the seat has no ``workspace_task approved`` yet."""
         data = self._read_task_file(f"{self.layout['TASKS_RUN']}/tasks/{task}/allowance-approval.json")
         try:
@@ -223,7 +223,7 @@ class ChronOps(TakeOps):
         }
 
     def op_chron_approved(self, task: str) -> dict[str, Any]:
-        """The pages SMD approved past the allowance for the job: the one integer the seat prints."""
+        """The pages SMD approved past the allowance for the task: the one integer the seat prints."""
         done = self._root(chron_argv(self.layout, "approved", task))  # type: ignore[attr-defined]
         lines = done.stdout.decode("utf-8", "replace").strip().splitlines()
         if done.returncode != DONE or not lines or not lines[-1].strip().isdigit():
@@ -243,7 +243,7 @@ class ChronOps(TakeOps):
 
 def delivered_answer(done: subprocess.CompletedProcess[bytes]) -> dict[str, Any]:
     """The recorder's answer: its digest on a dry run, ``ok`` on a confirm, ``already_delivered`` when the
-    record is already the job's (seat_take ``confirmed_answer``)."""
+    record is already the task's (seat_take ``confirmed_answer``)."""
     if done.returncode != 0 and b"over_allowance_unapproved" in done.stdout + done.stderr:
         return {"ok": False, "error": "over_allowance_unapproved"}  # the allowance wait, never a hard failure
     shared = confirmed_answer(done, ("already delivered", "already recorded"))

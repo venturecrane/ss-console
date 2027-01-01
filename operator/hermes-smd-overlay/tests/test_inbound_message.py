@@ -53,7 +53,7 @@ def test_agentmail_normalizes_svix_data_envelope() -> None:
 
 
 def test_agentmail_carries_its_rfc_message_id_as_the_internet_message_id() -> None:
-    """Every request lane keys its job on ``internet_message_id``; AgentMail's
+    """Every request kind keys its task on ``internet_message_id``; AgentMail's
     message_id is the RFC Message-ID, so an emailed request can queue."""
     rfc = "<0100019a2f@email.amazonses.com>"
     payload = {

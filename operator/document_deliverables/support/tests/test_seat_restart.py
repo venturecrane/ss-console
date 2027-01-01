@@ -3,7 +3,7 @@ seat restarted read its plan three times over 80 s, could not end its row either
 with nothing filed. Every release restarts the seat, so the class is any call any kind makes in that window.
 
 Held here, on a clock stood in (no real sleep): a read, or one of the take's own writes (a repeat is "already
-so" on the seat), that never reached the seat is asked again through a restart and the job goes on; past the
+so" on the seat), that never reached the seat is asked again through a restart and the task goes on; past the
 wait it fails with an unreachable code, and no sooner. A timeout, a refusal or a crash on the seat is never
 waited on that way, and any other write is never repeated. Every fixture is made up."""
 
@@ -102,7 +102,7 @@ def test_a_take_write_that_never_reached_the_seat_is_sent_again_through_the_rest
 ) -> None:
     """The slot's own end write failed the same minute on 12-14 (``could_not_end``). The take's writes are
     "already so" when repeated, so one with no answer at all (the ssh connection failing) is sent again;
-    chron and litigation are lanes the fix was not built from."""
+    chron and litigation are kinds the fix was not built from."""
     seat, _clock = _seat(monkeypatch, tmp_path)
     root, ran = _rooted([(1, b"", b"Error: machine is starting\n")] * 3)
     monkeypatch.setattr(seat, "_root", root)
@@ -190,7 +190,7 @@ def test_a_read_in_flight_when_the_seat_restarts_times_out_and_is_read_again_onc
     """2026-12-14, live: a plan read in flight when the seat restarted for a release timed out, the next try met
     the seat restarting, and a timeout then (the seat coming up) ended the call: the slot was lost. A timeout
     that follows a try that reached nothing joins the restart wait; the read answers once the seat is back.
-    A litigation job's inputs and a drafting job's matter pull are the variations."""
+    A litigation task's inputs and a drafting task's matter pull are the variations."""
     seat, _clock = _seat(monkeypatch, tmp_path)
     script = _scripted(_clock, [(900, TIMEOUT), (5, UNREACHED), (40, TIMEOUT), (5, UNREACHED)])
     monkeypatch.setattr(seat, method, script)

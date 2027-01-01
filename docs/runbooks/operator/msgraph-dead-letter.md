@@ -50,7 +50,7 @@ task is already on record.
 ## A turn that ended and said nothing
 
 When an email's turn ends, the NO REPLY check takes the email a minute later if
-it has no reply, no task and no hand-over on record, whatever the reason: text
+it has no reply, no task and no handed request on record, whatever the reason: text
 that a Graph seat sends to nobody, a failed tool, a model that stopped. It judges
 nothing else, as at half an hour. Text dropped on a Graph seat is counted in the
 Hermes log as `turn text dropped: email=... session=... chars=...`, never the
@@ -60,7 +60,7 @@ words.
 
 **A refused email may already have run.** HTTP 503 covers an email the gateway
 admitted earlier whose words changed in the mailbox since. Look for its
-`webhook:msgraph` session, and for a reply or a hand-over, before replaying;
+`webhook:msgraph` session, and for a reply or a handed request, before replaying;
 `--message-id` carries a fresh id and WILL run it a second time.
 
 ## Marking an email as handled

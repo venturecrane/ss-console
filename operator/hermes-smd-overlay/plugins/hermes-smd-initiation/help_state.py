@@ -77,14 +77,14 @@ auto-submitted mail (an out-of-office, a vendor notice), nor anything from off
 the roster. When the turn's own message is not in the index, nothing is due:
 an auto-reply is not a person to point at anything.
 
-JOB STATE IS NOT READ HERE. The per-turn pointer reads no job state: the job
+TASK STATE IS NOT READ HERE. The per-turn pointer reads no task state: the task
 ledgers live in the broker's audit file. Increment 3's weekly review reads them
 through the broker's narrow ``help_task_signals`` verb (``help_review``), counts
 only. The ``struggle_in_thread`` signal is repetition only: at least
 :data:`REPEAT_ASK_PRIOR` earlier emails from this person in this thread (so the
 current one is at least the fourth), and the output names that basis
 (``struggle_basis``). It is measured and reported, never turned into a line (see
-NO LINE IN A THREAD above), because without job state it cannot tell a person
+NO LINE IN A THREAD above), because without task state it cannot tell a person
 who cannot get understood from one waiting on queued work.
 
 NEVER RAISES. Every public function returns a value; a broken file costs a

@@ -267,7 +267,7 @@ def test_a_rule_kept_as_wording_and_as_layout_in_the_same_words_is_listed_once(
 
 @pytest.mark.parametrize("classes", [["memo"], ["memo", "depo_outline"], []])
 def test_a_layout_rule_is_for_the_kinds_it_was_recorded_for(seat: FakeSeat, tmp_path: Path, classes: list[str]) -> None:
-    """The layout file names only the kinds the drafting job lays out, and none at all reads as every kind."""
+    """The layout file names only the kinds the drafting task lays out, and none at all reads as every kind."""
     of = {"rule_id": "a", "text": "Number the pages, please.", "doc_kinds": ["memo", KIND]}
     rules(seat, of, layout=({"rule_id": "a", "doc_classes": classes, "prose": [{"text": "Number the pages."}]},))
     lay(seat, tmp_path)

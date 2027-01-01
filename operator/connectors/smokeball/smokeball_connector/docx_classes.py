@@ -10,7 +10,7 @@ Two layers, deliberately:
   in-turn skill: used only where the firm's own Word template lacks a named
   style, and never overriding one the template defines.
 * ``HouseStyle`` is a FIRM-AUTHORED override, passed to ``render_document`` by
-  a caller that holds an authored house style (the drafting job builds it from
+  a caller that holds an authored house style (the drafting task builds it from
   the firm's ``drafting-firm.yaml`` ``format`` block). With it, the stated
   typography and layout are enforced in-class, over the base's styles, because
   the firm's own written instructions say what a served document looks like.

@@ -8,8 +8,8 @@ never a release (the same shape as the chronology's ``levers.chron_route`` in ``
       fill_marks: on       # on: code types served requests and the firm's own paragraphs; off: the drafter does
 
 Absent, or a key absent, means the default (``full``, ``on``). ``full`` is the default because narrowing the
-check to the cited pages needs a measurement first (the seat monitor, 2026-12-11): ``cited`` is opted into.
-The workspace's drafting job that read them was removed on 2026-12-27; the seat still answers them
+check to the cited pages needs a measurement first (2026-12-11): ``cited`` is opted into.
+The workspace's drafting task that read them was removed on 2026-12-27; the seat still answers them
 (document_deliverables/support/drafting_levers.py). A wrong value is refused when the firm's settings are checked, so a mistyped
 switch never silently means the default.
 """

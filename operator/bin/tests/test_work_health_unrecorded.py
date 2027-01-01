@@ -1,9 +1,9 @@
 """The hourly triage lists a chronology ending the broker did not take as its
-own line, in the page's own sentence, until an ending record for the job lands.
+own line, in the page's own sentence, until an ending record for the task lands.
 
-The seat's lane pages ``ending_unrecorded`` (``runners/tasks/tasks/medchron/
+The seat's kind of work pages ``ending_unrecorded`` (``runners/tasks/tasks/medchron/
 unrecorded.py``) past its retry bound and at the wipe. It is not a proof
-failure: the job may well have delivered, and "NOT proven delivered" said of it
+failure: the task may well have delivered, and "NOT proven delivered" said of it
 would be false and would never close. Here the page is written by the REAL
 broker (``delivery_proof.append_alert`` into a real ``LedgerWriter``).
 """
@@ -57,7 +57,7 @@ def _ended(at: datetime, state: str = "DELIVERED") -> dict:
 
 def test_an_unrecorded_ending_is_its_own_line_in_the_pages_sentence(tmp_path):
     """MUTATION: put ``ending_unrecorded`` back among the proof words and the
-    line says NOT proven delivered of a job that delivered."""
+    line says NOT proven delivered of a task that delivered."""
     broker = _seat(tmp_path)
     _alert(broker, "ending_unrecorded", SAID)
     now = datetime.now(timezone.utc) + timedelta(minutes=1)
@@ -100,12 +100,12 @@ def test_the_action_while_the_workdir_lives_says_the_work_kind_keeps_trying(tmp_
     _alert(broker, "ending_unrecorded", SAID)
     now = datetime.now(timezone.utc) + timedelta(minutes=1)
     (it,) = proof.delivery_proof_items(SEAT, _rows(tmp_path), CFG, now)
-    assert it.todo == "Fix what the broker answered (named above); the lane keeps trying the record."
+    assert it.todo == "Fix what the broker answered (named above); the kind of work keeps trying the record."
 
 
 def test_the_action_after_the_wipe_says_nothing_retries_it_and_names_the_true_ending(tmp_path):
     """MUTATION: give the wiped page the live page's action and it says the
-    lane keeps trying a record nothing will ever try again."""
+    kind of work keeps trying a record nothing will ever try again."""
     broker = _seat(tmp_path)
     _alert(broker, "ending_unrecorded", WIPED)
     now = datetime.now(timezone.utc) + timedelta(minutes=1)
