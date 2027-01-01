@@ -3,7 +3,8 @@
     <state>/arrivals/negotiation/manifest/<matter_id>.json
                           the matter's file cursor (``arrivals``)
     <state>/attempts.json {file id: failed reads}: a document that could not be read, up to three tries,
-                          and ``look:<file id>``, the looks at an email that gave no answer
+                          ``look:<file id>``, the looks at an email that gave no answer, and
+                          ``wait:<matter id>:<file id>`` (``wait_key``), the runs in a row that left a new email unasked
     <state>/seed-quiet.json {matter id: [file ids whose offers enter quietly]}
     <state>/held.json     what was not entered and why, for SMD (``offer_check.remember``)
     <state>/retrying.json {matter id: {number, title, files: {file id: [keys]}}}
@@ -13,6 +14,9 @@
                           for no offer, and, of the emails, looked at and moving no money, or never opened
     <state>/moves.json    {matter id: [emails a look said move money, read by name from then on]}
                           (``look``), and under ``since`` the day of the first look
+    <state>/asked-back.json {matter id: [earlier emails asked about once, whatever the answer]} (``scan.Matter.back``)
+    <state>/look-spend.json {the seat's day: {task id: micros}}: what the looks cost, the last ``SPEND_DAYS`` days.
+                          It names no matter, so a matter's purge leaves it
     <state>/taken-back.json {matter id: [what each row SMD took back, or summary it rebuilt, held]}
                           (``take_back``)
 
@@ -40,6 +44,7 @@ STATE_ENV = "TASKS_NEGOTIATION_STATE_DIR"
 ATTEMPTS = "attempts.json"
 #: Its counters of the looks at an email that gave no answer: this, then the file id.
 LOOK = "look:"
+_WAIT = "wait:"
 QUIET = "seed-quiet.json"
 HELD = "held.json"
 HANDLED = "handled.json"
@@ -48,6 +53,8 @@ NOT_READ = "not-read.json"
 READ_KEPT = "read-kept.json"
 TAKEN_BACK = "taken-back.json"
 MOVES, SINCE = "moves.json", "since"
+ASKED_BACK = "asked-back.json"
+LOOK_SPEND, SPEND_DAYS = "look-spend.json", 7
 _HELD = "held:"
 
 
@@ -84,6 +91,35 @@ def moves(state: Path) -> dict[str, Any]:
     return got if isinstance(got, dict) else {}
 
 
+def wait_key(matter_id: str, file_id: str) -> str:
+    """The counter of the runs in a row that left a new email unasked. It names the matter: nothing else of the state
+    ties an email never asked about to one, so a purge could not find it."""
+    return f"{_WAIT}{matter_id}:{file_id}"
+
+
+def asked_back(state: Path, matter_id: str) -> set[str]:
+    """The matter's earlier emails already asked about, never asked about again."""
+    got = load(state / ASKED_BACK, {})
+    return {str(f) for f in got.get(matter_id) or []} if isinstance(got, dict) else set()
+
+
+def _spend(state: Path) -> dict[str, dict[str, Any]]:
+    got = load(state / LOOK_SPEND, {})
+    return {str(d): t for d, t in got.items() if isinstance(t, dict)} if isinstance(got, dict) else {}
+
+
+def look_spent(state: Path, day: str) -> int:
+    """What the looks of the runs delivered on ``day`` (ISO, the seat's own) cost, in micros."""
+    return sum(max(0, int(m)) for m in _spend(state).get(day, {}).values())
+
+
+def add_look_spend(state: Path, day: str, task_id: str, micros: int) -> None:
+    """One run's looks recorded, once however often it is said, and the days past ``SPEND_DAYS`` dropped."""
+    got = _spend(state)
+    got[day] = {**got.get(day, {}), task_id: int(micros)}
+    dump(state / LOOK_SPEND, {d: got[d] for d in sorted(got)[-SPEND_DAYS:]})
+
+
 def dump(path: Path, obj: Any) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(f".{path.name}.tmp")
@@ -109,12 +145,13 @@ def _matter_files(state: Path, matter_id: str) -> set[str]:
 
 def purge_matter(state: Path, matter_id: str, dry_run: bool = False) -> dict[str, int]:
     """Remove one matter from the kind's state ("gone means gone"): its cursor,
-    its quiet-seed list, its kept documents, the rows taken back, the emails that moved money, its documents' attempt counters
+    its quiet-seed list, its kept documents, the rows taken back, the emails that moved money or were asked about since,
+    its documents' counters
     and the holds kept for SMD. Counts what was (or, with ``dry_run``, would
     be) removed; all zero means nothing names the matter."""
     fids = _matter_files(state, matter_id)
     out = {
-        "cursor": 0, "quiet": 0, "handled": 0, "retrying": 0, "not_read": 0, "read_kept": 0, "taken_back": 0, "moves": 0, "attempts": 0, "held": 0
+        "cursor": 0, "quiet": 0, "handled": 0, "retrying": 0, "not_read": 0, "read_kept": 0, "taken_back": 0, "moves": 0, "asked_back": 0, "attempts": 0, "held": 0
     }  # fmt: skip
     cur = arrivals.work_kind_dir(WORK_KIND, state) / "manifest" / f"{matter_id}.json"
     if cur.is_file():
@@ -122,7 +159,7 @@ def purge_matter(state: Path, matter_id: str, dry_run: bool = False) -> dict[str
         if not dry_run:
             cur.unlink()
     for name, key in ((QUIET, "quiet"), (HANDLED, "handled"), (RETRYING, "retrying"), (NOT_READ, "not_read"),
-                      (READ_KEPT, "read_kept"), (TAKEN_BACK, "taken_back"), (MOVES, "moves")):  # fmt: skip
+                      (READ_KEPT, "read_kept"), (TAKEN_BACK, "taken_back"), (MOVES, "moves"), (ASKED_BACK, "asked_back")):  # fmt: skip
         got = load(state / name, {})
         if isinstance(got, dict) and matter_id in got:
             out[key] = 1
@@ -131,6 +168,7 @@ def purge_matter(state: Path, matter_id: str, dry_run: bool = False) -> dict[str
     attempts = load(state / ATTEMPTS, {})
     if isinstance(attempts, dict):
         drop = {k for k in attempts if k.removeprefix(LOOK) in fids or held_file(k) in fids}
+        drop |= {k for k in attempts if k.startswith(wait_key(matter_id, ""))}
         out["attempts"] = len(drop)
         if drop and not dry_run:
             dump(state / ATTEMPTS, {k: v for k, v in attempts.items() if k not in drop})
@@ -170,8 +208,10 @@ if __name__ == "__main__":
 
 
 __all__ = [
+    "ASKED_BACK",
     "HANDLED",
     "LOOK",
+    "LOOK_SPEND",
     "MOVES",
     "NOT_READ",
     "QUIET",
@@ -180,9 +220,13 @@ __all__ = [
     "SINCE",
     "STATE_ENV",
     "TAKEN_BACK",
+    "add_look_spend",
+    "asked_back",
     "held_file",
     "held_files",
+    "look_spent",
     "main",
     "purge_matter",
     "state_dir",
+    "wait_key",
 ]

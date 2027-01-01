@@ -36,6 +36,10 @@ if act == "write":
     state.dump(folder / state.RETRYING, {"m1": {"number": "1", "title": "Doe v. Roe", "files": {"again": ["k1"]}}})
     state.dump(folder / state.ATTEMPTS, {"again": 1})
     state.dump(folder / state.QUIET, {"m1": ["again"]})
+    if sys.argv[2] == "looks":  # what a release that asks about earlier emails keeps beside it
+        state.dump(folder / state.ATTEMPTS, {"again": 1, "look:one": 2, "wait:m1:two": 3})
+        state.dump(folder / "asked-back.json", {"m1": ["one"]})
+        state.dump(folder / "look-spend.json", {"2026-12-01": {"t1": 400000}})
     print(json.dumps(sorted(str(p.relative_to(folder)) for p in folder.rglob("*.json"))))
 else:
     row = {"id": "m1", "number": "1", "title": "Doe v. Roe", "isLead": False}
@@ -61,7 +65,7 @@ def _file(name: str, day: int) -> dict[str, str]:
 DONE = [_file(name, day) for day, name in enumerate(("one", "two", "three"), 1)]
 
 
-def _in(tree: Path, data: Path, act: str, files: list[dict[str, str]]) -> Any:
+def _in(tree: Path, data: Path, act: str, files: list[dict[str, str]], more: str = "") -> Any:
     """What ``tree``'s own code does, in its own interpreter, with ``data`` as the Operator's data folder."""
     settings = {
         "PATH": os.environ["PATH"],
@@ -70,7 +74,7 @@ def _in(tree: Path, data: Path, act: str, files: list[dict[str, str]]) -> Any:
         "JOBS_DATA_DIR": str(data),  # its old name, which the older release reads
     }
     done = subprocess.run(  # noqa: S603 - this test's own script over a fixed argv
-        [sys.executable, "-c", RUN, json.dumps([act, files])],
+        [sys.executable, "-c", RUN, json.dumps([act, files]), more],
         env=settings,
         cwd=data,
         capture_output=True,
@@ -94,6 +98,17 @@ def test_the_other_version_plans_only_the_new_documents(tmp_path: Path, writes: 
         "retrying": {"again": ["k1"]},
         "attempts": {"again": 1},
     }
+
+
+@pytest.mark.parametrize(("writes", "reads"), [(NEW, OLD), (NEW, NEW)], ids=["roll_back", "same"])
+def test_what_the_looks_at_earlier_emails_keep_changes_no_plan_of_the_other_version(
+    tmp_path: Path, writes: Path, reads: Path
+) -> None:
+    """FALSIFIER: count a wait or a look under a document's own id, and a version reads it as a failed read."""
+    assert len(_in(writes, tmp_path, "write", DONE, "looks")) == 6
+    got = _in(reads, tmp_path, "read", [*DONE, _file("again", 4), _file("new", 5)])
+    assert got["planned"] == ["again", "new"] and got["retrying"] == {"again": ["k1"]} and got["skipped"] == []
+    assert {k: n for k, n in got["attempts"].items() if ":" not in k} == {"again": 1}
 
 
 def test_a_record_that_is_not_found_is_noticed(tmp_path: Path) -> None:
