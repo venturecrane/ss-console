@@ -11,7 +11,7 @@ One slot is one runner task of the kind ``negotiation_offers`` (packs/law_ca/neg
   the seat could not read (``unreadable``) is not laid out: it goes back to the writer as failed, with its code;
 - the doorway answers ``model_route`` (each read one direct model call where the workspace can make one,
   lane_sitting ``LaneJob.direct``) and keeps the kind's one effect, the staged record (``negotiation-staged.json``): each
-  document's file id and the sha256 read, each matter's lists, reader by reader, and the look's answers. Nothing is decided here;
+  document's file id and the sha256 read, each matter's lists, reader by reader, and the look's answers and cost. Nothing is decided here;
 - ``deliver``: the staged record sent to the seat writer (``negotiation_enter``: dry run, then both its
   digests confirmed) with the plan's ``seen``, the slot's cost and every planned document the seat could
   not read as failed; the writer fetches each document again, checks its sha256, decides by
@@ -68,6 +68,7 @@ def split(document: dict[str, Any], earlier: bool = False) -> dict[str, Any]:
         "name": str(document.get("name") or ""),
         "matter": str(document.get("matter_id") or ""),
         "sha256": str(document.get("sha256") or ""),
+        "saved": str(document.get("saved") or ""),
         "messages": len(ms),
         "earlier": earlier,
         "text": messages.render(ms),
@@ -98,12 +99,19 @@ def about_of(plan: dict[str, Any]) -> dict[str, Any]:
 def laid_out(plan: dict[str, Any]) -> dict[str, Any]:
     """What the kind reads (packs/law_ca/negotiation/task.py ``documents_step``) from the seat's plan: the
     instructions the seat decides on and how many readers it asks for, what it knows, the new documents, and
-    their matters' earlier ones, newest first; and the other new emails to look at, already cut (none on a seat whose
-    release has no such look)."""
+    their matters' earlier ones, newest first; the other new emails to look at, already cut (none on a seat whose
+    release has no such look); and the earlier emails nobody ever looked at with the papers saved beside them (``back``:
+    each as an earlier document, ``look`` what is asked of an email, ``when`` the emails whose yes puts it in front of
+    the readers), and what the day's looks may still cost (neither on a seat of an earlier release)."""
     new = [split(d) for d in plan.get("documents") or [] if not d.get("unreadable")]
     earlier = [split(d, earlier=True) for d in plan.get("earlier") or [] if not d.get("unreadable")]
-    asked = {"asks": plan.get("asks"), "readers": plan.get("readers")}
-    return {**asked, "about": about_of(plan), "documents": [*new, *earlier], "emails": plan.get("emails") or []}
+    back = [
+        {**split(d, earlier=True), "when": d["when"], **({"look": d["look"]} if "look" in d else {})}
+        for d in plan.get("back") or []
+    ]
+    asked = {k: plan[k] for k in ("asks", "readers", "look_left_micros") if k in plan}
+    emails = plan.get("emails") or []
+    return {**asked, "about": about_of(plan), "documents": [*new, *earlier], "emails": emails, "back": back}
 
 
 def lay_out(s: WorkKindSitting) -> str | None:

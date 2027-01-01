@@ -11,7 +11,9 @@ In this order, each refusal writing nothing:
    Its text is the seat's own (``doc_text``, no model); a scan's comes from its kept transcriptions.
 4. THE DECISION, on the seat (``votes``): an event enough readers gave identically, each entry held to the
    papers. A record made under other instructions than this seat's (``votes.ASKS``) decides nothing: its
-   documents stay new. An answer about an email (``look``) is taken only for one this run asked about.
+   documents stay new. An answer about an email (``look``) is taken only for one this run asked about; an earlier
+   one (``View.back``) that moves money, and the papers saved beside it, are in the papers each entry is held to,
+   as the workspace's readers had them.
 
 What each decision becomes (rows, notices, the kind's state, the cursor) is ``enter_outcomes``. A
 hold-and-check run of given documents (``dry_given``) decides the same way and writes nothing at all.
@@ -102,11 +104,19 @@ def _docs(v: view_mod.View, recs: list[dict[str, Any]]) -> dict[str, quotes.Doc]
     return out
 
 
-def _papers(v: view_mod.View, mid: str, new: dict[str, quotes.Doc], firm: quotes.Firm) -> votes.Papers:
-    docs = {**{d["file_id"]: view_mod.doc_text.as_doc(d) for d in v.earlier.get(mid) or []}, **new}
+def _papers(
+    v: view_mod.View, mid: str, new: dict[str, quotes.Doc], firm: quotes.Firm, yes: frozenset[str], asked: set[str]
+) -> votes.Papers:
+    """``yes``: the earlier emails that move money. Each, and a paper beside one, is an earlier paper. Neither these nor
+    those of a run before (``asked``) were ever read as new, so the firm has not heard of what they show: they are
+    with the papers ``near``."""
+    back = [d for d in v.back if d["matter_id"] == mid and yes & set(d["when"])]
+    earlier = [*(v.earlier.get(mid) or []), *back]
+    docs = {**{d["file_id"]: view_mod.doc_text.as_doc(d) for d in earlier}, **new}
     split = {fid: messages.split(d.text, d.ext) for fid, d in docs.items()}
     m = v.matters[mid]
     near = frozenset(str(f["id"]) for f in m.files if str(f["id"]) in docs and not m.offer_paper(f)) - set(new)
+    near |= {d["file_id"] for d in back} | (asked & set(docs))
     return votes.Papers(docs, split, frozenset(new), view_mod.in_order(v.tabs.get(mid) or []), firm, near)
 
 
@@ -119,11 +129,12 @@ def decided(work_kind: Any, v: view_mod.View, fields: dict[str, Any], firm: quot
     ctx = enter_outcomes.Context(state=state, today=view_mod.today(), notified=scan_mod.retrying(state))
     ctx.first_look = str(state_mod.moves(state).get(state_mod.SINCE) or ctx.today)
     ctx.stale = fields["asks"] != votes.ASKS
-    papers = {
-        mid: _papers(v, mid, {fid: doc for fid, doc in docs.items() if where[fid] == mid}, firm) for mid in v.matters
-    }
-
     looked = {mid: _looked(v, m, fields["looked"], reads.get(mid) or [], ctx.attempts) for mid, m in v.matters.items()}
+    new = {mid: {f: d for f, d in docs.items() if where[f] == mid} for mid in v.matters}
+    papers = {
+        mid: _papers(v, mid, new[mid], firm, looked[mid].back_yes, state_mod.asked_back(state, mid))
+        for mid in v.matters
+    }
 
     def planned() -> list[dict[str, Any]]:
         return [
@@ -160,7 +171,31 @@ def _looked(
     shown = [{f for f, _n in votes.sources_of(e)} for r in reads for e in r["events"]]
     found = last | {fid for files in shown if files <= mine for fid in files}
     given = {fid: fid in found or bool(moves) for fid, moves in asked.items() if fid in found or moves is not None}
-    return look.Looked(given, frozenset(missed - set(given)), frozenset(unread - gone), frozenset(gone))
+    back = _looked_back(v, m, answers, tries)
+    return look.Looked(given, frozenset(missed - set(given)), frozenset(unread - gone), frozenset(gone), **back)
+
+
+def _looked_back(
+    v: view_mod.View, m: scan_mod.Matter, answers: dict[str, bool | None], tries: dict[str, int]
+) -> dict[str, frozenset[str]]:
+    """What came of the earlier emails of ``m`` this run asks about (``look.Looked``'s ``back_`` fields). One that gave
+    no answer, or could not be fetched, has three tries in all. At the third, a silent one is read at the matter's next
+    reading, for no reader of this run was given it; one not fetched is let go, and no one is told. One the record does
+    not name is left as it is."""
+    shown = {d["file_id"] for d in v.back if "look" in d and d["matter_id"] == m.id}
+    said = {fid: answers[fid] for fid in shown if fid in answers}
+    silent = {fid for fid, moves in said.items() if moves is None}
+    chosen = {str(f["id"]) for f in m.back}
+    never = chosen & v.back_gone
+    unfetched = chosen - shown - never - {d["file_id"] for d in v.earlier.get(m.id) or []}
+    last = {fid for fid in silent | unfetched if int(tries.get(state_mod.LOOK + fid) or 0) + 1 >= scan_mod.MAX_ATTEMPTS}
+    return {
+        "back_yes": frozenset(fid for fid, moves in said.items() if moves),
+        "back_no": frozenset(fid for fid, moves in said.items() if moves is False),
+        "back_again": frozenset((silent | unfetched) - last),
+        "back_silent": frozenset(silent & last),
+        "back_gone": frozenset(never | (unfetched & last)),
+    }
 
 
 def _twice(
@@ -191,9 +226,12 @@ def plan(work_kind: Any, task_id: str, env: dict[str, Any], fields: dict[str, An
         )
     matters = decided(work_kind, v, fields, firm)
     waiting = sum(mp["counts"].get("emails_waiting", 0) for mp in matters)
+    micros = fields["look_micros"]
     return {
         "matters": matters,
         "cents": fields["cents"],
+        #: On the day it was decided, whenever it is written.
+        "look_spend": {"day": view_mod.today(), "micros": micros} if micros is not None else None,
         "counts": {"matters_total": len(v.matters) + len(v.skipped), "left": v.left, "emails_waiting": waiting},
     }
 

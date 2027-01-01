@@ -165,6 +165,10 @@ def _state(state: Any, mp: dict[str, Any]) -> None:
         state_mod.dump(
             state / state_mod.MOVES, {state_mod.SINCE: mp["moves"]["since"], **got, **({mid: yes} if yes else {})}
         )
+    if mp.get("asked_back"):  # .get: a plan the release before saved has none
+        got = state_mod.load(state / state_mod.ASKED_BACK, {})
+        got[mid] = sorted({*state_mod.asked_back(state, mid), *mp["asked_back"]})
+        state_mod.dump(state / state_mod.ASKED_BACK, got)
     offer_check.remember(state, mp["held"])
     arrivals.commit(state_mod.WORK_KIND, mid, mp["cursor"], data=state)
 
@@ -263,6 +267,9 @@ def apply(work_kind: Any, task_id: str, plan: dict[str, Any]) -> None:
     done = dict(work_kind._daemon_state(task_id).get(WRITES) or {})
     if _begin(work_kind, task_id):
         _rows(work_kind, task_id, plan, done)
+        if spent := plan.get("look_spend"):
+            state = state_mod.state_dir(getattr(work_kind, "state_dir", None))
+            state_mod.add_look_spend(state, spent["day"], task_id, spent["micros"])
     counts = _counts(plan, done)
     verdict = {
         "verdict": "delivered",
