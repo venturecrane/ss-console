@@ -81,7 +81,7 @@ The image built since then knows its scripts by today's names only, so it goes o
 2. `smd-ops` takes the new image: a deploy of `operator/ops-machine/fly.toml` to the app `smd-ops`.
 3. Then the client's workspace: `bin/ops-workspace update <slug>`.
 
-To go back, the same steps in reverse: the client's workspace first, then `smd-ops`, then the checkouts. This section goes when neither Machine has an older image to go back to.
+To go back, the same steps in reverse: the client's workspace first; then, with the workspace started, wait until `ops-coordinator-take report` there prints no HELD line; then `smd-ops`, then the checkouts. This section goes when neither Machine has an older image to go back to.
 
 ## Opening one, and handing work over
 
