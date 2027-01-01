@@ -14,7 +14,10 @@
  * would defeat the purpose.
  */
 
+import { readdirSync, readFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
 import { describe, it, expect } from 'vitest'
+import { parse as parseYaml } from 'yaml'
 import {
   scanParsedValue,
   scanRawYaml,
@@ -55,6 +58,39 @@ const SYNTH = {
   // Long base64-shaped (>80 chars, base64 alphabet only)
   base64Long: 'A'.repeat(60) + 'B'.repeat(40) + '=',
 } as const
+
+/**
+ * The files themselves. Until 2026-12-31 this suite, which the pre-push hook
+ * runs to keep a seat secret off the public remote, tested the detector on
+ * made-up strings and opened no config. Every customer.yaml is read, not only
+ * the live seats': a preset or a decommissioned seat is just as public.
+ */
+describe('every customer.yaml in this repo', () => {
+  const customers = resolve(__dirname, '../operator/customers')
+  const configs = readdirSync(customers, { recursive: true, encoding: 'utf8' })
+    .filter((p) => /(^|\/)customer\.yaml$/.test(p))
+    .sort()
+
+  it('finds configs to read', () => {
+    expect(configs.length).toBeGreaterThan(0)
+  })
+
+  it.each(configs)('operator/customers/%s carries no secret', (rel) => {
+    const text = readFileSync(join(customers, rel), 'utf8')
+    const findings = [
+      // Field by field. `prettyErrors` off, because a parse error would
+      // otherwise print the offending line, and that line may be the secret.
+      ...scanParsedValue(parseYaml(text, { prettyErrors: false }), ''),
+      // The text as one value, for provider-shaped keys a comment carries.
+      ...scanParsedValue(text, 'text', { extraAllowlist: ['text'] }),
+    ].filter(
+      // A preset's placeholders ("[PRIMARY PRACTICE AREA, e.g. ...]") are long
+      // and varied enough to read as generated; every other check applies.
+      (f) => !(rel.startsWith('_') && f.category === 'high_entropy_long')
+    )
+    expect(findings.map((f) => `${f.path}: ${f.reason}`)).toEqual([])
+  })
+})
 
 describe('scanParsedValue — provider-shaped patterns', () => {
   it('flags Stripe-shaped live key in any field', () => {

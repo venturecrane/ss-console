@@ -1,9 +1,16 @@
+#!/bin/sh
+set -e
+
 # Secret detection (gitleaks)
 # POSIX redirect: under sh, `&>` backgrounds the command and the test always
 # passes, so a machine without gitleaks failed every commit with exit 127.
 if command -v gitleaks >/dev/null 2>&1; then
   gitleaks protect --staged --no-banner
+else
+  echo "pre-commit: gitleaks is not installed, so this commit was not scanned for secrets; CI's Secret Detection job scans the branch once it is pushed." >&2
 fi
 
 # Formatting + linting (lint-staged)
-npx lint-staged --config .lintstagedrc.json
+. ./.husky/tools.sh
+need_tool lint-staged
+lint-staged --config .lintstagedrc.json
