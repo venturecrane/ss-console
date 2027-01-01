@@ -167,19 +167,19 @@ def test_only_a_direct_child_of_site_packages_is_ever_listed(tmp_path: Path, mon
 
 def test_a_pin_that_ships_one_of_our_names_is_found_and_a_clean_venv_is_not(tmp_path: Path) -> None:
     """CI's check on the venv it builds from the pins (--pin-collisions): a distribution that is not one of our
-    projects and ships a top-level `packs` folder, or a `jobs.py` module, fails it naming both; our own
+    projects and ships a top-level `packs` folder, or a `tasks.py` module, fails it naming both; our own
     distributions, an editable one and stand-ins that are no distribution pass."""
     venv, site = _venv(tmp_path)
     op = _checkout(tmp_path, site)
     _plant(site, owned=True)  # ours: smd-operator ships workrunner
     clean = _check(venv, op, "--pin-collisions")
     assert clean.returncode == 0 and clean.stdout == "", clean.stdout + clean.stderr
-    _dist(site, "sloppy", {"packs/__init__.py": "", "jobs.py": "", "sloppy/__init__.py": ""})
+    _dist(site, "sloppy", {"packs/__init__.py": "", "tasks.py": "", "sloppy/__init__.py": ""})
     found = _check(venv, op, "--pin-collisions")
     assert found.returncode == 1
     assert found.stdout.splitlines() == [
-        "jobs is shipped by the distribution sloppy, not one of this checkout's projects",
         "packs is shipped by the distribution sloppy, not one of this checkout's projects",
+        "tasks is shipped by the distribution sloppy, not one of this checkout's projects",
     ]
 
 
@@ -233,12 +233,12 @@ def test_the_real_trees_projects_are_the_ones_the_venv_check_knows() -> None:
     and not first on a workspace."""
     packages, names = tasks_python.our_projects()
     assert packages == {
-        "adapter", "bin", "document_deliverables", "eight", "jobs", "packs", "rehearsal", "safety_substrate", "tasks", "workrunner",
+        "adapter", "bin", "document_deliverables", "eight", "packs", "rehearsal", "safety_substrate", "tasks", "workrunner",
         "workrunner_adapters", "workspace_broker", "operator_connector_sdk", "records_contract", "reference_connector", "ga4_connector",
         "msgraph_mail_connector", "smokeball_connector", "wordpress_connector", "youtube_public_connector",
     }  # fmt: skip
     assert names == {
-        "smd-operator", "jobs", "tasks", "operator-connector-sdk", "operator-records-contract", "reference-connector",
+        "smd-operator", "tasks", "operator-connector-sdk", "operator-records-contract", "reference-connector",
         "ga4-connector", "msgraph-mail-connector", "smokeball-connector", "wordpress-connector",
         "youtube-public-connector",
     }  # fmt: skip

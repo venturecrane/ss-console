@@ -49,7 +49,9 @@ class BrokerSeat:
     def __call__(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
         self.ops.append(op)
         if op.startswith("handover_") and op != "handover_deliver":
-            got = self.broker.handle({"action": op, **args}, **ROOT)
+            # ``tasks.handed_seat`` on the Operator asks the broker for it by this name.
+            action = op.replace("handover_", "handed_", 1)
+            got = self.broker.handle({"action": action, **args}, **ROOT)
             # A seat released with the lead's own reply (#4722 adds this to every row read).
             return {"supports": ["message"], **got} if op == "handover_row" else got
         if op == "matter_folders":  # each folder named is made (matter_folders.py)
