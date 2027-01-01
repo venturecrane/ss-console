@@ -636,6 +636,17 @@ def test_a_stalled_check_is_not_called_a_refusal_or_a_tool_failure():
     assert "refused by a safety rule" in refused.what
 
 
+def test_one_stall_is_settled_by_a_later_delivery_and_repeated_stalls_are_not():
+    one = {"ts": "2026-10-13T10:00:00Z", "class": "failed", "tool": "drafting_task_submit", "code": "callback_timeout"}
+    last = {**one, "ts": "2026-10-13T11:00:00Z", "tool": "workspace_drive_list", "code": "callback_timeout_repeated"}
+    later = [_row("REPLY_SENT", datetime(2026, 10, 13, 12, 0, tzinfo=UTC), in_reply_to="x")]
+    assert src.shortfall_items(SEAT, [one], CFG, NOW, later) == ([], 1)
+    (kept,), resolved = src.shortfall_items(SEAT, [one, last], CFG, NOW, later)
+    assert resolved == 1
+    assert "check before it stalled" in kept.what and "kept stalling" in kept.what
+    assert "nothing was delivered" not in kept.what
+
+
 def test_a_held_reply_whose_message_went_out_is_history():
     held = _row("REPLY_HELD", NOW - timedelta(hours=3), message_id=VID, reason="duplicate_reply")
     held["id"] = "HELD1"

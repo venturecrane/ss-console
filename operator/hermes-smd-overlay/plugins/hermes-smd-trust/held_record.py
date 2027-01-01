@@ -100,7 +100,8 @@ def _stalled_block(hook_kwargs: dict) -> dict:
     """The block for a call whose check ran out of time waiting on the broker,
     recorded under ``check_stalled.CODE`` so no reader takes it for a rule's no."""
     logger.warning("hermes-smd-trust: the check did not finish in time; blocked", exc_info=True)
-    held = {"action": "block", "message": check_stalled.MESSAGE}
+    message = check_stalled.message(hook_kwargs.get("session_id") or "")
+    held = {"action": "block", "message": message}
     _supersede(hook_kwargs, f"{check_stalled.CODE}: {held['message']}")
     return held
 

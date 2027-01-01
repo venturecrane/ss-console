@@ -7,6 +7,7 @@ calls, a hand-over among them, and every one was filed as refused by a safety ru
 from __future__ import annotations
 
 import json
+import logging
 import os
 import socket
 import tempfile
@@ -18,12 +19,13 @@ import pytest
 
 from shared import check_stalled, gateway_identity, heartbeat, seat_config, seat_file
 from shared.customer_config import CustomerConfig, CustomerConfigError, CustomerConfigMissingError
+from shared.sticky_stop import DEFAULT_THRESHOLDS
 from shared.trust_decision import TRUST_DECISIONS
 from shared.workspace_broker import GRANT_ARG
 from tests.conftest import load_plugin
 from tests.test_audit_emit import FakeD1Client
 from tests.test_audit_shortfall import _ledger_from
-from tests.test_loop_brake_arms import _RecordingBreaker
+from tests.test_loop_brake_arms import _breaker, _RecordingBreaker
 
 trust = load_plugin("hermes-smd-trust")
 audit = load_plugin("hermes-smd-audit")
@@ -65,6 +67,9 @@ def config(tmp_path, monkeypatch) -> Path:
     monkeypatch.setattr(trust, "_paused_hard", lambda: False)
     TRUST_DECISIONS.clear()
     gateway_identity._reset_for_tests()
+    # Asked for by name: the decision corpus also runs these tests on the code of before.
+    for kept in ("_runs", "_reported"):
+        getattr(check_stalled, kept, {}).clear()
     yield path
     TRUST_DECISIONS.clear()
     gateway_identity._reset_for_tests()
@@ -432,3 +437,145 @@ def test_a_stalled_call_is_reported_whatever_worked_later(
     conn = _ledger_from(client, tmp_path / "ledger.db")
     facts = heartbeat.count_shortfalls(conn, heartbeat.datetime.now(heartbeat.timezone.utc))
     assert [(e["class"], e["code"]) for e in facts.events] == [("failed", "callback_timeout")]
+
+
+# -- a check that keeps stalling --------------------------------------------
+
+LIMIT = DEFAULT_THRESHOLDS.tool_failure_hard_stop
+SECRET = "the client's own words"
+
+
+class _Seat:
+    """Calls through both hooks, as Hermes makes them, over a real breaker."""
+
+    def __init__(self, broker: dict, client: FakeD1Client, breaker) -> None:
+        self.broker, self.client, self.breaker = broker, client, breaker
+        self.good, self.calls = broker["authorize"], 0
+
+    def call(self, tool: str, *, stalls: bool, session: str = "s-1") -> str | None:
+        """One call; the refusal's words, or None when it ran."""
+        self.broker["authorize"] = None if stalls else self.good
+        self.calls += 1
+        call_id, args = f"c-{self.calls}", {"title": SECRET}
+        sent = {"tool_name": tool, "args": args, "session_id": session, "tool_call_id": call_id}
+        verdict = trust.on_pre_tool_call(**sent, customer_slug="testco")
+        self.post(sent, verdict["message"] if verdict else None)
+        return verdict["message"] if verdict else None
+
+    def hermes_gives_up(self, tool: str, session: str = "s-1") -> None:
+        self.calls += 1
+        call_id = f"c-{self.calls}"
+        sent = {"tool_name": tool, "args": {}, "session_id": session, "tool_call_id": call_id}
+        self.post(sent, HERMES_NAMED)
+
+    def post(self, sent: dict, refusal: str | None) -> None:
+        if refusal is None:
+            audit.on_post_tool_call(**sent, result='{"ok": true}', status="ok")
+            return
+        audit.on_post_tool_call(
+            **sent,
+            result=json.dumps({"error": refusal}),
+            status="blocked",
+            error_type="plugin_block",
+        )
+
+    @property
+    def stopped(self) -> bool:
+        try:
+            self.breaker.assert_allowed()
+        except Exception:  # noqa: BLE001 - the stop
+            return True
+        return False
+
+    def codes(self, path: Path) -> list[str]:
+        conn = _ledger_from(self.client, path)
+        now = heartbeat.datetime.now(heartbeat.timezone.utc)
+        return [e["code"] for e in heartbeat.count_shortfalls(conn, now).events]
+
+
+@pytest.fixture()
+def seat(config, broker, monkeypatch, tmp_path) -> _Seat:
+    client, breaker = FakeD1Client(), _breaker(tmp_path)
+    monkeypatch.setattr(check_stalled, "WAIT_SECONDS", 0.02)
+    monkeypatch.setattr(check_stalled, "_LEAST_SECONDS", 0.02)
+    monkeypatch.setattr(audit, "_WRITER", audit.AuditLogWriter(client))
+    monkeypatch.setattr(audit, "_CUSTOMER_SLUG", "testco")
+    monkeypatch.setattr(audit, "_cost_breaker", lambda: breaker)
+    return _Seat(broker[0], client, breaker)
+
+
+def _errors(caplog) -> list[str]:
+    found = [r.getMessage() for r in caplog.records if r.levelno >= logging.ERROR]
+    return [text for text in found if "not answering" in text]
+
+
+def _let_it_answer(monkeypatch) -> None:
+    monkeypatch.setattr(check_stalled, "WAIT_SECONDS", 5.0)
+
+
+def test_a_slow_minute_that_ends_stops_nothing(seat, monkeypatch, tmp_path, caplog):
+    """One short of the count, a success, then as many again: the turn keeps going."""
+    for _round in range(2):
+        for _ in range(LIMIT - 1):
+            assert seat.call(READ, stalls=True) == check_stalled.MESSAGE
+        with monkeypatch.context() as m:
+            _let_it_answer(m)
+            assert seat.call(READ, stalls=False) is None
+        assert not check_stalled._runs
+    assert not seat.stopped and _errors(caplog) == []
+    assert set(seat.codes(tmp_path / "l.db")) == {"callback_timeout"}
+
+
+def test_stalls_in_a_row_over_two_tools_end_the_turn_and_stop_the_seat(seat, tmp_path, caplog):
+    said = []
+    for n in range(LIMIT):
+        assert not seat.stopped
+        said.append(seat.call((READ, WRITE)[n % 2], stalls=True))
+    assert said == [check_stalled.MESSAGE] * (LIMIT - 1) + [check_stalled.STOP_MESSAGE]
+    assert "Make the same call again" not in check_stalled.STOP_MESSAGE
+    assert seat.stopped
+    (error,) = _errors(caplog)
+    assert str(LIMIT) in error and SECRET not in error and WRITE not in error
+    codes = seat.codes(tmp_path / "l.db")
+    assert sorted(codes) == ["callback_timeout"] * (LIMIT - 1) + ["callback_timeout_repeated"]
+
+
+def test_stalls_past_the_count_stay_blocked_and_are_reported_once(seat, caplog):
+    for _ in range(LIMIT * 2):
+        last = seat.call(READ, stalls=True)
+    assert last == check_stalled.STOP_MESSAGE
+    assert seat.stopped and len(_errors(caplog)) == 1
+
+
+def test_stalls_hermes_gave_up_on_count_the_same(seat, caplog):
+    for _ in range(LIMIT - 1):
+        seat.hermes_gives_up(ORDINARY)
+    assert not seat.stopped
+    assert seat.call(READ, stalls=True) == check_stalled.STOP_MESSAGE
+    assert seat.stopped and len(_errors(caplog)) == 1
+
+
+def test_a_rules_refusal_between_stalls_neither_resets_nor_counts(seat, tmp_path):
+    for _ in range(LIMIT - 1):
+        seat.call(READ, stalls=True)
+    refused = seat.call("mcp_smokeball_delete_events", stalls=True)
+    assert refused not in (None, check_stalled.MESSAGE, check_stalled.STOP_MESSAGE)
+    assert not seat.stopped
+    assert seat.call(READ, stalls=True) == check_stalled.STOP_MESSAGE
+    assert seat.stopped
+    conn = _ledger_from(seat.client, tmp_path / "l.db")
+    rows = [json.loads(m) for (m,) in conn.execute("SELECT metadata FROM audit_log")]
+    assert len([r for r in rows if r.get("plugin_block")]) == 1
+
+
+def test_stalls_of_different_sessions_are_not_one_run(seat, caplog):
+    for n in range(LIMIT * 2):
+        assert seat.call(READ, stalls=True, session=f"s-{n % 4}") == check_stalled.MESSAGE
+    assert not seat.stopped and _errors(caplog) == []
+
+
+def test_a_seat_with_no_breaker_still_tells(seat, monkeypatch, caplog):
+    monkeypatch.setattr(audit, "_cost_breaker", lambda: None)
+    for _ in range(LIMIT):
+        last = seat.call(READ, stalls=True)
+    assert last == check_stalled.STOP_MESSAGE and len(_errors(caplog)) == 1

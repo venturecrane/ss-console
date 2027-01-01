@@ -29,6 +29,7 @@ from pathlib import Path
 from typing import Any
 
 from shared import check_stalled, seat_config
+from shared.action_classes import classify_tool
 from shared.audit_client import (
     SOCKET_ENV,
     BrokerAuditClient,
@@ -103,6 +104,34 @@ def _check_stalled(kwargs: dict) -> bool:
     return check_stalled.stalled(kwargs.get("result"), TRUST_DECISIONS.peek(*call))
 
 
+def _meter_stall(kwargs: dict, breaker: Any, tool_name: str | None) -> Any:
+    """Count one stall; at every ``IN_A_ROW`` of them in a row, stop the seat.
+
+    The stop is the failure arm's own, which stops at the same count: the run is
+    handed to it whole, so a run that ends sooner never touches it. Reported once per
+    session, by the ERROR line alone (one Sentry event): a count and the tool's class,
+    never a name, an argument or a word of the refusal."""
+    session_id = str(kwargs.get("session_id") or "")
+    run = check_stalled.count(session_id)
+    if run == 0 or run % check_stalled.IN_A_ROW:
+        return None
+    if check_stalled.first_report(session_id):
+        try:
+            tool_class = classify_tool(tool_name or "").action_class.value
+        except Exception:  # noqa: BLE001 — empty, or banned by name
+            tool_class = "unknown"
+        logger.error(
+            "the check before a tool call is not answering: stalls_in_a_row=%d tool_class=%s",
+            run,
+            tool_class,
+        )
+    state = None
+    if breaker is not None:
+        for _ in range(check_stalled.IN_A_ROW):
+            state = breaker.record_tool_failure(tool_name)
+    return state
+
+
 def _meter_loop_arms(kwargs: dict, breaker: Any = None) -> None:
     """Feed the sticky-stop ladder's runaway-loop arms from one tool outcome.
 
@@ -139,10 +168,18 @@ def _meter_loop_arms(kwargs: dict, breaker: Any = None) -> None:
             return  # unrecognised or absent envelope: record nothing, brake unchanged
         if breaker is None:
             breaker = _cost_breaker()
-        if breaker is None:
-            return  # not armed (no slug, or construction failed); already logged
         tool_name = kwargs.get("tool_name")
         tool_name = tool_name if isinstance(tool_name, str) and tool_name else None
+        stalled = (
+            status == "blocked"
+            and kwargs.get("error_type") == "plugin_block"
+            and _check_stalled(kwargs)
+        )
+        if status == "ok":
+            check_stalled.succeeded(str(kwargs.get("session_id") or ""))
+        # A seat with no breaker still counts its stalls: it cannot stop, but it tells.
+        if breaker is None and not stalled:
+            return  # not armed (no slug, or construction failed); already logged
 
         if status == "ok":
             breaker.record_tool_success()
@@ -156,19 +193,18 @@ def _meter_loop_arms(kwargs: dict, breaker: Any = None) -> None:
             # folded into either ladder.
             if kwargs.get("error_type") != "plugin_block":
                 return
-            if _check_stalled(kwargs):
+            if stalled:
                 # A GATE THAT NEVER ANSWERED IS NOT A GATE THAT SAID NO.
                 # 2026-09-18: four emails arrived within a minute on a 1-vCPU
                 # seat, the pre-call check timed out under the load, and twenty
                 # of those timeouts read as twenty policy refusals -- HARD_STOP
                 # mid-rehearsal, reported as a refusal cascade on a tool that
-                # had refused nothing. It feeds neither arm (2026-12-31): the
-                # failure arm stops the seat at a count too, and Hermes answers
-                # one slow check with a minute of refusals, so a slow moment
-                # would stop an Operator that did nothing wrong. The stall is
-                # still filed on the row (``emit.hook_stamps``).
-                return
-            state = breaker.record_refusal(tool_name)
+                # had refused nothing. So a stall is no refusal, and no failure
+                # either (2026-12-31): it has a count of its own, per session.
+                # Each is filed on the row (``emit.hook_stamps``).
+                state = _meter_stall(kwargs, breaker, tool_name)
+            else:
+                state = breaker.record_refusal(tool_name)
 
         if state is not None and getattr(state, "level", None) is not None:
             level = getattr(state.level, "value", state.level)

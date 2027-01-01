@@ -52,7 +52,15 @@ _CLASS_WORDS = {
 #: The code of a call whose check before it never finished (overlay
 #: ``shared/heartbeat.py``): it was not refused by a rule, and the tool did not fail.
 _STALLED_CODE = "callback_timeout"
+#: The same once a session's checks had stopped answering: no later delivery settles it.
+_STALLED_REPEATED_CODE = "callback_timeout_repeated"
 _STALLED_WORDS = "was not run because the check before it stalled"
+
+#: The ending and the next step of a line whose checks had stopped answering.
+_KEPT_STALLING = (
+    "and the checks in that session kept stalling with no call going through.",
+    "Check whether the seat is stopped, and find why its checks stopped answering before it is resumed.",
+)
 
 #: The connector whose seat-side poller calls it every few seconds; a stale
 #: last success there means the mailbox is not being read, idle or not.
@@ -547,7 +555,8 @@ def shortfall_items(
 ) -> tuple[list[Item], int]:
     """Refused / limit / failed / partial tool results in the window, ONE line
     per (class, tool) with its count and reasons, and only while nothing was
-    delivered after the last one. Returns (items, how many were resolved)."""
+    delivered after the last one. A check that kept stalling is listed whatever was
+    delivered later: the seat was stopped over it. Returns (items, how many were resolved)."""
     since = now - timedelta(hours=cfg.event_window_hours)
     groups: dict[tuple[str, str], list[tuple[datetime, str]]] = {}
     for row in rows:
@@ -559,11 +568,13 @@ def shortfall_items(
     out, resolved = [], 0
     for (klass, tool), hits in sorted(groups.items()):
         hits.sort()
-        if ledger is not None and answered_after(ledger, hits[-1][0]):
+        kept_stalling = any(code == _STALLED_REPEATED_CODE for _t, code in hits)
+        if not kept_stalling and ledger is not None and answered_after(ledger, hits[-1][0]):
             resolved += len(hits)
             continue
-        codes = ", ".join(sorted({c for _t, c in hits}))
-        words = _STALLED_WORDS if codes == _STALLED_CODE else _CLASS_WORDS.get(klass, klass)
+        seen = {c for _t, c in hits}
+        codes = ", ".join(sorted(seen))
+        words = _STALLED_WORDS if seen <= {_STALLED_CODE, _STALLED_REPEATED_CODE} else _CLASS_WORDS.get(klass, klass)
         count = f"{len(hits)} times, " if len(hits) > 1 else ""
         # Identity is the class and the tool, never a time: with the earliest
         # hit in the key, a late row 10 ms older than the rest (and every hit
@@ -577,8 +588,11 @@ def shortfall_items(
                 f"shortfall:{klass}:{tool}",
                 hits[0][0],
                 f"A {_words(tool)} call {words} ({codes}; {count}last {hhmm(hits[-1][0])}) "
-                "and nothing was delivered after it.",
-                "Check whether the person or routine it served got what it needed; if it repeats, fix the tool or the rule.",
+                + (_KEPT_STALLING[0] if kept_stalling else "and nothing was delivered after it."),
+                _KEPT_STALLING[1]
+                if kept_stalling
+                else "Check whether the person or routine it served got what it needed; "
+                "if it repeats, fix the tool or the rule.",
                 latest=hits[-1][0],
             )
         )

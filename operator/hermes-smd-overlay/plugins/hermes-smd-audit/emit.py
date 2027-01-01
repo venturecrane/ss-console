@@ -769,7 +769,7 @@ _HOOK_STATUSES = frozenset({"ok", "error", "blocked"})
 _HOOK_ERROR_TYPES = frozenset({"tool_error", "plugin_block"})
 
 
-def hook_stamps(hook_status: Any, hook_error_type: Any, result: Any, trust: Any = None) -> dict:
+def hook_stamps(hook_status: Any, hook_error_type: Any, result: Any, trust: Any, sid: str) -> dict:
     """The post-hook's own envelope, in its closed vocabulary.
 
     A plugin BLOCK is the policy layer saying no, which the shortfall query
@@ -785,7 +785,7 @@ def hook_stamps(hook_status: Any, hook_error_type: Any, result: Any, trust: Any 
         out["hook_error_type"] = hook_error_type
     if hook_status == "blocked" and hook_error_type == "plugin_block":
         if check_stalled.stalled(result, trust):
-            out["callback_timeout"] = True
+            out["callback_timeout"] = check_stalled.mark(sid)
         else:
             out["plugin_block"] = True
     return out
@@ -937,7 +937,7 @@ def emit_tool_event(
     # nothing here may carry a name, an address, or a word of a document.
     if shortfall_code is not None:
         metadata["shortfall_code"] = shortfall_code
-    metadata.update(hook_stamps(hook_status, hook_error_type, result, trust))
+    metadata.update(hook_stamps(hook_status, hook_error_type, result, trust, session_id))
     metadata.update(
         bundle_stamps(
             tool_name,

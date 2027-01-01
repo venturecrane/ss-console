@@ -886,6 +886,8 @@ def count_shortfalls(
       code is in ``SHORTFALL_LIMIT_CODES``; ``failed`` otherwise, including a
       pre-call check that stalled (code ``callback_timeout``: Hermes gave up on
       the hook, or the trust hook gave up waiting, ``shared.check_stalled``).
+      From the count at which a session's stalls in a row stop the seat, the code
+      is ``callback_timeout_repeated``.
       A stall stays an event even after a later ``ok``: the row holds no digest
       of all the arguments, so a retry cannot be told from a different call.
     * ``failed`` (reply channel) — a ``REPLY_HELD`` or ``REPLY_FAILED`` row:
@@ -1038,7 +1040,7 @@ def _classify_call(call: _CallRow, calls: list[_CallRow], index: int) -> tuple[s
     # A stall is never cleared by a later call: a send carries no object_digest, so
     # nothing on the row says a later one was the same send and not another.
     if call.callback_timeout:
-        return ("failed", "callback_timeout")
+        return ("failed", _token(call.callback_timeout) or "callback_timeout")
     if call.trust_decision == "refuse":
         reason = call.trust_reason if isinstance(call.trust_reason, str) else ""
         prefix = _GATE_PREFIX_RE.match(reason)
