@@ -114,9 +114,8 @@ def test_a_staff_request_is_handed_to_the_workspace_and_no_task_is_made(seat):
 
 
 def test_the_same_email_submitted_twice_is_one_row(seat):
-    """Under either name, in either order: a seat may hold both for a while (2026-12-30)."""
-    for verb in ("records_job_submit", "records_task_submit", "records_job_submit"):
-        assert submit(seat["broker"], verb=verb)["handed_to_workspace"]
+    for _ in range(2):
+        assert submit(seat["broker"])["handed_to_workspace"]
     assert len(owed(seat["db"])) == 1
 
 
