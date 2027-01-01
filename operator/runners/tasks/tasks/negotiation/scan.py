@@ -53,6 +53,9 @@ class Matter:
     moved: set[str] = field(default_factory=set)
     named: list[dict[str, Any]] = field(default_factory=list)
     unnamed: list[dict[str, Any]] = field(default_factory=list)
+    #: Its earlier emails nobody ever looked at that this run asks about, newest first; none unless a paper of it is
+    #: read this run. Never new: an answer about one moves no cursor.
+    back: list[dict[str, Any]] = field(default_factory=list)
 
     @property
     def id(self) -> str:

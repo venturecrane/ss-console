@@ -25,6 +25,13 @@ TEXT_CHARS, ATTACHMENT_CHARS = 8_000, 1_500
 MOST = 300
 #: An email that could not be fetched now (``view``): asked for again, as a named paper is. Any other code is final.
 FOR_NOW = "fetch_failed"
+#: The earlier emails nobody ever looked at (``scan.Matter.back``): the most one matter and one run ask about, inside
+#: ``MOST`` and after the new ones; and the most short papers saved beside them that go with one matter's.
+BACK_EACH, BACK_MOST, BACK_NEAR = 40, 100, 6
+#: What one day's looks may cost, in micros: $7 (the Captain, 2026-12-30).
+DAY_MICROS = 7_000_000
+#: The runs in a row a new email is left unasked before SMD is told: two days of three.
+WAITS = 6
 
 
 def item(text: str) -> str:
@@ -54,6 +61,9 @@ class Looked:
     #: Not fetched for now, to be asked for again; and past their tries, or never to be opened: let go.
     again: frozenset[str] = frozenset()
     gone: frozenset[str] = frozenset()
+    #: The earlier emails asked about (the plan's ``back``), by their answer: never in ``answers``, for none is new.
+    back_yes: frozenset[str] = frozenset()
+    back_no: frozenset[str] = frozenset()
 
     @property
     def yes(self) -> set[str]:
@@ -63,4 +73,18 @@ class Looked:
 #: A matter with no email looked at.
 NONE = Looked()
 
-__all__ = ["ATTACHMENT_CHARS", "FOR_NOW", "MOST", "NONE", "TEXT_CHARS", "Looked", "in_turn", "item"]
+__all__ = [
+    "ATTACHMENT_CHARS",
+    "BACK_EACH",
+    "BACK_MOST",
+    "BACK_NEAR",
+    "DAY_MICROS",
+    "FOR_NOW",
+    "MOST",
+    "NONE",
+    "TEXT_CHARS",
+    "WAITS",
+    "Looked",
+    "in_turn",
+    "item",
+]

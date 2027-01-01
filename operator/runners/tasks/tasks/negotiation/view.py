@@ -19,6 +19,18 @@ document to read (``select.near``: one may be what sent it), at most ``EARLIER_M
 whole negotiation (the demand an offer answers). They are never new, whatever this run made of them. One that cannot be
 read is left out.
 
+And, of a matter with a document to read, its EARLIER EMAILS NOBODY EVER LOOKED AT (``scan.Matter.back``: saved before
+looks began) are asked the look's question in the same run, and short papers saved beside them ride with them. The
+plan's ``back`` is a list, matter by matter, each matter's emails first, newest first, then its papers, nearest first::
+
+    {"file_id", "matter_id", "name", "ext", "saved", "sha256", "text", "scan", "transcriptions",   # as in ``earlier``
+     "when": ["<file id>", ...],   # in front of the readers, as an earlier paper, when ANY of these was answered yes
+     "look": "<text>"}             # an email only: what the look is asked about it; ``when`` is then its own id alone
+
+An entry with no ``look`` is a paper and is never asked about; its ``when`` are ids of emails in the same list. An id
+in ``back`` is in no other list of the plan. ``look_left_micros`` is a whole number, 0 or more: what the day's looks may
+still cost (``look.DAY_MICROS`` less what the runs already delivered today paid), new emails and earlier ones together.
+
 ``seen`` is a digest of what the workspace's reads rest on (the documents, new and earlier, their bytes'
 hashes, the tabs of their matters): the seat writer works the run out again and writes nothing when it differs. The
 emails looked at are not in it: nothing is entered from a look.
@@ -69,6 +81,9 @@ class View:
     emails: dict[str, dict[str, Any]] = field(default_factory=dict)
     #: Of those not fetched for now, the ones past their tries (``gone``).
     spent: set[str] = field(default_factory=set)
+    #: The plan's ``back``, as printed (the module's docstring), and what the day's looks may still cost.
+    back: list[dict[str, Any]] = field(default_factory=list)
+    look_left: int = 0
     skipped: list[tuple[str, str]] = field(default_factory=list)
     #: Given file ids no matter looked at holds (``given_view``).
     not_found: list[str] = field(default_factory=list)
@@ -394,6 +409,8 @@ def to_json(v: View, firm: quotes.Firm) -> dict[str, Any]:
         #: The emails to ask about, each as the look is given it (``look.item``), and how many new ones wait past them.
         "emails": [{"file_id": fid, "text": look.item(d["text"])} for fid, d in v.emails.items() if "text" in d],
         "emails_waiting": sum(len(m.emails) for m in v.matters.values()) - len(v.emails),
+        "back": v.back,
+        "look_left_micros": v.look_left,
         #: Of the papers, how many give no text or have a page or attachment without any, and the emails let go
         #: unread: the run's ending line.
         "not_read": len(v.gone)
