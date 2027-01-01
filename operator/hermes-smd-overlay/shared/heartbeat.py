@@ -1259,8 +1259,8 @@ _ERROR_PHRASES: tuple[tuple[str, str], ...] = (
     ("timeout", "timeout"),
     ("connection refused", "connection_refused"),
     # 2026-10-27: an A&P page read "job_status ... error" for "no such job",
-    # and SMD could not tell a lookup miss from a broken tool. Old rows still say it.
-    *((f"no such {ours}", "no_such_job") for ours in ("task", "job")),
+    # and SMD could not tell a lookup miss from a broken tool.
+    ("no such task", "no_such_job"),
     ("not found", "not_found"),
     ("permission denied", "permission_denied"),
     ("forbidden", "forbidden"),
