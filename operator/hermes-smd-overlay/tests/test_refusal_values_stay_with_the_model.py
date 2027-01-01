@@ -1,4 +1,4 @@
-"""The date, matter number or figure a refusal names is told to the model and kept nowhere (2026-12-31).
+"""The date, matter number or figure a refusal names is told to the model and kept nowhere.
 
 A refusal that said "Not found: <values>" was stored whole on the blocked call's audit row, twice, and logged whole for
 a send no turn made. Audit rows leave the seat daily and logged lines reach Sentry. These drive the real hooks in the
