@@ -116,6 +116,11 @@ on:
         required: false
         default: image
         options: [image, bundle]
+      past_hold:
+        description: 'Urgent: release to the seat although it is held; the hold stays on. Needs an exact release id'
+        type: boolean
+        required: false
+        default: false
       dry_run:
         description: 'Plan only: deploy and record nothing'
         type: boolean
@@ -154,6 +159,7 @@ jobs:
       RELEASE: ${{ inputs.release || 'latest' }}
       DRY_RUN: ${{ inputs.dry_run && '1' || '' }}
       SEAT: ${{ inputs.seat || 'none' }}
+      PAST_HOLD: ${{ inputs.past_hold && '1' || '' }}
       ARTIFACT: ${{ inputs.artifact || 'image' }}
     steps:
       - name: Checkout
@@ -257,6 +263,7 @@ jobs:
             else
               args=(release "$RELEASE" --only "$SEAT" --verify selftest --no-ssh-fallback --max-idle-wait 1800)
             fi
+            if [ -n "$PAST_HOLD" ]; then args+=(--past-hold); fi
             if [ -n "$DRY_RUN" ]; then args+=(--dry-run); fi
             set +e
             run_fleet "${args[@]}"

@@ -179,11 +179,26 @@ class SeatLease:
 CANCEL_GRACE_S = 3.0
 
 
+def add_past_hold(parser: Any) -> None:
+    parser.add_argument(
+        "--past-hold",
+        action="store_true",
+        help="with --only and an exact version: release to that seat although it is held. The hold stays on, so no "
+        "other run can take the seat (lifting it lets the scheduled run in first)",
+    )
+
+
+def check_past_hold(past_hold: bool, only: str | None, version: str) -> None:
+    if past_hold and (not only or version == "latest"):
+        raise Refusal("--past-hold releases one exact version to one seat: give --only SLUG and a version, not latest")
+
+
 class Waves:
     def __init__(self, store: FleetStore, log: Callable[[str], None]) -> None:
         self.store = store
         self.log = log
         self.only: str | None = None
+        self.past_hold = False
         # Seat leases a worker may hold, with the worker's thread, registered
         # before the take: what the main thread acts on when a cancel outlasts
         # the grace.
@@ -201,9 +216,13 @@ class Waves:
         dry_run: bool,
         lease: Lease | None,
         holder: str | None = None,
+        past_hold: bool = False,
     ) -> WaveResult:
-        """Walk the rings. ``holder`` (None only in a dry run) takes each seat's lease."""
-        self.only = only
+        """Walk the rings. ``holder`` (None only in a dry run) takes each seat's lease. ``past_hold`` (with ``only``):
+        this one named release goes to its held seat, and the hold stands for every other run."""
+        if past_hold and only is None:
+            raise Refusal("only a release to one named seat may go past a hold")
+        self.only, self.past_hold = only, past_hold
         done = set() if only else self.store.release_done_seats(release["release_id"])
         result = WaveResult()
         halt = threading.Event()
@@ -266,7 +285,9 @@ class Waves:
                 return SeatOutcome(seat, "done", "already done on this release; not redeployed")
             # Read now, not at the start of the run: a hold set a minute ago counts.
             hold = self.store.holds().get(seat)
-            if hold is not None:
+            if hold is not None and self.past_hold:
+                self.log(f"{seat}: going past the hold by {hold.get('held_by')}, which stays on: {hold.get('reason')}")
+            elif hold is not None:
                 return self._mark_held(release, seat, ring.number, hold, dry_run)
             out = do_seat(seat, ring.number)
             if not dry_run:
