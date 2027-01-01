@@ -169,6 +169,9 @@ def test_a_new_offer_that_also_cites_an_earlier_email_reaches_the_firm_as_withou
     _new(seat, "o2", 20)
     again, _plan, _alerts = _slot(seat, capsys, {}, both(event | _at("o2", "o1", "b1")))
     assert _told(seat, again) == []
+    _new(seat, "o3", 22)
+    last, _plan, _alerts = _slot(seat, capsys, {}, both(event | _at("o3", "b1")))
+    assert _told(seat, last) == []  # of the papers it cites the firm heard of none, of the offer it did
 
 
 def test_an_offer_only_a_yes_shows_is_smds_once_and_the_firm_hears_nothing(tmp_path, monkeypatch, capsys):

@@ -5,6 +5,7 @@ Every matter, name, amount and sentence here is invented."""
 from __future__ import annotations
 
 import json
+import shutil
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -495,6 +496,37 @@ def test_at_most_six_papers_ride_with_one_matters_earlier_emails(tmp_path, monke
     assert _back(_plan(seat, capsys)) == ["b000", *(f"p{n}" for n in range(look.BACK_NEAR))]
 
 
+def test_scans_with_no_text_beside_one_earlier_email_push_out_no_paper_beside_another(tmp_path, monkeypatch, capsys):
+    """FALSIFIER: count a paper that does not ride among the six."""
+    seat = _seat(tmp_path, monkeypatch)
+    for n in range(look.BACK_NEAR + 1):
+        _paper(seat, f"s{n}", "", f"2026-10-04T18:0{n}:00Z")
+    _paper(seat, "rel", f"The release of all claims, signed. {NOTE}", "2026-10-03T18:20:00Z")
+    _old(seat, 4, 3)
+    _save(seat, "o1", carrier_email(OFFER, 5), 15, name="Offer")
+    back = _plan(seat, capsys)["back"]
+    assert [(d["file_id"], d["when"]) for d in back[2:]] == [("rel", ["b001"])]
+
+
+def test_papers_beside_earlier_emails_that_never_ride_are_not_opened_without_end(tmp_path, monkeypatch, capsys):
+    """Variation: a whole file scanned in beside one email. FALSIFIER: open each until six ride, and the slot is spent
+    on it."""
+    seat = _seat(tmp_path, monkeypatch)
+    for n in range(view_mod.EARLIER_MOST + 5):
+        _paper(seat, f"s{n:03d}", "", "2026-10-04T18:10:00Z")
+    _old(seat, 4)
+    _save(seat, "o1", carrier_email(OFFER, 5), 15, name="Offer")
+    whole, opened = doc_text.fetch, []
+
+    def fetch(s: Any, mid: str, f: dict[str, Any], scratch: Any) -> Any:
+        opened.append(f["id"])
+        return whole(s, mid, f, scratch)
+
+    monkeypatch.setattr(doc_text, "fetch", fetch)
+    assert _back(_plan(seat, capsys)) == ["b000"]
+    assert sum(fid.startswith("s") for fid in opened) == view_mod.EARLIER_MOST
+
+
 def test_a_plain_named_acceptance_saved_beside_a_named_email_is_in_front_of_the_readers(tmp_path, monkeypatch, capsys):
     """FALSIFIER: let only emails ride beside a paper, and the letter that accepts is read by nobody. The emails still
     go first: one of them sent the letter."""
@@ -602,6 +634,19 @@ def test_the_writer_holds_to_the_earlier_emails_the_plan_showed_whatever_the_clo
     state_mod.add_look_spend(seat.state, TODAY, "t0", look.DAY_MICROS)
     code, out = seat.enter(task, rec, capsys)
     assert code == 0 and _amounts(seat) == ["15000"], out
+
+
+def test_a_kept_choice_over_a_listing_read_again_without_it_has_the_plan_read_again(tmp_path, monkeypatch, capsys):
+    """Variation: only the matter's kept listing is lost, the choice made from it is not. FALSIFIER: take each chosen id
+    to be listed still, and the matter's check crashes at every try."""
+    seat = _seat(tmp_path, monkeypatch)
+    task, _plan_, rec = _taken(seat, capsys)
+    seat.sb.files[M1] = [f for f in seat.sb.files[M1] if f["id"] != "b001"]
+    root = plan_budget.root_of(seat.work_kind, task)
+    assert root is not None and (root / "back").is_dir()
+    shutil.rmtree(root / "files")
+    code, out = seat.enter(task, rec, capsys)
+    assert code == 5 and out["changed"] and seat.sb.writes == []
 
 
 def test_an_earlier_email_that_cannot_be_fetched_stops_nothing_and_its_papers_do_not_ride(

@@ -43,6 +43,7 @@ import datetime as dt
 import sys
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
+from itertools import islice
 from pathlib import Path
 from typing import Any
 
@@ -192,18 +193,20 @@ def _rides(m: scan_mod.Matter, d: dict[str, Any]) -> bool:
 
 def _back(v: View, m: scan_mod.Matter, others: set[str], read: Callable[[str], dict[str, Any]]) -> None:
     """One matter's part of the plan's ``back`` (the module's docstring). ``others``: the ids this run has elsewhere, in
-    front of its readers already or to be read as new later."""
+    front of its readers already or to be read as new later. At most ``look.BACK_NEAR`` papers ride; one that does not
+    is none of them, and at most ``EARLIER_MOST`` are opened to find them."""
     emails = [f for f in m.back if str(f["id"]) not in others]
     had = [(f, read(str(f["id"]))) for f in emails]
     got = [(f, d) for f, d in had if "unreadable" not in d]
     v.back_gone |= {d["file_id"] for _f, d in had if d.get("unreadable") not in (None, look.FOR_NOW)}
     v.back += [{**d, "when": [d["file_id"]], "look": look.item(d["text"])} for _f, d in got]
     papers = [f for f in near(m.files, (f for f, _d in got)) if str(f["id"]) not in others]
-    for p in [f for f in papers if _beside(m, str(f["id"]))][: look.BACK_NEAR]:
-        d, at = read(str(p["id"])), saved_at(p)
-        if _rides(m, d):
-            when = [str(f["id"]) for f, _d in got if at and (t := saved_at(f)) and abs(t - at) <= NEAR]
-            v.back.append({**d, "when": when})
+    beside = [f for f in papers if _beside(m, str(f["id"]))][:EARLIER_MOST]
+    opened = ((p, read(str(p["id"]))) for p in beside)  # one at a time: none is read once enough ride
+    for p, d in islice((x for x in opened if _rides(m, x[1])), look.BACK_NEAR):
+        at = saved_at(p)
+        when = [str(f["id"]) for f, _d in got if at and (t := saved_at(f)) and abs(t - at) <= NEAR]
+        v.back.append({**d, "when": when})
 
 
 def _read_softly(seat: Any, m: scan_mod.Matter, fid: str, scratch: Path) -> dict[str, Any]:

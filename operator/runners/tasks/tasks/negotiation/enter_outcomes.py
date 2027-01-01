@@ -519,12 +519,6 @@ def _unread_yet(pm: _Matter, read: set[str], looked: look.Looked) -> tuple[set[s
     return past_cap, {str(f["id"]) for f in pm.m.emails} - set(looked.answers) - looked.gone
 
 
-def _unread_yet(pm: _Matter, read: set[str], looked: look.Looked) -> tuple[set[str], set[str]]:
-    """Its new files this run did not get to: the offer papers past the most a run reads, and the emails not looked at."""
-    past_cap = {str(f["id"]) for f in pm.m.named} - read
-    return past_cap, {str(f["id"]) for f in pm.m.emails} - set(looked.answers) - looked.gone
-
-
 def _finish(pm: _Matter, read: set[str], looked: look.Looked) -> dict[str, Any]:
     """The matter's cursor, its quiet files, its retry record and the files it did not read."""
     m = pm.m
