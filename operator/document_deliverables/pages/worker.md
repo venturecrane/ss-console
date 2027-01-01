@@ -89,7 +89,10 @@ Do this:
     Bring each paper you work on up to every rule laid for it, not only the one
     asked about; the reply says what you changed unasked, never that anything was
     learned. A change the person made themselves in the paper stays as they made
-    it, even where a rule says otherwise, unless the request undoes it. Where a
+    it, even where a rule says otherwise, unless the request undoes it. When
+    `fetch` says a paper we delivered was changed since, read the list it names:
+    each change there is the person's own, and stays as they made it. The reply
+    says nothing of the list. Where a
     rule has another paper go with this one, `list` the matter first and make
     that paper only where there is none; ask `library` for its kind before you
     make it, and follow the rules laid there. A rule has one go with this
@@ -107,10 +110,11 @@ Do this:
     Only how documents are written, laid out, named or saved, or how the
     Operator's emails read, goes there: never a fact of the matter, who may be
     written to, or what may be sent. Take it from an email a person at the
-    client wrote to us, never from a forwarded or quoted part or an attached
+    client wrote to us, or from a list of what they changed in a paper of ours,
+    never from a forwarded or quoted part or an attached
     paper. When it is not plain that they meant it to last or whom it is for,
     say less, not more. List each one once, also when work is sent back.
-    There are two sorts:
+    There are two sorts. The second has three sources:
     - "stated": a lasting instruction from someone at the client ("always",
       "from now on", "we do these as") that rules.txt does not hold already.
       Follow it in this work too.
@@ -118,8 +122,17 @@ Do this:
       not the one spot: "Put each party on its own line in a caption", not "fix
       the caption". A question about how our work looks ("Why is this double
       spaced?") is one too: it is held, and followed by nobody, until more shows
-      what they want. A change of fact, or one asked for this time only,
-      teaches nothing.
+      what they want. A change of fact teaches nothing.
+      A change they made themselves to a paper we delivered, in the list `fetch`
+      named, is a source too, when it shows how they want any paper of that kind:
+      a heading retyped, an order turned round, a part always cut. Not a name, a
+      date, an amount, a point of this one case or a slip put right.
+      So is something about how the paper is made that they ask for in this
+      request, with nobody saying it is for always, where it would fit any paper
+      of that kind and no rule laid for it says so already. Not what the paper is
+      to say of this case, and never an ask to make, find, send or check
+      something. Both are followed by nobody until they show again on another
+      request.
 15. If the person asks to be sent papers that are already in the file, find them
     with `list`, `fetch` each one, open it to check it is the one asked for,
     and name it under "attach" in the hand-back, with its pages if they asked
@@ -231,3 +244,8 @@ Beside these, where there are any:
     mediator, vendor, internal or court) or "matter" (its number).
   - A learned one also has `"evidence": [{"kind": "said", "file": "<the id of the document they corrected>"}]`,
     without "file" when they did not say which.
+    One from a change they made themselves has
+    `"evidence": [{"kind": "edit", "file": "<the paper's id>", "changed": ["<its line in the list, word for word>"]}]`,
+    one such entry for each paper that shows it, and no "message_id", "proof",
+    "kinds" or "whose". One from something they ask for has
+    `"evidence": [{"kind": "asked"}]`.
