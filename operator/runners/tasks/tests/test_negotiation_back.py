@@ -70,6 +70,11 @@ def _mail(seat: Seat, fid: str, sender: str, to: str, day: int, words: str) -> N
     _save(seat, fid, eml(sender, to, datetime(2026, 10, day, 17, tzinfo=timezone.utc), words), day)
 
 
+def _asked(seat: Seat) -> dict[str, bool]:
+    """Each earlier email asked about: whether it moves money."""
+    return {fid: row["yes"] for fid, row in state_mod.asked(seat.state, M1).items()}
+
+
 def _cursor(seat: Seat) -> dict[str, Any]:
     return arrivals.cursor("negotiation", M1, data=seat.state) or {}
 
@@ -174,6 +179,145 @@ def test_a_new_offer_that_also_cites_an_earlier_email_reaches_the_firm_as_withou
     assert _told(seat, last) == []  # of the papers it cites the firm heard of none, of the offer it did
 
 
+def _firm_keeps(seat: Seat) -> None:
+    """A tab the firm keeps itself: nothing is entered on it, so each new offer is the firm's to check."""
+    rows = {0: {"row": 0, "offer_amount": "9000", "offer_date": "2026-09-01"}}
+    seat.sb.tabs[M1][0] |= {"rows": rows, "details": "Ours."}
+
+
+def _sent(seat: Seat, fid: str, sent: int, saved: int, words: str = OFFER) -> None:
+    _save(seat, fid, carrier_email(f"{words} Dana Example.", sent), saved, name="Offer")
+
+
+def _on(day: int, *fids: str) -> dict[str, Any]:
+    return _offer(fids[0], date=f"2026-10-{day:02d}") | _at(*fids)
+
+
+@pytest.mark.parametrize("later", [12, 3], ids=["a later day", "an earlier day"])
+@pytest.mark.parametrize("answer", [True, False], ids=["a yes", "a no since renamed"])
+def test_an_earlier_email_stamped_again_and_read_as_new_is_one_the_firm_heard_of(
+    tmp_path, monkeypatch, capsys, later, answer
+):
+    """FALSIFIER: take an email asked about once for one no run ever read, for ever."""
+    seat = _seat(tmp_path, monkeypatch)
+    _firm_keeps(seat)
+    _save(seat, "b1", carrier_email(f"{OFFER} Dana Example.", 5), 5)
+    _passed(seat)
+    _new(seat, "n1", 9, "Please call me.")
+    _slot(seat, capsys, {"b1": answer})
+    row = next(f for f in seat.sb.files[M1] if f["id"] == "b1")
+    row["modified"] = "2026-10-10T18:00:00Z"
+    if not answer:
+        row["name"] = "Offer"
+    task, plan, _alerts = _slot(seat, capsys, {}, both(_on(5, "b1")))
+    assert ([d["file_id"] for d in plan["documents"]], len(_told(seat, task))) == (["b1"], 1)
+    _sent(seat, "o2", later, 15)
+    task, plan, alerts = _slot(seat, capsys, {}, both(_on(later, "o2", "b1")))
+    assert "b1" in [d["file_id"] for d in plan["earlier"]] and (alerts, _told(seat, task)) == (1, [])
+
+
+def test_one_stamped_again_that_no_run_could_read_is_still_one_the_firm_never_heard_of(tmp_path, monkeypatch, capsys):
+    """Variation: it is new again, and its fetch fails until it is given up. FALSIFIER: count it as read because it was
+    planned, and the offer a later paper makes is never told."""
+    seat = _seat(tmp_path, monkeypatch)
+    _firm_keeps(seat)
+    _save(seat, "b1", carrier_email(f"{OFFER} Dana Example.", 5), 5)
+    _passed(seat)
+    _new(seat, "n1", 9, "Please call me.")
+    _slot(seat, capsys, {"b1": True})
+    next(f for f in seat.sb.files[M1] if f["id"] == "b1")["modified"] = "2026-10-10T18:00:00Z"
+    for _ in range(3):
+        task = seat.submit()
+        seat.take(task)
+        rec = seat.record(task, seat.plan(task, capsys), both(), failed=("b1",))
+        assert seat.enter(task, rec, capsys)[0] == 0
+    _sent(seat, "o2", 12, 15)
+    task, _plan, _alerts = _slot(seat, capsys, {}, both(_on(12, "o2", "b1")))
+    assert len(_told(seat, task)) == 1
+
+
+def test_one_stamped_again_and_read_under_other_instructions_is_read_again_and_told_once(tmp_path, monkeypatch, capsys):
+    """Variation: its first reading decides nothing, so it stays new. FALSIFIER: count it as heard of from then on, and
+    what it shows is told to no one when another paper comes first."""
+    seat = _seat(tmp_path, monkeypatch)
+    _firm_keeps(seat)
+    _save(seat, "b1", carrier_email(f"{OFFER} Dana Example.", 5), 5)
+    _passed(seat)
+    _new(seat, "n1", 9, "Please call me.")
+    _slot(seat, capsys, {"b1": True})
+    next(f for f in seat.sb.files[M1] if f["id"] == "b1")["modified"] = "2026-10-10T18:00:00Z"
+    task = seat.submit()
+    seat.take(task)
+    rec = seat.record(task, seat.plan(task, capsys), both(_on(5, "b1"))) | {"asks": "another release's"}
+    assert seat.enter(task, rec, capsys)[0] == 0
+    assert _told(seat, task) == [] and state_mod.never_read(seat.state, M1) == {"b1"}
+    task, _plan, _alerts = _slot(seat, capsys, {}, both(_on(5, "b1")))
+    assert len(_told(seat, task)) == 1 and state_mod.never_read(seat.state, M1) == set()
+
+
+def test_an_offer_entered_over_a_back_yes_is_one_the_firm_heard_of(tmp_path, monkeypatch, capsys):
+    """Variation: entered and announced, then the firm takes the tab over. FALSIFIER: keep only what was not entered."""
+    seat = _seat(tmp_path, monkeypatch)
+    _save(seat, "b1", carrier_email(f"{OFFER} Dana Example.", 5), 5)
+    _passed(seat)
+    _sent(seat, "o1", 12, 15)
+    task, _plan, _alerts = _slot(seat, capsys, {"b1": True}, both(_on(12, "o1", "b1")))
+    assert (len(_told(seat, task)), len(seat.sb.writes)) == (1, 1)
+    _firm_keeps(seat)
+    _sent(seat, "o2", 14, 16)
+    task, _plan, _alerts = _slot(seat, capsys, {}, both(_on(14, "o2", "b1")))
+    assert (_told(seat, task), len(seat.sb.writes)) == ([], 1)
+
+
+def test_over_what_the_first_release_to_ask_left_a_new_offer_reaches_the_firm_at_once(tmp_path, monkeypatch, capsys):
+    """Its yes is in ``moves.json`` as one a run read. FALSIFIER: believe that in the slot that sets it right."""
+    seat = _seat(tmp_path, monkeypatch)
+    _firm_keeps(seat)
+    _save(seat, "b1", carrier_email(f"{OFFER} Dana Example.", 5), 5)
+    _passed(seat)
+    state_mod.dump(seat.state / state_mod.ASKED_BACK, {M1: ["b1"]})
+    state_mod.dump(seat.state / state_mod.MOVES, {state_mod.SINCE: TODAY, M1: ["b1"]})
+    _sent(seat, "o1", 12, 15)
+    task, _plan, _alerts = _slot(seat, capsys, {}, both(_on(12, "o1", "b1")))
+    assert len(_told(seat, task)) == 1 and _asked(seat) == {"b1": True}
+    assert set(_state(seat, state_mod.MOVES)) == {"since"}
+
+
+def test_a_hold_and_check_of_given_papers_shows_a_back_yes_beside_them(tmp_path, monkeypatch, capsys):
+    seat = _seat(tmp_path, monkeypatch)
+    _save(seat, "b1", carrier_email(f"{OFFER} Dana Example.", 5), 5)
+    _passed(seat)
+    _new(seat, "n1", 9, "Please call me.")
+    _slot(seat, capsys, {"b1": True})
+    _new(seat)
+    got = view_mod.given_view(seat.work_kind, view_mod.env_of_seat(seat.work_kind), seat.sb, tmp_path / "s", ["o1"])
+    assert "b1" in [d["file_id"] for d in got.earlier[M1]]
+
+
+@pytest.mark.parametrize("days", [(6, 12, 14), (14, 12, 6), (12, 6, 14)])
+def test_two_later_papers_that_repeat_what_a_back_yes_shows_tell_the_firm_nothing_more(
+    tmp_path, monkeypatch, capsys, days
+):
+    """Variation: no run ever reads the yes as new; the firm heard of the offer from a new paper that cites it. Another
+    figure it shows is another offer. FALSIFIER: go by the day alone, and each later paper is an email; or call the
+    whole email heard of, and its other offer is no one's."""
+    seat = _seat(tmp_path, monkeypatch)
+    _firm_keeps(seat)
+    other = "We are authorized to offer $20,000 to resolve all claims."
+    _save(seat, "b1", carrier_email(f"{OFFER} {other} Dana Example.", 5), 5)
+    _passed(seat)
+    told = []
+    for n, day in enumerate(days):
+        _sent(seat, f"o{n}", day, 15 + n)
+        task, _plan, _alerts = _slot(seat, capsys, {"b1": True} if n == 0 else {}, both(_on(day, f"o{n}", "b1")))
+        told.append(len(_told(seat, task)))
+    assert told == [1, 0, 0]
+    _sent(seat, "x1", 16, 19, other)
+    said = _on(16, "x1", "b1") | {"amount": 20_000, "sentence": other, "amount_words": other}
+    task, _plan, _alerts = _slot(seat, capsys, {}, both(said))
+    assert len(_told(seat, task)) == 1
+
+
 def test_an_offer_only_a_yes_shows_is_smds_once_and_the_firm_hears_nothing(tmp_path, monkeypatch, capsys):
     """The mirror. FALSIFIER: take a yes for a new paper."""
     seat = _seat(tmp_path, monkeypatch)
@@ -233,8 +377,8 @@ def test_earlier_emails_are_asked_once_and_never_become_new(tmp_path, monkeypatc
     before = _cursor(seat)
     _new(seat)
     task, _plan, _alerts = _slot(seat, capsys, {"b000": True, "b001": False}, both(_offer("o1")), 700)
-    assert _state(seat, state_mod.ASKED_BACK) == {M1: ["b000", "b001"]}
-    assert _state(seat, state_mod.MOVES)[M1] == ["b000"] and len(seat.notices(task)) == 1
+    assert _asked(seat) == {"b000": True, "b001": False}  # and not in moves.json: no run read it as new
+    assert set(_state(seat, state_mod.MOVES)) == {"since"} and len(seat.notices(task)) == 1
     names = (state_mod.NOT_READ, state_mod.RETRYING, state_mod.QUIET, state_mod.ATTEMPTS)
     assert [_state(seat, n) for n in names] == [{}, {}, {}, {}]
     assert {k: v for k, v in _cursor(seat).items() if k != "o1"} == before
@@ -277,7 +421,7 @@ def test_an_answer_about_a_paper_or_another_matters_email_changes_nothing(tmp_pa
     _old(seat, 3, mid=M2, stem="other")
     _new(seat)
     _slot(seat, capsys, {"rel": True, "other000": True, "b000": False}, both(_offer("o1")), 5)
-    assert _state(seat, state_mod.ASKED_BACK) == {M1: ["b000"]} and set(_state(seat, state_mod.MOVES)) == {"since"}
+    assert _asked(seat) == {"b000": False} and set(_state(seat, state_mod.MOVES)) == {"since"}
 
 
 # -- no answer, and no fetch ---------------------------------------------------------------------------------------------
@@ -304,7 +448,7 @@ def test_a_third_silence_puts_an_earlier_email_in_front_of_the_next_readers_and_
     said = event([("b1", 0)], SETTLED, "acceptance", 42500, "2026-10-04")
     asked = _three_checks(seat, capsys, {"b1": None}, both(said) if cited else ())
     assert asked == [["b1"]] * 3 and EARLIER_ONLY not in [h["reason"] for h in _holds(seat)]
-    assert _state(seat, state_mod.ATTEMPTS) == {} and _state(seat, state_mod.ASKED_BACK) == {M1: ["b1"]}
+    assert _state(seat, state_mod.ATTEMPTS) == {} and _asked(seat) == {"b1": True}
     if cited:
         return  # a reader that names a paper it was not given is no proof of it
     _new(seat, "n14", 14, "Please call me.")
@@ -320,7 +464,7 @@ def test_a_silence_is_counted_and_an_answer_clears_it(tmp_path, monkeypatch, cap
         _new(seat, f"n{n}", 11 + n, "Please call me.")
         _slot(seat, capsys, {"b000": answer}, (), 5)
         assert _state(seat, state_mod.ATTEMPTS) == kept
-    assert _state(seat, state_mod.ASKED_BACK) == {M1: ["b000"]} and set(_state(seat, state_mod.MOVES)) == {"since"}
+    assert _asked(seat) == {"b000": False} and set(_state(seat, state_mod.MOVES)) == {"since"}
 
 
 def test_an_earlier_email_whose_fetch_keeps_failing_is_let_go_after_three_checks_and_nobody_is_told(
@@ -336,7 +480,7 @@ def test_an_earlier_email_whose_fetch_keeps_failing_is_let_go_after_three_checks
     )
     asked = _three_checks(seat, capsys, {"b000": False})
     assert asked == [["b000"], [], []] and "b001" in fetched
-    assert _state(seat, state_mod.ASKED_BACK) == {M1: ["b000", "b001"]} and _state(seat, state_mod.ATTEMPTS) == {}
+    assert _asked(seat) == {"b000": False, "b001": False} and _state(seat, state_mod.ATTEMPTS) == {}
     assert set(_state(seat, state_mod.MOVES)) == {"since"} and "b001" in _cursor(seat)
     fetched.clear()
     _new(seat, "n14", 14, "Please call me.")
@@ -356,7 +500,7 @@ def test_one_fetched_after_two_failures_is_asked_and_its_tries_are_forgotten(tmp
     monkeypatch.setattr(doc_text, "fetch", whole)
     _new(seat, "n13", 13, "Please call me.")
     assert _back(_slot(seat, capsys, {"b000": True}, (), 5)[1]) == ["b000"]
-    assert _state(seat, state_mod.ATTEMPTS) == {} and _state(seat, state_mod.MOVES)[M1] == ["b000"]
+    assert _state(seat, state_mod.ATTEMPTS) == {} and _asked(seat) == {"b000": True}
 
 
 def test_an_earlier_email_that_can_never_be_opened_is_not_tried_again(tmp_path, monkeypatch, capsys):
@@ -365,7 +509,7 @@ def test_an_earlier_email_that_can_never_be_opened_is_not_tried_again(tmp_path, 
     _fails(monkeypatch, "b001", doc_text.Unreadable("not_available"))
     _new(seat)
     _slot(seat, capsys, {}, both(_offer("o1")))
-    assert _state(seat, state_mod.ASKED_BACK) == {M1: ["b001"]} and _state(seat, state_mod.ATTEMPTS) == {}
+    assert _asked(seat) == {"b001": False} and _state(seat, state_mod.ATTEMPTS) == {}
 
 
 # -- deleted between the plan and the write ------------------------------------------------------------------------------
@@ -519,4 +663,4 @@ def test_a_plan_the_release_before_saved_is_finished_by_this_one(tmp_path, monke
     seat = _seat(tmp_path, monkeypatch)
     _new(seat)
     task, _plan, _alerts = _slot(seat, capsys, {}, both(_offer("o1")))
-    assert _amounts(seat) == ["15000"] and len(seat.notices(task)) == 1 and finished == [None, []]
+    assert _amounts(seat) == ["15000"] and len(seat.notices(task)) == 1 and finished == [None, {}]

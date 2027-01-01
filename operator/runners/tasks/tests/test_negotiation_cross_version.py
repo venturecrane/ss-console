@@ -38,7 +38,7 @@ if act == "write":
     state.dump(folder / state.QUIET, {"m1": ["again"]})
     if sys.argv[2] == "looks":  # what a release that asks about earlier emails keeps beside it
         state.dump(folder / state.ATTEMPTS, {"again": 1, "look:one": 2, "wait:m1:two": 3})
-        state.dump(folder / "asked-back.json", {"m1": ["one"]})
+        state.dump(folder / "asked-back.json", {"m1": {"one": {"yes": True, "heard": ["1:theirs:100:False"]}}})
         state.dump(folder / "look-spend.json", {"2026-12-01": {"t1": 400000}})
     print(json.dumps(sorted(str(p.relative_to(folder)) for p in folder.rglob("*.json"))))
 else:
@@ -53,6 +53,7 @@ else:
         "planned": sorted(f for _, f in seen.planned), "seed": matter.seed, "quiet": sorted(matter.quiet),
         "skipped": seen.skipped, "retrying": scan.retrying(folder)["m1"]["files"],
         "attempts": state.load(folder / state.ATTEMPTS, None),
+        "asked": sorted(getattr(state, "asked_back", lambda *_: [])(folder, "m1")),
     }))
 """
 
@@ -97,6 +98,7 @@ def test_the_other_version_plans_only_the_new_documents(tmp_path: Path, writes: 
         "skipped": [],
         "retrying": {"again": ["k1"]},
         "attempts": {"again": 1},
+        "asked": [],
     }
 
 
@@ -109,6 +111,7 @@ def test_what_the_looks_at_earlier_emails_keep_changes_no_plan_of_the_other_vers
     got = _in(reads, tmp_path, "read", [*DONE, _file("again", 4), _file("new", 5)])
     assert got["planned"] == ["again", "new"] and got["retrying"] == {"again": ["k1"]} and got["skipped"] == []
     assert {k: n for k, n in got["attempts"].items() if ":" not in k} == {"again": 1}
+    assert got["asked"] == ["one"]  # never asked about twice, whichever version asked
 
 
 def test_a_record_that_is_not_found_is_noticed(tmp_path: Path) -> None:

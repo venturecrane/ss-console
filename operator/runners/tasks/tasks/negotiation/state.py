@@ -13,8 +13,12 @@
     <state>/not-read.json {matter id: [file ids]} new files that were not read: named
                           for no offer, and, of the emails, looked at and moving no money, or never opened
     <state>/moves.json    {matter id: [emails a look said move money, read by name from then on]}
-                          (``look``), and under ``since`` the day of the first look
-    <state>/asked-back.json {matter id: [earlier emails asked about once, whatever the answer]} (``scan.Matter.back``)
+                          (``look``), and under ``since`` the day of the first look. Each was read as new, or is to
+                          be: the firm heard of what it shows then, so every release takes one for heard of
+    <state>/asked-back.json {matter id: {file id: {"yes", "heard"}}}: the earlier emails asked about once
+                          (``scan.Matter.back``), whether each moves money, and the figures it shows that the firm was told
+                          of or that were entered. It is in ``moves.json`` only once a run read it as new. The first
+                          release to ask kept a list of them, and a yes in ``moves.json`` at once (``asked``)
     <state>/look-spend.json {the seat's day: {task id: micros}}: what the looks cost, the last ``SPEND_DAYS`` days.
                           It names no matter, so a matter's purge leaves it
     <state>/taken-back.json {matter id: [what each row SMD took back, or summary it rebuilt, held]}
@@ -97,10 +101,37 @@ def wait_key(matter_id: str, file_id: str) -> str:
     return f"{_WAIT}{matter_id}:{file_id}"
 
 
+def asked(state: Path, matter_id: str) -> dict[str, dict[str, Any]]:
+    """What ``ASKED_BACK`` keeps of the matter, in today's form: of a list, a yes is one in ``MOVES``."""
+    got = load(state / ASKED_BACK, {})
+    kept = got.get(matter_id) if isinstance(got, dict) else None
+    yes = set(wrongly_moved(state, matter_id))
+    rows: dict[str, Any] = kept if isinstance(kept, dict) else {f: {"yes": str(f) in yes} for f in kept or []}
+    return {str(f): {"yes": bool(r.get("yes")), "heard": list(r.get("heard") or [])} for f, r in rows.items()}
+
+
 def asked_back(state: Path, matter_id: str) -> set[str]:
     """The matter's earlier emails already asked about, never asked about again."""
+    return set(asked(state, matter_id))
+
+
+def wrongly_moved(state: Path, matter_id: str) -> list[str]:
+    """The earlier emails the first release to ask put in ``MOVES`` though no run had read them as new. Whether one did
+    since, it did not keep: each is taken for one none did."""
     got = load(state / ASKED_BACK, {})
-    return {str(f) for f in got.get(matter_id) or []} if isinstance(got, dict) else set()
+    kept = got.get(matter_id) if isinstance(got, dict) else None
+    return sorted({str(f) for f in kept} & set(moves(state).get(matter_id) or [])) if isinstance(kept, list) else []
+
+
+def moved(state: Path, matter_id: str) -> set[str]:
+    """The matter's emails that move money, read as new or not: its papers from then on."""
+    return {*(moves(state).get(matter_id) or []), *(f for f, r in asked(state, matter_id).items() if r["yes"])}
+
+
+def never_read(state: Path, matter_id: str) -> set[str]:
+    """Those asked about that no run read as new: the firm heard of nothing they show but what ``heard`` says."""
+    read = set(moves(state).get(matter_id) or []) - set(wrongly_moved(state, matter_id))
+    return asked_back(state, matter_id) - read
 
 
 def _spend(state: Path) -> dict[str, dict[str, Any]]:
@@ -221,6 +252,7 @@ __all__ = [
     "STATE_ENV",
     "TAKEN_BACK",
     "add_look_spend",
+    "asked",
     "asked_back",
     "held_file",
     "held_files",

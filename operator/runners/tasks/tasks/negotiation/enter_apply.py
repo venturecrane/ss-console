@@ -161,13 +161,13 @@ def _state(state: Any, mp: dict[str, Any]) -> None:
         state_mod.dump(state / state_mod.NOT_READ, got)
     if mp.get("moves"):
         got = state_mod.moves(state)
-        yes = sorted({*got.get(mid, []), *mp["moves"]["files"]})
+        yes = sorted({*got.pop(mid, []), *mp["moves"]["files"]} - set(mp["moves"].get("out") or []))
         state_mod.dump(
             state / state_mod.MOVES, {state_mod.SINCE: mp["moves"]["since"], **got, **({mid: yes} if yes else {})}
         )
-    if mp.get("asked_back"):  # .get: a plan the release before saved has none
+    if said := mp.get("asked_back"):  # .get: a plan an earlier release saved has none, or a list (``state.asked``)
         got = state_mod.load(state / state_mod.ASKED_BACK, {})
-        got[mid] = sorted({*state_mod.asked_back(state, mid), *mp["asked_back"]})
+        got[mid] = sorted({*state_mod.asked_back(state, mid), *said}) if isinstance(said, list) else said
         state_mod.dump(state / state_mod.ASKED_BACK, got)
     offer_check.remember(state, mp["held"])
     arrivals.commit(state_mod.WORK_KIND, mid, mp["cursor"], data=state)
