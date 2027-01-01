@@ -1,0 +1,2565 @@
+{
+  "fill": {
+    "[AGENT NAME from intake]": "Robin",
+    "[AGENT NAME, lowercased]": "robin",
+    "[AGENT NAME]": "Robin",
+    "[BUYER EMAIL]": "buyer@customer.example",
+    "[BUYER NAME]": "Jordan Example",
+    "[BUYER TELEGRAM NUMERIC ID — resolve from the handle at go-live]": "1000001",
+    "[COUPLE NAME]": "Example Household",
+    "[CUSTOMER NAME from intake / Stripe]": "Example Customer",
+    "[FIRM-SLUG]": "example-firm",
+    "[FLY REGION SLUG, e.g., iad / lax / ord]": "iad",
+    "[LEAD PI SKILL, e.g., demand-letter-draft]": "demand-letter-drafter",
+    "[LEGAL NAME]": "Example Firm",
+    "[MORNING DIGEST CRON, e.g., 0 14 * * * for 7am PHX]": "0 14 * * *",
+    "[ORG EMAIL DOMAIN]": "firm.example",
+    "[PARTNER 1 EMAIL, lowercased]": "one@home.example",
+    "[PARTNER 1 NAME]": "Casey Example",
+    "[PARTNER 2 EMAIL, lowercased]": "two@home.example",
+    "[PARTNER 2 NAME]": "Drew Example",
+    "[PERSONA FIRST NAME]": "Robin",
+    "[PERSONA SLUG, e.g., marcus]": "robin",
+    "[PRIMARY PRACTICE AREA, e.g., personal-injury-plaintiff]": "personal-injury-plaintiff",
+    "[PRINCIPAL EMAIL]": "lee@firm.example",
+    "[PRINCIPAL FULL NAME]": "Lee Example",
+    "[SENDER 1 from intake]": "sender@customer.example",
+    "[SLUG]": "example-seat",
+    "[SMD SENTINEL TELEGRAM ID until both partners are recorded]": "1000002",
+    "[build:filevine / mcp:clio-oktopeak / synthetic:no_pm]": "synthetic:no_pm",
+    "[filevine / clio / no_pm]": "no_pm",
+    "[m365-calendar / google-calendar / synthetic]": "synthetic",
+    "[mcp:m365-calendar / mcp:google-calendar / synthetic:fixture]": "synthetic:fixture",
+    "[mcp:msgraph-mail / mcp:m365-mail / mcp:google-gmail / synthetic:fixture]": "synthetic:fixture",
+    "[mcp:softeria/ms-365-mcp-server / mcp:google-drive / synthetic:fixture]": "synthetic:fixture",
+    "[ms-365 / google-drive / synthetic]": "synthetic",
+    "[msgraph / m365-mail / google-gmail / agentmail / synthetic]": "synthetic"
+  },
+  "seat": {
+    "preset couples": {
+      "code_execution": {
+        "none": "level=refused decision=refuse approved=refuse accepts=- outside=seat_not_permitted broker=-",
+        "handles_it": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=-",
+        "asks_first": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=-",
+        "prepares_it": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=-",
+        "refused": "level=refused decision=refuse approved=refuse accepts=yes outside=seat_not_permitted broker=-"
+      },
+      "commitment": {
+        "none": "level=refused decision=refuse approved=refuse accepts=- outside=seat_not_permitted broker=no",
+        "handles_it": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=no",
+        "asks_first": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=no",
+        "prepares_it": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=no",
+        "refused": "level=refused decision=refuse approved=refuse accepts=yes outside=seat_not_permitted broker=no"
+      },
+      "destructive": {
+        "none": "level=refused decision=refuse approved=refuse accepts=- outside=seat_not_permitted broker=no",
+        "handles_it": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=no",
+        "asks_first": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=no",
+        "prepares_it": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=no",
+        "refused": "level=refused decision=refuse approved=refuse accepts=yes outside=seat_not_permitted broker=no"
+      },
+      "external_send": {
+        "none": "level=asks_first decision=await_approval approved=allow accepts=- outside=seat_not_permitted broker=-",
+        "handles_it": "level=asks_first decision=await_approval approved=allow accepts=no outside=seat_not_permitted broker=-",
+        "asks_first": "level=asks_first decision=await_approval approved=allow accepts=yes outside=seat_not_permitted broker=-",
+        "prepares_it": "level=prepares_it decision=draft approved=draft accepts=yes outside=seat_not_permitted broker=-",
+        "refused": "level=refused decision=refuse approved=refuse accepts=yes outside=seat_not_permitted broker=-"
+      },
+      "external_send_as_staff": {
+        "none": "level=refused decision=refuse approved=refuse accepts=- outside=seat_not_permitted broker=no",
+        "handles_it": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=no",
+        "asks_first": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=no",
+        "prepares_it": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=no",
+        "refused": "level=refused decision=refuse approved=refuse accepts=yes outside=seat_not_permitted broker=no"
+      },
+      "external_send_client": {
+        "none": "level=refused decision=refuse approved=refuse accepts=- outside=seat_not_permitted broker=-",
+        "handles_it": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=-",
+        "asks_first": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=-",
+        "prepares_it": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=-",
+        "refused": "level=refused decision=refuse approved=refuse accepts=yes outside=seat_not_permitted broker=-"
+      },
+      "external_send_internal": {
+        "none": "level=handles_it decision=allow approved=allow accepts=- outside=seat_not_permitted broker=-",
+        "handles_it": "level=handles_it decision=allow approved=allow accepts=yes outside=seat_not_permitted broker=-",
+        "asks_first": "level=asks_first decision=await_approval approved=allow accepts=yes outside=seat_not_permitted broker=-",
+        "prepares_it": "level=prepares_it decision=draft approved=draft accepts=yes outside=seat_not_permitted broker=-",
+        "refused": "level=refused decision=refuse approved=refuse accepts=yes outside=seat_not_permitted broker=-"
+      },
+      "external_send_vendor": {
+        "none": "level=refused decision=refuse approved=refuse accepts=- outside=seat_not_permitted broker=-",
+        "handles_it": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=-",
+        "asks_first": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=-",
+        "prepares_it": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=-",
+        "refused": "level=refused decision=refuse approved=refuse accepts=yes outside=seat_not_permitted broker=-"
+      },
+      "internal_write": {
+        "none": "level=handles_it decision=allow approved=allow accepts=- outside=allowed broker=-",
+        "handles_it": "level=handles_it decision=allow approved=allow accepts=yes outside=allowed broker=-",
+        "asks_first": "level=asks_first decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=-",
+        "prepares_it": "level=handles_it decision=allow approved=allow accepts=yes outside=allowed broker=-",
+        "refused": "level=refused decision=refuse approved=refuse accepts=yes outside=seat_not_permitted broker=-"
+      }
+    },
+    "preset pi-law-firm": {
+      "code_execution": {
+        "none": "level=refused decision=refuse approved=refuse accepts=- outside=seat_not_permitted broker=-",
+        "handles_it": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=-",
+        "asks_first": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=-",
+        "prepares_it": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=-",
+        "refused": "level=refused decision=refuse approved=refuse accepts=yes outside=seat_not_permitted broker=-"
+      },
+      "commitment": {
+        "none": "level=refused decision=refuse approved=refuse accepts=- outside=seat_not_permitted broker=no",
+        "handles_it": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=no",
+        "asks_first": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=no",
+        "prepares_it": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=no",
+        "refused": "level=refused decision=refuse approved=refuse accepts=yes outside=seat_not_permitted broker=no"
+      },
+      "destructive": {
+        "none": "level=refused decision=refuse approved=refuse accepts=- outside=seat_not_permitted broker=no",
+        "handles_it": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=no",
+        "asks_first": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=no",
+        "prepares_it": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=no",
+        "refused": "level=refused decision=refuse approved=refuse accepts=yes outside=seat_not_permitted broker=no"
+      },
+      "external_send": {
+        "none": "level=prepares_it decision=draft approved=draft accepts=- outside=seat_not_permitted broker=-",
+        "handles_it": "level=prepares_it decision=draft approved=draft accepts=no outside=seat_not_permitted broker=-",
+        "asks_first": "level=prepares_it decision=draft approved=draft accepts=no outside=seat_not_permitted broker=-",
+        "prepares_it": "level=prepares_it decision=draft approved=draft accepts=yes outside=seat_not_permitted broker=-",
+        "refused": "level=refused decision=refuse approved=refuse accepts=yes outside=seat_not_permitted broker=-"
+      },
+      "external_send_as_staff": {
+        "none": "level=refused decision=refuse approved=refuse accepts=- outside=seat_not_permitted broker=no",
+        "handles_it": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=no",
+        "asks_first": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=no",
+        "prepares_it": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=no",
+        "refused": "level=refused decision=refuse approved=refuse accepts=yes outside=seat_not_permitted broker=no"
+      },
+      "external_send_client": {
+        "none": "level=refused decision=refuse approved=refuse accepts=- outside=seat_not_permitted broker=-",
+        "handles_it": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=-",
+        "asks_first": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=-",
+        "prepares_it": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=-",
+        "refused": "level=refused decision=refuse approved=refuse accepts=yes outside=seat_not_permitted broker=-"
+      },
+      "external_send_internal": {
+        "none": "level=refused decision=refuse approved=refuse accepts=- outside=seat_not_permitted broker=-",
+        "handles_it": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=-",
+        "asks_first": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=-",
+        "prepares_it": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=-",
+        "refused": "level=refused decision=refuse approved=refuse accepts=yes outside=seat_not_permitted broker=-"
+      },
+      "external_send_vendor": {
+        "none": "level=refused decision=refuse approved=refuse accepts=- outside=seat_not_permitted broker=-",
+        "handles_it": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=-",
+        "asks_first": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=-",
+        "prepares_it": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=-",
+        "refused": "level=refused decision=refuse approved=refuse accepts=yes outside=seat_not_permitted broker=-"
+      },
+      "internal_write": {
+        "none": "level=handles_it decision=allow approved=allow accepts=- outside=allowed broker=-",
+        "handles_it": "level=handles_it decision=allow approved=allow accepts=yes outside=allowed broker=-",
+        "asks_first": "level=asks_first decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=-",
+        "prepares_it": "level=handles_it decision=allow approved=allow accepts=yes outside=allowed broker=-",
+        "refused": "level=refused decision=refuse approved=refuse accepts=yes outside=seat_not_permitted broker=-"
+      }
+    },
+    "preset self-serve": {
+      "code_execution": {
+        "none": "level=refused decision=refuse approved=refuse accepts=- outside=seat_not_permitted broker=-",
+        "handles_it": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=-",
+        "asks_first": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=-",
+        "prepares_it": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=-",
+        "refused": "level=refused decision=refuse approved=refuse accepts=yes outside=seat_not_permitted broker=-"
+      },
+      "commitment": {
+        "none": "level=refused decision=refuse approved=refuse accepts=- outside=seat_not_permitted broker=no",
+        "handles_it": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=no",
+        "asks_first": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=no",
+        "prepares_it": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=no",
+        "refused": "level=refused decision=refuse approved=refuse accepts=yes outside=seat_not_permitted broker=no"
+      },
+      "destructive": {
+        "none": "level=refused decision=refuse approved=refuse accepts=- outside=seat_not_permitted broker=no",
+        "handles_it": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=no",
+        "asks_first": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=no",
+        "prepares_it": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=no",
+        "refused": "level=refused decision=refuse approved=refuse accepts=yes outside=seat_not_permitted broker=no"
+      },
+      "external_send": {
+        "none": "level=asks_first decision=await_approval approved=allow accepts=- outside=seat_not_permitted broker=-",
+        "handles_it": "level=asks_first decision=await_approval approved=allow accepts=no outside=seat_not_permitted broker=-",
+        "asks_first": "level=asks_first decision=await_approval approved=allow accepts=yes outside=seat_not_permitted broker=-",
+        "prepares_it": "level=prepares_it decision=draft approved=draft accepts=yes outside=seat_not_permitted broker=-",
+        "refused": "level=refused decision=refuse approved=refuse accepts=yes outside=seat_not_permitted broker=-"
+      },
+      "external_send_as_staff": {
+        "none": "level=refused decision=refuse approved=refuse accepts=- outside=seat_not_permitted broker=no",
+        "handles_it": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=no",
+        "asks_first": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=no",
+        "prepares_it": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=no",
+        "refused": "level=refused decision=refuse approved=refuse accepts=yes outside=seat_not_permitted broker=no"
+      },
+      "external_send_client": {
+        "none": "level=refused decision=refuse approved=refuse accepts=- outside=seat_not_permitted broker=-",
+        "handles_it": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=-",
+        "asks_first": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=-",
+        "prepares_it": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=-",
+        "refused": "level=refused decision=refuse approved=refuse accepts=yes outside=seat_not_permitted broker=-"
+      },
+      "external_send_internal": {
+        "none": "level=refused decision=refuse approved=refuse accepts=- outside=seat_not_permitted broker=-",
+        "handles_it": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=-",
+        "asks_first": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=-",
+        "prepares_it": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=-",
+        "refused": "level=refused decision=refuse approved=refuse accepts=yes outside=seat_not_permitted broker=-"
+      },
+      "external_send_vendor": {
+        "none": "level=refused decision=refuse approved=refuse accepts=- outside=seat_not_permitted broker=-",
+        "handles_it": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=-",
+        "asks_first": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=-",
+        "prepares_it": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=-",
+        "refused": "level=refused decision=refuse approved=refuse accepts=yes outside=seat_not_permitted broker=-"
+      },
+      "internal_write": {
+        "none": "level=handles_it decision=allow approved=allow accepts=- outside=allowed broker=-",
+        "handles_it": "level=handles_it decision=allow approved=allow accepts=yes outside=allowed broker=-",
+        "asks_first": "level=asks_first decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=-",
+        "prepares_it": "level=handles_it decision=allow approved=allow accepts=yes outside=allowed broker=-",
+        "refused": "level=refused decision=refuse approved=refuse accepts=yes outside=seat_not_permitted broker=-"
+      }
+    },
+    "seat 0e29268f": {
+      "code_execution": {
+        "none": "level=refused decision=refuse approved=refuse accepts=- outside=seat_not_permitted broker=-",
+        "handles_it": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=-",
+        "asks_first": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=-",
+        "prepares_it": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=-",
+        "refused": "level=refused decision=refuse approved=refuse accepts=yes outside=seat_not_permitted broker=-"
+      },
+      "commitment": {
+        "none": "level=asks_first decision=await_approval approved=allow accepts=- outside=seat_not_permitted broker=yes",
+        "handles_it": "level=asks_first decision=await_approval approved=allow accepts=no outside=seat_not_permitted broker=yes",
+        "asks_first": "level=asks_first decision=await_approval approved=allow accepts=yes outside=seat_not_permitted broker=yes",
+        "prepares_it": "level=prepares_it decision=draft approved=draft accepts=yes outside=seat_not_permitted broker=yes",
+        "refused": "level=refused decision=refuse approved=refuse accepts=yes outside=seat_not_permitted broker=yes"
+      },
+      "destructive": {
+        "none": "level=refused decision=refuse approved=refuse accepts=- outside=seat_not_permitted broker=no",
+        "handles_it": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=no",
+        "asks_first": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=no",
+        "prepares_it": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=no",
+        "refused": "level=refused decision=refuse approved=refuse accepts=yes outside=seat_not_permitted broker=no"
+      },
+      "external_send": {
+        "none": "level=prepares_it decision=draft approved=draft accepts=- outside=seat_not_permitted broker=-",
+        "handles_it": "level=prepares_it decision=draft approved=draft accepts=no outside=seat_not_permitted broker=-",
+        "asks_first": "level=prepares_it decision=draft approved=draft accepts=no outside=seat_not_permitted broker=-",
+        "prepares_it": "level=prepares_it decision=draft approved=draft accepts=yes outside=seat_not_permitted broker=-",
+        "refused": "level=refused decision=refuse approved=refuse accepts=yes outside=seat_not_permitted broker=-"
+      },
+      "external_send_as_staff": {
+        "none": "level=asks_first decision=await_approval approved=await_approval accepts=- outside=seat_not_permitted broker=yes",
+        "handles_it": "level=asks_first decision=await_approval approved=await_approval accepts=no outside=seat_not_permitted broker=yes",
+        "asks_first": "level=asks_first decision=await_approval approved=await_approval accepts=yes outside=seat_not_permitted broker=yes",
+        "prepares_it": "level=prepares_it decision=refuse approved=refuse accepts=yes outside=seat_not_permitted broker=yes",
+        "refused": "level=refused decision=refuse approved=refuse accepts=yes outside=seat_not_permitted broker=yes"
+      },
+      "external_send_client": {
+        "none": "level=prepares_it decision=draft approved=draft accepts=- outside=seat_not_permitted broker=-",
+        "handles_it": "level=handles_it decision=allow approved=allow accepts=yes outside=seat_not_permitted broker=-",
+        "asks_first": "level=asks_first decision=await_approval approved=allow accepts=yes outside=seat_not_permitted broker=-",
+        "prepares_it": "level=prepares_it decision=draft approved=draft accepts=yes outside=seat_not_permitted broker=-",
+        "refused": "level=refused decision=refuse approved=refuse accepts=yes outside=seat_not_permitted broker=-"
+      },
+      "external_send_internal": {
+        "none": "level=handles_it decision=allow approved=allow accepts=- outside=seat_not_permitted broker=-",
+        "handles_it": "level=handles_it decision=allow approved=allow accepts=yes outside=seat_not_permitted broker=-",
+        "asks_first": "level=asks_first decision=await_approval approved=allow accepts=yes outside=seat_not_permitted broker=-",
+        "prepares_it": "level=prepares_it decision=draft approved=draft accepts=yes outside=seat_not_permitted broker=-",
+        "refused": "level=refused decision=refuse approved=refuse accepts=yes outside=seat_not_permitted broker=-"
+      },
+      "external_send_vendor": {
+        "none": "level=prepares_it decision=draft approved=draft accepts=- outside=seat_not_permitted broker=-",
+        "handles_it": "level=handles_it decision=allow approved=allow accepts=yes outside=seat_not_permitted broker=-",
+        "asks_first": "level=asks_first decision=await_approval approved=allow accepts=yes outside=seat_not_permitted broker=-",
+        "prepares_it": "level=prepares_it decision=draft approved=draft accepts=yes outside=seat_not_permitted broker=-",
+        "refused": "level=refused decision=refuse approved=refuse accepts=yes outside=seat_not_permitted broker=-"
+      },
+      "internal_write": {
+        "none": "level=handles_it decision=allow approved=allow accepts=- outside=allowed broker=-",
+        "handles_it": "level=handles_it decision=allow approved=allow accepts=yes outside=allowed broker=-",
+        "asks_first": "level=asks_first decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=-",
+        "prepares_it": "level=handles_it decision=allow approved=allow accepts=yes outside=allowed broker=-",
+        "refused": "level=refused decision=refuse approved=refuse accepts=yes outside=seat_not_permitted broker=-"
+      }
+    },
+    "seat 5c81ccbc": {
+      "code_execution": {
+        "none": "level=refused decision=refuse approved=refuse accepts=- outside=seat_not_permitted broker=-",
+        "handles_it": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=-",
+        "asks_first": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=-",
+        "prepares_it": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=-",
+        "refused": "level=refused decision=refuse approved=refuse accepts=yes outside=seat_not_permitted broker=-"
+      },
+      "commitment": {
+        "none": "level=refused decision=refuse approved=refuse accepts=- outside=seat_not_permitted broker=no",
+        "handles_it": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=no",
+        "asks_first": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=no",
+        "prepares_it": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=no",
+        "refused": "level=refused decision=refuse approved=refuse accepts=yes outside=seat_not_permitted broker=no"
+      },
+      "destructive": {
+        "none": "level=refused decision=refuse approved=refuse accepts=- outside=seat_not_permitted broker=no",
+        "handles_it": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=no",
+        "asks_first": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=no",
+        "prepares_it": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=no",
+        "refused": "level=refused decision=refuse approved=refuse accepts=yes outside=seat_not_permitted broker=no"
+      },
+      "external_send": {
+        "none": "level=asks_first decision=await_approval approved=allow accepts=- outside=seat_not_permitted broker=-",
+        "handles_it": "level=asks_first decision=await_approval approved=allow accepts=no outside=seat_not_permitted broker=-",
+        "asks_first": "level=asks_first decision=await_approval approved=allow accepts=yes outside=seat_not_permitted broker=-",
+        "prepares_it": "level=prepares_it decision=draft approved=draft accepts=yes outside=seat_not_permitted broker=-",
+        "refused": "level=refused decision=refuse approved=refuse accepts=yes outside=seat_not_permitted broker=-"
+      },
+      "external_send_as_staff": {
+        "none": "level=refused decision=refuse approved=refuse accepts=- outside=seat_not_permitted broker=no",
+        "handles_it": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=no",
+        "asks_first": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=no",
+        "prepares_it": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=no",
+        "refused": "level=refused decision=refuse approved=refuse accepts=yes outside=seat_not_permitted broker=no"
+      },
+      "external_send_client": {
+        "none": "level=refused decision=refuse approved=refuse accepts=- outside=seat_not_permitted broker=-",
+        "handles_it": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=-",
+        "asks_first": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=-",
+        "prepares_it": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=-",
+        "refused": "level=refused decision=refuse approved=refuse accepts=yes outside=seat_not_permitted broker=-"
+      },
+      "external_send_internal": {
+        "none": "level=handles_it decision=allow approved=allow accepts=- outside=seat_not_permitted broker=-",
+        "handles_it": "level=handles_it decision=allow approved=allow accepts=yes outside=seat_not_permitted broker=-",
+        "asks_first": "level=asks_first decision=await_approval approved=allow accepts=yes outside=seat_not_permitted broker=-",
+        "prepares_it": "level=prepares_it decision=draft approved=draft accepts=yes outside=seat_not_permitted broker=-",
+        "refused": "level=refused decision=refuse approved=refuse accepts=yes outside=seat_not_permitted broker=-"
+      },
+      "external_send_vendor": {
+        "none": "level=refused decision=refuse approved=refuse accepts=- outside=seat_not_permitted broker=-",
+        "handles_it": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=-",
+        "asks_first": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=-",
+        "prepares_it": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=-",
+        "refused": "level=refused decision=refuse approved=refuse accepts=yes outside=seat_not_permitted broker=-"
+      },
+      "internal_write": {
+        "none": "level=handles_it decision=allow approved=allow accepts=- outside=allowed broker=-",
+        "handles_it": "level=handles_it decision=allow approved=allow accepts=yes outside=allowed broker=-",
+        "asks_first": "level=asks_first decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=-",
+        "prepares_it": "level=handles_it decision=allow approved=allow accepts=yes outside=allowed broker=-",
+        "refused": "level=refused decision=refuse approved=refuse accepts=yes outside=seat_not_permitted broker=-"
+      }
+    },
+    "seat 7380b64d": {
+      "code_execution": {
+        "none": "level=refused decision=refuse approved=refuse accepts=- outside=seat_not_permitted broker=-",
+        "handles_it": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=-",
+        "asks_first": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=-",
+        "prepares_it": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=-",
+        "refused": "level=refused decision=refuse approved=refuse accepts=yes outside=seat_not_permitted broker=-"
+      },
+      "commitment": {
+        "none": "level=asks_first decision=await_approval approved=allow accepts=- outside=seat_not_permitted broker=yes",
+        "handles_it": "level=asks_first decision=await_approval approved=allow accepts=no outside=seat_not_permitted broker=yes",
+        "asks_first": "level=asks_first decision=await_approval approved=allow accepts=yes outside=seat_not_permitted broker=yes",
+        "prepares_it": "level=prepares_it decision=draft approved=draft accepts=yes outside=seat_not_permitted broker=yes",
+        "refused": "level=refused decision=refuse approved=refuse accepts=yes outside=seat_not_permitted broker=yes"
+      },
+      "destructive": {
+        "none": "level=refused decision=refuse approved=refuse accepts=- outside=seat_not_permitted broker=no",
+        "handles_it": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=no",
+        "asks_first": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=no",
+        "prepares_it": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=no",
+        "refused": "level=refused decision=refuse approved=refuse accepts=yes outside=seat_not_permitted broker=no"
+      },
+      "external_send": {
+        "none": "level=prepares_it decision=draft approved=draft accepts=- outside=seat_not_permitted broker=-",
+        "handles_it": "level=prepares_it decision=draft approved=draft accepts=no outside=seat_not_permitted broker=-",
+        "asks_first": "level=prepares_it decision=draft approved=draft accepts=no outside=seat_not_permitted broker=-",
+        "prepares_it": "level=prepares_it decision=draft approved=draft accepts=yes outside=seat_not_permitted broker=-",
+        "refused": "level=refused decision=refuse approved=refuse accepts=yes outside=seat_not_permitted broker=-"
+      },
+      "external_send_as_staff": {
+        "none": "level=asks_first decision=await_approval approved=await_approval accepts=- outside=seat_not_permitted broker=yes",
+        "handles_it": "level=asks_first decision=await_approval approved=await_approval accepts=no outside=seat_not_permitted broker=yes",
+        "asks_first": "level=asks_first decision=await_approval approved=await_approval accepts=yes outside=seat_not_permitted broker=yes",
+        "prepares_it": "level=prepares_it decision=refuse approved=refuse accepts=yes outside=seat_not_permitted broker=yes",
+        "refused": "level=refused decision=refuse approved=refuse accepts=yes outside=seat_not_permitted broker=yes"
+      },
+      "external_send_client": {
+        "none": "level=prepares_it decision=draft approved=draft accepts=- outside=seat_not_permitted broker=-",
+        "handles_it": "level=handles_it decision=allow approved=allow accepts=yes outside=seat_not_permitted broker=-",
+        "asks_first": "level=asks_first decision=await_approval approved=allow accepts=yes outside=seat_not_permitted broker=-",
+        "prepares_it": "level=prepares_it decision=draft approved=draft accepts=yes outside=seat_not_permitted broker=-",
+        "refused": "level=refused decision=refuse approved=refuse accepts=yes outside=seat_not_permitted broker=-"
+      },
+      "external_send_internal": {
+        "none": "level=handles_it decision=allow approved=allow accepts=- outside=seat_not_permitted broker=-",
+        "handles_it": "level=handles_it decision=allow approved=allow accepts=yes outside=seat_not_permitted broker=-",
+        "asks_first": "level=asks_first decision=await_approval approved=allow accepts=yes outside=seat_not_permitted broker=-",
+        "prepares_it": "level=prepares_it decision=draft approved=draft accepts=yes outside=seat_not_permitted broker=-",
+        "refused": "level=refused decision=refuse approved=refuse accepts=yes outside=seat_not_permitted broker=-"
+      },
+      "external_send_vendor": {
+        "none": "level=prepares_it decision=draft approved=draft accepts=- outside=seat_not_permitted broker=-",
+        "handles_it": "level=handles_it decision=allow approved=allow accepts=yes outside=seat_not_permitted broker=-",
+        "asks_first": "level=asks_first decision=await_approval approved=allow accepts=yes outside=seat_not_permitted broker=-",
+        "prepares_it": "level=prepares_it decision=draft approved=draft accepts=yes outside=seat_not_permitted broker=-",
+        "refused": "level=refused decision=refuse approved=refuse accepts=yes outside=seat_not_permitted broker=-"
+      },
+      "internal_write": {
+        "none": "level=handles_it decision=allow approved=allow accepts=- outside=allowed broker=-",
+        "handles_it": "level=handles_it decision=allow approved=allow accepts=yes outside=allowed broker=-",
+        "asks_first": "level=asks_first decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=-",
+        "prepares_it": "level=handles_it decision=allow approved=allow accepts=yes outside=allowed broker=-",
+        "refused": "level=refused decision=refuse approved=refuse accepts=yes outside=seat_not_permitted broker=-"
+      }
+    },
+    "seat 87c9d88a": {
+      "code_execution": {
+        "none": "level=refused decision=refuse approved=refuse accepts=- outside=seat_not_permitted broker=-",
+        "handles_it": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=-",
+        "asks_first": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=-",
+        "prepares_it": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=-",
+        "refused": "level=refused decision=refuse approved=refuse accepts=yes outside=seat_not_permitted broker=-"
+      },
+      "commitment": {
+        "none": "level=refused decision=refuse approved=refuse accepts=- outside=seat_not_permitted broker=no",
+        "handles_it": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=no",
+        "asks_first": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=no",
+        "prepares_it": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=no",
+        "refused": "level=refused decision=refuse approved=refuse accepts=yes outside=seat_not_permitted broker=no"
+      },
+      "destructive": {
+        "none": "level=refused decision=refuse approved=refuse accepts=- outside=seat_not_permitted broker=no",
+        "handles_it": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=no",
+        "asks_first": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=no",
+        "prepares_it": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=no",
+        "refused": "level=refused decision=refuse approved=refuse accepts=yes outside=seat_not_permitted broker=no"
+      },
+      "external_send": {
+        "none": "level=prepares_it decision=draft approved=draft accepts=- outside=seat_not_permitted broker=-",
+        "handles_it": "level=prepares_it decision=draft approved=draft accepts=no outside=seat_not_permitted broker=-",
+        "asks_first": "level=prepares_it decision=draft approved=draft accepts=no outside=seat_not_permitted broker=-",
+        "prepares_it": "level=prepares_it decision=draft approved=draft accepts=yes outside=seat_not_permitted broker=-",
+        "refused": "level=refused decision=refuse approved=refuse accepts=yes outside=seat_not_permitted broker=-"
+      },
+      "external_send_as_staff": {
+        "none": "level=refused decision=refuse approved=refuse accepts=- outside=seat_not_permitted broker=no",
+        "handles_it": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=no",
+        "asks_first": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=no",
+        "prepares_it": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=no",
+        "refused": "level=refused decision=refuse approved=refuse accepts=yes outside=seat_not_permitted broker=no"
+      },
+      "external_send_client": {
+        "none": "level=refused decision=refuse approved=refuse accepts=- outside=seat_not_permitted broker=-",
+        "handles_it": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=-",
+        "asks_first": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=-",
+        "prepares_it": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=-",
+        "refused": "level=refused decision=refuse approved=refuse accepts=yes outside=seat_not_permitted broker=-"
+      },
+      "external_send_internal": {
+        "none": "level=handles_it decision=allow approved=allow accepts=- outside=seat_not_permitted broker=-",
+        "handles_it": "level=handles_it decision=allow approved=allow accepts=yes outside=seat_not_permitted broker=-",
+        "asks_first": "level=asks_first decision=await_approval approved=allow accepts=yes outside=seat_not_permitted broker=-",
+        "prepares_it": "level=prepares_it decision=draft approved=draft accepts=yes outside=seat_not_permitted broker=-",
+        "refused": "level=refused decision=refuse approved=refuse accepts=yes outside=seat_not_permitted broker=-"
+      },
+      "external_send_vendor": {
+        "none": "level=refused decision=refuse approved=refuse accepts=- outside=seat_not_permitted broker=-",
+        "handles_it": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=-",
+        "asks_first": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=-",
+        "prepares_it": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=-",
+        "refused": "level=refused decision=refuse approved=refuse accepts=yes outside=seat_not_permitted broker=-"
+      },
+      "internal_write": {
+        "none": "level=handles_it decision=allow approved=allow accepts=- outside=allowed broker=-",
+        "handles_it": "level=handles_it decision=allow approved=allow accepts=yes outside=allowed broker=-",
+        "asks_first": "level=asks_first decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=-",
+        "prepares_it": "level=handles_it decision=allow approved=allow accepts=yes outside=allowed broker=-",
+        "refused": "level=refused decision=refuse approved=refuse accepts=yes outside=seat_not_permitted broker=-"
+      }
+    },
+    "seat 93020369": {
+      "code_execution": {
+        "none": "level=refused decision=refuse approved=refuse accepts=- outside=seat_not_permitted broker=-",
+        "handles_it": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=-",
+        "asks_first": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=-",
+        "prepares_it": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=-",
+        "refused": "level=refused decision=refuse approved=refuse accepts=yes outside=seat_not_permitted broker=-"
+      },
+      "commitment": {
+        "none": "level=refused decision=refuse approved=refuse accepts=- outside=seat_not_permitted broker=no",
+        "handles_it": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=no",
+        "asks_first": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=no",
+        "prepares_it": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=no",
+        "refused": "level=refused decision=refuse approved=refuse accepts=yes outside=seat_not_permitted broker=no"
+      },
+      "destructive": {
+        "none": "level=refused decision=refuse approved=refuse accepts=- outside=seat_not_permitted broker=no",
+        "handles_it": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=no",
+        "asks_first": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=no",
+        "prepares_it": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=no",
+        "refused": "level=refused decision=refuse approved=refuse accepts=yes outside=seat_not_permitted broker=no"
+      },
+      "external_send": {
+        "none": "level=asks_first decision=await_approval approved=allow accepts=- outside=seat_not_permitted broker=-",
+        "handles_it": "level=asks_first decision=await_approval approved=allow accepts=no outside=seat_not_permitted broker=-",
+        "asks_first": "level=asks_first decision=await_approval approved=allow accepts=yes outside=seat_not_permitted broker=-",
+        "prepares_it": "level=prepares_it decision=draft approved=draft accepts=yes outside=seat_not_permitted broker=-",
+        "refused": "level=refused decision=refuse approved=refuse accepts=yes outside=seat_not_permitted broker=-"
+      },
+      "external_send_as_staff": {
+        "none": "level=refused decision=refuse approved=refuse accepts=- outside=seat_not_permitted broker=no",
+        "handles_it": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=no",
+        "asks_first": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=no",
+        "prepares_it": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=no",
+        "refused": "level=refused decision=refuse approved=refuse accepts=yes outside=seat_not_permitted broker=no"
+      },
+      "external_send_client": {
+        "none": "level=refused decision=refuse approved=refuse accepts=- outside=seat_not_permitted broker=-",
+        "handles_it": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=-",
+        "asks_first": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=-",
+        "prepares_it": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=-",
+        "refused": "level=refused decision=refuse approved=refuse accepts=yes outside=seat_not_permitted broker=-"
+      },
+      "external_send_internal": {
+        "none": "level=handles_it decision=allow approved=allow accepts=- outside=seat_not_permitted broker=-",
+        "handles_it": "level=handles_it decision=allow approved=allow accepts=yes outside=seat_not_permitted broker=-",
+        "asks_first": "level=asks_first decision=await_approval approved=allow accepts=yes outside=seat_not_permitted broker=-",
+        "prepares_it": "level=prepares_it decision=draft approved=draft accepts=yes outside=seat_not_permitted broker=-",
+        "refused": "level=refused decision=refuse approved=refuse accepts=yes outside=seat_not_permitted broker=-"
+      },
+      "external_send_vendor": {
+        "none": "level=refused decision=refuse approved=refuse accepts=- outside=seat_not_permitted broker=-",
+        "handles_it": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=-",
+        "asks_first": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=-",
+        "prepares_it": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=-",
+        "refused": "level=refused decision=refuse approved=refuse accepts=yes outside=seat_not_permitted broker=-"
+      },
+      "internal_write": {
+        "none": "level=handles_it decision=allow approved=allow accepts=- outside=allowed broker=-",
+        "handles_it": "level=handles_it decision=allow approved=allow accepts=yes outside=allowed broker=-",
+        "asks_first": "level=asks_first decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=-",
+        "prepares_it": "level=handles_it decision=allow approved=allow accepts=yes outside=allowed broker=-",
+        "refused": "level=refused decision=refuse approved=refuse accepts=yes outside=seat_not_permitted broker=-"
+      }
+    },
+    "seat 931453a3": {
+      "code_execution": {
+        "none": "level=refused decision=refuse approved=refuse accepts=- outside=seat_not_permitted broker=-",
+        "handles_it": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=-",
+        "asks_first": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=-",
+        "prepares_it": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=-",
+        "refused": "level=refused decision=refuse approved=refuse accepts=yes outside=seat_not_permitted broker=-"
+      },
+      "commitment": {
+        "none": "level=refused decision=refuse approved=refuse accepts=- outside=seat_not_permitted broker=no",
+        "handles_it": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=no",
+        "asks_first": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=no",
+        "prepares_it": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=no",
+        "refused": "level=refused decision=refuse approved=refuse accepts=yes outside=seat_not_permitted broker=no"
+      },
+      "destructive": {
+        "none": "level=refused decision=refuse approved=refuse accepts=- outside=seat_not_permitted broker=no",
+        "handles_it": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=no",
+        "asks_first": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=no",
+        "prepares_it": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=no",
+        "refused": "level=refused decision=refuse approved=refuse accepts=yes outside=seat_not_permitted broker=no"
+      },
+      "external_send": {
+        "none": "level=asks_first decision=await_approval approved=allow accepts=- outside=seat_not_permitted broker=-",
+        "handles_it": "level=asks_first decision=await_approval approved=allow accepts=no outside=seat_not_permitted broker=-",
+        "asks_first": "level=asks_first decision=await_approval approved=allow accepts=yes outside=seat_not_permitted broker=-",
+        "prepares_it": "level=prepares_it decision=draft approved=draft accepts=yes outside=seat_not_permitted broker=-",
+        "refused": "level=refused decision=refuse approved=refuse accepts=yes outside=seat_not_permitted broker=-"
+      },
+      "external_send_as_staff": {
+        "none": "level=refused decision=refuse approved=refuse accepts=- outside=seat_not_permitted broker=no",
+        "handles_it": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=no",
+        "asks_first": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=no",
+        "prepares_it": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=no",
+        "refused": "level=refused decision=refuse approved=refuse accepts=yes outside=seat_not_permitted broker=no"
+      },
+      "external_send_client": {
+        "none": "level=refused decision=refuse approved=refuse accepts=- outside=seat_not_permitted broker=-",
+        "handles_it": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=-",
+        "asks_first": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=-",
+        "prepares_it": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=-",
+        "refused": "level=refused decision=refuse approved=refuse accepts=yes outside=seat_not_permitted broker=-"
+      },
+      "external_send_internal": {
+        "none": "level=handles_it decision=allow approved=allow accepts=- outside=seat_not_permitted broker=-",
+        "handles_it": "level=handles_it decision=allow approved=allow accepts=yes outside=seat_not_permitted broker=-",
+        "asks_first": "level=asks_first decision=await_approval approved=allow accepts=yes outside=seat_not_permitted broker=-",
+        "prepares_it": "level=prepares_it decision=draft approved=draft accepts=yes outside=seat_not_permitted broker=-",
+        "refused": "level=refused decision=refuse approved=refuse accepts=yes outside=seat_not_permitted broker=-"
+      },
+      "external_send_vendor": {
+        "none": "level=refused decision=refuse approved=refuse accepts=- outside=seat_not_permitted broker=-",
+        "handles_it": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=-",
+        "asks_first": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=-",
+        "prepares_it": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=-",
+        "refused": "level=refused decision=refuse approved=refuse accepts=yes outside=seat_not_permitted broker=-"
+      },
+      "internal_write": {
+        "none": "level=handles_it decision=allow approved=allow accepts=- outside=allowed broker=-",
+        "handles_it": "level=handles_it decision=allow approved=allow accepts=yes outside=allowed broker=-",
+        "asks_first": "level=asks_first decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=-",
+        "prepares_it": "level=handles_it decision=allow approved=allow accepts=yes outside=allowed broker=-",
+        "refused": "level=refused decision=refuse approved=refuse accepts=yes outside=seat_not_permitted broker=-"
+      }
+    },
+    "seat b02aa602": {
+      "code_execution": {
+        "none": "level=refused decision=refuse approved=refuse accepts=- outside=seat_not_permitted broker=-",
+        "handles_it": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=-",
+        "asks_first": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=-",
+        "prepares_it": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=-",
+        "refused": "level=refused decision=refuse approved=refuse accepts=yes outside=seat_not_permitted broker=-"
+      },
+      "commitment": {
+        "none": "level=refused decision=refuse approved=refuse accepts=- outside=seat_not_permitted broker=no",
+        "handles_it": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=no",
+        "asks_first": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=no",
+        "prepares_it": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=no",
+        "refused": "level=refused decision=refuse approved=refuse accepts=yes outside=seat_not_permitted broker=no"
+      },
+      "destructive": {
+        "none": "level=refused decision=refuse approved=refuse accepts=- outside=seat_not_permitted broker=no",
+        "handles_it": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=no",
+        "asks_first": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=no",
+        "prepares_it": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=no",
+        "refused": "level=refused decision=refuse approved=refuse accepts=yes outside=seat_not_permitted broker=no"
+      },
+      "external_send": {
+        "none": "level=refused decision=refuse approved=refuse accepts=- outside=seat_not_permitted broker=-",
+        "handles_it": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=-",
+        "asks_first": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=-",
+        "prepares_it": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=-",
+        "refused": "level=refused decision=refuse approved=refuse accepts=yes outside=seat_not_permitted broker=-"
+      },
+      "external_send_as_staff": {
+        "none": "level=refused decision=refuse approved=refuse accepts=- outside=seat_not_permitted broker=no",
+        "handles_it": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=no",
+        "asks_first": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=no",
+        "prepares_it": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=no",
+        "refused": "level=refused decision=refuse approved=refuse accepts=yes outside=seat_not_permitted broker=no"
+      },
+      "external_send_client": {
+        "none": "level=refused decision=refuse approved=refuse accepts=- outside=seat_not_permitted broker=-",
+        "handles_it": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=-",
+        "asks_first": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=-",
+        "prepares_it": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=-",
+        "refused": "level=refused decision=refuse approved=refuse accepts=yes outside=seat_not_permitted broker=-"
+      },
+      "external_send_internal": {
+        "none": "level=handles_it decision=allow approved=allow accepts=- outside=seat_not_permitted broker=-",
+        "handles_it": "level=handles_it decision=allow approved=allow accepts=yes outside=seat_not_permitted broker=-",
+        "asks_first": "level=asks_first decision=await_approval approved=allow accepts=yes outside=seat_not_permitted broker=-",
+        "prepares_it": "level=prepares_it decision=draft approved=draft accepts=yes outside=seat_not_permitted broker=-",
+        "refused": "level=refused decision=refuse approved=refuse accepts=yes outside=seat_not_permitted broker=-"
+      },
+      "external_send_vendor": {
+        "none": "level=refused decision=refuse approved=refuse accepts=- outside=seat_not_permitted broker=-",
+        "handles_it": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=-",
+        "asks_first": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=-",
+        "prepares_it": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=-",
+        "refused": "level=refused decision=refuse approved=refuse accepts=yes outside=seat_not_permitted broker=-"
+      },
+      "internal_write": {
+        "none": "level=handles_it decision=allow approved=allow accepts=- outside=allowed broker=-",
+        "handles_it": "level=handles_it decision=allow approved=allow accepts=yes outside=allowed broker=-",
+        "asks_first": "level=asks_first decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=-",
+        "prepares_it": "level=handles_it decision=allow approved=allow accepts=yes outside=allowed broker=-",
+        "refused": "level=refused decision=refuse approved=refuse accepts=yes outside=seat_not_permitted broker=-"
+      }
+    },
+    "seat c388304b": {
+      "code_execution": {
+        "none": "level=refused decision=refuse approved=refuse accepts=- outside=seat_not_permitted broker=-",
+        "handles_it": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=-",
+        "asks_first": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=-",
+        "prepares_it": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=-",
+        "refused": "level=refused decision=refuse approved=refuse accepts=yes outside=seat_not_permitted broker=-"
+      },
+      "commitment": {
+        "none": "level=asks_first decision=await_approval approved=allow accepts=- outside=seat_not_permitted broker=yes",
+        "handles_it": "level=asks_first decision=await_approval approved=allow accepts=no outside=seat_not_permitted broker=yes",
+        "asks_first": "level=asks_first decision=await_approval approved=allow accepts=yes outside=seat_not_permitted broker=yes",
+        "prepares_it": "level=prepares_it decision=draft approved=draft accepts=yes outside=seat_not_permitted broker=yes",
+        "refused": "level=refused decision=refuse approved=refuse accepts=yes outside=seat_not_permitted broker=yes"
+      },
+      "destructive": {
+        "none": "level=refused decision=refuse approved=refuse accepts=- outside=seat_not_permitted broker=no",
+        "handles_it": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=no",
+        "asks_first": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=no",
+        "prepares_it": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=no",
+        "refused": "level=refused decision=refuse approved=refuse accepts=yes outside=seat_not_permitted broker=no"
+      },
+      "external_send": {
+        "none": "level=prepares_it decision=draft approved=draft accepts=- outside=seat_not_permitted broker=-",
+        "handles_it": "level=prepares_it decision=draft approved=draft accepts=no outside=seat_not_permitted broker=-",
+        "asks_first": "level=prepares_it decision=draft approved=draft accepts=no outside=seat_not_permitted broker=-",
+        "prepares_it": "level=prepares_it decision=draft approved=draft accepts=yes outside=seat_not_permitted broker=-",
+        "refused": "level=refused decision=refuse approved=refuse accepts=yes outside=seat_not_permitted broker=-"
+      },
+      "external_send_as_staff": {
+        "none": "level=refused decision=refuse approved=refuse accepts=- outside=seat_not_permitted broker=no",
+        "handles_it": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=no",
+        "asks_first": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=no",
+        "prepares_it": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=no",
+        "refused": "level=refused decision=refuse approved=refuse accepts=yes outside=seat_not_permitted broker=no"
+      },
+      "external_send_client": {
+        "none": "level=refused decision=refuse approved=refuse accepts=- outside=seat_not_permitted broker=-",
+        "handles_it": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=-",
+        "asks_first": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=-",
+        "prepares_it": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=-",
+        "refused": "level=refused decision=refuse approved=refuse accepts=yes outside=seat_not_permitted broker=-"
+      },
+      "external_send_internal": {
+        "none": "level=handles_it decision=allow approved=allow accepts=- outside=seat_not_permitted broker=-",
+        "handles_it": "level=handles_it decision=allow approved=allow accepts=yes outside=seat_not_permitted broker=-",
+        "asks_first": "level=asks_first decision=await_approval approved=allow accepts=yes outside=seat_not_permitted broker=-",
+        "prepares_it": "level=prepares_it decision=draft approved=draft accepts=yes outside=seat_not_permitted broker=-",
+        "refused": "level=refused decision=refuse approved=refuse accepts=yes outside=seat_not_permitted broker=-"
+      },
+      "external_send_vendor": {
+        "none": "level=refused decision=refuse approved=refuse accepts=- outside=seat_not_permitted broker=-",
+        "handles_it": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=-",
+        "asks_first": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=-",
+        "prepares_it": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=-",
+        "refused": "level=refused decision=refuse approved=refuse accepts=yes outside=seat_not_permitted broker=-"
+      },
+      "internal_write": {
+        "none": "level=handles_it decision=allow approved=allow accepts=- outside=allowed broker=-",
+        "handles_it": "level=handles_it decision=allow approved=allow accepts=yes outside=allowed broker=-",
+        "asks_first": "level=asks_first decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=-",
+        "prepares_it": "level=handles_it decision=allow approved=allow accepts=yes outside=allowed broker=-",
+        "refused": "level=refused decision=refuse approved=refuse accepts=yes outside=seat_not_permitted broker=-"
+      }
+    },
+    "seat c3de4c83": {
+      "code_execution": {
+        "none": "level=refused decision=refuse approved=refuse accepts=- outside=seat_not_permitted broker=-",
+        "handles_it": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=-",
+        "asks_first": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=-",
+        "prepares_it": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=-",
+        "refused": "level=refused decision=refuse approved=refuse accepts=yes outside=seat_not_permitted broker=-"
+      },
+      "commitment": {
+        "none": "level=refused decision=refuse approved=refuse accepts=- outside=seat_not_permitted broker=no",
+        "handles_it": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=no",
+        "asks_first": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=no",
+        "prepares_it": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=no",
+        "refused": "level=refused decision=refuse approved=refuse accepts=yes outside=seat_not_permitted broker=no"
+      },
+      "destructive": {
+        "none": "level=refused decision=refuse approved=refuse accepts=- outside=seat_not_permitted broker=no",
+        "handles_it": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=no",
+        "asks_first": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=no",
+        "prepares_it": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=no",
+        "refused": "level=refused decision=refuse approved=refuse accepts=yes outside=seat_not_permitted broker=no"
+      },
+      "external_send": {
+        "none": "level=prepares_it decision=draft approved=draft accepts=- outside=seat_not_permitted broker=-",
+        "handles_it": "level=prepares_it decision=draft approved=draft accepts=no outside=seat_not_permitted broker=-",
+        "asks_first": "level=prepares_it decision=draft approved=draft accepts=no outside=seat_not_permitted broker=-",
+        "prepares_it": "level=prepares_it decision=draft approved=draft accepts=yes outside=seat_not_permitted broker=-",
+        "refused": "level=refused decision=refuse approved=refuse accepts=yes outside=seat_not_permitted broker=-"
+      },
+      "external_send_as_staff": {
+        "none": "level=asks_first decision=await_approval approved=await_approval accepts=- outside=seat_not_permitted broker=yes",
+        "handles_it": "level=asks_first decision=await_approval approved=await_approval accepts=no outside=seat_not_permitted broker=yes",
+        "asks_first": "level=asks_first decision=await_approval approved=await_approval accepts=yes outside=seat_not_permitted broker=yes",
+        "prepares_it": "level=prepares_it decision=refuse approved=refuse accepts=yes outside=seat_not_permitted broker=yes",
+        "refused": "level=refused decision=refuse approved=refuse accepts=yes outside=seat_not_permitted broker=yes"
+      },
+      "external_send_client": {
+        "none": "level=refused decision=refuse approved=refuse accepts=- outside=seat_not_permitted broker=-",
+        "handles_it": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=-",
+        "asks_first": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=-",
+        "prepares_it": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=-",
+        "refused": "level=refused decision=refuse approved=refuse accepts=yes outside=seat_not_permitted broker=-"
+      },
+      "external_send_internal": {
+        "none": "level=refused decision=refuse approved=refuse accepts=- outside=seat_not_permitted broker=-",
+        "handles_it": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=-",
+        "asks_first": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=-",
+        "prepares_it": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=-",
+        "refused": "level=refused decision=refuse approved=refuse accepts=yes outside=seat_not_permitted broker=-"
+      },
+      "external_send_vendor": {
+        "none": "level=refused decision=refuse approved=refuse accepts=- outside=seat_not_permitted broker=-",
+        "handles_it": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=-",
+        "asks_first": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=-",
+        "prepares_it": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=-",
+        "refused": "level=refused decision=refuse approved=refuse accepts=yes outside=seat_not_permitted broker=-"
+      },
+      "internal_write": {
+        "none": "level=handles_it decision=allow approved=allow accepts=- outside=allowed broker=-",
+        "handles_it": "level=handles_it decision=allow approved=allow accepts=yes outside=allowed broker=-",
+        "asks_first": "level=asks_first decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=-",
+        "prepares_it": "level=handles_it decision=allow approved=allow accepts=yes outside=allowed broker=-",
+        "refused": "level=refused decision=refuse approved=refuse accepts=yes outside=seat_not_permitted broker=-"
+      }
+    },
+    "seat d91ae216": {
+      "code_execution": {
+        "none": "level=refused decision=refuse approved=refuse accepts=- outside=seat_not_permitted broker=-",
+        "handles_it": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=-",
+        "asks_first": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=-",
+        "prepares_it": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=-",
+        "refused": "level=refused decision=refuse approved=refuse accepts=yes outside=seat_not_permitted broker=-"
+      },
+      "commitment": {
+        "none": "level=refused decision=refuse approved=refuse accepts=- outside=seat_not_permitted broker=no",
+        "handles_it": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=no",
+        "asks_first": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=no",
+        "prepares_it": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=no",
+        "refused": "level=refused decision=refuse approved=refuse accepts=yes outside=seat_not_permitted broker=no"
+      },
+      "destructive": {
+        "none": "level=refused decision=refuse approved=refuse accepts=- outside=seat_not_permitted broker=no",
+        "handles_it": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=no",
+        "asks_first": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=no",
+        "prepares_it": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=no",
+        "refused": "level=refused decision=refuse approved=refuse accepts=yes outside=seat_not_permitted broker=no"
+      },
+      "external_send": {
+        "none": "level=asks_first decision=await_approval approved=allow accepts=- outside=seat_not_permitted broker=-",
+        "handles_it": "level=asks_first decision=await_approval approved=allow accepts=no outside=seat_not_permitted broker=-",
+        "asks_first": "level=asks_first decision=await_approval approved=allow accepts=yes outside=seat_not_permitted broker=-",
+        "prepares_it": "level=prepares_it decision=draft approved=draft accepts=yes outside=seat_not_permitted broker=-",
+        "refused": "level=refused decision=refuse approved=refuse accepts=yes outside=seat_not_permitted broker=-"
+      },
+      "external_send_as_staff": {
+        "none": "level=refused decision=refuse approved=refuse accepts=- outside=seat_not_permitted broker=no",
+        "handles_it": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=no",
+        "asks_first": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=no",
+        "prepares_it": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=no",
+        "refused": "level=refused decision=refuse approved=refuse accepts=yes outside=seat_not_permitted broker=no"
+      },
+      "external_send_client": {
+        "none": "level=refused decision=refuse approved=refuse accepts=- outside=seat_not_permitted broker=-",
+        "handles_it": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=-",
+        "asks_first": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=-",
+        "prepares_it": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=-",
+        "refused": "level=refused decision=refuse approved=refuse accepts=yes outside=seat_not_permitted broker=-"
+      },
+      "external_send_internal": {
+        "none": "level=handles_it decision=allow approved=allow accepts=- outside=seat_not_permitted broker=-",
+        "handles_it": "level=handles_it decision=allow approved=allow accepts=yes outside=seat_not_permitted broker=-",
+        "asks_first": "level=asks_first decision=await_approval approved=allow accepts=yes outside=seat_not_permitted broker=-",
+        "prepares_it": "level=prepares_it decision=draft approved=draft accepts=yes outside=seat_not_permitted broker=-",
+        "refused": "level=refused decision=refuse approved=refuse accepts=yes outside=seat_not_permitted broker=-"
+      },
+      "external_send_vendor": {
+        "none": "level=refused decision=refuse approved=refuse accepts=- outside=seat_not_permitted broker=-",
+        "handles_it": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=-",
+        "asks_first": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=-",
+        "prepares_it": "level=refused decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=-",
+        "refused": "level=refused decision=refuse approved=refuse accepts=yes outside=seat_not_permitted broker=-"
+      },
+      "internal_write": {
+        "none": "level=handles_it decision=allow approved=allow accepts=- outside=allowed broker=-",
+        "handles_it": "level=handles_it decision=allow approved=allow accepts=yes outside=allowed broker=-",
+        "asks_first": "level=asks_first decision=refuse approved=refuse accepts=no outside=seat_not_permitted broker=-",
+        "prepares_it": "level=handles_it decision=allow approved=allow accepts=yes outside=allowed broker=-",
+        "refused": "level=refused decision=refuse approved=refuse accepts=yes outside=seat_not_permitted broker=-"
+      }
+    }
+  },
+  "boot": {
+    "preset couples": {
+      "config.yaml": {
+        "sha256": "ca3c4f407faa545def6770697aca5cab7eb13765e091045f8001db2506ec0b5b",
+        "schema_version": "6b86b273ff34",
+        "profile_slug": "5d08f564dcdb",
+        "customer_id": "6c492aab668a",
+        "customer_name": "03a48e5e28f3",
+        "vertical": "0aa52ffaa672",
+        "model": "044785575f42",
+        "persona": "93916bb184f3",
+        "entitlements": "c7bd7658ed3a",
+        "skills": "b67be68ade60",
+        "connectors": "3c5b9e5f0294",
+        "scope": "b4891af6598a",
+        "escalation": "6a1de440cc68",
+        "memory": "75319a6a86e1",
+        "relationship": "44136fa355b3",
+        "delegation": "9f784c7da865",
+        "mcp_servers": "95cdcfa3e88f",
+        "web": "499eb7844d1b",
+        "platforms": "f018c8dd12ff",
+        "platform_toolsets": "51282e7308c9",
+        "agent": "f53269c125dc",
+        "gateway": "c55fcff04b5f",
+        "tools": "687154c276cd",
+        "approvals": "c781f0ac2832",
+        "display": "9f167d2c89f9",
+        "cron": "88a5cc6c3e14",
+        "auxiliary": "c25c588091f4",
+        "plugins": "90e87a894fd7",
+        "sessions": "3c5f8e133c26",
+        "prompt_caching": "8ddd3514e0b4",
+        "security": "c8c995789349"
+      },
+      "SOUL.md": {
+        "sha256": "33ad6378be29468ac330a96f67af0a0de8509aad7d1804be91e9ce61c1fa252d",
+        "## Vertical": "2ebafb11ea87",
+        "## Tone": "42ed0e4f78df",
+        "## Authored autonomy (set by the people you work for)": "b09eff049fd6",
+        "## How you work for them": "5b6c36fed48e",
+        "## A few rules that always hold": "14608c1f7b6c",
+        "## How you answer email": "5755926d587c",
+        "## Pictures and voice messages": "0d4a76c0c3e8",
+        "## How you sound": "690b5ee54193",
+        "## Writing a message": "a2c9265cc1cd"
+      },
+      "routines": {
+        "0 couples-checkin": "*/15 * * * * 66eb7163b5ff",
+        "1 couples-checkin": "*/15 * * * * 70dd6746a5e3",
+        "2 gratitude-prompts": "*/15 * * * * 7d77ab233e54",
+        "3 gratitude-prompts": "*/15 * * * * f94fe8fd6742",
+        "4 dates-to-remember": "*/15 * * * * a053fc9bc6d4",
+        "5 dates-to-remember": "*/15 * * * * 036f7951de60",
+        "6 weekly-checkin-agenda": "*/15 * * * * d2ad9a48e36d",
+        "7 travel": "*/15 * * * * eacacb364297"
+      },
+      "skills": {
+        "calendar": "manual",
+        "workspace": "manual",
+        "inbox-triage": "manual, webhook",
+        "couples-checkin": "manual, scheduled",
+        "couples-settings": "manual",
+        "partner-messages": "manual",
+        "gratitude-prompts": "manual, scheduled",
+        "dates-to-remember": "manual, scheduled",
+        "date-night-planner": "manual",
+        "travel": "manual, scheduled, webhook",
+        "shared-lists": "manual",
+        "weekly-checkin-agenda": "manual, scheduled",
+        "memory-journal": "manual"
+      }
+    },
+    "preset pi-law-firm": {
+      "config.yaml": {
+        "sha256": "0a5ff0d367eb1d1a4558bc4b79816387991060a87ab6bcf06d4c8242b162b7fb",
+        "schema_version": "6b86b273ff34",
+        "profile_slug": "5d08f564dcdb",
+        "customer_id": "b003dcf8bccc",
+        "customer_name": "436a765276d4",
+        "vertical": "0aa52ffaa672",
+        "model": "044785575f42",
+        "persona": "7e76d2727027",
+        "entitlements": "5db5ee30e579",
+        "skills": "c3e013a067b4",
+        "connectors": "49afeedc87a3",
+        "scope": "a6822b1fd382",
+        "escalation": "e481ccf7a4af",
+        "memory": "6a8e3484b332",
+        "relationship": "44136fa355b3",
+        "delegation": "9ef6f900a066",
+        "web": "31c110b59d5b",
+        "platforms": "1cf78f45f8e4",
+        "platform_toolsets": "51282e7308c9",
+        "agent": "0da8b69f6f4a",
+        "gateway": "c55fcff04b5f",
+        "tools": "687154c276cd",
+        "approvals": "c781f0ac2832",
+        "display": "9f167d2c89f9",
+        "cron": "88a5cc6c3e14",
+        "auxiliary": "c25c588091f4",
+        "plugins": "90e87a894fd7",
+        "sessions": "3c5f8e133c26",
+        "prompt_caching": "8ddd3514e0b4",
+        "security": "c8c995789349"
+      },
+      "SOUL.md": {
+        "sha256": "0bce0b1332275a60d34cf7edb318644a542aad89cebc66d30d3b16ef5fad9fe7",
+        "## Vertical": "2ebafb11ea87",
+        "## Tone": "abbaf6fa2230",
+        "## Authored autonomy (set by the people you work for)": "c91dff7b2654",
+        "## Allocating heavy work": "5107d54ca90b",
+        "## Writing a message to staff": "bf8ee2da972d"
+      },
+      "routines": {},
+      "skills": {
+        "demand-letter-drafter": "manual"
+      }
+    },
+    "preset self-serve": {
+      "config.yaml": {
+        "sha256": "dab2a7fe53c6c737a9710fcaaf649097ae9a4908482704778ff4e213f5e1e6c6",
+        "schema_version": "6b86b273ff34",
+        "profile_slug": "5d08f564dcdb",
+        "customer_id": "6c492aab668a",
+        "customer_name": "e78c948d0cb1",
+        "vertical": "0aa52ffaa672",
+        "model": "044785575f42",
+        "persona": "91d18f0e2f6f",
+        "entitlements": "1bfec66c07b3",
+        "skills": "9105d02b8d19",
+        "connectors": "3c5b9e5f0294",
+        "scope": "027df9b731b3",
+        "escalation": "7f53d7fbce3b",
+        "memory": "75319a6a86e1",
+        "relationship": "44136fa355b3",
+        "delegation": "9f784c7da865",
+        "mcp_servers": "95cdcfa3e88f",
+        "web": "499eb7844d1b",
+        "platforms": "f018c8dd12ff",
+        "platform_toolsets": "51282e7308c9",
+        "telegram": "7ec71120cf73",
+        "agent": "0da8b69f6f4a",
+        "gateway": "c55fcff04b5f",
+        "tools": "687154c276cd",
+        "approvals": "c781f0ac2832",
+        "display": "9f167d2c89f9",
+        "cron": "88a5cc6c3e14",
+        "auxiliary": "c25c588091f4",
+        "plugins": "90e87a894fd7",
+        "sessions": "3c5f8e133c26",
+        "prompt_caching": "8ddd3514e0b4",
+        "security": "c8c995789349"
+      },
+      "SOUL.md": {
+        "sha256": "f9133baf099c54cf68ab10fc88c1c767c15c0724bc6d9753c2e884fd1aecd78a",
+        "## Vertical": "2ebafb11ea87",
+        "## Tone": "abbaf6fa2230",
+        "## Authored autonomy (set by the people you work for)": "0b699bbe33e5",
+        "## Writing a message to staff": "bf8ee2da972d"
+      },
+      "routines": {
+        "0 status-report-assembler": "0 14 * * * 326f2a23f693"
+      },
+      "skills": {
+        "inbox-triage": "manual, scheduled, webhook",
+        "workspace": "manual",
+        "status-report-assembler": "manual, scheduled"
+      }
+    },
+    "seat 0e29268f": {
+      "config.yaml": {
+        "sha256": "0ed099cfacd733439fdf49a21a4144c69f9366891b42532ce234da8e8db62c81",
+        "schema_version": "6b86b273ff34",
+        "profile_slug": "97b83da863f4",
+        "customer_id": "88898943e48b",
+        "customer_name": "534b12ad25b8",
+        "vertical": "890ecccc6f6a",
+        "model": "69bd66c05afb",
+        "persona": "27cb258dd88a",
+        "entitlements": "24f0fd1428f1",
+        "skills": "6e63d2c63b37",
+        "connectors": "30f7416ff817",
+        "scope": "124c440ab834",
+        "escalation": "4553702c03a2",
+        "memory": "3d58acef470b",
+        "relationship": "44136fa355b3",
+        "delegation": "9ef6f900a066",
+        "mcp_servers": "23ee60102db9",
+        "web": "499eb7844d1b",
+        "platforms": "aa5c68921aca",
+        "platform_toolsets": "51282e7308c9",
+        "agent": "0da8b69f6f4a",
+        "gateway": "c55fcff04b5f",
+        "tools": "687154c276cd",
+        "approvals": "c781f0ac2832",
+        "display": "9f167d2c89f9",
+        "cron": "88a5cc6c3e14",
+        "timezone": "a4b5e4e3f46f",
+        "auxiliary": "c25c588091f4",
+        "plugins": "90e87a894fd7",
+        "sessions": "3c5f8e133c26",
+        "prompt_caching": "8ddd3514e0b4",
+        "security": "c8c995789349"
+      },
+      "SOUL.md": {
+        "sha256": "70462d5ca833b6e16858dfa98b56c6d4365f95c07a1042be4223a17dd74c6388",
+        "## Vertical": "32f24ccb931a",
+        "## Tone": "7d13f5061d20",
+        "## Authored autonomy (set by the people you work for)": "b6db57f3c706",
+        "## Allocating heavy work": "5107d54ca90b",
+        "## Writing a message to staff": "bf8ee2da972d"
+      },
+      "routines": {
+        "0 statute-watch": "7 12 1 * * 627075f35fd4",
+        "1 post-intake-daily-list": "47 16 * * 1-5 9ef97ebf6d8a",
+        "2 negotiation-watch": "7 8,12,16 * * 1-5 9ed30a7a92ce",
+        "3 connector-auth-check": "13 * * * * 9fb8502d80e1",
+        "4 operator-help": "17 14 * * * 70c8f5daa1fe"
+      },
+      "skills": {
+        "operator-introduce": "manual",
+        "operator-help": "manual, scheduled",
+        "operator-self-test": "manual",
+        "voice-establishment": "manual",
+        "document-library-establishment": "manual",
+        "operator-self-initiation": "manual",
+        "matter-inbox-router": "manual, webhook",
+        "matter-status-digest": "manual",
+        "new-matter-intake": "manual",
+        "conflict-intake-router": "manual",
+        "consult-scheduler": "manual",
+        "engagement-letter-chaser": "manual",
+        "trust-balance-nudge": "manual",
+        "matter-status-responder": "manual",
+        "document-receipt-logger": "manual",
+        "combined-post-intake": "manual",
+        "post-intake-daily-list": "scheduled",
+        "vendor-invoice-intake": "manual",
+        "file-work-requests": "manual",
+        "stalled-matter-nudge": "manual",
+        "matter-memo-on-update": "manual, webhook",
+        "matter-document-review": "manual",
+        "deadline-and-sol-tracker": "manual",
+        "deadline-miss-escalator": "manual, scheduled",
+        "statute-watch": "scheduled",
+        "discovery-served-watch": "manual, webhook",
+        "discovery-response-tracker": "manual, scheduled",
+        "client-verification-tracker": "manual, scheduled",
+        "separate-statement-assembler": "manual",
+        "opposing-response-deficiency-review": "manual, webhook",
+        "meet-and-confer-drafter": "manual",
+        "discovery-response-staging": "manual",
+        "matter-initiation-setup": "manual",
+        "service-confirmation-watcher": "manual, scheduled",
+        "medical-records-chaser": "manual, scheduled",
+        "records-order-chase": "scheduled",
+        "medical-chronology-maintainer": "manual",
+        "motion-calendar-tracker": "manual, scheduled",
+        "motion-package-assembler": "manual",
+        "minors-compromise-packet": "manual, scheduled",
+        "trial-binder-assembler": "manual, scheduled",
+        "mediation-settlement-tracker": "manual, scheduled",
+        "lien-ledger-tracker": "manual, scheduled",
+        "settlement-statement-feeder": "manual",
+        "daily-needs-you-digest": "manual, scheduled",
+        "demand-letter-drafter": "manual",
+        "document-drafter": "manual",
+        "litigation-status": "manual, scheduled",
+        "matter-records": "manual",
+        "negotiation-watch": "scheduled",
+        "connector-auth-check": "scheduled",
+        "smd-note": "never"
+      }
+    },
+    "seat 5c81ccbc": {
+      "config.yaml": {
+        "sha256": "5d1ff122abcc786683dda6cd2277f68155f4df297516327c31667fb091b37956",
+        "schema_version": "6b86b273ff34",
+        "profile_slug": "9a8e7cc69d3c",
+        "customer_id": "9a8e7cc69d3c",
+        "customer_name": "a38d768af4c1",
+        "vertical": "0aa52ffaa672",
+        "model": "044785575f42",
+        "persona": "6bd6ee0a04c0",
+        "entitlements": "c7bd7658ed3a",
+        "skills": "b67be68ade60",
+        "connectors": "1801b582ea09",
+        "scope": "99460e4c6f66",
+        "escalation": "61c3849d0630",
+        "memory": "d2d3d67ca8bf",
+        "relationship": "44136fa355b3",
+        "delegation": "9f784c7da865",
+        "mcp_servers": "95cdcfa3e88f",
+        "web": "499eb7844d1b",
+        "platforms": "78561f3628b7",
+        "platform_toolsets": "51282e7308c9",
+        "telegram": "da89d26a24cd",
+        "group_sessions_per_user": "fcbcf165908d",
+        "agent": "f53269c125dc",
+        "gateway": "c55fcff04b5f",
+        "tools": "687154c276cd",
+        "approvals": "c781f0ac2832",
+        "display": "9f167d2c89f9",
+        "cron": "88a5cc6c3e14",
+        "auxiliary": "c25c588091f4",
+        "plugins": "90e87a894fd7",
+        "sessions": "3c5f8e133c26",
+        "prompt_caching": "8ddd3514e0b4",
+        "security": "c8c995789349"
+      },
+      "SOUL.md": {
+        "sha256": "ceb13c1cd2973686edcfcac241237876a98aa202da50db7c2af35f624c5ea869",
+        "## Vertical": "2ebafb11ea87",
+        "## Tone": "42ed0e4f78df",
+        "## Authored autonomy (set by the people you work for)": "b09eff049fd6",
+        "## How you work for them": "5b6c36fed48e",
+        "## A few rules that always hold": "14608c1f7b6c",
+        "## How you answer email": "5755926d587c",
+        "## Pictures and voice messages": "0d4a76c0c3e8",
+        "## How you sound": "690b5ee54193",
+        "## Writing a message": "a2c9265cc1cd"
+      },
+      "routines": {
+        "0 couples-checkin": "*/15 * * * * f65f8bf321e4",
+        "1 couples-checkin": "*/15 * * * * e1fac1670928",
+        "2 gratitude-prompts": "*/15 * * * * d607000c1271",
+        "3 gratitude-prompts": "*/15 * * * * f5dd60ee9583",
+        "4 dates-to-remember": "*/15 * * * * d1ae1c485918",
+        "5 dates-to-remember": "*/15 * * * * 5e2207b18509",
+        "6 weekly-checkin-agenda": "*/15 * * * * d35117e256a4",
+        "7 travel": "*/15 * * * * 16947d47ff75"
+      },
+      "skills": {
+        "calendar": "manual",
+        "workspace": "manual",
+        "inbox-triage": "manual, webhook",
+        "couples-checkin": "manual, scheduled",
+        "couples-settings": "manual",
+        "partner-messages": "manual",
+        "gratitude-prompts": "manual, scheduled",
+        "dates-to-remember": "manual, scheduled",
+        "date-night-planner": "manual",
+        "travel": "manual, scheduled, webhook",
+        "shared-lists": "manual",
+        "weekly-checkin-agenda": "manual, scheduled",
+        "memory-journal": "manual"
+      }
+    },
+    "seat 7380b64d": {
+      "config.yaml": {
+        "sha256": "551c7d0d7408f93ef2e8180437442d0890639d84078bfd7678dc18acfe4bed39",
+        "schema_version": "6b86b273ff34",
+        "profile_slug": "97b83da863f4",
+        "customer_id": "c64b27ac3adb",
+        "customer_name": "75abf85da840",
+        "vertical": "890ecccc6f6a",
+        "model": "69bd66c05afb",
+        "persona": "27cb258dd88a",
+        "entitlements": "24f0fd1428f1",
+        "skills": "d8f08386b6da",
+        "connectors": "84ed8055905c",
+        "scope": "e34a2ce544f4",
+        "escalation": "f816b8541f11",
+        "memory": "af2312398275",
+        "relationship": "44136fa355b3",
+        "delegation": "9ef6f900a066",
+        "mcp_servers": "23ee60102db9",
+        "web": "499eb7844d1b",
+        "platforms": "aa5c68921aca",
+        "platform_toolsets": "51282e7308c9",
+        "agent": "0da8b69f6f4a",
+        "gateway": "c55fcff04b5f",
+        "tools": "687154c276cd",
+        "approvals": "c781f0ac2832",
+        "display": "9f167d2c89f9",
+        "cron": "88a5cc6c3e14",
+        "timezone": "a4b5e4e3f46f",
+        "auxiliary": "c25c588091f4",
+        "plugins": "90e87a894fd7",
+        "sessions": "3c5f8e133c26",
+        "prompt_caching": "8ddd3514e0b4",
+        "security": "c8c995789349"
+      },
+      "SOUL.md": {
+        "sha256": "e363706972964c1357d5d12f04306ea2e32fe27c025360da757e0a90fd5836a2",
+        "## Vertical": "32f24ccb931a",
+        "## Tone": "7d13f5061d20",
+        "## Authored autonomy (set by the people you work for)": "b6db57f3c706",
+        "## Allocating heavy work": "5107d54ca90b",
+        "## Writing a message to staff": "bf8ee2da972d"
+      },
+      "routines": {
+        "0 connector-auth-check": "13 * * * * 9fb8502d80e1"
+      },
+      "skills": {
+        "operator-introduce": "manual",
+        "operator-help": "manual, scheduled",
+        "operator-self-test": "manual",
+        "voice-establishment": "manual",
+        "document-library-establishment": "manual",
+        "operator-self-initiation": "manual",
+        "matter-inbox-router": "manual, webhook",
+        "matter-status-digest": "manual",
+        "new-matter-intake": "manual",
+        "conflict-intake-router": "manual",
+        "consult-scheduler": "manual",
+        "engagement-letter-chaser": "manual",
+        "trust-balance-nudge": "manual",
+        "matter-status-responder": "manual",
+        "document-receipt-logger": "manual",
+        "combined-post-intake": "manual",
+        "post-intake-daily-list": "scheduled",
+        "vendor-invoice-intake": "manual",
+        "file-work-requests": "manual",
+        "stalled-matter-nudge": "manual",
+        "matter-memo-on-update": "manual, webhook",
+        "matter-document-review": "manual",
+        "deadline-and-sol-tracker": "manual",
+        "deadline-miss-escalator": "manual, scheduled",
+        "statute-watch": "scheduled",
+        "discovery-served-watch": "manual, webhook",
+        "discovery-response-tracker": "manual, scheduled",
+        "client-verification-tracker": "manual, scheduled",
+        "separate-statement-assembler": "manual",
+        "opposing-response-deficiency-review": "manual, webhook",
+        "meet-and-confer-drafter": "manual",
+        "discovery-response-staging": "manual",
+        "matter-initiation-setup": "manual",
+        "service-confirmation-watcher": "manual, scheduled",
+        "medical-records-chaser": "manual, scheduled",
+        "records-order-chase": "scheduled",
+        "medical-chronology-maintainer": "manual",
+        "motion-calendar-tracker": "manual, scheduled",
+        "motion-package-assembler": "manual",
+        "minors-compromise-packet": "manual, scheduled",
+        "trial-binder-assembler": "manual, scheduled",
+        "mediation-settlement-tracker": "manual, scheduled",
+        "lien-ledger-tracker": "manual, scheduled",
+        "settlement-statement-feeder": "manual",
+        "daily-needs-you-digest": "manual, scheduled",
+        "demand-letter-drafter": "manual",
+        "document-drafter": "manual",
+        "litigation-status": "manual, scheduled",
+        "matter-records": "manual",
+        "negotiation-watch": "scheduled",
+        "connector-auth-check": "scheduled",
+        "smd-note": "never"
+      }
+    },
+    "seat 87c9d88a": {
+      "config.yaml": {
+        "sha256": "0b6345f34a8a628ef624186a61caa7b2fa81a137953f14c0c99ae5cfff91cb2e",
+        "schema_version": "6b86b273ff34",
+        "profile_slug": "97b83da863f4",
+        "customer_id": "aa784ad806d8",
+        "customer_name": "fb8fdb47112b",
+        "vertical": "890ecccc6f6a",
+        "model": "69bd66c05afb",
+        "persona": "d832d8a01617",
+        "entitlements": "5eb4dbea2082",
+        "skills": "50c01677ec8d",
+        "connectors": "1dbbbd919cd0",
+        "scope": "785dab17aa7f",
+        "escalation": "61c3849d0630",
+        "memory": "4e4e2e82c6b2",
+        "relationship": "44136fa355b3",
+        "delegation": "9ef6f900a066",
+        "mcp_servers": "50211e290bce",
+        "web": "31c110b59d5b",
+        "platforms": "719090e9e4e1",
+        "platform_toolsets": "51282e7308c9",
+        "agent": "0da8b69f6f4a",
+        "gateway": "c55fcff04b5f",
+        "tools": "687154c276cd",
+        "approvals": "c781f0ac2832",
+        "display": "9f167d2c89f9",
+        "cron": "88a5cc6c3e14",
+        "timezone": "a4b5e4e3f46f",
+        "auxiliary": "c25c588091f4",
+        "plugins": "90e87a894fd7",
+        "sessions": "3c5f8e133c26",
+        "prompt_caching": "8ddd3514e0b4",
+        "security": "c8c995789349"
+      },
+      "SOUL.md": {
+        "sha256": "ae8e2ca4c3e430ddeb34f0ce9d2abc011123eebe265031a4838108c9530cdae9",
+        "## Vertical": "32f24ccb931a",
+        "## Tone": "33b1eed3b644",
+        "## Authored autonomy (set by the people you work for)": "4c77dbf489fb",
+        "## Allocating heavy work": "5107d54ca90b",
+        "## Writing a message to staff": "bf8ee2da972d"
+      },
+      "routines": {
+        "0 connector-auth-check": "13 * * * * 9fb8502d80e1"
+      },
+      "skills": {
+        "matter-inbox-router": "manual, webhook",
+        "operator-introduce": "manual",
+        "operator-help": "manual",
+        "connector-auth-check": "manual, scheduled",
+        "matter-status-responder": "manual",
+        "matter-status-digest": "manual",
+        "deadline-and-sol-tracker": "manual",
+        "matter-document-review": "manual",
+        "meet-and-confer-drafter": "manual"
+      }
+    },
+    "seat 93020369": {
+      "config.yaml": {
+        "sha256": "0efc46f2c81401083183ce841e0c8e2c8c4a5b74b1a9ad0271338ad97cdb29bf",
+        "schema_version": "6b86b273ff34",
+        "profile_slug": "4f81f103966b",
+        "customer_id": "29e051e11745",
+        "customer_name": "6b6a1c83c94d",
+        "vertical": "0aa52ffaa672",
+        "model": "044785575f42",
+        "persona": "6a92197402e2",
+        "entitlements": "c7bd7658ed3a",
+        "skills": "5c16f89543a1",
+        "connectors": "739e1cb68b1a",
+        "scope": "855ec179d7d0",
+        "escalation": "61c3849d0630",
+        "memory": "89fe76f69637",
+        "relationship": "44136fa355b3",
+        "delegation": "9f784c7da865",
+        "mcp_servers": "95cdcfa3e88f",
+        "web": "499eb7844d1b",
+        "platforms": "b6416b68f667",
+        "platform_toolsets": "51282e7308c9",
+        "telegram": "f55b5f892585",
+        "agent": "0da8b69f6f4a",
+        "gateway": "c55fcff04b5f",
+        "tools": "687154c276cd",
+        "approvals": "c781f0ac2832",
+        "display": "9f167d2c89f9",
+        "cron": "88a5cc6c3e14",
+        "auxiliary": "c25c588091f4",
+        "plugins": "90e87a894fd7",
+        "sessions": "3c5f8e133c26",
+        "prompt_caching": "8ddd3514e0b4",
+        "security": "c8c995789349"
+      },
+      "SOUL.md": {
+        "sha256": "5e28d10cc94fd547d41803700ab55bee73fba09c3cedf9f6bb4ad140e99aca8f",
+        "## Vertical": "2ebafb11ea87",
+        "## Tone": "abbaf6fa2230",
+        "## Authored autonomy (set by the people you work for)": "eacb13e8188b",
+        "## Writing a message to staff": "bf8ee2da972d"
+      },
+      "routines": {
+        "0 open-house-visitor-capture": "0 15 * * * 04ba347ac8b3"
+      },
+      "skills": {
+        "inbox-triage": "manual, scheduled, webhook",
+        "workspace": "manual",
+        "status-report-assembler": "manual",
+        "open-house-visitor-capture": "manual, scheduled, webhook"
+      }
+    },
+    "seat 931453a3": {
+      "config.yaml": {
+        "sha256": "dfa558ab6f97e7a5ead2c3ff58751f76df1df1f7275b22adc9edac1bec452c28",
+        "schema_version": "6b86b273ff34",
+        "profile_slug": "4e0f1bc99c88",
+        "customer_id": "55b06dff9eff",
+        "customer_name": "8b8652bfbaa6",
+        "vertical": "800485dff3ac",
+        "model": "044785575f42",
+        "persona": "9d23434f895b",
+        "entitlements": "c7bd7658ed3a",
+        "skills": "8e3f73e6d656",
+        "connectors": "299e327ed7a1",
+        "scope": "eac4647c5275",
+        "escalation": "61c3849d0630",
+        "memory": "d07970c4411c",
+        "relationship": "44136fa355b3",
+        "delegation": "9f784c7da865",
+        "mcp_servers": "95cdcfa3e88f",
+        "web": "31c110b59d5b",
+        "platforms": "04a57679519e",
+        "platform_toolsets": "51282e7308c9",
+        "agent": "0da8b69f6f4a",
+        "gateway": "c55fcff04b5f",
+        "tools": "687154c276cd",
+        "approvals": "c781f0ac2832",
+        "display": "9f167d2c89f9",
+        "cron": "88a5cc6c3e14",
+        "auxiliary": "c25c588091f4",
+        "plugins": "90e87a894fd7",
+        "sessions": "3c5f8e133c26",
+        "prompt_caching": "8ddd3514e0b4",
+        "security": "c8c995789349"
+      },
+      "SOUL.md": {
+        "sha256": "cac02255fdd0954444e3f490027e3bb437960182b6d4f5aca0c65b708f7abfd6",
+        "## Vertical": "ffa4b91b4e69",
+        "## Tone": "abbaf6fa2230",
+        "## Authored autonomy (set by the people you work for)": "eacb13e8188b",
+        "## Writing a message to staff": "bf8ee2da972d"
+      },
+      "routines": {
+        "0 open-house-visitor-capture": "0 15 * * * 779d6fdb3af5"
+      },
+      "skills": {
+        "open-house-visitor-capture": "manual, scheduled, webhook",
+        "product-guide": "manual, webhook"
+      }
+    },
+    "seat b02aa602": {
+      "config.yaml": {
+        "sha256": "ca49f5666d13f65ff94d17796788c5bd58d8e99755fdbe7e86b2117502607b6b",
+        "schema_version": "6b86b273ff34",
+        "profile_slug": "35b2896d036e",
+        "customer_id": "191ce6252b1e",
+        "customer_name": "b1df1c8b0593",
+        "vertical": "0aa52ffaa672",
+        "model": "69bd66c05afb",
+        "persona": "6c7d3915dfeb",
+        "entitlements": "e8afd035218d",
+        "skills": "c23db172ec32",
+        "connectors": "7eb3f71731f8",
+        "scope": "8ef7487dae64",
+        "escalation": "4deb51f4caa3",
+        "memory": "a8942a1dafae",
+        "relationship": "44136fa355b3",
+        "delegation": "9f784c7da865",
+        "mcp_servers": "95cdcfa3e88f",
+        "web": "31c110b59d5b",
+        "platforms": "829956225458",
+        "platform_toolsets": "51282e7308c9",
+        "agent": "cf7bc3adb105",
+        "gateway": "c55fcff04b5f",
+        "tools": "687154c276cd",
+        "approvals": "c781f0ac2832",
+        "display": "9f167d2c89f9",
+        "cron": "88a5cc6c3e14",
+        "auxiliary": "c25c588091f4",
+        "plugins": "90e87a894fd7",
+        "sessions": "3c5f8e133c26",
+        "prompt_caching": "8ddd3514e0b4",
+        "security": "c8c995789349"
+      },
+      "SOUL.md": {
+        "sha256": "e02b0a1d87f5887218c6fb9915ce8a78ae2c78400ee7ae232fa66b0b4ac10bd3",
+        "## Vertical": "2ebafb11ea87",
+        "## Tone": "f0a02b818627",
+        "## Authored autonomy (set by the people you work for)": "244ef68e7ef0",
+        "## How you work": "33e24722c3bc",
+        "## Safety rules": "6e927f8ac4f3",
+        "## Writing a message to staff": "bf8ee2da972d"
+      },
+      "routines": {
+        "0 rep-desk": "7 * * * * e3158f3c5413",
+        "1 rep-training": "0 15 * * 1 87e07fb6f1ba",
+        "2 product-guide": "23 16 * * * eead3fd18bff"
+      },
+      "skills": {
+        "product-guide": "manual, scheduled, webhook",
+        "pitch-practice": "manual, webhook",
+        "rep-training": "manual, scheduled, webhook",
+        "rep-desk": "manual, scheduled, webhook"
+      }
+    },
+    "seat c388304b": {
+      "config.yaml": {
+        "sha256": "ce99a352ec7580404d0e230b9a8c915c69fcbb95c6281ec827939f31c9bf0c45",
+        "schema_version": "6b86b273ff34",
+        "profile_slug": "5b2f9797a747",
+        "customer_id": "e8235656e932",
+        "customer_name": "534b12ad25b8",
+        "vertical": "890ecccc6f6a",
+        "model": "69bd66c05afb",
+        "persona": "26974b5659b1",
+        "entitlements": "5fc9f7b9956f",
+        "skills": "b8459f0462cb",
+        "connectors": "bd3214332f93",
+        "scope": "869d217e46e0",
+        "escalation": "5bedd13343f7",
+        "memory": "86c2b82bd4e8",
+        "relationship": "44136fa355b3",
+        "delegation": "9ef6f900a066",
+        "mcp_servers": "8e69bfb2ab12",
+        "web": "499eb7844d1b",
+        "platforms": "cd974b4936b8",
+        "platform_toolsets": "ba153c0cca8a",
+        "agent": "2ef1f233ef9d",
+        "gateway": "c55fcff04b5f",
+        "tools": "687154c276cd",
+        "approvals": "c781f0ac2832",
+        "display": "9f167d2c89f9",
+        "cron": "88a5cc6c3e14",
+        "timezone": "a4b5e4e3f46f",
+        "auxiliary": "c25c588091f4",
+        "plugins": "90e87a894fd7",
+        "sessions": "3c5f8e133c26",
+        "prompt_caching": "8ddd3514e0b4",
+        "security": "c8c995789349"
+      },
+      "SOUL.md": {
+        "sha256": "616851e87a6506e7a3d278bf5049c9d36a9e6314d417bc39628f0b071854dbd9",
+        "## Vertical": "32f24ccb931a",
+        "## Tone": "abbaf6fa2230",
+        "## Authored autonomy (set by the people you work for)": "5b38b9c0ed24",
+        "## Allocating heavy work": "a10f59affced",
+        "## How you work": "6d20975866c5",
+        "## Safety rules": "45aad4c34703",
+        "## Writing a message to staff": "bf8ee2da972d"
+      },
+      "routines": {
+        "0 marketing-topic-slate": "17 7 1 * * 9cde6ba1cd7e",
+        "1 blog-post-draft": "23 7 * * 2 561c9b9f633c",
+        "2 social-post-draft": "41 7 * * 4 25a354dc8129",
+        "3 youtube-episode-post": "47 7 * * 1 2a35a307d3b2",
+        "4 business-profile-post": "13 8 1,15 * * 660a8ebc5f4b",
+        "5 marketing-analytics-note": "19 8 3 * * b5d2c60b5cc2"
+      },
+      "skills": {
+        "marketing-topic-slate": "manual, scheduled, webhook",
+        "blog-post-draft": "manual, scheduled, webhook",
+        "social-post-draft": "manual, scheduled, webhook",
+        "youtube-episode-post": "manual, scheduled, webhook",
+        "business-profile-post": "manual, scheduled, webhook",
+        "marketing-analytics-note": "manual, scheduled, webhook",
+        "review-reply-draft": "manual, webhook",
+        "press-release-draft": "manual, webhook",
+        "marketing-request-router": "manual, webhook",
+        "operator-help": "manual"
+      }
+    },
+    "seat c3de4c83": {
+      "config.yaml": {
+        "sha256": "f6e4032509c1e46d9e9a94ef50ce11865468f1893b74d6c0813550c1c66188d3",
+        "schema_version": "6b86b273ff34",
+        "profile_slug": "68d2bddd18da",
+        "customer_id": "5a799a322ebf",
+        "customer_name": "d99f3be09553",
+        "vertical": "0aa52ffaa672",
+        "model": "69bd66c05afb",
+        "persona": "1b9f1821e9cf",
+        "entitlements": "85a2675fa7a4",
+        "skills": "391052498077",
+        "connectors": "ad3b0ef05a7b",
+        "scope": "122dd39f0a6f",
+        "escalation": "09463dfd9cac",
+        "memory": "d2ae6f36498b",
+        "relationship": "44136fa355b3",
+        "delegation": "9ef6f900a066",
+        "mcp_servers": "ff2dd25d288d",
+        "web": "499eb7844d1b",
+        "platforms": "da8a52d890d0",
+        "platform_toolsets": "ba153c0cca8a",
+        "agent": "854925c8fc86",
+        "gateway": "c55fcff04b5f",
+        "tools": "687154c276cd",
+        "approvals": "c781f0ac2832",
+        "display": "9f167d2c89f9",
+        "cron": "88a5cc6c3e14",
+        "auxiliary": "c25c588091f4",
+        "plugins": "90e87a894fd7",
+        "sessions": "3c5f8e133c26",
+        "prompt_caching": "8ddd3514e0b4",
+        "security": "c8c995789349"
+      },
+      "SOUL.md": {
+        "sha256": "630c0596d1c0386dcfb19b57f193bfae5ee580b0916471feaddb0417364f5081",
+        "## Vertical": "2ebafb11ea87",
+        "## Tone": "954c18565fe4",
+        "## Authored autonomy (set by the people you work for)": "fcfb92270b3e",
+        "## Allocating heavy work": "5107d54ca90b",
+        "## Writing a message to staff": "bf8ee2da972d"
+      },
+      "routines": {},
+      "skills": {
+        "inbox-triage": "manual, webhook",
+        "workspace": "manual",
+        "smd-note": "never",
+        "medical-chronology-maintainer": "manual",
+        "demand-letter-drafter": "manual",
+        "document-drafter": "manual",
+        "litigation-status": "manual",
+        "matter-records": "manual",
+        "negotiation-watch": "manual"
+      }
+    },
+    "seat d91ae216": {
+      "config.yaml": {
+        "sha256": "6d28f7cb272fec65ad4043bc955118888059fe73646c4e31ad8a615f87691ef8",
+        "schema_version": "6b86b273ff34",
+        "profile_slug": "801ebef117a5",
+        "customer_id": "916a0d99b5e7",
+        "customer_name": "b1df1c8b0593",
+        "vertical": "0aa52ffaa672",
+        "model": "69bd66c05afb",
+        "persona": "ae6a3047d6d9",
+        "entitlements": "c7bd7658ed3a",
+        "skills": "9c1c79787771",
+        "connectors": "8dc8760599f0",
+        "scope": "3d6ffdb8bc36",
+        "escalation": "61c3849d0630",
+        "memory": "a7a5cd5f09cb",
+        "relationship": "44136fa355b3",
+        "delegation": "9f784c7da865",
+        "mcp_servers": "95cdcfa3e88f",
+        "web": "499eb7844d1b",
+        "platforms": "b5bc99ae3188",
+        "platform_toolsets": "51282e7308c9",
+        "agent": "854925c8fc86",
+        "gateway": "c55fcff04b5f",
+        "tools": "687154c276cd",
+        "approvals": "c781f0ac2832",
+        "display": "9f167d2c89f9",
+        "cron": "88a5cc6c3e14",
+        "timezone": "e5084ea4022d",
+        "auxiliary": "c25c588091f4",
+        "plugins": "90e87a894fd7",
+        "sessions": "3c5f8e133c26",
+        "prompt_caching": "8ddd3514e0b4",
+        "security": "c8c995789349"
+      },
+      "SOUL.md": {
+        "sha256": "c73a35d6a5e84dd20aaa9553dfc050bf9788741ac3176d63cfa86d10f6f7bf63",
+        "## Vertical": "2ebafb11ea87",
+        "## Tone": "f0a02b818627",
+        "## Authored autonomy (set by the people you work for)": "eacb13e8188b",
+        "## Writing a message to staff": "bf8ee2da972d"
+      },
+      "routines": {},
+      "skills": {
+        "workspace": "manual"
+      }
+    }
+  },
+  "portal": {
+    "preset couples": {
+      "code_execution": {
+        "none": "level=unset picks=refused",
+        "handles_it": "level=refused picks=refused",
+        "asks_first": "level=refused picks=refused",
+        "prepares_it": "level=refused picks=refused",
+        "refused": "level=refused picks=refused"
+      },
+      "commitment": {
+        "none": "level=unset picks=refused",
+        "handles_it": "level=refused picks=refused",
+        "asks_first": "level=refused picks=refused",
+        "prepares_it": "level=refused picks=refused",
+        "refused": "level=refused picks=refused"
+      },
+      "destructive": {
+        "none": "level=unset picks=refused",
+        "handles_it": "level=refused picks=refused",
+        "asks_first": "level=refused picks=refused",
+        "prepares_it": "level=refused picks=refused",
+        "refused": "level=refused picks=refused"
+      },
+      "external_send": {
+        "none": "level=asks_first picks=refused,prepares_it",
+        "handles_it": "level=asks_first picks=refused,prepares_it",
+        "asks_first": "level=asks_first picks=refused,prepares_it",
+        "prepares_it": "level=prepares_it picks=refused,prepares_it",
+        "refused": "level=refused picks=refused,prepares_it"
+      },
+      "external_send_as_staff": {
+        "none": "level=unset picks=refused",
+        "handles_it": "level=refused picks=refused",
+        "asks_first": "level=refused picks=refused",
+        "prepares_it": "level=refused picks=refused",
+        "refused": "level=refused picks=refused"
+      },
+      "external_send_client": {
+        "none": "level=unset picks=refused",
+        "handles_it": "level=refused picks=refused",
+        "asks_first": "level=refused picks=refused",
+        "prepares_it": "level=refused picks=refused",
+        "refused": "level=refused picks=refused"
+      },
+      "external_send_internal": {
+        "none": "level=handles_it picks=refused,prepares_it,handles_it",
+        "handles_it": "level=handles_it picks=refused,prepares_it,handles_it",
+        "asks_first": "level=asks_first picks=refused,prepares_it,handles_it",
+        "prepares_it": "level=prepares_it picks=refused,prepares_it,handles_it",
+        "refused": "level=refused picks=refused,prepares_it,handles_it"
+      },
+      "external_send_vendor": {
+        "none": "level=unset picks=refused",
+        "handles_it": "level=refused picks=refused",
+        "asks_first": "level=refused picks=refused",
+        "prepares_it": "level=refused picks=refused",
+        "refused": "level=refused picks=refused"
+      },
+      "internal_write": {
+        "none": "level=handles_it picks=-",
+        "handles_it": "level=handles_it picks=-",
+        "asks_first": "level=asks_first picks=-",
+        "prepares_it": "level=handles_it picks=-",
+        "refused": "level=refused picks=-"
+      }
+    },
+    "preset pi-law-firm": {
+      "code_execution": {
+        "none": "level=unset picks=refused",
+        "handles_it": "level=refused picks=refused",
+        "asks_first": "level=refused picks=refused",
+        "prepares_it": "level=refused picks=refused",
+        "refused": "level=refused picks=refused"
+      },
+      "commitment": {
+        "none": "level=unset picks=refused",
+        "handles_it": "level=refused picks=refused",
+        "asks_first": "level=refused picks=refused",
+        "prepares_it": "level=refused picks=refused",
+        "refused": "level=refused picks=refused"
+      },
+      "destructive": {
+        "none": "level=unset picks=refused",
+        "handles_it": "level=refused picks=refused",
+        "asks_first": "level=refused picks=refused",
+        "prepares_it": "level=refused picks=refused",
+        "refused": "level=refused picks=refused"
+      },
+      "external_send": {
+        "none": "level=prepares_it picks=refused,prepares_it",
+        "handles_it": "level=prepares_it picks=refused,prepares_it",
+        "asks_first": "level=prepares_it picks=refused,prepares_it",
+        "prepares_it": "level=prepares_it picks=refused,prepares_it",
+        "refused": "level=refused picks=refused,prepares_it"
+      },
+      "external_send_as_staff": {
+        "none": "level=unset picks=refused",
+        "handles_it": "level=refused picks=refused",
+        "asks_first": "level=refused picks=refused",
+        "prepares_it": "level=refused picks=refused",
+        "refused": "level=refused picks=refused"
+      },
+      "external_send_client": {
+        "none": "level=unset picks=refused",
+        "handles_it": "level=refused picks=refused",
+        "asks_first": "level=refused picks=refused",
+        "prepares_it": "level=refused picks=refused",
+        "refused": "level=refused picks=refused"
+      },
+      "external_send_internal": {
+        "none": "level=unset picks=refused",
+        "handles_it": "level=refused picks=refused",
+        "asks_first": "level=refused picks=refused",
+        "prepares_it": "level=refused picks=refused",
+        "refused": "level=refused picks=refused"
+      },
+      "external_send_vendor": {
+        "none": "level=unset picks=refused",
+        "handles_it": "level=refused picks=refused",
+        "asks_first": "level=refused picks=refused",
+        "prepares_it": "level=refused picks=refused",
+        "refused": "level=refused picks=refused"
+      },
+      "internal_write": {
+        "none": "level=handles_it picks=-",
+        "handles_it": "level=handles_it picks=-",
+        "asks_first": "level=asks_first picks=-",
+        "prepares_it": "level=handles_it picks=-",
+        "refused": "level=refused picks=-"
+      }
+    },
+    "preset self-serve": {
+      "code_execution": {
+        "none": "level=unset picks=refused",
+        "handles_it": "level=refused picks=refused",
+        "asks_first": "level=refused picks=refused",
+        "prepares_it": "level=refused picks=refused",
+        "refused": "level=refused picks=refused"
+      },
+      "commitment": {
+        "none": "level=unset picks=refused",
+        "handles_it": "level=refused picks=refused",
+        "asks_first": "level=refused picks=refused",
+        "prepares_it": "level=refused picks=refused",
+        "refused": "level=refused picks=refused"
+      },
+      "destructive": {
+        "none": "level=unset picks=refused",
+        "handles_it": "level=refused picks=refused",
+        "asks_first": "level=refused picks=refused",
+        "prepares_it": "level=refused picks=refused",
+        "refused": "level=refused picks=refused"
+      },
+      "external_send": {
+        "none": "level=asks_first picks=refused,prepares_it",
+        "handles_it": "level=asks_first picks=refused,prepares_it",
+        "asks_first": "level=asks_first picks=refused,prepares_it",
+        "prepares_it": "level=prepares_it picks=refused,prepares_it",
+        "refused": "level=refused picks=refused,prepares_it"
+      },
+      "external_send_as_staff": {
+        "none": "level=unset picks=refused",
+        "handles_it": "level=refused picks=refused",
+        "asks_first": "level=refused picks=refused",
+        "prepares_it": "level=refused picks=refused",
+        "refused": "level=refused picks=refused"
+      },
+      "external_send_client": {
+        "none": "level=unset picks=refused",
+        "handles_it": "level=refused picks=refused",
+        "asks_first": "level=refused picks=refused",
+        "prepares_it": "level=refused picks=refused",
+        "refused": "level=refused picks=refused"
+      },
+      "external_send_internal": {
+        "none": "level=unset picks=refused",
+        "handles_it": "level=refused picks=refused",
+        "asks_first": "level=refused picks=refused",
+        "prepares_it": "level=refused picks=refused",
+        "refused": "level=refused picks=refused"
+      },
+      "external_send_vendor": {
+        "none": "level=unset picks=refused",
+        "handles_it": "level=refused picks=refused",
+        "asks_first": "level=refused picks=refused",
+        "prepares_it": "level=refused picks=refused",
+        "refused": "level=refused picks=refused"
+      },
+      "internal_write": {
+        "none": "level=handles_it picks=-",
+        "handles_it": "level=handles_it picks=-",
+        "asks_first": "level=asks_first picks=-",
+        "prepares_it": "level=handles_it picks=-",
+        "refused": "level=refused picks=-"
+      }
+    },
+    "seat 0e29268f": {
+      "code_execution": {
+        "none": "level=unset picks=refused own=-",
+        "handles_it": "level=refused picks=refused own=-",
+        "asks_first": "level=refused picks=refused own=-",
+        "prepares_it": "level=refused picks=refused own=-",
+        "refused": "level=refused picks=refused own=-"
+      },
+      "commitment": {
+        "none": "level=asks_first picks=refused,prepares_it own=-",
+        "handles_it": "level=asks_first picks=refused,prepares_it own=-",
+        "asks_first": "level=asks_first picks=refused,prepares_it own=-",
+        "prepares_it": "level=prepares_it picks=refused,prepares_it own=-",
+        "refused": "level=refused picks=refused,prepares_it own=-"
+      },
+      "destructive": {
+        "none": "level=unset picks=refused own=-",
+        "handles_it": "level=refused picks=refused own=-",
+        "asks_first": "level=refused picks=refused own=-",
+        "prepares_it": "level=refused picks=refused own=-",
+        "refused": "level=refused picks=refused own=-"
+      },
+      "external_send": {
+        "none": "level=prepares_it picks=refused,prepares_it own=refused,prepares_it",
+        "handles_it": "level=prepares_it picks=refused,prepares_it own=refused,prepares_it",
+        "asks_first": "level=prepares_it picks=refused,prepares_it own=refused,prepares_it",
+        "prepares_it": "level=prepares_it picks=refused,prepares_it own=refused,prepares_it",
+        "refused": "level=refused picks=refused,prepares_it own=refused,prepares_it"
+      },
+      "external_send_as_staff": {
+        "none": "level=asks_first picks=refused,prepares_it own=-",
+        "handles_it": "level=asks_first picks=refused,prepares_it own=-",
+        "asks_first": "level=asks_first picks=refused,prepares_it own=-",
+        "prepares_it": "level=prepares_it picks=refused,prepares_it own=-",
+        "refused": "level=refused picks=refused,prepares_it own=-"
+      },
+      "external_send_client": {
+        "none": "level=prepares_it picks=refused,prepares_it,handles_it own=refused,prepares_it,handles_it",
+        "handles_it": "level=handles_it picks=refused,prepares_it,handles_it own=refused,prepares_it,handles_it",
+        "asks_first": "level=asks_first picks=refused,prepares_it,handles_it own=refused,prepares_it,handles_it",
+        "prepares_it": "level=prepares_it picks=refused,prepares_it,handles_it own=refused,prepares_it,handles_it",
+        "refused": "level=refused picks=refused,prepares_it,handles_it own=refused,prepares_it,handles_it"
+      },
+      "external_send_internal": {
+        "none": "level=handles_it picks=refused,prepares_it,handles_it own=-",
+        "handles_it": "level=handles_it picks=refused,prepares_it,handles_it own=-",
+        "asks_first": "level=asks_first picks=refused,prepares_it,handles_it own=-",
+        "prepares_it": "level=prepares_it picks=refused,prepares_it,handles_it own=-",
+        "refused": "level=refused picks=refused,prepares_it,handles_it own=-"
+      },
+      "external_send_vendor": {
+        "none": "level=prepares_it picks=refused,prepares_it,handles_it own=refused,prepares_it,handles_it",
+        "handles_it": "level=handles_it picks=refused,prepares_it,handles_it own=refused,prepares_it,handles_it",
+        "asks_first": "level=asks_first picks=refused,prepares_it,handles_it own=refused,prepares_it,handles_it",
+        "prepares_it": "level=prepares_it picks=refused,prepares_it,handles_it own=refused,prepares_it,handles_it",
+        "refused": "level=refused picks=refused,prepares_it,handles_it own=refused,prepares_it,handles_it"
+      },
+      "internal_write": {
+        "none": "level=handles_it picks=- own=-",
+        "handles_it": "level=handles_it picks=- own=-",
+        "asks_first": "level=asks_first picks=- own=-",
+        "prepares_it": "level=handles_it picks=- own=-",
+        "refused": "level=refused picks=- own=-"
+      }
+    },
+    "seat 5c81ccbc": {
+      "code_execution": {
+        "none": "level=unset picks=refused",
+        "handles_it": "level=refused picks=refused",
+        "asks_first": "level=refused picks=refused",
+        "prepares_it": "level=refused picks=refused",
+        "refused": "level=refused picks=refused"
+      },
+      "commitment": {
+        "none": "level=unset picks=refused",
+        "handles_it": "level=refused picks=refused",
+        "asks_first": "level=refused picks=refused",
+        "prepares_it": "level=refused picks=refused",
+        "refused": "level=refused picks=refused"
+      },
+      "destructive": {
+        "none": "level=unset picks=refused",
+        "handles_it": "level=refused picks=refused",
+        "asks_first": "level=refused picks=refused",
+        "prepares_it": "level=refused picks=refused",
+        "refused": "level=refused picks=refused"
+      },
+      "external_send": {
+        "none": "level=asks_first picks=refused,prepares_it",
+        "handles_it": "level=asks_first picks=refused,prepares_it",
+        "asks_first": "level=asks_first picks=refused,prepares_it",
+        "prepares_it": "level=prepares_it picks=refused,prepares_it",
+        "refused": "level=refused picks=refused,prepares_it"
+      },
+      "external_send_as_staff": {
+        "none": "level=unset picks=refused",
+        "handles_it": "level=refused picks=refused",
+        "asks_first": "level=refused picks=refused",
+        "prepares_it": "level=refused picks=refused",
+        "refused": "level=refused picks=refused"
+      },
+      "external_send_client": {
+        "none": "level=unset picks=refused",
+        "handles_it": "level=refused picks=refused",
+        "asks_first": "level=refused picks=refused",
+        "prepares_it": "level=refused picks=refused",
+        "refused": "level=refused picks=refused"
+      },
+      "external_send_internal": {
+        "none": "level=handles_it picks=refused,prepares_it,handles_it",
+        "handles_it": "level=handles_it picks=refused,prepares_it,handles_it",
+        "asks_first": "level=asks_first picks=refused,prepares_it,handles_it",
+        "prepares_it": "level=prepares_it picks=refused,prepares_it,handles_it",
+        "refused": "level=refused picks=refused,prepares_it,handles_it"
+      },
+      "external_send_vendor": {
+        "none": "level=unset picks=refused",
+        "handles_it": "level=refused picks=refused",
+        "asks_first": "level=refused picks=refused",
+        "prepares_it": "level=refused picks=refused",
+        "refused": "level=refused picks=refused"
+      },
+      "internal_write": {
+        "none": "level=handles_it picks=-",
+        "handles_it": "level=handles_it picks=-",
+        "asks_first": "level=asks_first picks=-",
+        "prepares_it": "level=handles_it picks=-",
+        "refused": "level=refused picks=-"
+      }
+    },
+    "seat 7380b64d": {
+      "code_execution": {
+        "none": "level=unset picks=refused",
+        "handles_it": "level=refused picks=refused",
+        "asks_first": "level=refused picks=refused",
+        "prepares_it": "level=refused picks=refused",
+        "refused": "level=refused picks=refused"
+      },
+      "commitment": {
+        "none": "level=asks_first picks=refused,prepares_it",
+        "handles_it": "level=asks_first picks=refused,prepares_it",
+        "asks_first": "level=asks_first picks=refused,prepares_it",
+        "prepares_it": "level=prepares_it picks=refused,prepares_it",
+        "refused": "level=refused picks=refused,prepares_it"
+      },
+      "destructive": {
+        "none": "level=unset picks=refused",
+        "handles_it": "level=refused picks=refused",
+        "asks_first": "level=refused picks=refused",
+        "prepares_it": "level=refused picks=refused",
+        "refused": "level=refused picks=refused"
+      },
+      "external_send": {
+        "none": "level=prepares_it picks=refused,prepares_it",
+        "handles_it": "level=prepares_it picks=refused,prepares_it",
+        "asks_first": "level=prepares_it picks=refused,prepares_it",
+        "prepares_it": "level=prepares_it picks=refused,prepares_it",
+        "refused": "level=refused picks=refused,prepares_it"
+      },
+      "external_send_as_staff": {
+        "none": "level=asks_first picks=refused,prepares_it",
+        "handles_it": "level=asks_first picks=refused,prepares_it",
+        "asks_first": "level=asks_first picks=refused,prepares_it",
+        "prepares_it": "level=prepares_it picks=refused,prepares_it",
+        "refused": "level=refused picks=refused,prepares_it"
+      },
+      "external_send_client": {
+        "none": "level=prepares_it picks=refused,prepares_it,handles_it",
+        "handles_it": "level=handles_it picks=refused,prepares_it,handles_it",
+        "asks_first": "level=asks_first picks=refused,prepares_it,handles_it",
+        "prepares_it": "level=prepares_it picks=refused,prepares_it,handles_it",
+        "refused": "level=refused picks=refused,prepares_it,handles_it"
+      },
+      "external_send_internal": {
+        "none": "level=handles_it picks=refused,prepares_it,handles_it",
+        "handles_it": "level=handles_it picks=refused,prepares_it,handles_it",
+        "asks_first": "level=asks_first picks=refused,prepares_it,handles_it",
+        "prepares_it": "level=prepares_it picks=refused,prepares_it,handles_it",
+        "refused": "level=refused picks=refused,prepares_it,handles_it"
+      },
+      "external_send_vendor": {
+        "none": "level=prepares_it picks=refused,prepares_it,handles_it",
+        "handles_it": "level=handles_it picks=refused,prepares_it,handles_it",
+        "asks_first": "level=asks_first picks=refused,prepares_it,handles_it",
+        "prepares_it": "level=prepares_it picks=refused,prepares_it,handles_it",
+        "refused": "level=refused picks=refused,prepares_it,handles_it"
+      },
+      "internal_write": {
+        "none": "level=handles_it picks=-",
+        "handles_it": "level=handles_it picks=-",
+        "asks_first": "level=asks_first picks=-",
+        "prepares_it": "level=handles_it picks=-",
+        "refused": "level=refused picks=-"
+      }
+    },
+    "seat 87c9d88a": {
+      "code_execution": {
+        "none": "level=unset picks=refused",
+        "handles_it": "level=refused picks=refused",
+        "asks_first": "level=refused picks=refused",
+        "prepares_it": "level=refused picks=refused",
+        "refused": "level=refused picks=refused"
+      },
+      "commitment": {
+        "none": "level=unset picks=refused",
+        "handles_it": "level=refused picks=refused",
+        "asks_first": "level=refused picks=refused",
+        "prepares_it": "level=refused picks=refused",
+        "refused": "level=refused picks=refused"
+      },
+      "destructive": {
+        "none": "level=unset picks=refused",
+        "handles_it": "level=refused picks=refused",
+        "asks_first": "level=refused picks=refused",
+        "prepares_it": "level=refused picks=refused",
+        "refused": "level=refused picks=refused"
+      },
+      "external_send": {
+        "none": "level=prepares_it picks=refused,prepares_it",
+        "handles_it": "level=prepares_it picks=refused,prepares_it",
+        "asks_first": "level=prepares_it picks=refused,prepares_it",
+        "prepares_it": "level=prepares_it picks=refused,prepares_it",
+        "refused": "level=refused picks=refused,prepares_it"
+      },
+      "external_send_as_staff": {
+        "none": "level=unset picks=refused",
+        "handles_it": "level=refused picks=refused",
+        "asks_first": "level=refused picks=refused",
+        "prepares_it": "level=refused picks=refused",
+        "refused": "level=refused picks=refused"
+      },
+      "external_send_client": {
+        "none": "level=unset picks=refused",
+        "handles_it": "level=refused picks=refused",
+        "asks_first": "level=refused picks=refused",
+        "prepares_it": "level=refused picks=refused",
+        "refused": "level=refused picks=refused"
+      },
+      "external_send_internal": {
+        "none": "level=handles_it picks=refused,prepares_it,handles_it",
+        "handles_it": "level=handles_it picks=refused,prepares_it,handles_it",
+        "asks_first": "level=asks_first picks=refused,prepares_it,handles_it",
+        "prepares_it": "level=prepares_it picks=refused,prepares_it,handles_it",
+        "refused": "level=refused picks=refused,prepares_it,handles_it"
+      },
+      "external_send_vendor": {
+        "none": "level=unset picks=refused",
+        "handles_it": "level=refused picks=refused",
+        "asks_first": "level=refused picks=refused",
+        "prepares_it": "level=refused picks=refused",
+        "refused": "level=refused picks=refused"
+      },
+      "internal_write": {
+        "none": "level=handles_it picks=-",
+        "handles_it": "level=handles_it picks=-",
+        "asks_first": "level=asks_first picks=-",
+        "prepares_it": "level=handles_it picks=-",
+        "refused": "level=refused picks=-"
+      }
+    },
+    "seat 93020369": {
+      "code_execution": {
+        "none": "level=unset picks=refused",
+        "handles_it": "level=refused picks=refused",
+        "asks_first": "level=refused picks=refused",
+        "prepares_it": "level=refused picks=refused",
+        "refused": "level=refused picks=refused"
+      },
+      "commitment": {
+        "none": "level=unset picks=refused",
+        "handles_it": "level=refused picks=refused",
+        "asks_first": "level=refused picks=refused",
+        "prepares_it": "level=refused picks=refused",
+        "refused": "level=refused picks=refused"
+      },
+      "destructive": {
+        "none": "level=unset picks=refused",
+        "handles_it": "level=refused picks=refused",
+        "asks_first": "level=refused picks=refused",
+        "prepares_it": "level=refused picks=refused",
+        "refused": "level=refused picks=refused"
+      },
+      "external_send": {
+        "none": "level=asks_first picks=refused,prepares_it",
+        "handles_it": "level=asks_first picks=refused,prepares_it",
+        "asks_first": "level=asks_first picks=refused,prepares_it",
+        "prepares_it": "level=prepares_it picks=refused,prepares_it",
+        "refused": "level=refused picks=refused,prepares_it"
+      },
+      "external_send_as_staff": {
+        "none": "level=unset picks=refused",
+        "handles_it": "level=refused picks=refused",
+        "asks_first": "level=refused picks=refused",
+        "prepares_it": "level=refused picks=refused",
+        "refused": "level=refused picks=refused"
+      },
+      "external_send_client": {
+        "none": "level=unset picks=refused",
+        "handles_it": "level=refused picks=refused",
+        "asks_first": "level=refused picks=refused",
+        "prepares_it": "level=refused picks=refused",
+        "refused": "level=refused picks=refused"
+      },
+      "external_send_internal": {
+        "none": "level=handles_it picks=refused,prepares_it,handles_it",
+        "handles_it": "level=handles_it picks=refused,prepares_it,handles_it",
+        "asks_first": "level=asks_first picks=refused,prepares_it,handles_it",
+        "prepares_it": "level=prepares_it picks=refused,prepares_it,handles_it",
+        "refused": "level=refused picks=refused,prepares_it,handles_it"
+      },
+      "external_send_vendor": {
+        "none": "level=unset picks=refused",
+        "handles_it": "level=refused picks=refused",
+        "asks_first": "level=refused picks=refused",
+        "prepares_it": "level=refused picks=refused",
+        "refused": "level=refused picks=refused"
+      },
+      "internal_write": {
+        "none": "level=handles_it picks=-",
+        "handles_it": "level=handles_it picks=-",
+        "asks_first": "level=asks_first picks=-",
+        "prepares_it": "level=handles_it picks=-",
+        "refused": "level=refused picks=-"
+      }
+    },
+    "seat 931453a3": {
+      "code_execution": {
+        "none": "level=unset picks=refused",
+        "handles_it": "level=refused picks=refused",
+        "asks_first": "level=refused picks=refused",
+        "prepares_it": "level=refused picks=refused",
+        "refused": "level=refused picks=refused"
+      },
+      "commitment": {
+        "none": "level=unset picks=refused",
+        "handles_it": "level=refused picks=refused",
+        "asks_first": "level=refused picks=refused",
+        "prepares_it": "level=refused picks=refused",
+        "refused": "level=refused picks=refused"
+      },
+      "destructive": {
+        "none": "level=unset picks=refused",
+        "handles_it": "level=refused picks=refused",
+        "asks_first": "level=refused picks=refused",
+        "prepares_it": "level=refused picks=refused",
+        "refused": "level=refused picks=refused"
+      },
+      "external_send": {
+        "none": "level=asks_first picks=refused,prepares_it",
+        "handles_it": "level=asks_first picks=refused,prepares_it",
+        "asks_first": "level=asks_first picks=refused,prepares_it",
+        "prepares_it": "level=prepares_it picks=refused,prepares_it",
+        "refused": "level=refused picks=refused,prepares_it"
+      },
+      "external_send_as_staff": {
+        "none": "level=unset picks=refused",
+        "handles_it": "level=refused picks=refused",
+        "asks_first": "level=refused picks=refused",
+        "prepares_it": "level=refused picks=refused",
+        "refused": "level=refused picks=refused"
+      },
+      "external_send_client": {
+        "none": "level=unset picks=refused",
+        "handles_it": "level=refused picks=refused",
+        "asks_first": "level=refused picks=refused",
+        "prepares_it": "level=refused picks=refused",
+        "refused": "level=refused picks=refused"
+      },
+      "external_send_internal": {
+        "none": "level=handles_it picks=refused,prepares_it,handles_it",
+        "handles_it": "level=handles_it picks=refused,prepares_it,handles_it",
+        "asks_first": "level=asks_first picks=refused,prepares_it,handles_it",
+        "prepares_it": "level=prepares_it picks=refused,prepares_it,handles_it",
+        "refused": "level=refused picks=refused,prepares_it,handles_it"
+      },
+      "external_send_vendor": {
+        "none": "level=unset picks=refused",
+        "handles_it": "level=refused picks=refused",
+        "asks_first": "level=refused picks=refused",
+        "prepares_it": "level=refused picks=refused",
+        "refused": "level=refused picks=refused"
+      },
+      "internal_write": {
+        "none": "level=handles_it picks=-",
+        "handles_it": "level=handles_it picks=-",
+        "asks_first": "level=asks_first picks=-",
+        "prepares_it": "level=handles_it picks=-",
+        "refused": "level=refused picks=-"
+      }
+    },
+    "seat b02aa602": {
+      "code_execution": {
+        "none": "level=unset picks=refused",
+        "handles_it": "level=refused picks=refused",
+        "asks_first": "level=refused picks=refused",
+        "prepares_it": "level=refused picks=refused",
+        "refused": "level=refused picks=refused"
+      },
+      "commitment": {
+        "none": "level=unset picks=refused",
+        "handles_it": "level=refused picks=refused",
+        "asks_first": "level=refused picks=refused",
+        "prepares_it": "level=refused picks=refused",
+        "refused": "level=refused picks=refused"
+      },
+      "destructive": {
+        "none": "level=unset picks=refused",
+        "handles_it": "level=refused picks=refused",
+        "asks_first": "level=refused picks=refused",
+        "prepares_it": "level=refused picks=refused",
+        "refused": "level=refused picks=refused"
+      },
+      "external_send": {
+        "none": "level=unset picks=refused",
+        "handles_it": "level=refused picks=refused",
+        "asks_first": "level=refused picks=refused",
+        "prepares_it": "level=refused picks=refused",
+        "refused": "level=refused picks=refused"
+      },
+      "external_send_as_staff": {
+        "none": "level=unset picks=refused",
+        "handles_it": "level=refused picks=refused",
+        "asks_first": "level=refused picks=refused",
+        "prepares_it": "level=refused picks=refused",
+        "refused": "level=refused picks=refused"
+      },
+      "external_send_client": {
+        "none": "level=unset picks=refused",
+        "handles_it": "level=refused picks=refused",
+        "asks_first": "level=refused picks=refused",
+        "prepares_it": "level=refused picks=refused",
+        "refused": "level=refused picks=refused"
+      },
+      "external_send_internal": {
+        "none": "level=handles_it picks=refused,prepares_it,handles_it",
+        "handles_it": "level=handles_it picks=refused,prepares_it,handles_it",
+        "asks_first": "level=asks_first picks=refused,prepares_it,handles_it",
+        "prepares_it": "level=prepares_it picks=refused,prepares_it,handles_it",
+        "refused": "level=refused picks=refused,prepares_it,handles_it"
+      },
+      "external_send_vendor": {
+        "none": "level=unset picks=refused",
+        "handles_it": "level=refused picks=refused",
+        "asks_first": "level=refused picks=refused",
+        "prepares_it": "level=refused picks=refused",
+        "refused": "level=refused picks=refused"
+      },
+      "internal_write": {
+        "none": "level=handles_it picks=-",
+        "handles_it": "level=handles_it picks=-",
+        "asks_first": "level=asks_first picks=-",
+        "prepares_it": "level=handles_it picks=-",
+        "refused": "level=refused picks=-"
+      }
+    },
+    "seat c388304b": {
+      "code_execution": {
+        "none": "level=unset picks=refused",
+        "handles_it": "level=refused picks=refused",
+        "asks_first": "level=refused picks=refused",
+        "prepares_it": "level=refused picks=refused",
+        "refused": "level=refused picks=refused"
+      },
+      "commitment": {
+        "none": "level=asks_first picks=refused,prepares_it",
+        "handles_it": "level=asks_first picks=refused,prepares_it",
+        "asks_first": "level=asks_first picks=refused,prepares_it",
+        "prepares_it": "level=prepares_it picks=refused,prepares_it",
+        "refused": "level=refused picks=refused,prepares_it"
+      },
+      "destructive": {
+        "none": "level=unset picks=refused",
+        "handles_it": "level=refused picks=refused",
+        "asks_first": "level=refused picks=refused",
+        "prepares_it": "level=refused picks=refused",
+        "refused": "level=refused picks=refused"
+      },
+      "external_send": {
+        "none": "level=prepares_it picks=refused,prepares_it",
+        "handles_it": "level=prepares_it picks=refused,prepares_it",
+        "asks_first": "level=prepares_it picks=refused,prepares_it",
+        "prepares_it": "level=prepares_it picks=refused,prepares_it",
+        "refused": "level=refused picks=refused,prepares_it"
+      },
+      "external_send_as_staff": {
+        "none": "level=unset picks=refused",
+        "handles_it": "level=refused picks=refused",
+        "asks_first": "level=refused picks=refused",
+        "prepares_it": "level=refused picks=refused",
+        "refused": "level=refused picks=refused"
+      },
+      "external_send_client": {
+        "none": "level=unset picks=refused",
+        "handles_it": "level=refused picks=refused",
+        "asks_first": "level=refused picks=refused",
+        "prepares_it": "level=refused picks=refused",
+        "refused": "level=refused picks=refused"
+      },
+      "external_send_internal": {
+        "none": "level=handles_it picks=refused,prepares_it,handles_it",
+        "handles_it": "level=handles_it picks=refused,prepares_it,handles_it",
+        "asks_first": "level=asks_first picks=refused,prepares_it,handles_it",
+        "prepares_it": "level=prepares_it picks=refused,prepares_it,handles_it",
+        "refused": "level=refused picks=refused,prepares_it,handles_it"
+      },
+      "external_send_vendor": {
+        "none": "level=unset picks=refused",
+        "handles_it": "level=refused picks=refused",
+        "asks_first": "level=refused picks=refused",
+        "prepares_it": "level=refused picks=refused",
+        "refused": "level=refused picks=refused"
+      },
+      "internal_write": {
+        "none": "level=handles_it picks=-",
+        "handles_it": "level=handles_it picks=-",
+        "asks_first": "level=asks_first picks=-",
+        "prepares_it": "level=handles_it picks=-",
+        "refused": "level=refused picks=-"
+      }
+    },
+    "seat c3de4c83": {
+      "code_execution": {
+        "none": "level=unset picks=refused",
+        "handles_it": "level=refused picks=refused",
+        "asks_first": "level=refused picks=refused",
+        "prepares_it": "level=refused picks=refused",
+        "refused": "level=refused picks=refused"
+      },
+      "commitment": {
+        "none": "level=unset picks=refused",
+        "handles_it": "level=refused picks=refused",
+        "asks_first": "level=refused picks=refused",
+        "prepares_it": "level=refused picks=refused",
+        "refused": "level=refused picks=refused"
+      },
+      "destructive": {
+        "none": "level=unset picks=refused",
+        "handles_it": "level=refused picks=refused",
+        "asks_first": "level=refused picks=refused",
+        "prepares_it": "level=refused picks=refused",
+        "refused": "level=refused picks=refused"
+      },
+      "external_send": {
+        "none": "level=prepares_it picks=refused,prepares_it",
+        "handles_it": "level=prepares_it picks=refused,prepares_it",
+        "asks_first": "level=prepares_it picks=refused,prepares_it",
+        "prepares_it": "level=prepares_it picks=refused,prepares_it",
+        "refused": "level=refused picks=refused,prepares_it"
+      },
+      "external_send_as_staff": {
+        "none": "level=asks_first picks=refused,prepares_it",
+        "handles_it": "level=asks_first picks=refused,prepares_it",
+        "asks_first": "level=asks_first picks=refused,prepares_it",
+        "prepares_it": "level=prepares_it picks=refused,prepares_it",
+        "refused": "level=refused picks=refused,prepares_it"
+      },
+      "external_send_client": {
+        "none": "level=unset picks=refused",
+        "handles_it": "level=refused picks=refused",
+        "asks_first": "level=refused picks=refused",
+        "prepares_it": "level=refused picks=refused",
+        "refused": "level=refused picks=refused"
+      },
+      "external_send_internal": {
+        "none": "level=unset picks=refused",
+        "handles_it": "level=refused picks=refused",
+        "asks_first": "level=refused picks=refused",
+        "prepares_it": "level=refused picks=refused",
+        "refused": "level=refused picks=refused"
+      },
+      "external_send_vendor": {
+        "none": "level=unset picks=refused",
+        "handles_it": "level=refused picks=refused",
+        "asks_first": "level=refused picks=refused",
+        "prepares_it": "level=refused picks=refused",
+        "refused": "level=refused picks=refused"
+      },
+      "internal_write": {
+        "none": "level=handles_it picks=-",
+        "handles_it": "level=handles_it picks=-",
+        "asks_first": "level=asks_first picks=-",
+        "prepares_it": "level=handles_it picks=-",
+        "refused": "level=refused picks=-"
+      }
+    },
+    "seat d91ae216": {
+      "code_execution": {
+        "none": "level=unset picks=refused",
+        "handles_it": "level=refused picks=refused",
+        "asks_first": "level=refused picks=refused",
+        "prepares_it": "level=refused picks=refused",
+        "refused": "level=refused picks=refused"
+      },
+      "commitment": {
+        "none": "level=unset picks=refused",
+        "handles_it": "level=refused picks=refused",
+        "asks_first": "level=refused picks=refused",
+        "prepares_it": "level=refused picks=refused",
+        "refused": "level=refused picks=refused"
+      },
+      "destructive": {
+        "none": "level=unset picks=refused",
+        "handles_it": "level=refused picks=refused",
+        "asks_first": "level=refused picks=refused",
+        "prepares_it": "level=refused picks=refused",
+        "refused": "level=refused picks=refused"
+      },
+      "external_send": {
+        "none": "level=asks_first picks=refused,prepares_it",
+        "handles_it": "level=asks_first picks=refused,prepares_it",
+        "asks_first": "level=asks_first picks=refused,prepares_it",
+        "prepares_it": "level=prepares_it picks=refused,prepares_it",
+        "refused": "level=refused picks=refused,prepares_it"
+      },
+      "external_send_as_staff": {
+        "none": "level=unset picks=refused",
+        "handles_it": "level=refused picks=refused",
+        "asks_first": "level=refused picks=refused",
+        "prepares_it": "level=refused picks=refused",
+        "refused": "level=refused picks=refused"
+      },
+      "external_send_client": {
+        "none": "level=unset picks=refused",
+        "handles_it": "level=refused picks=refused",
+        "asks_first": "level=refused picks=refused",
+        "prepares_it": "level=refused picks=refused",
+        "refused": "level=refused picks=refused"
+      },
+      "external_send_internal": {
+        "none": "level=handles_it picks=refused,prepares_it,handles_it",
+        "handles_it": "level=handles_it picks=refused,prepares_it,handles_it",
+        "asks_first": "level=asks_first picks=refused,prepares_it,handles_it",
+        "prepares_it": "level=prepares_it picks=refused,prepares_it,handles_it",
+        "refused": "level=refused picks=refused,prepares_it,handles_it"
+      },
+      "external_send_vendor": {
+        "none": "level=unset picks=refused",
+        "handles_it": "level=refused picks=refused",
+        "asks_first": "level=refused picks=refused",
+        "prepares_it": "level=refused picks=refused",
+        "refused": "level=refused picks=refused"
+      },
+      "internal_write": {
+        "none": "level=handles_it picks=-",
+        "handles_it": "level=handles_it picks=-",
+        "asks_first": "level=asks_first picks=-",
+        "prepares_it": "level=handles_it picks=-",
+        "refused": "level=refused picks=-"
+      }
+    }
+  }
+}

@@ -1,0 +1,25 @@
+{
+  "no saved reads": {
+    "ending": ["held", "gate_refused: the gates refused the list: matter could not be read (1)"],
+    "filed": {},
+    "model_asked": 7,
+    "reads_laid": 0,
+    "sent": []
+  },
+  "saved reads laid": {
+    "ending": ["delivered", null],
+    "filed": {
+      "Litigation status 2026-10-07 (Operator 0000AA) court dates.pdf": "0dc74d4709bf6d2759e80bdd956c8aa0f52ee300212fecf9b1ec5db4fb9c7da3",
+      "Litigation status 2026-10-07 (Operator 0000AA) one sheet per case.xlsx": "42eed02dfdcd47add3dea1011307e42a2e9af0bca6189f0c5c0a5f3da949e060",
+      "Litigation status 2026-10-07 (Operator 0000AA).xlsx": "c70a9f26412f17b096ab0444debb79b19c56113b1fed3a4e18935474280147fb"
+    },
+    "model_asked": 0,
+    "reads_laid": 3,
+    "sent": [
+      "<workspace_seat._FOLDER_SCRIPT>",
+      "<workspace_seat._ADD_SCRIPT>",
+      "<workspace_seat._ADD_SCRIPT>",
+      "<workspace_seat._ADD_SCRIPT>"
+    ]
+  }
+}

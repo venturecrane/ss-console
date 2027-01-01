@@ -1,0 +1,243 @@
+{
+  "check_dry": [
+    0,
+    [
+      "check_max_usd none (the side ceiling alone)",
+      "question reply",
+      "sections 0 table_rows 0",
+      "lead_pages text 0 picture 0",
+      "seeded_pages 0 seed_budget_usd unknown seed_typical_usd 0.00 table_usd 0.00",
+      "sections_over_call_cap 0",
+      "calls 0 plants 0",
+      "typical_usd 0.00 ceiling_usd 0.00",
+      "lines_asked 0 plantable_sentences 0",
+      "check_max_usd none (the side ceiling alone)",
+      "question facts",
+      "sections 1 table_rows 0",
+      "lead_pages text 2 picture 0",
+      "seeded_pages 2 seed_budget_usd unknown seed_typical_usd unknown table_usd unknown",
+      "sections_over_call_cap 0",
+      "calls 2 plants 1",
+      "typical_usd unknown ceiling_usd unknown",
+      "lines_asked 2 plantable_sentences 1",
+      "lines_missing_own_lead 0 sections_first_call_usd unknown limit_for_full_seeds_usd unknown",
+      "file#1 sentences_in_file 2 in_units 2 excluded 0 filtered 0 dropped 0",
+      "key 1 in_section y source_among_leads n source_in_seeded y source_rank_words 1 seed seeded",
+      "check_max_usd none (the side ceiling alone)",
+      "question structure",
+      "sections 0 table_rows 0",
+      "lead_pages text 0 picture 0",
+      "seeded_pages 0 seed_budget_usd unknown seed_typical_usd 0.00 table_usd 0.00",
+      "sections_over_call_cap 0",
+      "calls 0 plants 0",
+      "typical_usd 0.00 ceiling_usd 0.00",
+      "lines_asked 0 plantable_sentences 0"
+    ]
+  ],
+  "chron_replay/reshaped served: False": {
+    "task": "01HZZZZZZZZZZZZZZZZZZZZCHR",
+    "units": {
+      "whitcombe": {
+        "bar_new": {},
+        "bar_old": {
+          "checked_by_smd": false,
+          "met": true
+        },
+        "ending": "waiting_help",
+        "help": [["facts", "attempts_exhausted"]],
+        "reshaped": {},
+        "served": {
+          "facts": 1,
+          "labels": 3,
+          "records": 1,
+          "sort": 1,
+          "transcribe": 1
+        },
+        "sessions_served": {},
+        "unreplayable": {
+          "gap": 2
+        },
+        "unreplayable_keys": ["gap:v001:0.0"],
+        "visits": "f0c569640ca8cbbb8faffb1cbb952b45288395cce08fdad7e1e6d29abc5a56dc"
+      }
+    }
+  },
+  "chron_replay/reshaped served: True": {
+    "task": "01HZZZZZZZZZZZZZZZZZZZZCHR",
+    "units": {
+      "whitcombe": {
+        "bar_new": {
+          "checked_by_smd": false,
+          "met": true
+        },
+        "bar_old": {
+          "checked_by_smd": false,
+          "met": true
+        },
+        "ending": "finished",
+        "help": [],
+        "reshaped": {
+          "gap": 4
+        },
+        "served": {
+          "facts": 4,
+          "group": 1,
+          "images": 1,
+          "labels": 3,
+          "measure": 8,
+          "records": 1,
+          "revise": 4,
+          "sort": 1,
+          "transcribe": 1,
+          "write": 7
+        },
+        "sessions_served": {
+          "compose": 1,
+          "form": 1
+        },
+        "unreplayable": {},
+        "unreplayable_keys": [],
+        "visits": "6872bb4e52f33f44662d12a9d6b920b0a2633a139471b885dcb79d5e1fb7c7b8"
+      }
+    }
+  },
+  "dry_sitting": {
+    "ending": "delivered",
+    "filed": {
+      "Exhibit 1 - Saguaro Valley Orthopedics - 03-04-2025 - 04-16-2025 (Medical Records).pdf": "79df82bc1a3db1de29ecb27d0642df457190c59c8f6518f307e674566e429d62",
+      "Exhibit 2 - Palo Verde Physical Therapy - 03-18-2025 - 05-06-2025 (Medical Records).pdf": "bf4b95b22be9d37c4a1d391b045f241bd6110e8bc362e0a63d17e22a1e704963",
+      "Medical Chronology - Billing Worksheet.docx": "5ddf1ee7883690547e2448d0ea8df6a240fe51e3e308ee629b37010c1b6abf28",
+      "Medical Chronology - Dana Whitcombe.docx": "aa2beafcbfb4b7553c43e1943d9ed92bf359113ce2353c02c59f6295e0af4f96",
+      "Medical Chronology - Review Notes.docx": "6caafbe4816051582f70f000a06817c600ea160b2a8cd7a4ee4baa772a5fcc43"
+    },
+    "score": {
+      "citations": {
+        "made": 9,
+        "resolve": 9
+      },
+      "entries": 4,
+      "exhibits": 2,
+      "filed": 5,
+      "left_out": {
+        "other_patient": 1
+      },
+      "pages": {
+        "attachments": 0,
+        "duplicates": 0,
+        "files": 4,
+        "image_pages": 1,
+        "not_read": 1,
+        "pages": 12,
+        "text_pages": 11
+      },
+      "pages_read": 12,
+      "rows": 4,
+      "rows_from_images": 1,
+      "set_aside": 0,
+      "unread_by_code": {
+        "refused": 1
+      },
+      "usage_micros": 37000,
+      "usage_micros_per_page": 3083,
+      "value_checks": {
+        "stands": 3,
+        "unconfirmed": 1
+      }
+    },
+    "sent": [
+      "-m tasks.medchron.deliver_by_smd",
+      "-m tasks.medchron.workspace_task progress",
+      "-m tasks.medchron.workspace_task take",
+      "-m tasks.task_measures",
+      "file"
+    ]
+  },
+  "litigation_dry": {
+    "doors": {
+      "TASKS_DRY_OUT": "OUT",
+      "TASKS_MODEL_CLIENT": "stub",
+      "TASKS_SEAT": "dry"
+    },
+    "got": {
+      "data": "copied",
+      "reads_laid": 2
+    },
+    "laid": [
+      "home/job/data/m/m-1/read1.json",
+      "home/job/data/m/m-1/read3.json",
+      "litigation-data/state.db"
+    ]
+  },
+  "replay_saved/act_waits": [
+    0,
+    [
+      "01HZZZZZZZZZZZZZZZZZZZZZZ1 delivered saves=1 new=1 versions=0 staged=1",
+      "REPLAYED 1 match=1 differ=0 skipped=0"
+    ]
+  ],
+  "replay_saved/before the agents": [
+    0,
+    [
+      "01HZZZZZZZZZZZZZZZZZZZZZZ0 delivered saves=2 new=1 versions=1 staged=2",
+      "01HZZZZZZZZZZZZZZZZZZZZZZ1 delivered saves=0 new=0 versions=0 staged=0",
+      "01HZZZZZZZZZZZZZZZZZZZZZZ2 delivered saves=2 new=2 versions=0 staged=2",
+      "REPLAYED 3 match=3 differ=0 skipped=0"
+    ]
+  ],
+  "replay_saved/changed_meanwhile": [
+    0,
+    [
+      "01HZZZZZZZZZZZZZZZZZZZZZZ1 delivered saves=1 new=0 versions=1 staged=1",
+      "REPLAYED 1 match=1 differ=0 skipped=0"
+    ]
+  ],
+  "replay_saved/one_new": [
+    0,
+    [
+      "01HZZZZZZZZZZZZZZZZZZZZZZ1 delivered saves=1 new=1 versions=0 staged=1",
+      "REPLAYED 1 match=1 differ=0 skipped=0"
+    ]
+  ],
+  "replay_saved/papers": [
+    0,
+    [
+      "01HZZZZZZZZZZZZZZZZZZZZZZ1 delivered saves=0 new=0 versions=0 staged=0",
+      "REPLAYED 1 match=1 differ=0 skipped=0"
+    ]
+  ],
+  "replay_saved/run_made": [
+    0,
+    [
+      "01HZZZZZZZZZZZZZZZZZZZZZZ1 delivered saves=1 new=1 versions=0 staged=1 run=as_recorded",
+      "REPLAYED 1 match=1 differ=0 skipped=0"
+    ]
+  ],
+  "replay_saved/several_folders": [
+    0,
+    [
+      "01HZZZZZZZZZZZZZZZZZZZZZZ1 delivered saves=3 new=3 versions=0 staged=3",
+      "REPLAYED 1 match=1 differ=0 skipped=0"
+    ]
+  ],
+  "replay_saved/there_already": [
+    0,
+    [
+      "01HZZZZZZZZZZZZZZZZZZZZZZ1 delivered saves=0 new=0 versions=0 staged=1",
+      "REPLAYED 1 match=1 differ=0 skipped=0"
+    ]
+  ],
+  "replay_saved/two_matters": [
+    0,
+    [
+      "01HZZZZZZZZZZZZZZZZZZZZZZ1 delivered saves=2 new=2 versions=0 staged=2 run=as_recorded",
+      "REPLAYED 1 match=1 differ=0 skipped=0"
+    ]
+  ],
+  "replay_saved/version_beside_new": [
+    0,
+    [
+      "01HZZZZZZZZZZZZZZZZZZZZZZ1 delivered saves=3 new=2 versions=1 staged=3",
+      "REPLAYED 1 match=1 differ=0 skipped=0"
+    ]
+  ]
+}
