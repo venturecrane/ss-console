@@ -104,7 +104,10 @@ def _shell_files() -> dict[str, str]:
     return out
 
 
-PACKAGES = sorted({p.name for root in ROOTS for p in root.iterdir() if (p / "__init__.py").is_file()} | {"jobs"})
+PACKAGES = sorted(
+    {p.name for root in ROOTS for p in root.iterdir() if (p / "__init__.py").is_file()}
+    | {"jobs", "eight", "workrunner", "workrunner_adapters"}
+)
 _NAMED = rf"(?:{'|'.join(PACKAGES)})(?:\.\w+)*"
 
 
