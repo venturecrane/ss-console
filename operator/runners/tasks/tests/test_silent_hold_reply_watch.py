@@ -14,7 +14,7 @@ THE RULES, each with the mutation that breaks it:
    ``reply_unproven``. Mutation: drop ``held_reply_refused`` from
    ``arm_reply_watch`` and the watch is armed and pages at the deadline.
 2. The hold is not made invisible: the same held job raised its own page to SMD
-   when it was recorded (drafting ``job_stopped``, litigation ``gate_held``).
+   when it was recorded (drafting ``task_stopped``, litigation ``gate_held``).
 3. A delivered job of a silent kind keeps its watch, and still pages when no
    reply follows. Mutation: skip on the kind alone, not on ``held``.
 4. One list: the runner's silent kinds and the broker's ``SILENT_KINDS`` are the

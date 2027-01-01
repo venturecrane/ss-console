@@ -300,7 +300,7 @@
         "deferrals": 0,
         "finished_at": "<CLOCK+3601.0>",
         "proof_alerts": {
-          "job_stopped:litigation_job:<ULID1>:1:failed": "<CLOCK+3601.0>"
+          "task_stopped:litigation_task:<ULID1>:1:failed": "<CLOCK+3601.0>"
         },
         "reason": "config_missing: the litigation firm inputs are not usable on this seat: <TMP>/seat/inputs/litigation/litigation-firm.yaml not found (set TASKS_LITIGATION_INPUTS or deliver vaults/<slug>/litigation/)",
         "retry_after": null,
@@ -536,7 +536,7 @@
         "deferrals": 0,
         "finished_at": "<CLOCK+3601.0>",
         "proof_alerts": {
-          "job_stopped:litigation_job:<ULID1>:1:failed": "<CLOCK+3601.0>"
+          "task_stopped:litigation_task:<ULID1>:1:failed": "<CLOCK+3601.0>"
         },
         "reason": "config_missing: the litigation firm inputs are not usable on this seat: <TMP>/seat/inputs/litigation/litigation-firm.yaml not found (set TASKS_LITIGATION_INPUTS or deliver vaults/<slug>/litigation/)",
         "retry_after": null,
