@@ -39,7 +39,7 @@ IMPORT_LIST = (
     "tasks.drafting_work_kind, tasks.negotiation_work_kind, "
     "tasks.litigation_work_kind, tasks.litigation.run, "
     "striprtf.striprtf, smokeball_connector.docx_format, docx, records_contract.review_row, records_contract.batches, "
-    "tasks.handover_seat, tasks.records.send_files, tasks.records.emails"
+    "tasks.handed_seat, tasks.records.send_files, tasks.records.emails"
 )
 
 # uv: `venv X` makes X/bin/python (itself a recording stub); a --no-deps install
@@ -91,7 +91,6 @@ def box(tmp_path: Path) -> dict[str, Path]:
         "connectors/smokeball",
         "connectors/no-pyproject",
         "runners/tasks",
-        "runners/jobs",
         "requirements",
     ):
         (src / d).mkdir(parents=True)
@@ -139,7 +138,7 @@ def test_tasks_runs_exactly_the_replaced_runner_build(box: dict[str, Path]) -> N
     assert _log(box) == [
         "uv venv /opt/tasks/.venv",
         f"uv pip install --python {py} --no-cache --no-config --require-hashes -r /app/requirements/jobs.txt",
-        f"uv pip install --python {py} --no-cache --no-deps /app/connectors/_sdk /app/connectors/_contract /app/connectors/smokeball /app/runners/tasks /app/runners/jobs",
+        f"uv pip install --python {py} --no-cache --no-deps /app/connectors/_sdk /app/connectors/_contract /app/connectors/smokeball /app/runners/tasks",
         f"python -c {IMPORT_LIST}",
         "chown -R root:root /opt/tasks",
         "chmod -R a+rX /opt/tasks",
@@ -205,7 +204,7 @@ def test_the_dockerfile_runs_the_script_where_the_replaced_lines_ran() -> None:
     at = {ln: i for i, ln in enumerate(lines)}
     copy_script = at["COPY operator/templates/tasks-runtime.sh /app/tasks-runtime.sh"]
     run_conn = at["RUN sh /app/tasks-runtime.sh image-connectors"]
-    mounts = at["RUN install -d -o root -g root -m 0755 /opt/tasks /opt/connectors/smokeball && ln -s tasks /opt/jobs"]
+    mounts = at["RUN install -d -o root -g root -m 0755 /opt/tasks /opt/connectors/smokeball"]
     assert at["COPY operator/requirements/ /app/requirements/"] < run_conn
     assert at["COPY operator/connectors/ /app/connectors/"] < copy_script < run_conn < mounts
     assert at["COPY operator/runners/ /app/runners/"] < mounts

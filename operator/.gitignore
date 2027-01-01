@@ -4,5 +4,4 @@ __pycache__/
 *.egg-info/
 # The work runner's lock beside the jobs venv (ops-machine/bin/ops-coordinator-run): a workspace file,
 # never committed, and not a change that keeps a checkout from running a job.
-runners/jobs/.venv.lock
 runners/tasks/.venv.lock

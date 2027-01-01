@@ -1,46 +1,12 @@
-"""The task package under its old name (``operator/runners/jobs``), the folder the firm's workspace still has on its path,
-and the names the workspace says of the package, which are the new ones."""
+"""Every name the firm's workspace says of the task package, which runs on the Operator, is one the package has."""
 
 from __future__ import annotations
 
 import ast
-import os
 import re
-import subprocess
-import sys
 from pathlib import Path
 
-import pytest
-
 OPERATOR = Path(__file__).resolve().parents[2]
-
-
-def _run(*argv: str) -> subprocess.CompletedProcess[str]:
-    env = {**os.environ, "PYTHONPATH": str(OPERATOR / "runners" / "jobs")}
-    return subprocess.run([sys.executable, *argv], env=env, cwd="/", capture_output=True, text=True, check=False)  # noqa: S603 - this Python, on arguments written in this file
-
-
-@pytest.mark.parametrize("first", ["jobs.seat, tasks.seat", "tasks.seat, jobs.seat"])
-def test_both_names_are_one_module_whichever_comes_first(first: str) -> None:
-    """Two copies would keep two sets of module state (a cache, a patched function, an exception class)."""
-    said = _run("-c", f"import {first}; print(jobs.seat is tasks.seat, tasks.seat.__spec__.name, tasks.seat.__file__)")
-    assert said.stdout.split() == ["True", "tasks.seat", str(OPERATOR / "runners/tasks/tasks/seat.py")], said.stderr
-
-
-def test_a_module_renamed_with_the_package_answers_to_its_old_name() -> None:
-    both = "from jobs.medchron import workspace_job as a; from tasks.medchron import workspace_task as b"
-    said = _run(
-        "-c", f"{both}; from jobs import job_measures as d; import tasks.task_measures as e; print(a is b, d is e)"
-    )
-    assert said.stdout.split() == ["True", "True"], said.stderr
-
-
-@pytest.mark.parametrize("name", ["jobs.seat", "tasks.seat", "jobs.job_lanes", "tasks.work_kinds"])
-def test_a_command_runs_under_either_name(name: str) -> None:
-    said = _run("-m", name)
-    assert said.returncode == 0, said.stderr
-
-
 SENDERS = ("document_deliverables", "ops-machine")
 PACKAGE = ("tasks", "jobs")
 #: In a text the workspace sends: a module by its whole name, or a line of Python that imports from one.
@@ -83,7 +49,7 @@ def _names(module: Path) -> set[str]:
     return names
 
 
-def test_everything_the_workspace_says_of_the_task_package_is_there_by_its_new_name() -> None:
+def test_everything_the_workspace_says_of_the_task_package_is_there() -> None:
     """The workspace is released apart from the Operator: a name it says that a rename took away would end its
     command on the Operator, and only there."""
     said = sorted(_said_by_the_workspace())

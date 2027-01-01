@@ -340,7 +340,7 @@ class SmokeballClient(UploadHalves):
             # at the first rotation; keeping the prior mode (0660 when it was
             # group-shared, 0600 as before otherwise) keeps both reading.
             # The owner survives too: a root command that reads a matter (the workspace's hand-over check,
-            # tasks/handover_seat.py) must never leave the token root's, which would lock the connector out.
+            # tasks/handed_seat.py) must never leave the token root's, which would lock the connector out.
             mode, owner = 0o600, None
             try:
                 st = os.stat(self._refresh_token_file)

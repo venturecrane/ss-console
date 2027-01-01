@@ -8,7 +8,7 @@ What says it is where the value came from. This follows, through assignments, lo
 
 Anything that has been through ``records_contract/both_names.py`` is followed no further. A request or an answer on a
 socket, a setting and an argument were never stored, so they are not followed at all: a name said only in a call is
-free. The names are ``both_names``'s and ``task_tables``'s own; there is no list here.
+free. The names are ``both_names``'s own; there is no list here.
 """
 
 from __future__ import annotations

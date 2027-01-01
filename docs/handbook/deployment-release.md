@@ -939,21 +939,23 @@ on disk. R2, the one-time move of `/opt/data/medchron` to `/opt/data/jobs`, was
 volume epoch 2, so no seat rolls back onto an epoch-1 image: it halts on the
 new image with the volume snapshot the halt recorded.
 
-**The task tables and folders under their new names, and the way back.** The
-tables became `*_tasks` and the task folder `/opt/data/tasks`. Each image, once
-at boot, renames what it finds to the names it uses, so a rollback renames them
-back. The release before it already could, which is why the volume epoch stayed
-at 3. The release tool reads that from the image itself
-(`operator/bin/lib/fleet/stored_names.py`): a seat that was ever on an image
-that can do this is never put on one that cannot, forward or back. The recovery from there is
-the volume snapshot.
+**The task tables and folders under their new names, and the way back.** Every
+running seat took its tables, columns, folders and files to the new names on an
+image from before this one (the last is `img-202701010126-62713583`), whose boot
+renames what it finds to the names it uses. An image built since renames nothing:
+it starts from the new names. Each image says in its capabilities file, as
+`stored_names`, which names it writes, the newest it can take over and the oldest
+it can start from, and the release tool (`operator/bin/lib/fleet/stored_names.py`)
+compares that with the seat's own.
 
-The rest of what a seat stores (columns, `/run/smd-tasks/tasks` and the other
-kinds' folders, `kind-proofs.yaml`) takes its new names the same way, one
-release later (built 2026-12-30, not released). Which names an image writes and
-which it can undo is in its capabilities file as `stored_names`, and the tool
-compares that with every image the seat was ever on. The old folder names
-stay as links, because a task's saved files name their own folder in full.
+- **Putting a seat back.** An image that can take over the new names is still a way
+  back: it finds its names, makes its own links and views again, and loses nothing.
+- **A stopped seat that is behind.** A seat still on the older names takes
+  `img-202701010126-62713583` first, then the newer image and the skills that go
+  with it. The release tool refuses to skip that step and names the image.
+
+The old folder names stay as links on a seat that had them, because a task's saved
+files name their own folder in full.
 
 **Putting a seat back by hand on an image from before 2026-12-31.** Put the
 skills back first, then the image: the older image does not have the tools the
@@ -962,18 +964,14 @@ look for tasks whose note begins `task_for_workspace:`: the older image sends SM
 no card for them (the workspace still picks them up).
 
 What the image does at boot, and what holds it afterwards
-(`operator/templates/entrypoint-work-kinds.sh`, the `jobs-volume` block): it renames
-the tree once, binds it at `/run/smd-tasks`, and writes the regular-file count
-before and after the move to `/opt/data/tasks/volume-epoch.state`. When both
-names exist it never merges them. An old tree that holds directories only (what an R1 boot leaves
-when its task workers never started) is removed with `rmdir` and the boot goes on; an
-old tree that holds any file means no task worker boots, one `JOBS VOLUME REFUSED`
-line is logged, and the self-test fails until a root hand leaves exactly one
-tree. The self-test asserts the result at every boot and every hour
-(`operator/templates/seat-checks.sh`): `jobs-volume-old-tree-holds-no-files`,
-`jobs-volume-tree-present`, `jobs-volume-run-dirs-bound` and
-`jobs-volume-move-counts-equal`. `tests/jobs-volume-old-path-allowlist.test.ts`
-fails the build when a file outside its short list names the old tree again.
+(`operator/templates/entrypoint-work-kinds.sh`, the `tasks-volume` block): it binds
+`/opt/data/tasks` at `/run/smd-tasks` and, on a new seat, makes the tree and its
+record, `/opt/data/tasks/volume-epoch.state`. A link or a file standing where the
+tree should be means no task worker boots and one `TASKS VOLUME REFUSED` line is
+logged. The self-test asserts the result at every boot and every hour
+(`operator/templates/seat-checks.sh`): `tasks-volume-tree-present` and
+`tasks-volume-run-dirs-bound`. `tests/jobs-volume-old-path-allowlist.test.ts` fails
+the build when a file outside its short list names the old tree again.
 Until every seat is moved, the busy probe, the quiesce writer and
 `work-kind-proof.sh pull` read `/run/smd-tasks` and, where a seat does not have it
 yet, `/run/smd-medchron` (`operator/bin/lib/fleet/remote_busy_probe.py`).

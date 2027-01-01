@@ -6,7 +6,7 @@ of their one write and their one reply (or before the reply), finished on the ne
 pairs, the offer is entered once, the firm is told of it once, and the request is answered once.
 
 Each side is its version's own code: the seat's start-up (the folder move of ``entrypoint-work-kinds.sh``, the image's
-links, ``task_tables``), its runner and its broker; the workspace's seat calls. Only the network, Smokeball and the
+links, its tables), its runner and its broker; the workspace's seat calls. Only the network, Smokeball and the
 mailbox are made up (``workspace_cross_version_seat.py``).
 
 The old version is the tree ``$TASKS_CROSS_VERSION_AS_RELEASED`` names (``bin/goldens/cross-version-hosts.py``);
@@ -32,7 +32,7 @@ OLD_ENV = "TASKS_CROSS_VERSION_AS_RELEASED"
 TESTS = Path(__file__).resolve().parent
 NEW = TESTS.parents[2]
 OLD = Path(os.environ.get(OLD_ENV) or NEW)
-ROOTS = ("runners/tasks", "runners/tasks/tests", "runners/jobs", "connectors/_sdk", "connectors/_contract",
+ROOTS = ("runners/tasks", "runners/tasks/tests", "connectors/_sdk", "connectors/_contract",
          "connectors/smokeball", "hermes-smd-overlay", "")  # fmt: skip
 SEAT = TESTS / "workspace_cross_version_seat.py"
 
@@ -45,7 +45,7 @@ rm -rf "$1/run"; mkdir -p "$1/run"
 . "$2/_seat-layout.generated.sh"
 SMD_AUTHORED_KINDS=negotiation SMD_TASKS_VOLUME_ROOT="$1" TASKS_DATA_DIR=unset
 SMD_AUTHORED_LANES=$SMD_AUTHORED_KINDS SMD_JOBS_VOLUME_ROOT="$1" JOBS_DATA_DIR=unset  # the old names, for main's seat
-eval "$(sed -n '/^# >>> jobs-volume/,/^# <<< jobs-volume/p' "$2/entrypoint-work-kinds.sh")"
+eval "$(sed -nE '/^# >>> (jobs|tasks)-volume/,/^# <<< (jobs|tasks)-volume/p' "$2/entrypoint-work-kinds.sh")"
 mkdir -p "$1${SMD_LAYOUT_NEGOTIATION_QUEUE}" "$1/opt/data/audit"; ln -s "$1/opt/data/audit" "$1${SMD_LAYOUT_AUDIT_RUN}"
 """
 #: One seat call by the workspace's code. Its waits for a restarting seat are not what is checked.
@@ -126,11 +126,13 @@ class Pair:
         templates = seat / "templates"
         said = self._run(["bash", "-c", BOOT, "boot", str(self.root), str(templates)], seat)
         assert "REFUSED" not in said, said
-        # The image's own folder for the runner and its link, from the version's Dockerfile.
+        # The image's own folder for the runner and, on the version before, its link, from the version's Dockerfile.
         found = re.search(
-            r"^RUN install .*/opt/(\w+) .*ln -s (\w+) (/opt/\w+)$", (templates / "Dockerfile").read_text(), re.M
+            r"^RUN install .*/opt/(\w+) /opt/connectors/smokeball(?: && ln -s (\w+) (/opt/\w+))?$",
+            (templates / "Dockerfile").read_text(),
+            re.M,
         )
-        assert found and found[1] == found[2]
+        assert found and found[2] in (None, found[1])
         for old in ("tasks", "jobs"):
             self._run(["rm", "-rf", f"{self.root}/opt/{old}"], seat)
         python = self.root / "opt" / found[1] / ".venv/bin/python"
@@ -138,8 +140,11 @@ class Pair:
         python.write_text(f'#!/bin/sh\nexport PYTHONPATH={shlex.quote(_path(seat))}\n'
                           f'exec {shlex.quote(sys.executable)} -P {shlex.quote(str(SEAT))} python "$@"\n')  # fmt: skip
         python.chmod(0o755)
-        (self.root / found[3].lstrip("/")).symlink_to(found[2])
-        self._run([sys.executable, "-m", "workspace_broker.task_tables", f"{self.root}/opt/data/audit/audit.db"], seat)
+        if found[2]:
+            (self.root / found[3].lstrip("/")).symlink_to(found[2])
+        if (seat / "workspace_broker/task_tables.py").is_file():  # the version before settles its tables at its boot
+            db = f"{self.root}/opt/data/audit/audit.db"
+            self._run([sys.executable, "-m", "workspace_broker.task_tables", db], seat)
         self.python = python
 
     def on_seat(self, *argv: str) -> Any:

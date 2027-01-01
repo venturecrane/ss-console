@@ -5,9 +5,9 @@ copy its roles read. The seat fetches every one again by id and checks it (``rec
 record names the row's matter, its bytes are the ones read, a PDF or a saved email, within the limits), cuts the pages
 and names the attachment. The checks have this one home, and :func:`prepare` runs them twice:
 
-* to CHECK (``put`` None; ``tasks.handover_seat attach``), before the workspace keeps its reply: nothing is spooled or
+* to CHECK (``put`` None; ``tasks.handed_seat attach``), before the workspace keeps its reply: nothing is spooled or
   sent. What cannot go is answered as one plain sentence each, for the Worker to act on;
-* to DELIVER (``tasks.handover_seat deliver``): the same checks on the file as it is now, then each paper put in the
+* to DELIVER (``tasks.handed_seat deliver``): the same checks on the file as it is now, then each paper put in the
   broker's spool for the reply to take.
 
 One request has one reply, so a set that needs a second message is refused (``records_contract.batches.split``, a page

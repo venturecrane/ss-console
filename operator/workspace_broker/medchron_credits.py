@@ -55,7 +55,7 @@ CREATE_CREDITS_INDEX_SQL = (
     "CREATE INDEX IF NOT EXISTS idx_medchron_page_credits_applies ON medchron_page_credits(applies_at)"
 )
 
-#: What the console sees of a credit (the ``medchron_jobs`` runtime-read
+#: What the console sees of a credit (the ``medchron_tasks`` runtime-read
 #: payload's ``credits`` list). Counts, times and ids only: ``why`` is free text
 #: a person typed and ``by_name`` is a name, so neither crosses the management
 #: seam (ADR 0052). Byte-pinned to the overlay's ``_MEDCHRON_CREDIT_COLUMNS``.

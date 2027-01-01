@@ -28,7 +28,6 @@ that contract two ways:
 from __future__ import annotations
 
 import pytest
-from records_contract.older_names import older_name
 
 from shared.tool_registration import register_wrapped_tool
 
@@ -80,10 +79,8 @@ def test_every_registered_tool_is_function_shaped(plugin_name, expected_count, r
     tools = _registered_tools(plugin_name)
     assert tools, f"{plugin_name} registered no tools"
     if expected_count is not None:
-        # A renamed tool's second entry, under its earlier name, is not another tool.
-        count = len(set(tools) - {older_name(n) for n in tools if older_name(n) != n})
-        assert count == expected_count, (
-            f"{plugin_name} registered {count} tools, expected {expected_count}"
+        assert len(tools) == expected_count, (
+            f"{plugin_name} registered {len(tools)} tools, expected {expected_count}"
         )
 
     for name, kwargs in tools.items():

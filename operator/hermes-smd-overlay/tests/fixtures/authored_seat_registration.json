@@ -171,14 +171,6 @@
     "plugin": "hermes-smd-tasks",
     "toolset": "tasks"
    },
-   "demand_job_status": {
-    "plugin": "hermes-smd-tasks",
-    "toolset": "tasks"
-   },
-   "demand_job_submit": {
-    "plugin": "hermes-smd-tasks",
-    "toolset": "tasks"
-   },
    "demand_task_status": {
     "plugin": "hermes-smd-tasks",
     "toolset": "tasks"
@@ -192,18 +184,6 @@
     "toolset": "tasks"
    },
    "drafting_cost_approve": {
-    "plugin": "hermes-smd-tasks",
-    "toolset": "tasks"
-   },
-   "drafting_job_add_to_request": {
-    "plugin": "hermes-smd-tasks",
-    "toolset": "tasks"
-   },
-   "drafting_job_status": {
-    "plugin": "hermes-smd-tasks",
-    "toolset": "tasks"
-   },
-   "drafting_job_submit": {
     "plugin": "hermes-smd-tasks",
     "toolset": "tasks"
    },
@@ -267,14 +247,6 @@
     "plugin": "hermes-smd-tasks",
     "toolset": "tasks"
    },
-   "litigation_job_status": {
-    "plugin": "hermes-smd-tasks",
-    "toolset": "tasks"
-   },
-   "litigation_job_submit": {
-    "plugin": "hermes-smd-tasks",
-    "toolset": "tasks"
-   },
    "litigation_task_status": {
     "plugin": "hermes-smd-tasks",
     "toolset": "tasks"
@@ -299,14 +271,6 @@
     "plugin": "hermes-smd-tasks",
     "toolset": "tasks"
    },
-   "medchron_job_status": {
-    "plugin": "hermes-smd-tasks",
-    "toolset": "tasks"
-   },
-   "medchron_job_submit": {
-    "plugin": "hermes-smd-tasks",
-    "toolset": "tasks"
-   },
    "medchron_task_status": {
     "plugin": "hermes-smd-tasks",
     "toolset": "tasks"
@@ -316,10 +280,6 @@
     "toolset": "tasks"
    },
    "medchron_update_files": {
-    "plugin": "hermes-smd-tasks",
-    "toolset": "tasks"
-   },
-   "negotiation_job_status": {
     "plugin": "hermes-smd-tasks",
     "toolset": "tasks"
    },
@@ -354,10 +314,6 @@
    "record_peer_preference": {
     "plugin": "hermes-smd-peer-memory",
     "toolset": "relationship"
-   },
-   "records_job_submit": {
-    "plugin": "hermes-smd-tasks",
-    "toolset": "tasks"
    },
    "records_task_submit": {
     "plugin": "hermes-smd-tasks",
@@ -637,14 +593,6 @@
     "plugin": "hermes-smd-tasks",
     "toolset": "tasks"
    },
-   "demand_job_status": {
-    "plugin": "hermes-smd-tasks",
-    "toolset": "tasks"
-   },
-   "demand_job_submit": {
-    "plugin": "hermes-smd-tasks",
-    "toolset": "tasks"
-   },
    "demand_task_status": {
     "plugin": "hermes-smd-tasks",
     "toolset": "tasks"
@@ -658,18 +606,6 @@
     "toolset": "tasks"
    },
    "drafting_cost_approve": {
-    "plugin": "hermes-smd-tasks",
-    "toolset": "tasks"
-   },
-   "drafting_job_add_to_request": {
-    "plugin": "hermes-smd-tasks",
-    "toolset": "tasks"
-   },
-   "drafting_job_status": {
-    "plugin": "hermes-smd-tasks",
-    "toolset": "tasks"
-   },
-   "drafting_job_submit": {
     "plugin": "hermes-smd-tasks",
     "toolset": "tasks"
    },
@@ -733,14 +669,6 @@
     "plugin": "hermes-smd-tasks",
     "toolset": "tasks"
    },
-   "litigation_job_status": {
-    "plugin": "hermes-smd-tasks",
-    "toolset": "tasks"
-   },
-   "litigation_job_submit": {
-    "plugin": "hermes-smd-tasks",
-    "toolset": "tasks"
-   },
    "litigation_task_status": {
     "plugin": "hermes-smd-tasks",
     "toolset": "tasks"
@@ -765,14 +693,6 @@
     "plugin": "hermes-smd-tasks",
     "toolset": "tasks"
    },
-   "medchron_job_status": {
-    "plugin": "hermes-smd-tasks",
-    "toolset": "tasks"
-   },
-   "medchron_job_submit": {
-    "plugin": "hermes-smd-tasks",
-    "toolset": "tasks"
-   },
    "medchron_task_status": {
     "plugin": "hermes-smd-tasks",
     "toolset": "tasks"
@@ -782,10 +702,6 @@
     "toolset": "tasks"
    },
    "medchron_update_files": {
-    "plugin": "hermes-smd-tasks",
-    "toolset": "tasks"
-   },
-   "negotiation_job_status": {
     "plugin": "hermes-smd-tasks",
     "toolset": "tasks"
    },
@@ -820,10 +736,6 @@
    "record_peer_preference": {
     "plugin": "hermes-smd-peer-memory",
     "toolset": "relationship"
-   },
-   "records_job_submit": {
-    "plugin": "hermes-smd-tasks",
-    "toolset": "tasks"
    },
    "records_task_submit": {
     "plugin": "hermes-smd-tasks",

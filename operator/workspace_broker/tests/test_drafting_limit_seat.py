@@ -327,15 +327,22 @@ def test_costs_that_cannot_be_read_hold_nothing(firm):
     assert _read(firm, TWO) == "" and firm.pages() == ["drafting_limit_unread"]
 
 
-def test_an_alert_about_no_one_task_is_kept_as_the_release_before_reads_it(firm):
-    """What it is about is no task's id, and the release before hears ``task_id`` as ours only when it is one. FALSIFIER:
-    store it under ``task_id``, and after that release is put back SMD is paged for the same thing again."""
+def test_an_alert_about_no_one_task_is_kept_once_in_either_spelling(firm):
+    """What it is about is no task's id. One kept before 2026-12-31 says it under ``job_id`` and is never rewritten.
+    FALSIFIER: hear the one spelling alone, and SMD is paged for the same thing again."""
     usage_seat.page_once(firm.broker, "drafting_limit_unread", "month", "why")
     conn = sqlite3.connect(firm.folder / "audit.db")
     [(raw,)] = conn.execute("SELECT metadata FROM audit_log WHERE action_type = 'DELIVERY_PROOF_FAILED'").fetchall()
-    conn.close()
     kept = json.loads(raw)
-    assert (kept.get("job_id"), "task_id" in kept) == ("month", False)
+    assert (kept.pop("task_id"), "job_id" in kept) == ("month", False)
+    usage_seat.page_once(firm.broker, "drafting_limit_unread", "month", "why")
+    assert firm.pages() == ["drafting_limit_unread"]
+    with conn:
+        conn.execute(
+            "UPDATE audit_log SET metadata = ? WHERE action_type = 'DELIVERY_PROOF_FAILED'",
+            (json.dumps({**kept, "job_id": "month"}),),
+        )
+    conn.close()
     usage_seat.page_once(firm.broker, "drafting_limit_unread", "month", "why")
     assert firm.pages() == ["drafting_limit_unread"]
 

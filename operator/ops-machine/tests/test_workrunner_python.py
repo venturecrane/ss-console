@@ -255,7 +255,7 @@ def _venv_repo(tmp: Path, *, outside: str = "", uv_rc: int = 0) -> tuple[Path, P
     shutil.copy2(tasks_python.__file__, op / "document_deliverables" / "support" / "tasks_python.py")
     (repo / "operator" / "ops-machine").mkdir(parents=True, exist_ok=True)
     shutil.copy2(BIN.parent / "run", repo / "operator" / "ops-machine")  # every checkout holds its launcher
-    ours = {"tasks": "runners/tasks", "jobs": "runners/jobs", "smokeball_connector": "connectors/smokeball",
+    ours = {"tasks": "runners/tasks", "smokeball_connector": "connectors/smokeball",
             "records_contract": "connectors/_contract", "operator_connector_sdk": "connectors/_sdk"}  # fmt: skip
     paths = [str(site)]
     (op / "pyproject.toml").write_text('[tool.hatch.build.targets.wheel]\npackages = ["document_deliverables"]\n')

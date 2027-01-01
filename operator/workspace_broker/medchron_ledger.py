@@ -169,7 +169,7 @@ HELD_STALE_AFTER = timedelta(hours=24 * 7)
 
 # The ONE debit rule and its history: ``medchron_debits`` (``_DEBITS_SQL``, ``_DEBITS_SQL_EXCLUDING``).
 
-# The console projection (the ``medchron_jobs`` runtime-read kind and the
+# The console projection (the ``medchron_tasks`` runtime-read kind and the
 # agent's status verb both read this): counts and states, never the envelope.
 PROJECTION = (
     "id",

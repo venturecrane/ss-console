@@ -38,19 +38,6 @@ def test_verbs_parse_equals_the_broker_table() -> None:
     assert parsed == sorted(TABLE)
 
 
-def test_a_skill_of_the_release_before_finds_the_names_it_says() -> None:
-    """Every verb the broker takes by its older name is one the image says it provides, and nothing else is added."""
-    mod = _module()
-    from workspace_broker.verbs import OLDER, TABLE
-
-    assert mod.also_heard(sorted(TABLE)) == sorted({*TABLE, *OLDER})
-    assert mod.also_heard(["drafting_task_submit", "email_search"]) == [
-        "drafting_job_submit",  # the old name
-        "drafting_task_submit",
-        "email_search",
-    ]
-
-
 def test_empty_verb_table_refuses() -> None:
     with pytest.raises(SystemExit):
         _module().verbs_from_table("nothing here")
@@ -102,7 +89,7 @@ def test_document_shape(tmp_path: Path) -> None:
     assert json.loads(json.dumps(doc)) == {
         "schema_version": 1,
         "settings_names": 2,
-        "stored_names": {"writes": 2, "undoes": 2},
+        "stored_names": {"writes": 2, "undoes": 2, "reads_from": 2},
         "paths": ["/app/a"],
         "bundle_paths": [],
         "tools": ["t"],

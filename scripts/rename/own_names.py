@@ -542,7 +542,7 @@ def moves(tree: Tree, paths: list[str]) -> dict[str, str]:
 
 
 #: A module that is only another by the name before, for what still says that one.
-STAND_INS = {"operator/runners/tasks/tasks/handover_seat.py": "operator/runners/tasks/tasks/handed_seat.py"}
+STAND_INS: dict[str, str] = {}
 
 
 def follow(text: str, went: dict[str, str]) -> str:

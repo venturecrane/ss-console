@@ -83,18 +83,6 @@ def test_a_row_hears_its_fields_and_the_words_they_say() -> None:
     }
 
 
-def test_a_request_to_the_broker_is_heard_by_either_name() -> None:
-    """MUTATION: hand the request on as it came, and a workspace released before its seat is refused."""
-    assert bn.asked({"action": "x", "exclude_job_id": ONE, "envelope": {"lane": "demand"}}) == {
-        "action": "x",
-        "exclude_task_id": ONE,
-        "envelope": {"work_kind": "demand"},
-    }
-    assert bn.asked({"for_job": {"kind": "note_job", "job_id": ONE}})["for_task"]["task_id"] == ONE
-    assert bn.asked({"lane": "alerts"}) == {"lane": "alerts", "work_kind": "alerts"}  # a send's authored route
-    assert bn.asked(["not", "a request"]) == ["not", "a request"]
-
-
 def test_the_hand_over_switch_is_heard_by_either_key() -> None:
     assert bn.switch({"handover_reasons": ["request"]}, "handed_reasons") == ["request"]
     assert bn.switch({"handover_options": ["tasks"], "handed_options": []}, "handed_options") == []
@@ -153,12 +141,12 @@ def test_a_word_asked_for_by_either_name_is_looked_for_by_both(word: str) -> Non
     assert bn.spellings(f"{was}:x:1") == (f"{word}:x:1", f"{was}:x:1")
 
 
-def test_an_alert_about_no_one_task_is_stored_by_the_name_before() -> None:
-    """The release before hears only a ULID as ours. MUTATION: store it by today's name, and it alerts SMD again."""
+def test_an_alert_about_no_one_task_is_stored_by_todays_name() -> None:
+    """MUTATION: hear only a ULID as ours, and one kept by either name is not found: SMD is alerted again."""
     alert = ALERT | {"task_id": "month"}
-    raw = json.dumps(ALERT | {"job_id": "month"})
-    assert json.dumps(bn.stored_row(alert)) == bn.stored_json(alert) == bn.stored_text(json.dumps(alert)) == raw
-    assert bn.row(json.loads(raw)) == alert
+    was = ALERT | {"job_id": "month"}
+    assert bn.stored_row(alert) == bn.stored_row(was) == json.loads(bn.stored_text(json.dumps(was))) == alert
+    assert bn.row(was) == bn.row(alert) == alert
     assert bn.stored_row(ALERT | {"task_id": ONE}) == ALERT | {"task_id": ONE}
     assert bn.stored_row({"task_id": "9f2d3c"}) == {"task_id": "9f2d3c"}  # the runtime's own
 

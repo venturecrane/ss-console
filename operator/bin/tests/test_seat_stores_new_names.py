@@ -19,24 +19,30 @@ from pathlib import Path
 import pytest
 
 OPERATOR = Path(__file__).resolve().parents[2]
-for at in (Path(__file__).parent, OPERATOR, OPERATOR / "runners/tasks", OPERATOR / "connectors/_contract"):
+for at in (
+    Path(__file__).parent,
+    OPERATOR,
+    OPERATOR / "runners/tasks",
+    OPERATOR / "connectors/_contract",
+    OPERATOR / "workspace_broker/tests",
+):
     sys.path.insert(0, str(at))
 
+import names_before  # noqa: E402 - the path is set just above
 import stored_name_use  # noqa: E402 - the path is set just above
 from records_contract import both_names  # noqa: E402 - the path is set just above
 from tasks import work_kind_proof, work_kinds  # noqa: E402 - the path is set just above
-from workspace_broker import smd_owed, task_tables  # noqa: E402 - the path is set just above
+from workspace_broker import smd_owed  # noqa: E402 - the path is set just above
 
 SEAT = ("workspace_broker", "runners/tasks/tasks", "hermes-smd-overlay/shared", "hermes-smd-overlay/plugins")
 #: A folder or a file of the seat's run directory under the name before.
 PLACE = re.compile(r"(?<![\w-])((demand|drafting|litigation|negotiation|\{\w+\}|X)-jobs|lane-(proofs|holds?))\b")
 SQL = re.compile(r"\b(INSERT INTO|UPDATE|SELECT|DELETE FROM|CREATE (TABLE|INDEX|UNIQUE))\b")
-_COLUMNS = {old for moved in task_tables.LATER_COLUMNS.values() for old in moved} | {task_tables.COLUMN[0]}
 #: A table or a column under the name before. One asked for by a new name and answered ``AS`` the known one, which the
 #: program holds, is no column; nor is a field read inside a JSON text.
 STORED = re.compile(
     r"(?<!AS )(?<!\$\.)(?<![\w:])("
-    + "|".join(sorted({*task_tables.TABLES, *task_tables.LATER_TABLES, *_COLUMNS}))
+    + "|".join(sorted({*names_before.TABLES, *names_before.LATER_TABLES, *names_before.COLUMNS}))
     + r")\b"
 )
 #: Programs that say a name before and store nothing under it, each with why.
@@ -70,9 +76,8 @@ def test_no_seat_program_names_a_table_a_folder_or_a_file_the_way_it_was() -> No
     assert sorted(f for f in ELSEWHERE if not programs[f]) == [], "an entry that excuses nothing goes"
 
 
-def test_this_release_says_it_writes_the_new_names_and_both_lists_are_moved_to_them() -> None:
-    assert both_names.IMAGE == {"writes": 2, "undoes": 2}
-    assert (task_tables.IN_USE, task_tables.LATER_IN_USE) == (1, 1)
+def test_this_release_says_it_writes_the_new_names_and_starts_from_them() -> None:
+    assert both_names.IMAGE == {"writes": 2, "undoes": 2, "reads_from": 2}
     assert work_kinds.KIND_TASKS_DIR == {
         "medchron": "tasks",
         **{k: f"{k}-tasks" for k in ("demand", "drafting", "litigation", "negotiation")},
@@ -112,7 +117,7 @@ def test_a_known_name_held_or_read_is_no_store(line: str) -> None:
 
 
 def test_no_seat_program_reads_or_stores_a_name_as_it_was() -> None:
-    """The boot's own move and ``both_names`` say the names before from their lists, so nothing needs an excuse.
+    """``both_names`` says the names before from its list, so nothing needs an excuse.
 
     ``job.json`` had one while a program held its keys by the names before and the file was written as it held them. A
     program holds them by today's now, so the file says today's. No release reads another's: each writes it afresh

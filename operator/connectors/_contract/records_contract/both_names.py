@@ -1,7 +1,7 @@
 """A stored name said two ways, heard as one, by every program on the seat.
 
 The programs hold a field, and store it, by the Product Definition's name (``task_id``). What a seat stored before
-2026-12-30, and what a workspace not yet released says to it, is the name it had before (``job_id``): each reader here
+2026-12-30 says the name it had before (``job_id``) and is never rewritten: each reader here
 hears both and hands on the new one, so nothing past this file sees two. The broker, the runner and the overlay import
 this one file. Programs off the seat have their own (``operator/bin/lib/seat_names.py``).
 
@@ -16,10 +16,12 @@ import re
 from pathlib import Path
 from typing import Any
 
-#: The stored names an image writes, and the newest it hears and can move back at its boot: 1 is those before, 2 the
-#: new. An image's build records both (``templates/gen-image-capabilities.py``), and the release tool puts no seat back
-#: on an image that undoes less than one the seat has run wrote (``bin/lib/fleet/stored_names.py``).
-IMAGE = {"writes": 2, "undoes": 2}
+#: The stored names an image writes, the newest it can take over (``undoes``) and the oldest it can start from: 1 is
+#: those before, 2 the new. This one moves nothing at its boot, so 2 is all three. An image's build records them
+#: (``templates/gen-image-capabilities.py``), and the release tool puts no seat on an image that takes over less than
+#: one the seat has run wrote, or that starts from later names than the seat's own image left
+#: (``bin/lib/fleet/stored_names.py``).
+IMAGE = {"writes": 2, "undoes": 2, "reads_from": 2}
 #: The key of a field in a Record entry, a queued request, an envelope or a saved row: the name, and the one it had before.
 FIELDS = {
     "task_id": "job_id",
@@ -31,8 +33,6 @@ FIELDS = {
 }
 #: The same, in a task's own saved files only: ``task`` is too common a word to be heard so anywhere else.
 FILE_FIELDS = {"task": "job", "by_work_kind": "by_lane", "task_cap_usd": "job_cap_usd"}
-#: What a request to the broker calls these, and nothing stored does.
-ASKED = {"exclude_task_id": "exclude_job_id", "for_task": "for_job"}
 #: The hand-over switch's keys in the seat's authored proofs file, the one file SMD writes rather than the seat.
 SWITCHES = {"handed_reasons": "handover_reasons", "handed_options": "handover_options"}
 #: ``task_id`` is also the runtime's own id on every tool call's entry, and the client's system's id of a calendar
@@ -59,7 +59,6 @@ WORDS = {
 }
 _NOW = {was: name for name, was in WORDS.items()}
 _FIELD = {was: name for name, was in FIELDS.items()}
-_ASKED = _FIELD | {was: name for name, was in ASKED.items()}
 _FILE_FIELD = _FIELD | {was: name for name, was in FILE_FIELDS.items()}
 #: How the seat's programs write JSON out: close or spaced, plain or escaped.
 _WRITTEN: tuple[dict[str, Any], ...] = tuple(
@@ -116,17 +115,9 @@ def file_fields(said: Any) -> Any:
     return _named(said, _FILE_FIELD)
 
 
-def _as_the_release_before_reads(said: Any) -> Any:
-    """An alert about no single task (a month's cost limit) keeps what it is about under the name before: that
-    release hears only a ULID by today's, so put back over this one it would alert SMD again. Goes in slice F2."""
-    if isinstance(said, dict) and said.get(SHARED) is not None and _alert(said) and not _is_ulid(said[SHARED]):
-        return {FIELDS[SHARED] if key == SHARED else key: value for key, value in said.items()}
-    return said
-
-
 def stored(held: Any) -> Any:
     """What a program holds, as it is stored. The two are the same, unless the program was handed the name before."""
-    return _as_the_release_before_reads(fields(held))
+    return fields(held)
 
 
 def stored_json(held: Any, **how: Any) -> str:
@@ -217,15 +208,6 @@ def row(said: dict[str, Any]) -> dict[str, Any]:
     return _words(fields(said))
 
 
-def asked(said: Any) -> Any:
-    """One request to the broker as a program of today's release says it. A workspace released before this seat says
-    the names before (``operator/bin/lib/seat_names.said_before``). ``lane`` is also what a send names its authored
-    route by, so a request that says it keeps it beside the kind of work it may mean."""
-    if not isinstance(said, dict):
-        return said  # for the broker to refuse
-    return _words(_named(said, _ASKED)) | ({"lane": said["lane"]} if "lane" in said else {})
-
-
 def binding(said: Any) -> Any:
     """What ties a send to its task, ``{"kind": "drafting_task", "task_id": <ULID>}``. Only those two keys are heard:
     any other, or both names of the id, is left as it was said for its reader to refuse."""
@@ -250,7 +232,6 @@ def sql(name: str, column: str = "metadata") -> str:
 
 
 __all__ = [
-    "ASKED",
     "FIELDS",
     "FILE_FIELDS",
     "IMAGE",
@@ -259,7 +240,6 @@ __all__ = [
     "TASK_KINDS",
     "THEIRS",
     "WORDS",
-    "asked",
     "binding",
     "fields",
     "file_fields",
