@@ -95,12 +95,13 @@ def test_a_driver_stopped_at_its_memory_ceiling_ends_held_by_that_name_never_a_c
     assert (tmp_path / "claim.log").read_text().split() == ["end", TASK, "1", "held", "memory_ceiling"]
 
 
-#: Every code whose filing may be on the matter.
+#: Every code whose filing may be on the matter. ``workrunner_`` before one is how a workspace still on the image before
+#: #5138 reports it (FALSIFIER: take the strip out of the tick, and its mail has SMD finish by hand).
 MAY_BE_FILED = ["help_readback_mismatch", "help_effect_unknown", "stop_refused", "deliver_no_draft", "wall_clock",
                 "memory_ceiling", "claim_stale", "no_progress", "kind_removed_filed"]  # fmt: skip
 
 
-@pytest.mark.parametrize("reason", MAY_BE_FILED)
+@pytest.mark.parametrize("reason", [f"{before}{code}" for code in MAY_BE_FILED for before in ("", "workrunner_")])
 def test_a_work_runner_hold_with_a_filing_on_the_matter_is_mailed_do_not_finish_by_hand(
     tmp_path: Path, reason: str
 ) -> None:
@@ -150,7 +151,7 @@ def test_a_work_runner_hold_with_a_filing_on_the_matter_is_mailed_do_not_finish_
     subprocess.run([str(tick)], env=env, check=True, timeout=60)  # noqa: S603 - the script under test
     mail = (tmp_path / "mail.txt").read_text()
     assert "do not finish by hand" in mail.lower() and "SMD's to finish by hand" not in mail
-    assert f"Why it held: {reason}\n" in mail  # as the runbook lists it
+    assert f"Why it held: {reason.removeprefix('workrunner_')}\n" in mail  # as the runbook lists it
 
 
 def test_a_work_runner_claim_that_died_without_an_ending_is_held_and_reported_once(tmp_path: Path) -> None:
