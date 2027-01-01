@@ -18,7 +18,10 @@ import { symlinkSync, writeFileSync, existsSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+
+// Each case runs git and a nested vitest several times; CI is slower than a laptop.
+vi.setConfig({ testTimeout: 60_000 })
 
 const REPO_ROOT = resolve(__dirname, '..')
 const INSTALLED = resolve(
@@ -165,6 +168,37 @@ describe('the pre-push gate in a worktree that never ran an install', () => {
     const r = push(wt, root, 'b')
     expect(r.landed, r.out).toBe(false)
     expect(r.out).toContain('has no .husky/pre-push')
+  })
+})
+
+describe('the real seat-secret gate at push', () => {
+  // Built at runtime, so no scanner reads this file as carrying a key.
+  const FAKE = ['xoxb', '0'.repeat(12), 'plantedfaketoken'].join('-')
+  const DETECTOR = 'tests/customer-yaml-secret-detector.test.ts'
+
+  it.each([
+    ['in a field', `\nplanted: ${FAKE}\n`],
+    ['in a comment', `\n# ${FAKE}\n`],
+  ])('refuses a copy of a seat config with a planted token %s', (_name, planted) => {
+    const { root, dir } = primary({ installed: true })
+    const real = must(
+      sh(REPO_ROOT, 'git', ['ls-files', '--', DETECTOR, 'src/lib', 'operator/customers/*.yaml'])
+    ).split('\n')
+    for (const f of real.filter(Boolean)) cpSync(join(REPO_ROOT, f), join(dir, f))
+    must(git(dir, 'add', '-A'))
+    must(git(dir, '-c', 'core.hooksPath=/dev/null', 'commit', '-qm', 'real gate'))
+    const wt = worktree(dir, join(dir, '.claude/worktrees/w'), 'b')
+    const clean = push(wt, root, 'b')
+    expect(clean.landed, clean.out).toBe(true)
+
+    const config = real.find((f) => /^operator\/customers\/[^_/]+\/customer\.yaml$/.test(f))
+    writeFileSync(join(wt, config!), readFileSync(join(wt, config!), 'utf8') + planted)
+    must(git(wt, 'checkout', '-qb', 'leak'))
+    must(git(wt, '-c', 'core.hooksPath=/dev/null', 'commit', '-qam', 'leak'))
+    const r = push(wt, root, 'leak')
+    expect(r.landed, r.out).toBe(false)
+    expect(r.out).toContain('resembles a Slack token')
+    expect(r.out).not.toContain(FAKE)
   })
 })
 

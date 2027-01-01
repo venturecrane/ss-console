@@ -64,7 +64,8 @@ the change deployed to production - not merely merged.
 check on every PR and in the merge queue. The pre-push hook (`.husky/pre-push`)
 does not run it. Since 2026-11-04 it runs the two tests that keep a client token
 or a seat secret off the public remote (`tests/medchron-scrub.test.ts` and
-`tests/customer-yaml-secret-detector.test.ts`), and since 2026-11-18 the three
+`tests/customer-yaml-secret-detector.test.ts`, which reads every `customer.yaml`
+in the repo), and since 2026-11-18 the three
 size and sprawl limits (`tests/operator-module-size.test.ts`,
 `tests/sprawl-ratchet.test.ts`, `tests/text-pin-ratchet.test.ts`, about four
 seconds), which were the commonest reason a PR failed a CI round. Both hooks
