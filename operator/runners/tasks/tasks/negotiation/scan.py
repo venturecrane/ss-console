@@ -225,7 +225,7 @@ def _matter(
     cannot be read."""
     files = arrivals.list_files(seat, mid) if files is None else files
     prior = arrivals.cursor(WORK_KIND, mid, data=state)
-    m = Matter(row, files, prior, moved=set(state_mod.moves(state).get(mid) or []))
+    m = Matter(row, files, prior, moved=state_mod.moved(state, mid))
     if prior is None:
         m.seeded, early = seat_view.seed_split(
             files, seed_cutoff, lambda mid=mid: seat_view.uncovered(lambda: read_tabs(mid), log)

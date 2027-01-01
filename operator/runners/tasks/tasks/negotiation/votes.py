@@ -81,7 +81,8 @@ class Papers:
     new: frozenset[str]
     tabs: list[dict[str, Any]]
     firm: quotes.Firm
-    #: The earlier ones that no run read as new, there only for being saved near a new one (``select.near``).
+    #: The earlier ones that no run read as new: there only for being saved near a new one (``select.near``), or an
+    #: email asked about since (``state.never_read``).
     near: frozenset[str] = frozenset()
 
     def at(self, s: Source) -> msgs.Message | None:

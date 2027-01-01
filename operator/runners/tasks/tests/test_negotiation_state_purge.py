@@ -54,7 +54,14 @@ def test_what_the_looks_keep_of_a_matter_goes_with_it_and_the_days_money_stays(t
     the state says whose it is."""
     st = tmp_path / "state"
     _seed(st)
-    (st / state_mod.ASKED_BACK).write_text(json.dumps({M1: ["b1"], M2: ["b9"]}))
+    (st / state_mod.ASKED_BACK).write_text(
+        json.dumps(
+            {
+                M1: {"b1": {"yes": True, "heard": [{"tab": 1, "side": "theirs", "cents": 1500000, "kind": "offer"}]}},
+                M2: ["b9"],
+            }
+        )
+    )
     other = state_mod.wait_key(M2, "w9")
     (st / state_mod.ATTEMPTS).write_text(json.dumps({state_mod.wait_key(M1, "w1"): 3, other: 2, "look:f1": 1}))
     state_mod.add_look_spend(st, "2026-10-20", "t1", 900_000)
@@ -70,7 +77,11 @@ def test_what_the_looks_keep_of_a_matter_goes_with_it_and_the_days_money_stays(t
 
 def test_each_new_store_alone_keeps_the_probe_failing(tmp_path):
     for n, (name, kept) in enumerate(
-        ((state_mod.ASKED_BACK, {M1: ["b1"]}), (state_mod.ATTEMPTS, {state_mod.wait_key(M1, "w1"): 1}))
+        (
+            (state_mod.ASKED_BACK, {M1: ["b1"]}),
+            (state_mod.ASKED_BACK, {M1: {"b1": {"yes": True, "heard": []}}}),
+            (state_mod.ATTEMPTS, {state_mod.wait_key(M1, "w1"): 1}),
+        )
     ):
         st = tmp_path / str(n)
         state_mod.dump(st / name, kept)
