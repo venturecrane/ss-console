@@ -63,7 +63,7 @@ def test_a_fetched_pdf_with_no_ending_is_counted_and_its_pages_saved(home, tmp_p
 
 
 def test_by_hand_lays_out_the_text_of_a_pdf_with_no_ending(home) -> None:
-    pytest.importorskip("pypdf", reason="the text layer is read with pypdf, the jobs venv's")
+    pytest.importorskip("pypdf", reason="the text layer is read with pypdf, the tasks venv's")
     path = _fetched(home, "F1 Records from clinic", _pdf(["Invented visit one.", "Invented visit two."]))
     assert row_tools._by_hand(home, "F1", path, [1, 2]) == []
     assert "Invented visit two." in (home / "pages" / "F1" / "2.txt").read_text()

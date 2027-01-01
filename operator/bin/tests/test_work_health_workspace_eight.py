@@ -182,7 +182,7 @@ def test_the_shell_half_run_for_real(tmp_path: Path) -> None:
     said = run().stdout.splitlines()[0]
     top = f"{tmp_path}/dev/ss-console/operator"
     assert said.endswith(
-        f"{top} {top}:{top}/runners/tasks:{top}/runners/jobs -m eight.record --seat-app hermes-example-firm"
+        f"{top} {top}:{top}/runners/tasks -m document_deliverables.record --seat-app hermes-example-firm"
     )
 
 

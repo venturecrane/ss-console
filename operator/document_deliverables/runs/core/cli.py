@@ -1,4 +1,4 @@
-"""``python -m workrunner``: submit, signal, run, show, purge-kept, probe-kept.
+"""``python -m document_deliverables.runs``: submit, signal, run, show, purge-kept, probe-kept.
 
 Piece 1 has no real ports, so ``run`` wires the stand-ins (their file sits in
 the state directory) on the system clock. Every command takes ``--state-dir``.
@@ -97,7 +97,7 @@ def cmd_probe_kept(args: argparse.Namespace) -> int:
 
 def build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(
-        prog="python -m workrunner", description="submit, signal, run, show, purge-kept, probe-kept"
+        prog="python -m document_deliverables.runs", description="submit, signal, run, show, purge-kept, probe-kept"
     )
     ap.add_argument("--state-dir", required=True)
     ap.add_argument("--kinds", action="append", help="a directory of kinds (repeatable)")

@@ -4,7 +4,6 @@ tasks venv brought up to date only while nothing runs on them. The Supervisor is
 from __future__ import annotations
 
 import fcntl
-import hashlib
 import json
 import os
 import shutil
@@ -358,92 +357,30 @@ def test_an_install_that_hangs_is_stopped_and_the_tick_goes_on(tmp_path: Path) -
     assert "(exit 124)" in _log(made)
 
 
-# The pull that moves the programs' venv, 2026-12-30: the image's own script, the checkout's launcher, and the venv the
-# checkout had before, which nothing but the launcher can turn to.
-HALF_MADE = """#!/bin/sh
-mkdir -p "$1/operator/runners/tasks/.venv/bin"
-printf '#!/bin/sh\\necho half >> {t}/half\\nexit 1\\n' > "$1/operator/runners/tasks/.venv/bin/python"
-chmod +x "$1/operator/runners/tasks/.venv/bin/python"
-exit 1
-"""
-OLD_KEEPER = "/x/operator/runners/jobs/.venv/bin/python -m workrunner_adapters.stock_keeper run\n"
-
-
-def _just_pulled(t: Path, old_at: str = "invented==2\n") -> tuple[dict, Path]:
-    """(a workspace whose checkout moved and has no venv at the new place, the old venv). ``old_at``: the pins the old
-    one was made from."""
-    made, venv, _pins = _behind(t)
-    shutil.rmtree(venv)
-    old = venv.parents[1] / "jobs" / ".venv"
-    _exe(old / "bin" / "python", PY.format(t=t))
-    (old / ".jobs-pins.sha256").write_text(hashlib.sha256(old_at.encode()).hexdigest() + "\n")
+@pytest.mark.parametrize("why", ["failed", "put off"])
+def test_a_waiting_request_is_started_on_the_venv_there_is(tmp_path: Path, why: str) -> None:
+    """No package index, or the library keeper on the venv: the request is started and the log says on what. FALSIFIER:
+    start nothing while the venv is behind the checkout's pins."""
+    made, venv, _pins = _behind(tmp_path, rc=2)
     del made["OPS_PY"]
-    return made, old
-
-
-@pytest.mark.parametrize("why", ["failed", "half made", "put off", "hung"])
-def test_a_waiting_request_is_started_whatever_became_of_the_new_venv(tmp_path: Path, why: str) -> None:
-    """No package index, a full disk part way, the library keeper on the old venv, an install past its bound: each time the
-    request is started, and the log says on what. FALSIFIER: run the programs with the new venv's python alone."""
-    made, old = _just_pulled(tmp_path)
-    tool = {"half made": HALF_MADE.format(t=tmp_path), "hung": "#!/bin/sh\nsleep 60\n"}.get(why, "#!/bin/sh\nexit 2\n")
-    _exe(tmp_path / "bin" / "jobs-venv", tool)
-    made["OPS_WORKRUNNER_REFRESH_SECONDS"] = "1"
+    _exe(venv / "bin" / "python", PY.format(t=tmp_path))
     if why == "put off":
-        (tmp_path / "ps-out").write_text(IDLE + OLD_KEEPER)
+        (tmp_path / "ps-out").write_text(f"{IDLE}{venv}/bin/python -m document_deliverables.support.stock_keeper run\n")
     _request(made)
     _tick(made)
-    assert _looks(tmp_path) == 1 and _lines(tmp_path / "half") == []
+    assert _looks(tmp_path) == 1 and _installs(tmp_path) == (why == "failed")
     assert _paged(tmp_path, "monitor_supervisor_failed") == 0
-    assert f"running on the one before it, {old}" in _log(made)
+    assert "tasks venv not at the checkout's pins" in _log(made) and "running on what is there" in _log(made)
     _tick(made)
     assert _looks(tmp_path) == 2  # and at the next look, inside the hour a failed install is not tried again
 
 
-@pytest.mark.parametrize("why", ["failed", "put off"])
-def test_the_new_venv_is_made_at_the_next_chance_though_the_old_one_passes_the_check(tmp_path: Path, why: str) -> None:
-    """The hour after a failed install, or the keeper's end, and requests go over to it. FALSIFIER: ask whether the python in
-    use passes, not whether the new venv is there."""
-    made, old = _just_pulled(tmp_path)
-    new, tool = old.parents[1] / "tasks" / ".venv", tmp_path / "bin" / "jobs-venv"
-    _exe(tool, "#!/bin/sh\nexit 2\n")
-    if why == "put off":
-        (tmp_path / "ps-out").write_text(IDLE + OLD_KEEPER)
-    _request(made)
+def test_what_still_runs_on_the_venv_before_this_one_does_not_hold_up_its_install(tmp_path: Path) -> None:
+    """A workspace keeps that folder until it is removed by hand. FALSIFIER: ``run in-use`` as any ``.venv/``."""
+    made, venv, _pins = _behind(tmp_path)
+    (tmp_path / "ps-out").write_text(f"{IDLE}{venv.parents[1]}/jobs/.venv/bin/python -m invented\n")
     _tick(made)
-    launcher = Path(made["OPS_REPO"]) / "operator" / "ops-machine" / "run"
-    assert subprocess.run([str(launcher), "lane-check", "memo"], env=made, check=False).returncode == 0  # noqa: S603 - this tree's launcher
-    makes = INSTALLER.format(t=tmp_path, rc=0, py=sys.executable).split("\n", 1)
-    _exe(tmp_path / "made" / "python", f"#!/bin/sh\necho $3 >> {tmp_path}/new\n")
-    _exe(tool, f'{makes[0]}\nmkdir -p "{new}/bin"\ncp {tmp_path}/made/python "{new}/bin/python"\n{makes[1]}')
-    if why == "put off":
-        (tmp_path / "ps-out").write_text(IDLE)
-    else:
-        _tick(made)
-        assert _installs(tmp_path) == 0  # inside the hour
-        failed = Path(made["HOME"]) / "state" / "monitor" / "venv-failed"
-        os.utime(failed, (time.time() - 3700,) * 2)
-    _tick(made)
-    assert _installs(tmp_path) == 1 and _lines(tmp_path / "new") == ["--model"]
-
-
-def test_the_old_venv_is_left_as_soon_as_the_new_one_is_whole(tmp_path: Path) -> None:
-    made, old = _just_pulled(tmp_path)
-    new = old.parents[1] / "tasks" / ".venv"
-    _exe(new / "bin" / "python", f"#!/bin/sh\necho $3 >> {tmp_path}/new\n")
-    _request(made)
-    _tick(made)
-    assert _lines(tmp_path / "new") == ["--model"] and _looks(tmp_path) == 0 and "before it" not in _log(made)
-
-
-def test_an_old_venv_made_from_other_pins_is_never_run(tmp_path: Path) -> None:
-    """It may lack what the checkout now imports. FALSIFIER: take it because its python is there."""
-    made, _old = _just_pulled(tmp_path, old_at="invented==1\n")
-    _exe(tmp_path / "bin" / "jobs-venv", "#!/bin/sh\nexit 2\n")
-    _request(made)
-    _tick(made)
-    assert _looks(tmp_path) == 0 and _paged(tmp_path, "monitor_supervisor_failed") == 1
-    assert "running on what is there" in _log(made)
+    assert _installs(tmp_path) == 1
 
 
 def test_a_runs_own_settings_are_written_by_no_agent_whichever_name_the_folder_has() -> None:

@@ -77,7 +77,7 @@ def _recorder() -> None:
         path = str(Path(__file__).resolve().parents[3] / rel)
         if path not in sys.path:
             sys.path.append(path)
-    pytest.importorskip("httpx", reason="the recorder's dependencies are the jobs venv's")
+    pytest.importorskip("httpx", reason="the recorder's dependencies are the tasks venv's")
     pytest.importorskip("tasks.medchron.deliver_by_smd")
 
 

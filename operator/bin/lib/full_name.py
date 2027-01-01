@@ -9,8 +9,8 @@ from __future__ import annotations
 import sys
 from os.path import realpath
 
-#: This run's python, as ``settings.json`` allows it: the venv ops-machine/run chose, or the one before it.
-PYTHON = f"runners/{'jobs' if '/runners/jobs/' in sys.executable else 'tasks'}/.venv/bin/python"
+#: The python an agent is told to run the one tool with, as ``settings.json`` allows it: the venv ops-machine/run makes.
+PYTHON = "runners/tasks/.venv/bin/python"
 
 
 def by_full_name_only(package: str, init: str) -> None:

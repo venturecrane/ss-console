@@ -8,7 +8,6 @@ import json
 import os
 import pkgutil
 import re
-import runpy
 import subprocess
 import sys
 from collections.abc import Callable
@@ -372,14 +371,13 @@ def test_a_file_of_the_system_goes_by_its_full_name_alone_whoever_starts_it(tmp_
     assert {k: v for k, v in said.items() if v != "refused"} == {}
 
 
-# Every module, as the first thing one python starts: by its full name, and by the old one a run begun before the move says.
+# Every module, as the first thing one python starts: by its full name.
 STARTED = """
 import json, runpy, sys
 said = {}
 for name in json.loads(sys.argv[1]):
-    for module in [m for m in sys.modules if m.partition(".")[0] in ("document_deliverables", "eight", "workrunner", "workrunner_adapters")]:
+    for module in [m for m in sys.modules if m.partition(".")[0] == "document_deliverables"]:
         del sys.modules[module]
-    sys.meta_path[:] = [f for f in sys.meta_path if type(f).__name__ != "_SameModule"]
     try:
         runpy.run_module(name, run_name="started", alter_sys=True)
     except SystemExit:
@@ -390,14 +388,9 @@ print("@@" + json.dumps(said))
 """
 
 
-def test_every_file_still_starts_by_its_full_name_and_its_old_one(tmp_path: Path) -> None:
+def test_every_file_starts_by_its_full_name(tmp_path: Path) -> None:
     """What the launcher, the settings' commands, a step's child and the Coordinator say. FALSIFIER: refuse by path alone."""
-    names = []
-    for path in MODULES:
-        whole = ".".join(path.with_suffix("").parts)
-        names.append(f"{SYSTEM}.{whole}")
-        old = {"support": "workrunner_adapters", "runs": "workrunner"}.get(path.parts[0])
-        names.append(f"{old}.{whole.partition('.')[2]}" if old else f"eight.{whole}")
+    names = [".".join((SYSTEM, *path.with_suffix("").parts)) for path in MODULES]
     ran = _python(tmp_path, "-c", STARTED, json.dumps(names))
     assert ran.returncode == 0, ran.stderr[-2000:]
     assert json.loads(ran.stdout.rpartition("@@")[2]) == {}
@@ -418,22 +411,21 @@ def _asks_for_the_system(path: Path) -> bool:
     return any(isinstance(n, ast.ImportFrom) and str(n.module).partition(".")[0] == SYSTEM for n in body)
 
 
-@pytest.mark.parametrize("folder", ["jobs", "tasks"])
-def test_an_agent_is_told_the_python_its_own_run_has(folder: str, monkeypatch: pytest.MonkeyPatch) -> None:
-    """While the new venv is not made the programs run on the one before it, and a line with the new path starts nothing.
-    FALSIFIER: write one of the two in finish.py ``Route.TOOLS``."""
-    monkeypatch.setattr(sys, "executable", f"/home/ops/dev/ss-console/operator/runners/{folder}/.venv/bin/python")
-    monkeypatch.setattr(coordinator, "PYTHON", runpy.run_path(str(ROOT.parent / "bin/lib/full_name.py"))["PYTHON"])
+def test_an_agent_is_told_the_python_the_launcher_makes_and_the_settings_allow() -> None:
+    """FALSIFIER: name another venv in bin/lib/full_name.py."""
+    launcher = [str(ROOT.parent / "ops-machine" / "run"), "path", "venv"]
+    venv = subprocess.run(launcher, capture_output=True, text=True, check=True, env={"PATH": os.environ["PATH"]}).stdout  # noqa: S603 - this tree's launcher
+    assert venv.strip() == str(ROOT.parent.resolve() / coordinator.PYTHON.removesuffix("/bin/python"))
     rec = SimpleNamespace(row=ROW, home="/h", work="/w", place=SimpleNamespace(repo="/r"))
     (line,) = [x for x in coordinator.brief(rec, finish.Route.TOOLS, "lead.md", "").splitlines() if " && " in x]  # type: ignore[arg-type]
     command = line.partition(" && ")[2].replace("<verb>", "thread")
-    assert command == f"runners/{folder}/.venv/bin/python -m document_deliverables.tool thread {ROW}"
+    assert command == f"runners/tasks/.venv/bin/python -m document_deliverables.tool thread {ROW}"
     allow = [rule[5:-1] for rule in SETTINGS["permissions"]["allow"] if rule.startswith("Bash(")]
     assert any(fnmatch.fnmatchcase(command, rule) for rule in allow) and not denied(line)
 
 
 def test_the_one_tool_is_allowed_by_every_name_a_session_was_told() -> None:
-    """A session begun before the pull still says the old command, from the old venv."""
+    """A session begun before a pull goes on by the command it was told. The older ones go with their allow lines."""
     allow = SETTINGS["permissions"]["allow"]
     for python in ("python", "runners/jobs/.venv/bin/python", "runners/tasks/.venv/bin/python"):
         for package in ("eight", SYSTEM):

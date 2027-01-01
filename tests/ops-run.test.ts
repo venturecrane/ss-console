@@ -227,10 +227,6 @@ describe('the launcher', () => {
     expect(at('stamp').startsWith(at('venv'))).toBe(true)
     // what the Supervisor looks for in the process list is in that python's own path
     expect(at('python')).toContain(run(['in-use']).out)
-    // and a run begun before the venv moved, which is on the old one until it ends
-    expect('/home/ops/dev/ss-console/operator/runners/jobs/.venv/bin/python').toContain(
-      run(['in-use']).out
-    )
     expect(existsSync(run(['path', 'pins']).out)).toBe(true)
     expect(existsSync(join(OP, '..', run(['says', 'guide']).out))).toBe(true)
   })
@@ -257,32 +253,27 @@ describe('the launcher', () => {
   const NOW = 'invented==2\n'
   const BEFORE = 'invented==1\n'
 
-  // MUTATION: choose by whether a python is there, and the first case where a making failed part way is lost.
+  // MUTATION: stop instead of running on what is there, or say nothing of it.
   it.each([
-    [{ tasks: NOW, jobs: NOW }, 'tasks', false],
-    [{ tasks: NOW }, 'tasks', false],
-    [{ jobs: NOW }, 'jobs', true],
-    [{ tasks: '', jobs: NOW }, 'jobs', true],
-    [{ tasks: BEFORE, jobs: NOW }, 'jobs', true],
-    [{ tasks: BEFORE, jobs: BEFORE }, 'tasks', true],
-    [{ tasks: BEFORE }, 'tasks', true],
+    [{ tasks: NOW }, false],
+    [{ tasks: BEFORE }, true],
+    // the venv before this one is never turned to, however whole
+    [{ tasks: BEFORE, jobs: NOW }, true],
   ])(
-    '%j: the programs run on %s, and it is said when it is not the one made for them: %s',
-    (venvs, on, said) => {
+    '%j: the programs run on the tasks venv, and it is said when it is behind the pins: %s',
+    (venvs, said) => {
       const env = { OPS_REPO: checkout(venvs), OPS_PY: '' }
       for (const name of ['supervisor', 'task', 'library-keeper', 'hand-over', 'take']) {
         const r = run([name, 'x'], env)
-        expect(r.out).toMatch(new RegExp(`^${on} -m \\S+ x$`))
+        expect(r.out).toMatch(/^tasks -m \S+ x$/)
         expect(r.err.split('\n').filter(Boolean)).toHaveLength(said ? 1 : 0)
       }
       expect(run(['path', 'python'], env)).toMatchObject({
-        out: expect.stringContaining(`/runners/${on}/.venv/bin/python`),
+        out: expect.stringContaining('/runners/tasks/.venv/bin/python'),
         err: '',
       })
-      // the check is of the python the task will run with; where a venv is made is the new place always
-      expect(run(['lane-check', 'memo'], env).out).toMatch(
-        new RegExp(`^${on} -m \\S+ --check-kind memo$`)
-      )
+      // the check is of the python the task will run with
+      expect(run(['lane-check', 'memo'], env).out).toMatch(/^tasks -m \S+ --check-kind memo$/)
       for (const what of ['venv', 'stamp', 'lock'])
         expect(run(['path', what], env).out).toContain('/runners/tasks/')
     }
