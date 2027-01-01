@@ -34,7 +34,7 @@
     "prepare": "[ -n \"$CI\" ] || [ ! -e .git ] || git config core.hooksPath \"$(dirname \"$(git rev-parse --path-format=absolute --git-common-dir)\")/.husky/_\""
   },
   "dependencies": {
-    "@astrojs/cloudflare": "^14.4.10",
+    "@astrojs/cloudflare": "^15.0.0",
     "@astrojs/sitemap": "^3.7.7",
     "@clerk/astro": "^4.1.40",
     "@formepdf/core": "^0.34.1",
