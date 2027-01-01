@@ -279,6 +279,78 @@ def test_the_second_try_keeps_what_the_first_could_not_read(seat, monkeypatch):
     assert len(seat["notes"]) == 1 and seat["owed"] == []
 
 
+def _passes_while_reading(seat, monkeypatch, *, passes, fails):
+    """The first reading failed and the second is made; while it is under way other passes come, a minute apart, as a
+    second loop's would. What each of them did."""
+    seat["answers"] = [RuntimeError("503")]
+    _answered(LIEN)
+    assert _sweep(seat) == 1
+    _later(monkeypatch, own_reply.RETRY_SECONDS + 1)
+    stub, did = reply_reader.call, []
+
+    def slow(asked, prompt):
+        for _ in range(passes):
+            _later(monkeypatch, 60)
+            did.append(_sweep(seat))
+        if fails:
+            raise TimeoutError("no answer")
+        return stub(asked, prompt)
+
+    seat["answers"] = [{"items": [_item(), _item(about="act_or_limit")]}]
+    monkeypatch.setattr(reply_reader, "call", slow)
+    assert _sweep(seat) == 1
+    return did
+
+
+@pytest.mark.parametrize("passes", [1, 3])
+def test_a_pass_during_the_second_reading_files_nothing_and_loses_nothing(
+    seat, monkeypatch, passes
+):
+    """FALSIFIER: a second try that had STARTED was taken for one that had failed, so the other pass filed "could not
+    be read" and what the good reading had for SMD was dropped behind it (2026-12-31)."""
+    assert _passes_while_reading(seat, monkeypatch, passes=passes, fails=False) == [0] * passes
+    assert [note["preference"] for note, _who in seat["notes"]] == ["Leave out the lien."]
+    [item] = seat["owed"]
+    assert "a limit, a time or an act" in json.dumps(item) and "could not be read" not in str(item)
+    _later(monkeypatch, 5 * own_reply.RETRY_SECONDS)
+    assert _sweep(seat) == 0 and len(seat["owed"]) == 1
+
+
+def test_a_second_reading_that_fails_beside_other_passes_is_one_item(seat, monkeypatch):
+    assert _passes_while_reading(seat, monkeypatch, passes=2, fails=True) == [0, 0]
+    [item] = seat["owed"]
+    assert "could not be read" in json.dumps(item) and seat["notes"] == []
+    _later(monkeypatch, 5 * own_reply.RETRY_SECONDS)
+    assert _sweep(seat) == 0 and len(seat["owed"]) == 1
+
+
+def test_two_passes_that_saw_one_email_waiting_make_one_reading(seat):
+    """Both looked before either had marked it: the try is the first one's."""
+    _answered(LIEN)
+    rows = [{**r, "reply": "Understood."} for r in own_reply._waiting(0) * 2]
+    for row in rows:
+        own_reply._step(row, seat["ask"], FIELDS, True)
+    assert len(seat["asked"]) == 1 and seat["owed"] == []
+
+
+@pytest.mark.parametrize("may_read", [True, False])
+def test_a_process_that_died_in_its_second_reading_still_leaves_smd_the_item(
+    seat, monkeypatch, may_read
+):
+    """Said once the reading can no longer be running, whether or not learning has anything left to spend: an old
+    email's reading may be under way when the last of it goes."""
+    _answered(LIEN)
+    _later(monkeypatch, own_reply.UNREAD_MAX_SECONDS)
+    [row] = own_reply._waiting(0)
+    assert all(own_reply._mark(row, key) for key in own_reply.TRIES)
+    _later(monkeypatch, own_reply.RETRY_SECONDS - 5)
+    assert own_reply.sweep(seat["ask"], FIELDS, may_read) == 0 and seat["owed"] == []
+    _later(monkeypatch, 10)
+    assert own_reply.sweep(seat["ask"], FIELDS, may_read) == 1
+    [item] = seat["owed"]
+    assert "could not be read" in json.dumps(item) and seat["asked"] == []
+
+
 def test_an_item_smd_was_not_given_is_given_later(seat, monkeypatch):
     seat["answers"], seat["owed_ok"] = [RuntimeError("down")] * 2, False
     _answered(LIEN)
@@ -316,7 +388,7 @@ def test_a_stop_between_the_item_and_its_mark_writes_the_same_item_again(seat, m
     def stops(row, key):
         if key == own_reply.DONE:
             raise SystemExit
-        real(row, key)
+        return real(row, key)
 
     monkeypatch.setattr(own_reply, "_mark", stops)
     with pytest.raises(SystemExit):
