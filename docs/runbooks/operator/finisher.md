@@ -298,10 +298,9 @@ revoked for the task program in `kind-proofs.yaml`.
   among its papers, enters it and emails the firm.
   The firm's own figure also needs its sending shown: by its email, one quoted
   inside another email included, by a delivery line, or by the other side's
-  message that answers it. A quoted copy or an answer enters it only when no row and
-  no other figure of the firm's for that plaintiff has its amount or its day; otherwise
-  SMD hears. An entry only one reader gives, with no amount, is no figure and does not
-  stop it. One only mentioned is never entered: SMD hears once per matter, side and
+  message that answers it. A quoted copy or an answer enters it only when nothing
+  else of the firm's for that plaintiff has its amount or its day; otherwise SMD
+  hears. One only mentioned is never entered: SMD hears once per matter, side and
   amount.
   The seat's plan names the instructions the readers must answer (`asks`) and how
   many it wants (`readers`). A workspace on another release than the seat reads
