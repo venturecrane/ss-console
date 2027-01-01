@@ -352,7 +352,7 @@ before `b1075258c` (#5105): the workspace's code runs `tasks.handed_seat` there
 (`operator/runners/tasks/tasks/handed_seat.py`), which an earlier image does not
 have, so no handed request could be taken or returned. Nothing refuses it for you.
 
-The release that drops the older names (#5130) goes the other way round: the
+The release that drops the older names (#5134) goes the other way round: the
 workspace takes #5129 first, then the Operator takes the image. The Operator's
 skills must be `314038175` (#5064) or newer before it takes that image: older ones
 call its tools by names the image does not have. An older workspace
@@ -975,7 +975,7 @@ image stops carrying those moves it says so in the same place (`reads_from`), an
 a release, a rollback or a `provision-customer.sh --build` that would take a seat
 straight from the older names to it is refused. The refusal names the release to
 take first. Start the seat on its own image, release that one to it with
-`--only` (and `--past-hold` when it is held), then release as usual. The image of #5130 is the first that says it.
+`--only` (and `--past-hold` when it is held), then release as usual. The image of #5134 is the first that says it.
 
 **Putting a seat back by hand on an image from before 2026-12-31.** Put the
 skills back first, then the image: the older image does not have the tools the
