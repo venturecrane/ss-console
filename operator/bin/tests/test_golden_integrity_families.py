@@ -230,7 +230,7 @@ BOTH_NAMES = OPERATOR / "connectors/_contract/records_contract/both_names.py"
     ("right", "wrong"),
     [
         ("    word = heard(word)\n", ""),  # one asked for by the name before is looked for by that alone
-        ("return _as_the_release_before_reads(fields(held))", "return fields(held)"),  # an alert is told again
+        ("value is not None and _alert(said) and", "value is not None and"),  # the runtime's own id is taken for ours
         ("return heard(word)", "return spellings(word)[1]"),  # a word is stored as it was before
     ],
 )

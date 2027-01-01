@@ -81,7 +81,7 @@ def test_a_hand_over_waits_while_a_recipe_task_waits_on_a_usage_limit_but_not_on
     assert _claim(tmp_path, "start", ROW, "as_asked", "workrunner", now=t + 2).split()[:3] == ["WAIT", ROW, "documents"]
     # A wait on SMD can last days: it holds nothing back.
     _claim(tmp_path, "start", RECIPE, "revise_memo", "workrunner", now=t + 4000)
-    _claim(tmp_path, "end", RECIPE, "1", "waiting", "needs_smd:workrunner_checkout_stuck", now=t + 4001)
+    _claim(tmp_path, "end", RECIPE, "1", "waiting", "needs_smd:checkout_stuck", now=t + 4001)
     assert _claim(tmp_path, "start", ROW, "as_asked", "workrunner", now=t + 4002).split()[0] == "STARTED"
 
 
@@ -217,9 +217,9 @@ def test_a_hand_over_with_no_settled_matter_still_leaves_its_task(tmp_path: Path
 @pytest.mark.parametrize(
     ("kind", "end", "claim"),
     [
-        ("as_asked", "could_not_end:read_timed_out", "held workrunner_could_not_end:read_timed_out"),
-        ("as_asked", "could_not_release:read_timed_out", "held workrunner_could_not_release:read_timed_out"),
-        ("as_asked", "handover_end_refused", "held workrunner_handover_end_refused"),
+        ("as_asked", "could_not_end:read_timed_out", "held could_not_end:read_timed_out"),
+        ("as_asked", "could_not_release:read_timed_out", "held could_not_release:read_timed_out"),
+        ("as_asked", "handover_end_refused", "held handover_end_refused"),
         ("as_asked", "delivered", "done delivered"),
         ("as_asked", "continue:read", "continue continue:read"),
         ("litigation_status", "could_not:list_allowance", "done could_not:list_allowance"),
@@ -253,7 +253,7 @@ def test_the_tick_starts_a_hand_over_row_as_a_work_runner_claim(tmp_path: Path) 
         "#!/bin/sh\n"
         'if [ "$1" = machine ]; then echo \'[{"state":"started","id":"m1","created_at":"2026-12-06"}]\'; exit 0; fi\n'
         f'echo "$*" >> {tmp_path}/ssh.log\n'
-        'case "$*" in *finisher-awake*) echo finisher-awake ;; *"take start"*) echo "STARTED x attempt 1" ;; esac\n',
+        'case "$*" in *coordinator-awake*) echo coordinator-awake ;; *"take start"*) echo "STARTED x attempt 1" ;; esac\n',
     )
     home = tmp_path / "home"
     line = f"CAND\\tacme\\tops-acme\\t{ROW}\\tas_asked\\thandover"
@@ -366,7 +366,7 @@ def test_a_hand_over_that_does_not_open_ends_held_and_is_mailed(tmp_path: Path, 
     """An ask only SMD decides, a seat out of reach or no answer at all: held as before, so the tick mails SMD."""
     seam = _seat_answers(tmp_path, line)
     _, ended = _run(tmp_path, "revise_memo", "help_allowance_spent", OPS_WORKRUNNER_HANDOVER=seam)
-    assert ended == f"end {ROW} 1 held workrunner_help_allowance_spent"
+    assert ended == f"end {ROW} 1 held help_allowance_spent"
 
 
 @pytest.mark.parametrize("end", ["needs_firm:which_set", "asked_firm:which_set", "seat_unreachable:restart", ""])
@@ -385,8 +385,8 @@ def test_an_ending_that_is_not_a_hold_of_the_work_is_never_offered_to_the_hand_o
         ("as_asked", "could_not:work_not_finished", "", "done could_not:work_not_finished", True),
         ("discovery_set", "could_not:form_not_stocked", "", "done could_not:form_not_stocked", True),
         # (3) an SMD page: an ask only SMD decides, or a handed request that could not open.
-        ("revise_memo", "help_allowance_spent", "kept not_admitted", "held workrunner_help_allowance_spent", False),
-        ("memo", "help_rule_unmet", "kept seat_broker_unreachable", "held workrunner_help_rule_unmet", False),
+        ("revise_memo", "help_allowance_spent", "kept not_admitted", "held help_allowance_spent", False),
+        ("memo", "help_rule_unmet", "kept seat_broker_unreachable", "held help_rule_unmet", False),
         ("memo", "needs_firm:which_set", "", "held needs_firm:which_set", False),
     ],
 )
@@ -426,7 +426,7 @@ def _gated(tmp: Path, kind: str, end: str) -> tuple[bool, str]:
 
 
 def test_a_hand_over_bound_for_the_lead_runs_though_the_canary_fails(tmp_path: Path) -> None:
-    """FALSIFIER: gate every run again and this row ends waiting needs_smd:workrunner_canary_failed, its driver
+    """FALSIFIER: gate every run again and this row ends waiting needs_smd:canary_failed, its driver
     never started; a firm's request held for SMD by a check on an agent that never runs."""
     ran, ended = _gated(tmp_path, "as_asked", "to_monitor")
     assert ran
@@ -439,4 +439,4 @@ def test_a_recipe_task_still_waits_on_a_failed_canary(tmp_path: Path, kind: str)
     """FALSIFIER: skip the gate by kind wrongly and a recipe task starts the walled agent on an unproven image."""
     ran, ended = _gated(tmp_path, kind, "delivered")
     assert not ran
-    assert ended == f"end {ROW} 1 waiting needs_smd:workrunner_canary_failed"
+    assert ended == f"end {ROW} 1 waiting needs_smd:canary_failed"

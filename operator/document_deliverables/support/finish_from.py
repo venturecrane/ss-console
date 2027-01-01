@@ -517,7 +517,7 @@ def main(argv: list[str]) -> int:
     if end == "finish_claim_open":
         print(
             f"refused: the workspace's claim on {a.task_id} is {claim_open(a.task_id)}, so a sitting may be filing "
-            "it or start to. Nothing was filed. End the claim first (bin/ops-finisher-claim end <task> <attempt> "
+            "it or start to. Nothing was filed. End the claim first (bin/ops-coordinator-take end <task> <attempt> "
             "held <reason>), then finish.",
             file=sys.stderr,
         )

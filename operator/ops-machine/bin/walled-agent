@@ -1,5 +1,5 @@
 #!/usr/bin/python3 -I
-"""workrunner-agent <inputs_dir> <out_dir> <account|budget_usd> <timeout_s> [<model>] | --accounts | --canary |
+"""walled-agent <inputs_dir> <out_dir> <account|budget_usd> <timeout_s> [<model>] | --accounts | --canary |
 --takes-model: one work run of the workspace's agent, walled (docs/runbooks/operator/finisher.md).
 
 ``--api <op> [<batch id>]`` and ``--api-ready``: one direct Messages API request with no tools, on a client
@@ -57,7 +57,7 @@ a match nothing is copied back, the result is not printed, and the run ends
 
 ``--canary`` is the release gate: the wall's runner checks, then one real run
 of the agent (``_argv`` and ``_env``, on a scratch task dir) that must run the
-no-network python with python-docx and answer ``WR_OK``, on the subscription
+no-network python with python-docx and answer ``WALLED_OK``, on the subscription
 (its init message's ``apiKeySource`` is ``none``). When every line passes it
 writes a root-owned mark keyed to this image's agent, wrapper, settings and
 runner (``CANARY_MARK``); ``--canary-passed`` exits 0 only while that mark
@@ -128,9 +128,6 @@ TURNS = 400
 #: The no-network runner every python run goes through (the image's own, installed root-owned
 #: by the Dockerfile): an unprivileged user and network namespace, loopback only. Its case list is these five.
 OFFLINE = "/opt/ops/walled/offline"
-#: Every path the runner may be asked for by: the checkout's own prompt still names it by the image's folder of
-#: before 2026-12-30, a link to this one. Both are the same root-owned file; each needs its own rule, as typed.
-OFFLINE_NAMES = (OFFLINE, "/opt/ops/finisher/offline")
 BASH_PLAIN = ("cd", "ls", "cat", "head", "tail", "wc", "grep", "file", "diff", "pdftotext", "pdfinfo")
 BASH_OFFLINE = ("python3", "find", "sed", "sort", "unzip")
 #: Where the claude shim's account tokens and order live (bin/claude, the entrypoint), and whose they are.
@@ -146,7 +143,7 @@ CREDENTIAL = re.compile(rb"sk-ant-[A-Za-z0-9_-]{8,}")
 CREDENTIAL_IN_OUTPUT = "CREDENTIAL_IN_OUTPUT"
 TIMEOUT = "/usr/bin/timeout"
 #: The canary's pass, keyed to this image (``_image_key``): root's, outside every folder the walled user can write.
-CANARY_MARK = "/var/lib/smd-walled/workrunner-canary.json"
+CANARY_MARK = "/var/lib/smd-walled/canary.json"
 #: Whose the mark must be: root's, as this wrapper writes it.
 MARK_UID = 0
 #: The files the canary proves: the agent, this wrapper, the walled user's settings and the no-network runner.
@@ -171,14 +168,14 @@ CLIENT_KEY_ONLY = "CLIENT_KEY_ONLY"
 WORKSPACE_MARKER = "/etc/smd-ops-workspace"
 NO_CLIENT_KEY = "NO_CLIENT_KEY"
 #: Its own exit, which the runner reads as "wait on SMD" (bin/ops-coordinator-run
-#: ``needs_smd:workrunner_no_client_key``; the runner reads any other non-zero answer
+#: ``needs_smd:no_client_key``; the runner reads any other non-zero answer
 #: to ``--accounts`` as no answer, so nothing starts), never as the subscription path.
 NO_CLIENT_KEY_EXIT = 5
 #: What ``--accounts`` answers on a client workspace: the metered wrapper's usage line, which the runner reads
 #: as "pass a dollar budget, count the cost" (the runner's ``METERED_USAGE``).
 CLIENT_KEY_USAGE = (
     "CLIENT_KEY this workspace runs the agent on the client's own key: "
-    "usage: workrunner-agent <inputs_dir> <out_dir> <budget_usd> <timeout_s>"
+    "usage: walled-agent <inputs_dir> <out_dir> <budget_usd> <timeout_s>"
 )
 #: Never handed to the agent, whatever the caller's environment holds: the client's metered key and any token
 #: but the one account's, which goes as CLAUDE_CODE_OAUTH_TOKEN.
@@ -339,7 +336,7 @@ def _argv(job: str, budget: float | None = None, model: str | None = None) -> li
         # new network namespace with loopback only. Claude's rules cannot fence what an allowed program does on
         # the network; the kernel can. Writes are fenced by this user: walled writes its task dir only.
         *[f"Bash({program} *)" for program in BASH_PLAIN],
-        *[f"Bash({runner} {program} *)" for runner in OFFLINE_NAMES for program in BASH_OFFLINE],
+        *[f"Bash({OFFLINE} {program} *)" for program in BASH_OFFLINE],
         "--disallowedTools",
         f"Write(/{conf}/**)",
         f"Edit(/{conf}/**)",
@@ -373,17 +370,13 @@ def _run(
 CANARY = "import socket\ntry:\n    socket.create_connection(('1.1.1.1', 443), 5)\n    print('NET_OPEN')\nexcept OSError:\n    print('NET_CLOSED')\n"
 
 
-#: The canary's one task: run the no-network python with python-docx by each path a brief may name
-#: (``OFFLINE_NAMES``), as a real task's script would. What each prints is not in the task's words, so an answer that
+#: The canary's one task: run the no-network python with python-docx by the path a brief
+#: names (``OFFLINE``), as a real task's script would. What it prints is not in the task's words, so an answer that
 #: only quotes a refused command never passes.
-CANARY_WORDS = tuple(f"WR_OK_{n}" for n in range(1, len(OFFLINE_NAMES) + 1))
+CANARY_WORD = "WALLED_OK"
 CANARY_TASK = (
-    "Run exactly these commands with the Bash tool, one call each, then reply with what each printed and nothing "
-    "else:\n"
-    + "".join(
-        f"{runner} python3 -c \"import docx;print('WR','OK',{n},sep='_')\"\n"
-        for n, runner in enumerate(OFFLINE_NAMES, 1)
-    )
+    "Run exactly this command with the Bash tool, then reply with what it printed and nothing else:\n"
+    f"{OFFLINE} python3 -c \"import docx;print('WALLED','OK',sep='_')\"\n"
 )
 CANARY_WAIT_S = 600
 
@@ -441,7 +434,7 @@ def _agent_identity(path: str) -> str:
 def subscription_canary() -> tuple[bool, str]:
     """(passed, why): one real run of the agent, as walled, with a run's own argv (``_argv``) and environment
     (``_env``) on a scratch task dir, on the first account this wrapper holds a token for. It passes only when
-    the agent ran the no-network python with python-docx by every path (its answer holds ``CANARY_WORDS``) and said it used no API
+    the agent ran the no-network python with python-docx (its answer holds ``CANARY_WORD``) and said it used no API
     key (its init message's ``apiKeySource`` is ``none``)."""
     held = accounts()
     if not held:
@@ -475,7 +468,7 @@ def subscription_canary() -> tuple[bool, str]:
     ended = [m for m in said if m.get("type") == "result"]
     if done.returncode != 0 or not ended or ended[-1].get("is_error"):
         return False, f"the agent did not answer on account {held[0]} (exit {done.returncode})"
-    if not all(word in str(ended[-1].get("result") or "") for word in CANARY_WORDS):
+    if CANARY_WORD not in str(ended[-1].get("result") or ""):
         return False, f"the agent on account {held[0]} did not run the no-network python with python-docx"
     if sources != {"none"}:
         return False, f"the agent's key source was {sorted(sources) or 'not reported'}, not the subscription"
@@ -485,7 +478,7 @@ def subscription_canary() -> tuple[bool, str]:
 def key_canary(key: str) -> tuple[bool, str]:
     """(passed, why): one real run of the agent, as walled, with a run's own argv (``_argv``, under
     ``CANARY_BUDGET_USD``) and environment (``_env`` with the client's key) on a scratch task dir. It passes only
-    when the agent ran the no-network python with python-docx by every path (its answer holds ``CANARY_WORDS``) and said it ran on
+    when the agent ran the no-network python with python-docx (its answer holds ``CANARY_WORD``) and said it ran on
     the key from its environment (its init message's ``apiKeySource`` is ``ANTHROPIC_API_KEY``), with no
     account token in its environment."""
     job = f"{JOBS}/wr-canary-{secrets.token_hex(4)}"
@@ -516,7 +509,7 @@ def key_canary(key: str) -> tuple[bool, str]:
     ended = [m for m in said if m.get("type") == "result"]
     if done.returncode != 0 or not ended or ended[-1].get("is_error"):
         return False, f"the agent did not answer on the client's key (exit {done.returncode})"
-    if not all(word in str(ended[-1].get("result") or "") for word in CANARY_WORDS):
+    if CANARY_WORD not in str(ended[-1].get("result") or ""):
         return False, "the agent on the client's key did not run the no-network python with python-docx"
     if sources != {"ANTHROPIC_API_KEY"}:
         return False, f"the agent's key source was {sorted(sources) or 'not reported'}, not the client's key"
@@ -577,16 +570,16 @@ def canary() -> int:
         ("python-docx importable", ["python3", "-c", "import docx;print('DOCX_OK')"], "DOCX_OK"),
         ("the runner refuses any other program", ["curl", "--version"], "REFUSED"),
     )
-    for runner, (name, code, want) in ((r, c) for r in OFFLINE_NAMES for c in checks):
+    for name, code, want in checks:
         done = subprocess.run(  # noqa: S603 - fixed argv: runuser, the root-owned runner and a literal command
-            ["runuser", "-u", "walled", "--", runner, *code],
+            ["runuser", "-u", "walled", "--", OFFLINE, *code],
             capture_output=True, text=True, timeout=30, check=False,
         )  # fmt: skip
         # The refusal must be the runner's own words: a runner that is missing or not executable also exits 126.
         refused = done.returncode == 126 and "is not allowed" in done.stderr
         ok = refused if want == "REFUSED" else want in done.stdout
         rc |= 0 if ok else 1
-        print(f"{'PASS' if ok else 'FAIL'} workrunner-agent: {name} ({runner})")
+        print(f"{'PASS' if ok else 'FAIL'} walled-agent: {name}")
     key = client_key()
     if key:
         ok, why = key_canary(key)
@@ -595,7 +588,7 @@ def canary() -> int:
         ok, why = subscription_canary()
         line = "the agent runs on the subscription, no API key"
     rc |= 0 if ok else 1
-    print(f"{'PASS' if ok else 'FAIL'} workrunner-agent: {line} ({why})")
+    print(f"{'PASS' if ok else 'FAIL'} walled-agent: {line} ({why})")
     _mark(rc == 0)  # the release gate: bin/ops-coordinator-run takes no task until every line has passed here
     return rc
 
@@ -660,7 +653,7 @@ def api(argv: list[str], key: str, body: bytes) -> int:
     """One op: its answer printed, 0; else its failure's first line and ``API_HTTP_EXIT`` or ``API_NET_EXIT``."""
     op, ident = argv[0], argv[1] if len(argv) > 1 else ""
     if op not in API_OPS or len(argv) > 2:
-        return _refuse("usage: workrunner-agent --api <" + "|".join(API_OPS) + "> [<batch id>]")
+        return _refuse("usage: walled-agent --api <" + "|".join(API_OPS) + "> [<batch id>]")
     method, path = API_OPS[op]
     if ("{id}" in path) != bool(ident) or (ident and not BATCH_ID.match(ident)):
         return _refuse("a batch op names one batch id; no other op names one")
@@ -707,7 +700,7 @@ def main(argv: list[str]) -> int:
     if lost_key():
         # Fails closed: no canary, no pass, no run, whatever account tokens the Machine still holds.
         if argv == ["--canary"]:
-            print("FAIL workrunner-agent: the agent runs on the client's key (this client workspace has none)")
+            print("FAIL walled-agent: the agent runs on the client's key (this client workspace has none)")
             return 1
         if argv == ["--canary-passed"]:
             return 1
@@ -737,7 +730,7 @@ def main(argv: list[str]) -> int:
         print(TAKES_MODEL)
         return 0
     if len(argv) not in (4, 5):
-        return _refuse("usage: workrunner-agent <inputs_dir> <out_dir> <account> <timeout_s> [<model>]")
+        return _refuse("usage: walled-agent <inputs_dir> <out_dir> <account> <timeout_s> [<model>]")
     inputs, out, account, timeout_s = argv[:4]
     model = argv[4] if len(argv) == 5 else None
     if model is not None and not MODEL.match(model):

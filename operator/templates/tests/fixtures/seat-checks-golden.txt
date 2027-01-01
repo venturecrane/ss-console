@@ -167,10 +167,8 @@ check_idle |tasks-daemon-idle| |test -f /run/smd-tasks/child.pid || exit 0; p=$(
 check |tasks-memory-cap-present| |grep -q memory_cap.:..cgroup /run/smd-tasks/heartbeat.json|
 check |tasks-bundle-state-matches-mounts| |s=$(cat /run/smd-bundles/jobs) && if [ "$s" = image ]; then ! mountpoint -q /opt/tasks && ! mountpoint -q /opt/connectors/smokeball; else mountpoint -q /opt/tasks && mountpoint -q /opt/connectors/smokeball; fi|
 check_file |tasks-bundle-built-for-image| |/opt/hermes/.venv/bin/python3| |tasks-bundle-commit-probe.py|
-check |tasks-volume-old-tree-holds-no-files| |[ -z "$(find /opt/data/medchron ! -type d 2>/dev/null | head -n 1; test ! -O /opt/data/jobs/volume-epoch.state || echo moved)" ]|
 check |tasks-volume-tree-present| |test -d /opt/data/tasks && ! test -L /opt/data/tasks|
 check |tasks-volume-run-dirs-bound| |d=/run/smd-tasks; mountpoint -q $d && [ "$(stat -c %d:%i $d)" = "$(stat -c %d:%i /opt/data/tasks)" ]|
-check |tasks-volume-move-counts-equal| |f=/opt/data/tasks/volume-epoch.state; b=$(sed -n s/^files_before=//p $f); a=$(sed -n s/^files_after=//p $f); [ -n "$b" ] && [ "$b" = "$a" ] || { echo "files_before=$b files_after=$a in $f" >&2; false; }|
 check_file |seat-layout-live| |/opt/hermes/.venv/bin/python3| |seat-layout-probe.py|
 check |tasks-queue-root-owned| |[ "$(stat -c %U:%G:%a /run/smd-tasks/queue)" = root:workspace-broker:770 ]|
 check |medchron-tasks-dir-root-owned-child-traversable| |[ "$(stat -c %U:%G:%a /run/smd-tasks/tasks)" = root:tasks:710 ]|

@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 import httpx
-from operator_connector_sdk.library import roster  # pyright: ignore[reportMissingImports] - the jobs venv's
+from operator_connector_sdk.library import roster  # pyright: ignore[reportMissingImports] - the tasks venv's
 from tasks import seat_layout
 from tasks.matter import pull
 from tasks.proof.readback import remote_sha

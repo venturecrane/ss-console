@@ -209,7 +209,7 @@ def test_every_accept_declared_is_asked_and_only_a_judgment_is_taken(home: Path,
 
 
 def test_a_command_finds_the_task_package_where_the_launcher_does() -> None:
-    """FALSIFIER: name a folder the launcher does not. It was runners/jobs, which only stands in for the old name."""
+    """FALSIFIER: name a folder the launcher does not. It was runners/jobs, which held only the old name."""
     operator = Path(__file__).resolve().parents[3]
     said = ready_made._there({"repo": str(operator.parent)})
     dirs = said["env"]["PYTHONPATH"].split(":")

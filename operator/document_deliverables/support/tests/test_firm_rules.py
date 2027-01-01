@@ -184,7 +184,7 @@ def test_the_seat_reads_the_roster_and_writes_the_requesters_rules(monkeypatch: 
 
 
 def test_a_discovery_response_is_written_for_opposing_counsel() -> None:
-    pytest.importorskip("operator_connector_sdk.library.readers", reason="the registry is the jobs venv's")
+    pytest.importorskip("operator_connector_sdk.library.readers", reason="the registry is the tasks venv's")
     assert firm_rules.reader_of("discovery_response") == "opposing_counsel"
 
 

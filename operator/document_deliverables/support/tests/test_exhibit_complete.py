@@ -16,9 +16,9 @@ from typing import Any
 
 import pytest
 
-pymupdf = pytest.importorskip("pymupdf", reason="the PDF library is the jobs venv's")
-pytest.importorskip("tasks.drafting.exhibits", reason="the task runner is the jobs venv's")
-pillow_heif = pytest.importorskip("pillow_heif", reason="the HEIC reader is the jobs venv's")
+pymupdf = pytest.importorskip("pymupdf", reason="the PDF library is the tasks venv's")
+pytest.importorskip("tasks.drafting.exhibits", reason="the task runner is the tasks venv's")
+pillow_heif = pytest.importorskip("pillow_heif", reason="the HEIC reader is the tasks venv's")
 
 from PIL import Image, ImageChops, ImageDraw, ImageOps, ImageStat  # noqa: E402 - the tasks venv's, imported after the skips
 

@@ -156,10 +156,11 @@ def venv(work: Path, at: Path, python: str, reqs: list[list[str]]) -> Path:
 
 
 def runner_venv(work: Path, at: Path) -> Path:
-    """The base tree's runner installed as the seat installs it."""
+    """The base tree's runner installed as the seat installs it, with its stand-in of the old name where it has one."""
+    by_the_old_name = ["./runners/jobs"] if (work / "runners/jobs/pyproject.toml").is_file() else []
     return venv(work, at, "3.13", [
         ["--no-config", "--require-hashes", "-r", "requirements/jobs.txt"],
-        ["--no-deps", "./connectors/_sdk", "./connectors/_contract", "./connectors/smokeball", "./runners/tasks", "./runners/jobs"],
+        ["--no-deps", "./connectors/_sdk", "./connectors/_contract", "./connectors/smokeball", "./runners/tasks", *by_the_old_name],
         ["pytest", "pytest-xdist"],
     ])  # fmt: skip
 
@@ -464,11 +465,13 @@ def stored_otherwise(base: Path, ours: Path) -> list[str]:
             out.append(f"{word}: stored as {now.stored_word(word)}, not {was.stored_word(was.heard(word))}")
     alert = {"lane": "drafting", "code": "job_stopped"}
     ulid = "01J" + "0" * 22 + "A"
-    for said in ({"job_id": ulid}, alert | {"job_id": ulid}, alert | {"job_id": "month"}, {"task_id": "a-runtime-id"},
+    for said in ({"job_id": ulid}, alert | {"job_id": ulid}, alert | {"job_id": "month"}, {"task_id": "a-runtime-id"}, {"job_id": "another-id"},
                  {"job_id": ulid, "revise": {"prior_job_id": ulid}, "reason": "drafting_job_stopped: x"}):  # fmt: skip
         kept = was.stored_row(was.fields(said))
         for asked in (said, kept):
-            if (got := now.stored_row(now.fields(asked))) != kept:
+            got = now.stored_row(now.fields(asked))
+            # What an alert about no one task is about has been kept by either name: the base has to read the same.
+            if got != kept and (said.get("job_id") != "month" or was.row(got) != was.row(kept)):
                 out.append(f"{asked}: stored as {got}, not {kept}")
     return out
 

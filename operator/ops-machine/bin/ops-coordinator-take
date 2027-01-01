@@ -1,8 +1,7 @@
 #!/bin/bash
 # ops-coordinator-take: the workspace's claims on a client workspace, run as ops
 # (docs/runbooks/operator/finisher.md). One claim per task, at most two
-# attempts, ids and codes only (never request or document text). (Until
-# 2026-12-30 this was ops-finisher-claim; that name is a link to it here until every caller says this one.)
+# attempts, ids and codes only (never request or document text).
 #
 #   start <task> <kind> [workrunner [<keys>]]
 #                        claim the task and start the workspace on it
@@ -44,7 +43,7 @@
 #                        STALLS (3) times running, over at least STALL_SECONDS (30
 #                        minutes, three passes of the every-10-minutes tick it was
 #                        counted in before 2026-12-15) since the first of them,
-#                        ends it held `workrunner_no_progress`, which the tick
+#                        ends it held `no_progress`, which the tick
 #                        mails once; a run of identical markers shorter than that
 #                        (a seat restart, between ticks every 2 minutes) goes on.
 #                        `waiting` (the task waits on SMD, nothing was sent to the
@@ -95,13 +94,13 @@
 # next attempt, or held, at its wall), so a run that keeps taking the Machine down cannot loop. With a
 # filing begun it is left to expire as before, and is mailed "do not finish by hand". (Until 2026-12-14
 # this was chronologies only; a discovery response a restart cut short on 12-09 sat "running" to its
-# wall and was ended workrunner_claim_stale, then finished by hand. Every kind already reruns from its
+# wall and was ended claim_stale, then finished by hand. Every kind already reruns from its
 # runner state after a kill with nothing filed, RERUN below, so the same guard is safe for all.)
 #   report               "HELD <task> <kind> <attempt> <reason>" for each held
 #                        claim not yet acknowledged (bin/ops-coordinator-tick mails
 #                        each one, then acks it). First, a workspace claim still
 #                        "running" past its wall clock and grace is ended held
-#                        "workrunner_claim_stale": its run died without an ending
+#                        "claim_stale": its run died without an ending
 #                        (a Machine restart, or a kill between the seat task's stop
 #                        and its delivery), so nothing would ever offer it again
 #                        or say so. The tick mails it once, as a filing that may be
@@ -116,7 +115,7 @@
 #                        (a usage-limit wait is not one).
 #   orphans [<task> ...]  the tasks the seat still offers this workspace (the tick's
 #                        candidates): a workspace continue or retry claim not
-#                        among them is ended held "workrunner_claim_stale" now.
+#                        among them is ended held "claim_stale" now.
 #                        This (and `kinds`, below) is the only way a continue or retry claim
 #                        ends without being started: never for its age, never on a
 #                        SKIP or WAIT answer from `start` (neither changes the
@@ -130,7 +129,7 @@
 #                        would ever start it again, so before 2026-12-27 it stood for good,
 #                        and one that counts as live (running, a usage limit's wait) held
 #                        back every new request of its group. The reason is
-#                        "workrunner_kind_removed", or "workrunner_kind_removed_filed" when a
+#                        "kind_removed", or "kind_removed_filed" when a
 #                        filing had begun. A handed request (as_asked) is offered by its reason,
 #                        not its kind, so it is never ended here. A run still alive is left
 #                        to end; what it leaves behind is ended on the next tick.
@@ -191,7 +190,7 @@ MAX_RESUMES=3
 # seat could not be reached through a whole restart wait, the task not given back (seat_unreachable:<code>):
 # the seat restarting, not the task (2026-12-14: a slot claimed as a
 # release restarted the seat was held for a person). This pattern is the ONE place either becomes a retry.
-RERUN='^(crash_rc[0-9]{1,3}|workrunner_memory_ceiling|seat_unreachable:[a-z0-9_]{1,100})$'
+RERUN='^(crash_rc[0-9]{1,3}|memory_ceiling|seat_unreachable:[a-z0-9_]{1,100})$'
 now="${OPS_FINISHER_NOW:-$(date +%s)}"
 # The chronology's kinds, and how many `continue` endings with the same progress marker hold it.
 CHRON='^(revise_)?medical_chronology$'
@@ -221,6 +220,10 @@ die() { echo "$*" >&2; exit 2; }
 job_ok() { [[ "$1" =~ ^[0-9A-HJKMNP-TV-Z]{26}$ ]] || die "not a task id: $1"; }
 rec() { printf '%s/%s.json' "$CLAIMS" "$1"; }
 field() { jq -r --arg k "$2" '.[$k] // empty' "$(rec "$1")" 2>/dev/null; }
+
+# bare <code>: a code without the `workrunner_` that codes had until 2026-12-31. The checkout's programs and a claim
+# recorded before then still say it.
+bare() { local c="${1#workrunner_}"; printf '%s' "${c/#needs_smd:workrunner_/needs_smd:}"; }
 
 # write <task> <jq filter> [jq args...]: rewrite the record through a rename.
 write() {
@@ -445,7 +448,8 @@ start_asked() {
 
 cmd_end() {
   [ $# -eq 4 ] || die "usage: ops-coordinator-take end <task> <attempt> done|held|asked|continue|waiting <reason>"
-  local job="$1" attempt="$2" ending="$3" reason="$4" mark prev stalls code since first
+  local job="$1" attempt="$2" ending="$3" reason mark prev stalls code since first was
+  reason=$(bare "$4")
   job_ok "$job"
   [[ "$ending" =~ ^(done|held|asked|continue|waiting)$ ]] || die "ending is done, held, asked, continue or waiting"
   [[ "$reason" =~ ^[a-z0-9_.:,-]{1,200}$ ]] || die "reason is a code"
@@ -463,12 +467,13 @@ cmd_end() {
     code="$reason"
     case "$reason" in
       waiting_allowance:*) code=waiting_allowance ;;
-      needs_smd:workrunner_checkout_stuck|needs_smd:workrunner_no_jobs_venv|needs_smd:workrunner_stale_install|needs_smd:workrunner_lock_timeout)
-        code=needs_smd:workrunner_environment ;;
+      needs_smd:checkout_stuck|needs_smd:no_tasks_venv|needs_smd:stale_install|needs_smd:lock_timeout)
+        code=needs_smd:environment ;;
     esac
-    # When this wait began: kept while the same wait repeats, so its age in the reminders is true.
-    since=$(field "$job" waiting_since)
-    [ "$(field "$job" wait_code)" = "$code" ] && [ -n "$since" ] || since="$now"
+    # When this wait began: kept while the same wait repeats, so its age in the reminders is true. A wait recorded
+    # before 2026-12-31 has the code's old spelling and keeps it, so it is the same wait and is not mailed anew.
+    since=$(field "$job" waiting_since); was=$(field "$job" wait_code)
+    if [ "$(bare "$was")" = "$code" ] && [ -n "$since" ]; then code="$was"; else since="$now"; fi
     write "$job" 'del(.progress, .stalls, .progress_since) | .state = "waiting" | .reason = $r | .wait_code = $c | .waiting_since = $s | .ended_at = $t' \
       --arg r "$reason" --arg c "$code" --argjson s "$since" --argjson t "$now"
     echo "ENDED $job waiting $reason"; return 0
@@ -477,7 +482,7 @@ cmd_end() {
   # workspace's made no attempt at progress: offered again as a continue, its
   # run of identical markers left as it was and that run's clock (progress_since) moved on by the time waited
   # (from the last wait's ending, wait_end, or this sitting's start), so a wait is never counted toward
-  # workrunner_no_progress, in endings or in time. A real continue drops wait_end.
+  # no_progress, in endings or in time. A real continue drops wait_end.
   if [ "$ending" = continue ] && [[ "$reason" =~ ^continue:prepare\.(held|unreachable\.[a-z0-9_]{1,40})$ ]]; then
     write "$job" '(.wait_end // .started_at // $t) as $from | del(.wait_code, .mailed, .mailed_at, .waiting_since)
       | .state = "continue" | .reason = $r | .ended_at = $t | .wait_end = $t
@@ -500,9 +505,9 @@ cmd_end() {
       stalls=1 first="$now"
     fi
     if [ "$stalls" -ge "$STALLS" ] && [ $((now - first)) -ge "$STALL_SECONDS" ]; then
-      write "$job" '.state = "held" | .reason = "workrunner_no_progress" | .ended_at = $t | .reported = false | .progress = $p | .stalls = $n | .progress_since = $f' \
+      write "$job" '.state = "held" | .reason = "no_progress" | .ended_at = $t | .reported = false | .progress = $p | .stalls = $n | .progress_since = $f' \
         --argjson t "$now" --arg p "$mark" --argjson n "$stalls" --argjson f "$first"
-      echo "ENDED $job held workrunner_no_progress"; return 0
+      echo "ENDED $job held no_progress"; return 0
     fi
     write "$job" 'del(.wait_code, .mailed, .mailed_at, .waiting_since, .wait_end) | .state = "continue" | .reason = $r | .ended_at = $t | .progress = $p | .stalls = $n | .progress_since = $f' \
       --arg r "$reason" --argjson t "$now" --arg p "$mark" --argjson n "$stalls" --argjson f "$first"
@@ -517,6 +522,10 @@ cmd_end() {
   echo "ENDED $job $ending $reason"
 }
 
+# The held codes that mean a filing may be on the matter. `report` says each with the `workrunner_` they had until
+# 2026-12-31: the tick of an smd-ops image from before then knows them by it alone, and would have SMD finish by hand a
+# request already filed. Today's tick reads both. It goes when no Machine has an image of before then.
+MAY_BE_FILED='^(wall_clock|memory_ceiling|claim_stale|no_progress|kind_removed_filed|help_readback_mismatch|help_effect_unknown|stop_.*|deliver_.*)$'
 cmd_report() {
   local f job
   for f in "$CLAIMS"/*.json; do
@@ -526,14 +535,15 @@ cmd_report() {
     [[ "$job" =~ ^[0-9A-HJKMNP-TV-Z]{26}$ ]] || continue
     # A run a Machine restart ended before any filing, with a resume left, is not stale: `start` resumes it.
     if resumable "$job"; then continue; fi
-    write "$job" '.state = "held" | .reason = "workrunner_claim_stale" | .ended_at = $t | .reported = false' --argjson t "$now"
+    write "$job" '.state = "held" | .reason = "claim_stale" | .ended_at = $t | .reported = false' --argjson t "$now"
   done
   # A continue or retry claim is never ended here for its age: a seat the tick could not read, or a disk
   # under the floor, can keep it waiting for hours. Only `orphans` ends one, on a tick that read the seat
   # and found its task no longer offered, or `kinds`, when the workspace no longer runs its kind.
   for f in "$CLAIMS"/*.json; do
     [ -f "$f" ] || continue
-    jq -r 'select(.state == "held" and (.reported | not)) | "HELD \(.job) \(.kind) \(.attempt) \(.reason)"' "$f" 2>/dev/null
+    jq -r --arg filed "$MAY_BE_FILED" 'select(.state == "held" and (.reported | not))
+      | "HELD \(.job) \(.kind) \(.attempt) \(.reason | if (. // "" | test($filed)) then "workrunner_" + . else . end)"' "$f" 2>/dev/null
     # A wait is listed when its email has not gone yet, and again every REMIND (3 days) while it lasts,
     # with its age in whole days.
     # A usage limit's wait is listed once, only after the same marker has waited USAGE_MAIL.
@@ -547,7 +557,7 @@ cmd_report() {
 }
 
 # orphans [<offered task> ...]: the tick's list of the tasks the seat still offers this workspace. A
-# workspace claim in continue or retry whose task is not in it is ended held "workrunner_claim_stale" at
+# workspace claim in continue or retry whose task is not in it is ended held "claim_stale" at
 # once (mailed once by the tick), and prints "ORPHANED <task>". A running claim is never touched here: its
 # run may have just delivered (the seat row moves before the run's own ending is written).
 cmd_orphans() {
@@ -558,7 +568,7 @@ cmd_orphans() {
     job=$(jq -r 'select(.mode == "workrunner" and (.state == "continue" or .state == "retry")) | .job' "$f" 2>/dev/null)
     [[ "$job" =~ ^[0-9A-HJKMNP-TV-Z]{26}$ ]] || continue
     case " $* " in *" $job "*) continue ;; esac
-    write "$job" '.state = "held" | .reason = "workrunner_claim_stale" | .ended_at = $t | .reported = false' --argjson t "$now"
+    write "$job" '.state = "held" | .reason = "claim_stale" | .ended_at = $t | .reported = false' --argjson t "$now"
     echo "ORPHANED $job"
   done
 }
@@ -581,8 +591,8 @@ cmd_kinds() {
       if { [ -z "$BOOT" ] || [ -z "$boot" ] || [ "$boot" = "$BOOT" ]; } \
         && [ $((now - ${started:-0})) -le $((WR_WALL + GRACE)) ]; then continue; fi
     fi
-    reason=workrunner_kind_removed
-    nothing_filed "$job" || reason=workrunner_kind_removed_filed
+    reason=kind_removed
+    nothing_filed "$job" || reason=kind_removed_filed
     write "$job" '.state = "held" | .reason = $r | .ended_at = $t | .reported = false' --arg r "$reason" --argjson t "$now"
     echo "REMOVED $job $kind"
   done
@@ -625,7 +635,7 @@ cmd_list() {
 # unlinked (a pipe would end it with the connection), printed when it is done; its exit status.
 start_apart() {
   local said rc
-  said=$(mktemp "${TMPDIR:-/tmp}/ops-finisher-start.XXXXXX") || die "no temporary file for start"
+  said=$(mktemp "${TMPDIR:-/tmp}/ops-coordinator-start.XXXXXX") || die "no temporary file for start"
   exec 3>"$said" 4<"$said"
   rm -f "$said"
   python3 -c 'import os, sys; os.setsid(); os.execvp("bash", ["bash"] + sys.argv[1:])' \

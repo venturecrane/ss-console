@@ -300,7 +300,7 @@ def main(argv: list[str] | None = None) -> int:
 
         return dry_sitting.main(argv)
     args = build_parser().parse_args(argv)
-    # One task past its share of the machine's memory ends held workrunner_memory_ceiling, named, never a
+    # One task past its share of the machine's memory ends held memory_ceiling, named, never a
     # kernel kill that takes the other tasks on the box with it (memory_ceiling.py, 2026-12-09).
     from document_deliverables.support import memory_ceiling
 

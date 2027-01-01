@@ -578,7 +578,7 @@ RUN uv venv /opt/workspace-broker/.venv \
  && uv pip install --no-cache-dir --python /opt/workspace-broker/.venv/bin/python \
       --no-config --no-deps /app/broker-contract-src \
  && /opt/workspace-broker/.venv/bin/python -I -c \
-      "import sys; sys.path.insert(0, '/opt/workspace-broker'); import records_contract.set_names, workspace_broker.drafting_new_ask, workspace_broker.rule_record_stated, workspace_broker.promise_owed, workspace_broker.rule_email, shared.sender_auth, shared.reply_text, records_contract.older_names, operator_connector_sdk.library.roster, operator_connector_sdk.seat_stop" \
+      "import sys; sys.path.insert(0, '/opt/workspace-broker'); import records_contract.set_names, workspace_broker.drafting_new_ask, workspace_broker.rule_record_stated, workspace_broker.promise_owed, workspace_broker.rule_email, shared.sender_auth, shared.reply_text, operator_connector_sdk.library.roster, operator_connector_sdk.seat_stop" \
  && rm -rf /app/broker-contract-src \
  && chmod -R a+rX /opt/workspace-broker \
  && chown -R root:root /opt/workspace-broker
@@ -818,9 +818,7 @@ RUN command -v soffice >/dev/null || { echo "FATAL: soffice is missing (drafting
 # seat that authors none carries 0 bytes of it. /app/runners/ stays: the
 # supervisor and the root ledger run from it.
 COPY operator/runners/ /app/runners/
-# /opt/jobs is the name the release before mounted it at: a link here, for the firm's
-# workspace and our tools, which are released on their own.
-RUN install -d -o root -g root -m 0755 /opt/tasks /opt/connectors/smokeball && ln -s tasks /opt/jobs
+RUN install -d -o root -g root -m 0755 /opt/tasks /opt/connectors/smokeball
 
 # Safety-substrate tests — bootstrap.sh runs these on container start
 COPY operator/safety_substrate/ /app/safety_substrate/

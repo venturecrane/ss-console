@@ -1,4 +1,4 @@
-"""The walled wrapper's direct call (``workrunner-agent --api``): one Messages API request on the client's own key,
+"""The walled wrapper's direct call (``walled-agent --api``): one Messages API request on the client's own key,
 made as root so the driver never holds the key, to the one host, for the five ops only, with no tools and no
 redirect; an answer holding the key is never printed; and none at all where the Machine has no client key.
 

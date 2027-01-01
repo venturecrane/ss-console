@@ -4,7 +4,7 @@ rule that the firm hears about a chronology only on delivery stands).
 
 THE RULES, each with the mutation that breaks it:
 
-1. A failed chronology that ``settle`` did not page raises ONE ``job_stopped``
+1. A failed chronology that ``settle`` did not page raises ONE ``task_stopped``
    alert, gets no DELIVER wake, and the daemon asks the broker to send nothing.
    Mutation: drop the ``task_notes.tell`` call in ``MedchronWorkKind._report`` and
    nothing pages; drop the ``failed`` branch of ``watch.wake_owed`` and a wake
@@ -12,7 +12,7 @@ THE RULES, each with the mutation that breaks it:
 2. A failure ``settle`` already paged (a delivery without its proof) is not
    paged twice. Mutation: drop the ``paged_before`` comparison.
 3. A held chronology pages under its hold's own code only.
-4. A chronology waiting on its kind's proof run pages ``job_stopped`` once.
+4. A chronology waiting on its kind's proof run pages ``task_stopped`` once.
    Mutation: drop ``medchron`` from ``task_notes.WORK_KINDS``.
 5. A lost wake on a delivered chronology sends nothing in code (a chronology
    is not code-sent) and says nobody was told. Mutation: drop the

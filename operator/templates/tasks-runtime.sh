@@ -79,7 +79,7 @@ connector() {
 # The build-time import smoke: every kind module the runner ships, plus the two
 # readers the litigation task needs. FAILS THE BUILD, not a seat.
 import_check() {
-  "$1" -c "import tasks.daemon, tasks.demand_work_kind, tasks.drafting_work_kind, tasks.negotiation_work_kind, tasks.litigation_work_kind, tasks.litigation.run, striprtf.striprtf, smokeball_connector.docx_format, docx, records_contract.review_row, records_contract.batches, tasks.handover_seat, tasks.records.send_files, tasks.records.emails"
+  "$1" -c "import tasks.daemon, tasks.demand_work_kind, tasks.drafting_work_kind, tasks.negotiation_work_kind, tasks.litigation_work_kind, tasks.litigation.run, striprtf.striprtf, smokeball_connector.docx_format, docx, records_contract.review_row, records_contract.batches, tasks.handed_seat, tasks.records.send_files, tasks.records.emails"
   command -v antiword >/dev/null || { echo "FATAL: antiword is missing (the litigation task and the negotiation watch read .doc with it)"; exit 1; }
 }
 
@@ -87,7 +87,6 @@ import_check() {
 # connector SDK, the records contract (stdlib only; the overlay
 # shares it, ADR 0102), the Smokeball connector and the runner, so the daemon and the
 # driver child never share a dependency closure with the Hermes or broker venv.
-# runners/jobs is the stand-in: the firm's workspace still calls `python -m jobs.x`.
 # root:root a+rX: the tasks uid executes it and can write nothing in it.
 tasks() {
   if [ -n "${PRICING_JSON:-}" ]; then
@@ -98,7 +97,7 @@ tasks() {
   uv pip install --python "${OPT}/tasks/.venv/bin/python" --no-cache --no-config \
     --require-hashes -r "${SRC}/requirements/jobs.txt"
   uv pip install --python "${OPT}/tasks/.venv/bin/python" --no-cache --no-deps \
-    "${SRC}/connectors/_sdk" "${SRC}/connectors/_contract" "${SRC}/connectors/smokeball" "${SRC}/runners/tasks" "${SRC}/runners/jobs"
+    "${SRC}/connectors/_sdk" "${SRC}/connectors/_contract" "${SRC}/connectors/smokeball" "${SRC}/runners/tasks"
   [ -x "${OPT}/tasks/.venv/bin/tasks" ] || { echo "FATAL: the task runner produced no console-script"; exit 1; }
   import_check "${OPT}/tasks/.venv/bin/python"
   chown -R root:root "${OPT}/tasks"

@@ -5,12 +5,8 @@ a chronology, a demand, the negotiation watch's slot, a
 handed row) is taken by the task program on that client's ops workspace
 within about 2 minutes, and one that waited behind another on its matter
 within about 2 minutes of that one ending. The runner does the task and the seat files it and
-replies as the Operator. Until 2026-12-30 the scripts and the walled user were named
-for the drafting program they once started (`ops-finisher-tick`, `ops-finisher-claim`,
-`ops-workrunner-run`, `ops-monitor`, `ops-jobs-venv`, `workrunner-agent`,
-`finisher-walls`, the user `finisher`). The image keeps each old script name as a link
-to the new one, so a command typed either way works; folders, logs, claims and
-reason codes keep their names.
+replies as the Operator. The folders, logs, claims and settings keep the names they
+had before 2026-12-30 (`~/finisher`, `~/workrunner`, `OPS_WORKRUNNER_*`).
 
 On this page "the task program" is that one program, `bin/ops-coordinator-run`. It
 is one part of the Document Deliverables System, whose components are in
@@ -22,27 +18,27 @@ handbook's "Client Ops Workspaces" page). Every kind is off by default.
 
 ## The parts
 
-| Part                                            | Where it runs                      | What it does                                                                                                                                                                                                                                                                                                                                                                          |
-| ----------------------------------------------- | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `operator/ops-machine/bin/ops-coordinator-tick` | smd-ops, cron every 2 minutes      | No model. First brings smd-ops's checkout to main's newest (below, "How the tick keeps its checkout current"). Lists the candidates (`finisher/candidates.py`, the seat's ledger read through the runtime-read seam), wakes each workspace that has one, hands each task to `ops-coordinator-take start`, and mails each held claim once. Log: `~/logs/finisher-tick.log` on smd-ops. |
-| `finisher/candidates.py`                        | smd-ops                            | A task is a candidate when the seat holds it for the workspace and its kind is in `workrunner.enabled_kinds` (each kind's rule is in the module's docstring), or it is an open handed row of a reason the workspace's `handover.reasons` lists.                                                                                                                                       |
-| `bin/ops-coordinator-take`                      | the workspace, as ops              | Claims: disk floor (4096 MB free on `/home/ops`), one claim per task, at most 2 attempts, a running claim older than the wall clock plus its grace is expired. Starts `bin/ops-coordinator-run` under `ops-job`, so the idle stop leaves the Machine up.                                                                                                                              |
-| `bin/walled-agent`                              | the workspace, as root, via sudo   | One run of the workspace's agent, walled as the unix user `walled` (below, "The workspace agent runs on the firm's own key").                                                                                                                                                                                                                                                         |
-| `bin/walls`                                     | the workspace, as walled, via sudo | Proves that user's walls; `ops-selftest` runs it.                                                                                                                                                                                                                                                                                                                                     |
+| Part                                            | Where it runs                      | What it does                                                                                                                                                                                                                                                                                                                                                                                              |
+| ----------------------------------------------- | ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `operator/ops-machine/bin/ops-coordinator-tick` | smd-ops, cron every 2 minutes      | No model. First brings smd-ops's checkout to main's newest (below, "How the tick keeps its checkout current"). Lists the candidates (`document_deliverables/pickup/candidates.py`, the seat's ledger read through the runtime-read seam), wakes each workspace that has one, hands each task to `ops-coordinator-take start`, and mails each held claim once. Log: `~/logs/finisher-tick.log` on smd-ops. |
+| `document_deliverables/pickup/candidates.py`    | smd-ops                            | A task is a candidate when the seat holds it for the workspace and its kind is in `workrunner.enabled_kinds` (each kind's rule is in the module's docstring), or it is an open handed row of a reason the workspace's `handover.reasons` lists.                                                                                                                                                           |
+| `bin/ops-coordinator-take`                      | the workspace, as ops              | Claims: disk floor (4096 MB free on `/home/ops`), one claim per task, at most 2 attempts, a running claim older than the wall clock plus its grace is expired. Starts `bin/ops-coordinator-run` under `ops-job`, so the idle stop leaves the Machine up.                                                                                                                                                  |
+| `bin/walled-agent`                              | the workspace, as root, via sudo   | One run of the workspace's agent, walled as the unix user `walled` (below, "The workspace agent runs on the firm's own key").                                                                                                                                                                                                                                                                             |
+| `bin/walls`                                     | the workspace, as walled, via sudo | Proves that user's walls; `ops-selftest` runs it.                                                                                                                                                                                                                                                                                                                                                         |
 
 **The walls.** The agent runs as a separate unix user, `walled` (uid 1001). `/home/ops` is
 0700, so it cannot read the Captain's Claude login, the seat token or anything
 else there. `fly` and `gh` are 0750 root:ops, so it cannot run them. Its sudo
-rule (`finisher/sudoers`) gives it nothing. Its task dir, `/home/walled/jobs`,
+rule (`walled/sudoers`) gives it nothing. Its task dir, `/home/walled/jobs`,
 is a bind mount of `/home/ops/finisher-jobs`, so the matter text it reads stays
 on the encrypted volume. `ops-selftest` proves each wall as that user (its
-`finisher:` lines, from `bin/walls`). There is no `/home/finisher`, and the agent's
+`walled:` lines, from `bin/walls`). There is no `/home/finisher`, and the agent's
 settings refuse a write to its config folders under both spellings.
 
 ## Switch a kind on (or off)
 
 1. Rehearse the kind at $0 on saved inputs, then run the workspace's self-test
-   and read its `finisher:` and `workrunner-agent:` lines (all PASS):
+   and read its `Coordinator:` and `walled-agent:` lines (all PASS):
    `fly ssh console -a ops-<slug> -u ops -C /opt/ops/bin/ops-selftest`.
 2. In a reviewed PR, add the kind to that workspace's `workrunner.enabled_kinds`
    in `operator/ops-machine/workspaces.json`, and revoke the seat's proof
@@ -110,11 +106,11 @@ workspace lists either yet.
   the claim is released as `continue` with no attempt counted and nothing
   mailed, and the next tick starts the same attempt again. The same marker
   three times running, over at least 30 minutes since it was first reported,
-  ends it held `workrunner_no_progress`; a shorter run of the same marker (a
+  ends it held `no_progress`; a shorter run of the same marker (a
   seat restart of a few minutes, with the tick every 2 minutes) goes on.
 - **An abandoned claim.** A task-program claim between runs (`continue` or
   `retry`) whose task the seat no longer offers (stopped, delivered by hand,
-  its take ended) ends held `workrunner_claim_stale`, mailed once, and frees
+  its take ended) ends held `claim_stale`, mailed once, and frees
   the workspace's one chronology place, on a tick that has read the seat and
   does not offer it (`ops-coordinator-take orphans <offered tasks>`). That, and
   its kind being switched off for the workspace (next), are the
@@ -126,20 +122,20 @@ workspace lists either yet.
   read from `workrunner.enabled_kinds`. A claim of any other kind that has not
   ended (continuing, retrying, waiting on SMD or a usage limit, asked of the
   firm, or running when a restart or its wall has ended its run) ends held
-  `workrunner_kind_removed` and is mailed once. Nothing would ever start it
+  `kind_removed` and is mailed once. Nothing would ever start it
   again, and until 2026-12-27 one left running or waiting on a usage limit held
   back every new request of its group. A handed request is never ended this way, and
   a run still alive is left to end first.
 - **A usage limit.** A run stopped by the Claude accounts' usage limit ends
   `WORKRUNNER_END <task> waiting_usage:<marker>`. The claim waits with no attempt
   counted and is offered again after 30 minutes. It never counts toward
-  `workrunner_no_progress`, it is not emailed at first, and only when the same
+  `no_progress`, it is not emailed at first, and only when the same
   marker has waited 3 hours is one email sent,
   `[SMD Ops] Coordinator waiting on SMD: <workspace> <kind> <ref> usage limit`.
 - **A restart.** The claim records the Machine's boot id. A running chronology
   claim from an earlier boot whose task has no `filed.json` or `delivered.json`
   in `~/workrunner/<task>/` is started again at once, same attempt, and never
-  ended `workrunner_claim_stale`. With a filing begun, it expires as before
+  ended `claim_stale`. With a filing begun, it expires as before
   and is mailed "do not finish by hand".
 
 ## The workspace agent runs on the firm's own key
@@ -154,13 +150,13 @@ holds `ANTHROPIC_API_KEY` (the entrypoint writes it from the workspace's
 way, from that file, never from a name.
 
 - `sudo -n /opt/ops/bin/walled-agent --accounts` answers
-  `CLIENT_KEY ... usage: workrunner-agent <inputs_dir> <out_dir> <budget_usd>
+  `CLIENT_KEY ... usage: walled-agent <inputs_dir> <out_dir> <budget_usd>
 <timeout_s>` (exit 2). The runner reads that as the metered wrapper: it
   reserves from the task's cost cap, passes the run's own spending bound as a
   dollar budget (at most $50 a run, `WALLED_MAX_USD`), and counts the run's
   reported cost (`total_cost_usd` in the agent's JSON result) against the
   task's cap and the month's allowance; the seat is told those cents as for any
-  metered run. One line in the run's log says so: "workrunner-agent: the
+  metered run. One line in the run's log says so: "walled-agent: the
   metered wrapper: the agent runs on the firm's own key ...".
 - The wrapper, as root, reads the key from `/home/ops/.ops-secrets` (ops's own
   regular file, opened without following a link) and gives it to the agent as
@@ -181,13 +177,13 @@ way, from that file, never from a name.
 - The canary's last line must run on the key (`apiKeySource`
   `ANTHROPIC_API_KEY`), under a $0.50 cap, and its pass mark is keyed to the
   credential too, so a pass on the subscription never counts for the key.
-  `ops-selftest` shows `PASS workrunner-agent: the agent runs on the client's
+  `ops-selftest` shows `PASS walled-agent: the agent runs on the client's
 key, no subscription token`.
 
 A client workspace (`/etc/smd-ops-workspace` present) with no key in
 `~/.ops-secrets` fails closed: the wrapper answers every call `NO_CLIENT_KEY`
 (exit 5), its canary fails and no pass counts, and the task waits
-`needs_smd:workrunner_no_client_key`. Neither the agent nor hand work ever runs on the subscription, whatever
+`needs_smd:no_client_key`. Neither the agent nor hand work ever runs on the subscription, whatever
 tokens the Machine holds. Set `OPS_TOOL_ANTHROPIC_API_KEY` on the workspace app
 and restart.
 
@@ -209,13 +205,13 @@ included. So before anything leaves the task dir, the wrapper scans every file
 the run left and the run's result for that token and for anything shaped like
 an Anthropic key (`sk-ant-`). On a match nothing is copied back, the result is
 not kept, and the task is held for SMD: the claim ends held
-`workrunner_help_credential_in_output`, mailed to team@. Nothing of that run
+`help_credential_in_output`, mailed to team@. Nothing of that run
 reaches the firm. Look at the run's log; the files never left the task dir,
 which was removed.
 
 An account whose token is refused (expired, revoked, mistyped) is passed over
 without being marked used up; with none working the task waits
-`needs_smd:workrunner_no_subscription`.
+`needs_smd:no_subscription`.
 
 Which account: the runner asks the wrapper which accounts it holds a token for
 (`sudo -n /opt/ops/bin/walled-agent --accounts`, names only, in the
@@ -235,14 +231,14 @@ program marks each new delivery `pages_debit` (ADR 0087, amended 2026-12-07; row
 recorded before count as they always did).
 
 With no account to run on (no token in `/home/ops/.claude-oauth`), nothing is
-started and the task waits `needs_smd:workrunner_no_subscription`. It never runs
+started and the task waits `needs_smd:no_subscription`. It never runs
 on the firm's key instead.
 
 A workspace whose image is older than its checkout (the image is released after
 the change merges) still has the metered wrapper. The runner asks the installed
 wrapper first: the old one answers `--accounts` with its usage line, and the task
 runs exactly as before, on the firm's key and metered, with one line in the
-run's log (`~/logs/workrunner-<task>-a<n>.log`): "workrunner-agent: this
+run's log (`~/logs/workrunner-<task>-a<n>.log`): "walled-agent: this
 workspace's image has the metered wrapper". So no request waits on the release.
 Once the image is released, the subscription is the only path.
 
@@ -250,24 +246,24 @@ Once the image is released, the subscription is the only path.
 agent's canary has passed on it. `bin/ops-coordinator-run` asks
 `walled-agent --canary-passed` before every task; not passed, it runs
 `walled-agent --canary` once (its lines go to the run's log) and asks
-again. Still not passed, the task waits `needs_smd:workrunner_canary_failed`,
+again. Still not passed, the task waits `needs_smd:canary_failed`,
 mailed once, and the next offer tries again. The canary's last line is one
 real run of the agent with a task's own command line and environment, on a
 scratch task dir: it must run `/opt/ops/walled/offline python3` with
-python-docx and answer `WR_OK`, on the subscription (`apiKeySource` none).
+python-docx and answer `WALLED_OK`, on the subscription (`apiKeySource` none).
 Every line passing writes a root-owned mark keyed to this image's agent,
-wrapper, settings and runner (`/var/lib/smd-walled/workrunner-canary.json`),
+wrapper, settings and runner (`/var/lib/smd-walled/canary.json`),
 so a new image starts unproven. A checkout whose worker is older than this
-wrapper waits `needs_smd:workrunner_checkout_stuck`.
+wrapper waits `needs_smd:checkout_stuck`.
 
 How to tell a client workspace is on the firm's key, as ops on it:
 `sudo -n /opt/ops/bin/walled-agent --accounts` prints `CLIENT_KEY ...`
-(exit 2); and `ops-selftest` shows `PASS workrunner-agent: the agent runs on the
+(exit 2); and `ops-selftest` shows `PASS walled-agent: the agent runs on the
 client's key, no subscription token`.
 
 **Release order: the seat before the workspaces.** The seat half (the image, for the chronology ledger's page debit in `operator/workspace_broker/medchron_ledger.py`, and the `jobs` bundle, for `deliver_by_smd`) is released to a firm's seat BEFORE that firm's workspace gets the image with the subscription wrapper (`bin/ops-workspace update <slug>`). A workspace on the subscription delivers a chronology at 0 cents; an older seat refuses that record after the chronology is filed on the matter, so the firm gets no reply and the delivery goes unrecorded. Check the seat first: it reports the release that carries the change (`fleet status`), and only then update the workspace. On the seat, the image (which adds the `pages_debit` column) lands no later than the `tasks` bundle: a delivery recorded by the new bundle on an older image loses its flag and counts by its cents only.
 
-**Rollback.** Never revert the ledger and console half (`_DEBITS_SQL` in `medchron_ledger.py`, `monthTotals` in `src/lib/admin/medchron-tasks-read.ts`, and the delivery program's `pages_debit`) on its own: that drops the pages of every new 0-cent delivery from the firm's debit and lets later deliveries escape the overage check. To roll back, revert the workspace half (`workrunner-agent`, `worker_cli.py`, `accounts.py`), or put the workspaces back on an image with the metered wrapper; the seat half stays.
+**Rollback.** Never revert the ledger and console half (`_DEBITS_SQL` in `medchron_ledger.py`, `monthTotals` in `src/lib/admin/medchron-tasks-read.ts`, and the delivery program's `pages_debit`) on its own: that drops the pages of every new 0-cent delivery from the firm's debit and lets later deliveries escape the overage check. To roll back, revert the workspace half (`walled-agent`, `worker_cli.py`, `accounts.py`), or put the workspaces back on an image with the metered wrapper; the seat half stays.
 
 A run on the metered wrapper in the window keeps the old rule: the chronology's
 delivery record says `metered: true`, and the seat refuses it if it read pages
@@ -455,7 +451,7 @@ The seat opens a handed row
 `handed_reasons` in its `kind-proofs.yaml`. The tick offers each open row whose reason the workspace lists
 in `handover.reasons` in `operator/ops-machine/workspaces.json`, and none while the workspace runner is held
 (`workrunner.enabled_kinds` empty); the two lists must agree
-(`finisher/tests/test_workrunner_kinds_built.py`).
+(`operator/ops-machine/tests/test_workrunner_kinds_built.py`).
 
 - A task the workspace ran that ends held on a content failure of its kind is handed to it by one rule
   (reason `job_stopped`, 2026-12-14, `document_deliverables/support/handed_stops.py`), which fails closed. The ending
@@ -960,12 +956,11 @@ So no script in the image names a module or a folder of the checkout's packages.
 asks the checkout's launcher, `operator/ops-machine/run <name>` (`supervisor`,
 `take`, `task`, `library-keeper` and the rest; the file lists them), which moves
 with the packages. A renamed package changes that one file and needs no deploy.
-The programs run on the venv made from the checkout's pins, `runners/tasks/.venv`. While that one is
-not made, or its install failed or was put off, they run on the venv the checkout had until
-2026-12-30 (in `runners/jobs`), as long as that one holds the same pins, and each run says so in its
-log (`jobs venv not at the checkout's pins`).
+The programs run on the venv made from the checkout's pins, `runners/tasks/.venv`. While its
+install has failed or was put off they run on what is there, and each run says so in its log
+(`tasks venv not at the checkout's pins`).
 A checkout without a launcher runs nothing: the Supervisor's look pages SMD once
-(`monitor_no_launcher`) and a claim waits `needs_smd:workrunner_checkout_stuck`.
+(`monitor_no_launcher`) and a claim waits `needs_smd:checkout_stuck`.
 
 **A change that moves folders is merged with no program due or running.** Most changes reach a workspace
 between requests, and a request that is running keeps the checkout where it is, for up to a day. The
@@ -987,9 +982,12 @@ once. A line somebody commented out in `~/.crontab` all the same is read at the
 next boot and put on the list. The file a Machine had before this is kept beside it as
 `~/.crontab.old-<time>`.
 
-**Deploying this image, once: the workspace first, then smd-ops.** smd-ops calls
-the workspace's scripts by their new names, which a workspace on the older image does
-not have; a new workspace answers to both. Before each, with no request running:
+**Deploying the image that has no old names, once: the checkouts first, then smd-ops, then
+the workspace.** Its programs are found only by a checkout of 2026-12-31 or later, so both
+Machines pull first. smd-ops goes first because it hears a held claim's code in both
+spellings, and the tick before it does not: to one that says `memory_ceiling` it would
+answer that SMD finishes it by hand, when a filing may be on the matter. To go back, the
+workspace goes first. Before each, with no request running:
 the Machine's checkout holds `operator/ops-machine/run`
 (`ls -l ~/dev/ss-console/operator/ops-machine/run`), and `crontab -l | diff - ~/.crontab`
 prints nothing. A line stopped with `crontab -e` is only in the running Machine, not in
@@ -1006,8 +1004,7 @@ diff <(live ~/.crontab) <(live ~/dev/ss-console/operator/ops-machine/crontab-wor
 ```
 
 The new image writes its own file over whatever is there, so settle every difference
-before deploying. Expected: a script by its old name on one side and its new name on the
-other, and (on the workspace) the library keeper pointed at the checkout's copy. A line only
+before deploying. Expected on the workspace: the library keeper pointed at the checkout's copy. A line only
 on the volume is lost unless it goes into the image's file first; a line only in the image's
 file starts running at the deploy, so one that was stopped by deleting it is stopped
 again with `# ` and the line in `~/.crontab`. After each:
@@ -1037,7 +1034,7 @@ the checkout, and every module any kind of work imports importable, the pinned
 third-party ones too (the lists are `tasks_python.py`'s `NEEDED`, the one place
 they are written), and no copy of a package of ours in its site-packages. A
 plain (not editable) install of the operator project or a wheel leaves such
-copies (`workrunner`, `packs` and the rest that `operator/pyproject.toml`
+copies (`document_deliverables`, `packs` and the rest that `operator/pyproject.toml`
 builds); they are stale from the next pull, and a child started without the
 runner's PYTHONPATH would run them. A refresh removes each one, by its
 distribution where that is one of our projects, else its folder
@@ -1049,7 +1046,7 @@ delete through the link, the checkout's own code among what it reaches); its
 `conflict` line ends `(its files reach outside site-packages)`, and the fix is
 to remove the link, then run the refresh again. Anything
 left, or a removal that failed, stops the refresh before it installs, naming
-it, and the task waits `needs_smd:workrunner_stale_install`: as ops, read the
+it, and the task waits `needs_smd:stale_install`: as ops, read the
 `installed copies remain` lines in the run's log and remove or uninstall what
 they name by hand.
 
@@ -1073,7 +1070,7 @@ Before the driver starts, `bin/ops-coordinator-run`:
   last day (`.git/smd-workrunner-fetched`, touched after each good fetch; git
   rewrites `FETCH_HEAD` on a failed fetch too). Anything else, or a checkout
   without `operator/document_deliverables/support/tasks_python.py`, is never run on: the
-  task waits `needs_smd:workrunner_checkout_stuck`, and the run's log
+  task waits `needs_smd:checkout_stuck`, and the run's log
   (`~/logs/workrunner-<task>-a<n>.log`) says which check stopped it;
 - asks the tasks venv whether it can run the claimed task's own kind of work
   (`python -m document_deliverables.support.tasks_python --check-kind <kind>`): every
@@ -1084,10 +1081,10 @@ Before the driver starts, `bin/ops-coordinator-run`:
   If not, it runs `ops-tasks-venv`, all under one lock beside the venv
   (`.venv.lock`, ignored by git), so a second claim checks again there and
   never refreshes under another task's check. Still not right, the task waits
-  `needs_smd:workrunner_no_jobs_venv` (no venv) or
-  `needs_smd:workrunner_stale_install` (a refresh that failed: a package
+  `needs_smd:no_tasks_venv` (no venv) or
+  `needs_smd:stale_install` (a refresh that failed: a package
   index unreachable, a full disk). A lock not had in 15 minutes is its own
-  wait, `needs_smd:workrunner_lock_timeout`.
+  wait, `needs_smd:lock_timeout`.
 
 The lock covers the check and the refresh, not a running task. A refresh that a
 changed pin set starts (another claim's check, after a merge that moved
@@ -1099,7 +1096,7 @@ imports what it needs when it starts.
 These are waits, not holds: no attempt is counted, team@ is mailed once, and
 the task is offered again within the hour, each offer fetching and refreshing
 again, so a passing failure clears on its own. The four are one family to the
-claim (`workrunner_environment`): a cause that changes between offers is not
+claim (`environment`): a cause that changes between offers is not
 mailed again, and the mail and the run's log name the cause. There is no
 fallback to any other python.
 
@@ -1120,7 +1117,7 @@ it first leaves no window in which a task meets a half-moved setup.
    (`git -C ~/dev/ss-console merge-base --is-ancestor <merge commit> HEAD`).
 3. Refresh from the checkout:
    `~/dev/ss-console/operator/ops-machine/bin/ops-tasks-venv`. It prints
-   `jobs venv ready` (and `jobs venv current` on any rerun). Check, with no
+   `tasks venv ready` (and `tasks venv current` on any rerun). Check, with no
    PYTHONPATH, that
    `.venv/bin/python -c 'import tasks, smokeball_connector, records_contract; print(tasks.__file__, smokeball_connector.__file__, records_contract.__file__)'`
    prints paths under `~/dev/ss-console/operator`, and that from
@@ -1138,7 +1135,7 @@ it first leaves no window in which a task meets a half-moved setup.
    finds it, and `ops-selftest` passes.
 6. On the next real claim, `~/logs/workrunner-<task>-a1.log` shows the checkout
    line and no `ops-tasks-venv failed`, and no claim waits
-   `needs_smd:workrunner_stale_install` or `needs_smd:workrunner_no_jobs_venv`.
+   `needs_smd:stale_install` or `needs_smd:no_tasks_venv`.
 
 ## A task waiting on SMD
 
@@ -1160,36 +1157,37 @@ wait is one code whatever its counts, and each `needs_smd` code is its own. The
 claim is offered again at most once an hour, however long the wait
 (`start` answers `WAITING <task> <reason> <due>` until then), and those offers
 send nothing. A wait does not hold a second chronology back, and repeating it
-never ends in `workrunner_no_progress`. When a later run ends any other way,
+never ends in `no_progress`. When a later run ends any other way,
 the wait is cleared, so a new wait after that is emailed at once.
 `ops-coordinator-take waiting` (and `ops-selftest`) prints how many chronologies
 on the workspace wait on SMD and the oldest wait's age in days.
 
 What clears it:
 
-| Wait                                                                                                           | What to do                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
-| -------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `waiting_allowance`                                                                                            | Approve the pages on the seat, as root with the tasks venv: `python -m tasks.medchron.allowance approve <task> --by NAME` (`--dry-run` first; `decline` refuses them). The 2026-10-28 entry in the handbook's incident-response page says what the approval records. The workspace takes the task again within the hour.                                                                                                                                                                                                                                                                                                                                                                                                                                               |
-| `needs_smd:<code>`                                                                                             | The code names what is missing (for example `example_needed`: the firm's Document Library has no chronology base or example; `no_new_records`: an update found no records newer than the delivered chronology; `named_file_not_read`: a file the request names could not be read). Settle it, and the workspace looks again within the hour.                                                                                                                                                                                                                                                                                                                                                                                                                           |
-| `needs_smd:workrunner_checkout_stuck`                                                                          | The workspace's `~/dev/ss-console` is not on a commit main had, or cannot fetch. The run's log (`~/logs/workrunner-<task>-a<n>.log`) names the check. As ops on the workspace: `git -C ~/dev/ss-console status`; put changes and any commit of its own on a branch, back on main; or, for a fetch that has failed for a day, `git -C ~/dev/ss-console fetch origin main` and fix what it prints (the network, the credential). The next offer runs the task. A stale git lock (the log says `cannot lock ref ... File exists` or `Unable to create ... index.lock`) does not show in `git status`: with no git process running (`pgrep -u ops git` prints nothing), remove the `.lock` file under `~/dev/ss-console/.git` that the log names, and the next offer runs. |
-| `needs_smd:workrunner_no_subscription`                                                                         | No Claude subscription account that works for the agent, on a Machine with no client key: `sudo -n /opt/ops/bin/walled-agent --accounts` prints no letter, or every account's token was refused (the run's log). A client workspace never waits this way: its `--accounts` answers `CLIENT_KEY`; if it does not, its `~/.ops-secrets` has lost the key (check `OPS_TOOL_ANTHROPIC_API_KEY` is a Fly secret, then restart).                                                                                                                                                                                                                                                                                                                                             |
-| `needs_smd:workrunner_no_client_key`                                                                           | A client workspace that has lost its key: `sudo -n /opt/ops/bin/walled-agent --accounts` answers `NO_CLIENT_KEY` (exit 5). Set the Fly secret `OPS_TOOL_ANTHROPIC_API_KEY` on the workspace app and restart it; the next offer runs the canary on the key and then the task. Never stage subscription tokens instead.                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| `needs_smd:workrunner_canary_failed`                                                                           | The walled agent's canary has not passed on this image. As ops: `sudo -n /opt/ops/bin/walled-agent --canary` and read its FAIL line (no account, the agent not on the credential it should be: the client's key on a client workspace, the subscription elsewhere; or the no-network python without python-docx). Fix that; the next offer runs the canary again and then the task.                                                                                                                                                                                                                                                                                                                                                                                    |
-| `needs_smd:workrunner_no_jobs_venv`, `needs_smd:workrunner_stale_install`, `needs_smd:workrunner_lock_timeout` | The tasks venv is absent, could not be refreshed, or its lock was held past 15 minutes. As ops on the workspace: `/opt/ops/bin/ops-coordinator-take list` for a claim still refreshing, then `/opt/ops/bin/ops-tasks-venv ~/dev/ss-console`, read what it prints (a package index or the disk) and fix that. For `installed copies remain`, remove what it names. For a `conflict ... (its files reach outside site-packages)` line, a link in the tasks venv leads into the checkout or outside the venv: remove that link by hand. A `conflict` line without that ending is another distribution's folder (see "The workspace's python"). Then run it again until it says `jobs venv ready` or `current`. The next offer runs the task.                              |
+| Wait                                                                           | What to do                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| ------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `waiting_allowance`                                                            | Approve the pages on the seat, as root with the tasks venv: `python -m tasks.medchron.allowance approve <task> --by NAME` (`--dry-run` first; `decline` refuses them). The 2026-10-28 entry in the handbook's incident-response page says what the approval records. The workspace takes the task again within the hour.                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| `needs_smd:<code>`                                                             | The code names what is missing (for example `example_needed`: the firm's Document Library has no chronology base or example; `no_new_records`: an update found no records newer than the delivered chronology; `named_file_not_read`: a file the request names could not be read). Settle it, and the workspace looks again within the hour.                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| `needs_smd:checkout_stuck`                                                     | The workspace's `~/dev/ss-console` is not on a commit main had, or cannot fetch. The run's log (`~/logs/workrunner-<task>-a<n>.log`) names the check. As ops on the workspace: `git -C ~/dev/ss-console status`; put changes and any commit of its own on a branch, back on main; or, for a fetch that has failed for a day, `git -C ~/dev/ss-console fetch origin main` and fix what it prints (the network, the credential). The next offer runs the task. A stale git lock (the log says `cannot lock ref ... File exists` or `Unable to create ... index.lock`) does not show in `git status`: with no git process running (`pgrep -u ops git` prints nothing), remove the `.lock` file under `~/dev/ss-console/.git` that the log names, and the next offer runs. |
+| `needs_smd:no_subscription`                                                    | No Claude subscription account that works for the agent, on a Machine with no client key: `sudo -n /opt/ops/bin/walled-agent --accounts` prints no letter, or every account's token was refused (the run's log). A client workspace never waits this way: its `--accounts` answers `CLIENT_KEY`; if it does not, its `~/.ops-secrets` has lost the key (check `OPS_TOOL_ANTHROPIC_API_KEY` is a Fly secret, then restart).                                                                                                                                                                                                                                                                                                                                             |
+| `needs_smd:no_client_key`                                                      | A client workspace that has lost its key: `sudo -n /opt/ops/bin/walled-agent --accounts` answers `NO_CLIENT_KEY` (exit 5). Set the Fly secret `OPS_TOOL_ANTHROPIC_API_KEY` on the workspace app and restart it; the next offer runs the canary on the key and then the task. Never stage subscription tokens instead.                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `needs_smd:canary_failed`                                                      | The walled agent's canary has not passed on this image. As ops: `sudo -n /opt/ops/bin/walled-agent --canary` and read its FAIL line (no account, the agent not on the credential it should be: the client's key on a client workspace, the subscription elsewhere; or the no-network python without python-docx). Fix that; the next offer runs the canary again and then the task.                                                                                                                                                                                                                                                                                                                                                                                    |
+| `needs_smd:no_tasks_venv`, `needs_smd:stale_install`, `needs_smd:lock_timeout` | The tasks venv is absent, could not be refreshed, or its lock was held past 15 minutes. As ops on the workspace: `/opt/ops/bin/ops-coordinator-take list` for a claim still refreshing, then `/opt/ops/bin/ops-tasks-venv ~/dev/ss-console`, read what it prints (a package index or the disk) and fix that. For `installed copies remain`, remove what it names. For a `conflict ... (its files reach outside site-packages)` line, a link in the tasks venv leads into the checkout or outside the venv: remove that link by hand. A `conflict` line without that ending is another distribution's folder (see "The workspace's python"). Then run it again until it says `tasks venv ready` or `current`. The next offer runs the task.                             |
 
 ## A held claim
 
 The email reads `[SMD Ops] Coordinator held: <workspace> drafting task <ref>` (for
 a chronology, `... medical chronology <ref>`) and
-names the task id, its kind, the attempts used and why it held:
+names the task id, its kind, the attempts used and why it held. A claim kept from an
+image of before 2026-12-31 may show a code with `workrunner_` before it; it is the same code:
 
-| Reason                      | Meaning                                                                                                                                                                                                                                                                                    |
-| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `expired`                   | Two attempts were cut off (the Machine stopped or the runner died) without recording an end.                                                                                                                                                                                               |
-| `crash_rc<N>`               | The session exited with code N. A task-program run killed this way (or stopped at its memory ceiling) with nothing filed and attempt 1 is not held: it ends `retry` and the next tick runs attempt 2 of the same task, unmailed. Held only after a filing began, or on attempt 2.          |
-| `workrunner_kind_removed`   | The workspace no longer runs this kind of task, and this claim was left from before. It needs a hand finish; check the matter and the thread first, since it may be old. Ending `_filed`: a filing had begun, so check the matter before anything is made by hand.                         |
-| `workrunner_no_progress`    | A medical chronology stopped at the same point three runs in a row, over at least 30 minutes. Check `~/workrunner/<task>/filed.json` first.                                                                                                                                                |
-| `workrunner_memory_ceiling` | DO NOT FINISH BY HAND. A task passed its memory ceiling (40% of the workspace, or `OPS_WORKRUNNER_MEMORY_MB`) and was stopped before the kernel could kill the box's other tasks; a filing may be on the matter. Read its log, then check `~/workrunner/<task>/filed.json` and the matter. |
+| Reason           | Meaning                                                                                                                                                                                                                                                                                    |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `expired`        | Two attempts were cut off (the Machine stopped or the runner died) without recording an end.                                                                                                                                                                                               |
+| `crash_rc<N>`    | The session exited with code N. A task-program run killed this way (or stopped at its memory ceiling) with nothing filed and attempt 1 is not held: it ends `retry` and the next tick runs attempt 2 of the same task, unmailed. Held only after a filing began, or on attempt 2.          |
+| `kind_removed`   | The workspace no longer runs this kind of task, and this claim was left from before. It needs a hand finish; check the matter and the thread first, since it may be old. Ending `_filed`: a filing had begun, so check the matter before anything is made by hand.                         |
+| `no_progress`    | A medical chronology stopped at the same point three runs in a row, over at least 30 minutes. Check `~/workrunner/<task>/filed.json` first.                                                                                                                                                |
+| `memory_ceiling` | DO NOT FINISH BY HAND. A task passed its memory ceiling (40% of the workspace, or `OPS_WORKRUNNER_MEMORY_MB`) and was stopped before the kernel could kill the box's other tasks; a filing may be on the matter. Read its log, then check `~/workrunner/<task>/filed.json` and the matter. |
 
 Read the claims and the attempt's log on the workspace (codes and ids only):
 

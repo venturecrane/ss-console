@@ -75,9 +75,9 @@ def _attempt(d: Any, task_id: str) -> int:
 
 
 def _kept_as(key: str) -> str:
-    """An alert's key as the task's file keeps it: its code and its unit in the words before, which the release before
-    looks for, so neither a release nor a put-back alerts SMD twice. Read in either; today's are written in slice F2."""
-    return ":".join(both_names.spellings(part)[1] for part in key.split(":", 1))
+    """An alert's key as the task's file keeps it, its code and its unit as they are said today: a file written before
+    2026-12-31 has the words before, and what it says was sent is not sent again."""
+    return ":".join(map(both_names.heard, key.split(":", 1)))
 
 
 def alert(d: Any, task_id: str, code: str, detail: str = "", *, unit: str = "") -> bool:

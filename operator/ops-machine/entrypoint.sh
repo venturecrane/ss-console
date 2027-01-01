@@ -67,7 +67,7 @@ if [ -n "${OPS_WORKSPACE:-}" ]; then
   # A failed mount is logged and the self-test fails on it (bin/walls
   # checks mountpoint); the boot goes on. ~/finisher/claims holds the
   # claims (bin/ops-coordinator-take). Both folders keep the names they have on
-  # the volume; the user was named finisher until 2026-12-30, with this same uid.
+  # the volume.
   if id walled >/dev/null 2>&1; then
     install -d -o walled -g walled -m 0700 "$HOME_DIR/finisher-jobs"
     install -d -o ops -g ops -m 0700 "$HOME_DIR/finisher" "$HOME_DIR/finisher/claims"

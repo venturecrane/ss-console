@@ -21,6 +21,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+import names_before
 from test_reply_binding import (
     ADMIN,
     FakeMailbox,
@@ -29,7 +30,7 @@ from test_reply_binding import (
     _chronology_task,
     _send,
 )
-from workspace_broker import bound_replies, task_tables
+from workspace_broker import bound_replies
 from workspace_broker.medchron_ledger import MedchronLedger
 from workspace_broker.reply_binding import BindingRefused
 
@@ -119,7 +120,7 @@ def test_every_aged_seat_file_migrates_and_an_old_row_marks_once(tmp_path: Path)
         parts = [s.split(": ", 1) for s in step["schema"]]
         for _kind, sql in sorted(parts, key=lambda r: (not r[0].startswith("table"), r[0])):
             conn.execute(sql)
-        task_tables.settle(conn)
+        names_before.settle(conn)
         before = _columns(conn, "medchron_tasks")
         assert "reply_sent_at" not in before and "reply_key" not in before, step["commit"]
         conn.execute(_OLD_ROW, (OLD_TASK,))

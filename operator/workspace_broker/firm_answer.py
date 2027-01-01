@@ -2,7 +2,7 @@
 
 A task on the firm's workspace could ask the firm one question written by code from its kind's fixed list, an SMD
 note in the requester's own thread (that task was removed from the workspace on 2026-12-27; the thread read below
-is also how the workspace reads any request's conversation). Two root-only verbs, each run by root's ``tasks.handover_seat`` command, which the
+is also how the workspace reads any request's conversation). Two root-only verbs, each run by root's ``tasks.handed_seat`` command, which the
 workspace driver calls over the seat's own ssh (``document_deliverables/support/seat_answers.py``), carry the thread
 back:
 

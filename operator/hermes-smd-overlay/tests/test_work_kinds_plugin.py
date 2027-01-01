@@ -14,7 +14,7 @@ import pytest
 from shared import capabilities, inbound, runtime_read
 from shared.action_classes import ActionClass, classify_tool
 from shared.tasks_client import SOCKET_ENV, TasksBrokerClient, TasksBrokerError
-from tests.conftest import FakePluginContext, load_plugin, offered, sent, write_seat_yaml
+from tests.conftest import FakePluginContext, load_plugin, sent, write_seat_yaml
 
 
 class _FakeBroker:
@@ -166,7 +166,7 @@ def _tools() -> dict:
 
 def test_the_three_tools_register_function_shaped_and_require_the_socket():
     tools = _tools()
-    assert set(tools) == offered(
+    assert set(tools) == set(
         {
             "medchron_task_submit",
             "medchron_task_status",
@@ -361,12 +361,12 @@ def test_client_raises_on_a_broker_refusal_or_no_socket(broker, monkeypatch):
 
 
 def test_medchron_tasks_kind_is_supported_and_real():
-    assert "medchron_jobs" in runtime_read.SUPPORTED_KINDS
-    assert "medchron_jobs" in runtime_read._REAL_KINDS
+    assert "medchron_tasks" in runtime_read.SUPPORTED_KINDS
+    assert "medchron_tasks" in runtime_read._REAL_KINDS
 
 
 def test_medchron_tasks_runtime_read_projects_rows(broker):
-    result = runtime_read.read_runtime("medchron_jobs", db_path=None)
+    result = runtime_read.read_runtime("medchron_tasks", db_path=None)
     assert [e["id"] for e in result["entries"]] == ["B", "A"] and result["cursor"] is None
     first = result["entries"][0]
     assert set(first) == set(runtime_read._MEDCHRON_TASKS_COLUMNS) and "secret" not in first
@@ -384,7 +384,7 @@ def test_medchron_tasks_runtime_read_projects_rows(broker):
 
 def test_medchron_tasks_runtime_read_fails_safe_when_broker_unreachable(monkeypatch):
     monkeypatch.delenv(SOCKET_ENV, raising=False)
-    assert runtime_read.read_runtime("medchron_jobs", db_path=None) == {
+    assert runtime_read.read_runtime("medchron_tasks", db_path=None) == {
         "entries": [],
         "cursor": None,
         "credits": [],
@@ -395,7 +395,7 @@ def test_medchron_tasks_runtime_read_carries_credits_without_name_or_reason(brok
     """2026-10-29: SMD's page credits ride the same payload so the console
     subtracts what the seat subtracts. The author's name and the free-text
     reason never cross the management seam."""
-    result = runtime_read.read_runtime("medchron_jobs", db_path=None)
+    result = runtime_read.read_runtime("medchron_tasks", db_path=None)
     assert result["credits"] == [
         {"id": "C1", "created_at": "3", "applies_at": "2", "pages": 856, "task_id": "B"}
     ]
@@ -585,7 +585,7 @@ def test_every_tool_has_exactly_one_work_kind_owner_and_every_work_kind_is_a_tas
 
 def test_a_seat_registers_only_its_authored_work_kinds_tools(monkeypatch, tmp_path):
     tools = _tools_for_seat(monkeypatch, tmp_path, work_kinds=["negotiation", "litigation"])
-    assert set(tools) == offered(
+    assert set(tools) == set(
         {
             "negotiation_task_status",
             "litigation_task_submit",

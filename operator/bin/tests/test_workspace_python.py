@@ -1,4 +1,4 @@
-"""The lines work-health runs on a workspace, run by a real shell in a checkout on either side of the move."""
+"""The lines work-health runs on a workspace, run by a real shell in a checkout."""
 
 import hashlib
 import re
@@ -27,32 +27,22 @@ LINES = {
 OPERATOR = Path(__file__).resolve().parents[2]
 
 
-def _old(module: str) -> str:
-    return module.replace("support.", "workrunner_adapters.") if module.startswith("support.") else f"eight.{module}"
-
-
 PINS = "invented==2\n"
 CURRENT, OTHER = hashlib.sha256(PINS.encode()).hexdigest(), hashlib.sha256(b"invented==1\n").hexdigest()
 
 
-def _checkout(home: Path, moved: bool, venvs: dict[str, str]) -> Path:
-    """A home with a checkout from before the move or after it, and the venvs named, each with its stamp ("": its making
-    never ended). Each python says what it was run with."""
+def _checkout(home: Path, stamp: str | None) -> Path:
+    """A home with a checkout, and its venv with this stamp ("": its making never ended; None: none there). Its python
+    says what it was run with."""
     op = home / "dev/ss-console/operator"
-    for module in LINES:
-        name = f"document_deliverables.{module}" if moved else _old(module)
-        file = op / (name.replace(".", "/") + ".py")
-        file.parent.mkdir(parents=True, exist_ok=True)
-        file.write_text("")
-    (op / "requirements").mkdir()
-    (op / "requirements" / "jobs.txt").write_text(PINS)
-    for venv, stamp in venvs.items():
+    op.mkdir(parents=True)
+    for venv in ("tasks", "jobs")[: 0 if stamp is None else 2]:  # the one before it, whole, is never run
         python = op / "runners" / venv / ".venv/bin/python"
         python.parent.mkdir(parents=True)
         python.write_text(f'#!/bin/sh\necho "{venv} $PWD $PYTHONPATH $*"\n')
         python.chmod(0o755)
-        if stamp:
-            (python.parents[1] / ".jobs-pins.sha256").write_text(f"{stamp}\n")
+        if said := stamp if venv == "tasks" else CURRENT:
+            (python.parents[1] / ".jobs-pins.sha256").write_text(f"{said}\n")
     return op
 
 
@@ -62,38 +52,20 @@ def _said(home: Path, line: str) -> str:
 
 
 @pytest.mark.parametrize("module", LINES)
-@pytest.mark.parametrize(
-    ("moved", "venvs", "ran"),
-    [
-        (False, {"jobs": CURRENT}, "jobs"),
-        (True, {"jobs": CURRENT}, "jobs"),
-        (True, {"jobs": CURRENT, "tasks": CURRENT}, "tasks"),
-        (True, {"tasks": CURRENT}, "tasks"),
-        (True, {"jobs": CURRENT, "tasks": ""}, "jobs"),  # the new one's making failed part way
-        (True, {"jobs": CURRENT, "tasks": OTHER}, "jobs"),
-        (True, {"jobs": OTHER, "tasks": CURRENT}, "tasks"),
-        (True, {"jobs": OTHER, "tasks": ""}, "jobs"),  # newer pins, their install put off: the last whole one
-        (True, {"jobs": OTHER, "tasks": OTHER}, "tasks"),
-    ],
-)
-def test_the_program_is_run_by_the_name_and_the_python_the_checkout_has(
-    tmp_path: Path, module: str, moved: bool, venvs: dict[str, str], ran: str
-) -> None:
-    op = _checkout(tmp_path, moved, venvs)
-    name = f"document_deliverables.{module}" if moved else _old(module)
-    path = f"{op}:{op}/runners/tasks:{op}/runners/jobs"
+# other pins: newer ones merged, their install put off; none: their install failed
+@pytest.mark.parametrize("stamp", [CURRENT, OTHER, ""])
+def test_the_program_is_run_from_the_checkout_by_its_venv(tmp_path: Path, module: str, stamp: str) -> None:
+    op = _checkout(tmp_path, stamp)
     first = _said(tmp_path, LINES[module]).splitlines()[0]
-    assert first.startswith(f"{ran} {op} {path} -m {name} "), first
+    assert first.startswith(f"tasks {op} {op}:{op}/runners/tasks -m document_deliverables.{module} "), first
 
 
-@pytest.mark.parametrize("venvs", [{}, {"tasks": ""}, {"tasks": "", "jobs": ""}, {"tasks": CURRENT}])
-def test_a_workspace_that_cannot_answer_is_said_to_be_unread_by_every_reader(
-    tmp_path: Path, venvs: dict[str, str]
-) -> None:
-    """No whole venv, or one whose program breaks: five gaps, and nothing listed as none. FALSIFIER: take a listing with
+@pytest.mark.parametrize("stamp", [None, "", CURRENT])
+def test_a_workspace_that_cannot_answer_is_said_to_be_unread_by_every_reader(tmp_path: Path, stamp: str | None) -> None:
+    """No venv, or one whose program breaks: five gaps, and nothing listed as none. FALSIFIER: take a listing with
     no last word for an empty one."""
-    op = _checkout(tmp_path, True, venvs)
-    for python in op.glob("runners/*/.venv/bin/python"):
+    op = _checkout(tmp_path, stamp)
+    for python in op.glob("runners/tasks/.venv/bin/python"):
         python.write_text("#!/bin/sh\nexit 1\n")
     ws = {"seat": "example-firm", "app": "ops-example-firm", "slug": "example-firm", "seat_app": "hermes-example-firm"}
 

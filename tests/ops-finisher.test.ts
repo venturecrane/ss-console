@@ -603,7 +603,7 @@ exit 99
       join(home, 'fakebin', 'fly'),
       `#!/bin/bash
 echo "$*" >> "$HOME/fly.log"
-${tokenGate}hang() { [[ "$cmd" == *finisher-awake ]] || trap '' TERM; echo $$ >> "$HOME/bg-pids"; while :; do sleep 1; done; }
+${tokenGate}hang() { [[ "$cmd" == *coordinator-awake ]] || trap '' TERM; echo $$ >> "$HOME/bg-pids"; while :; do sleep 1; done; }
 cmd="\${@: -1}"
 hangs=${JSON.stringify(opts.hangs ?? '')}
 [ -n "$hangs" ] && [[ "$*" == *"$hangs"* && "$*" != *"ops-coordinator-take start"* ]] && hang
@@ -614,7 +614,7 @@ case "$1 $2" in
     [ -f "$HOME/spawn-child" ] && { sleep 30 </dev/null >/dev/null 2>&1 & echo $! >> "$HOME/bg-pids"; } ;;
   "ssh console") cmd="\${@: -1}"
     case "$cmd" in
-      "echo finisher-awake") echo finisher-awake ;;
+      "echo coordinator-awake") echo coordinator-awake ;;
       *"ops-coordinator-take start"*)
         # With ~/workspace, the workspace's real claim answers (its own home, nothing launched).
         if [ -d "$HOME/workspace" ]; then
@@ -721,7 +721,7 @@ esac
     ['orphans', 'ops-coordinator-take orphans'],
     ['report', 'ops-coordinator-take report'],
     ['the Machine list', 'machine list'],
-    ['the wake probe', 'echo finisher-awake'],
+    ['the wake probe', 'echo coordinator-awake'],
   ])(
     'a fly call that never returns (%s) is stopped, and the tick ends with its lock free',
     (_name, hangs) => {
@@ -924,7 +924,7 @@ esac
       const t = run({ cands: '', report: `HELD ${TASK_B} memo 1 ${reason}\n`, started: true })
       const body = t.read('sent-body')
       expect(body).toContain('Do not finish by hand')
-      expect(body).toContain('drafting_job_finish_resume')
+      expect(body).not.toMatch(/drafting_\w+_finish_resume/) // a tool the seat has not had since 2026-12-12
       expect(body).not.toContain("SMD's to finish by hand")
       // Pending claims, and the settle that ended them, are gone.
       expect(t.read('fly.log')).not.toContain('ops-coordinator-take settle')

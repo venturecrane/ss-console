@@ -42,7 +42,7 @@ PART = re.compile(r"[A-Z]+(?![a-z])|[A-Z][a-z0-9]*|[a-z0-9]+|[^A-Za-z0-9]+")
 
 TOGETHER = "the image and the bundle say it to each other: together, at layout 4"
 ONE_RELEASE = "only programs of one release say it"
-WORKSPACE_SAYS = "the workspace says the old one until D; F"
+WORKSPACE_SAYS = "nothing says or hears the old one since 2026-12-31"
 #: Read by name outside the seat, by programs that hear both spellings
 #: (operator/bin/tests/test_seat_stores_new_names.py holds the seat to the new one).
 E_FIRST = (
@@ -94,7 +94,7 @@ RULES: tuple[tuple[str, str, str, str, str], ...] = (
         "key",
         "b",
         "",
-        "the stand-in package's list of old module names (runners/jobs); the workspace imports by them until D; F",
+        "the stand-in package's list of old module names (runners/jobs); taken out 2026-12-31",
     ),
     (r"no_job|no_lane", "value", "b", "", "a refusal's code; " + WORKSPACE_SAYS),
     (

@@ -37,10 +37,11 @@ from typing import Any, Callable
 OPERATOR = Path(__file__).resolve().parents[2]
 if str(OPERATOR) not in sys.path:
     sys.path.insert(0, str(OPERATOR))
+sys.path.insert(0, str(Path(__file__).parent))
 
+import names_before  # noqa: E402 - the path is set just above
 from bin.lib.golden_broker import build_broker  # noqa: E402 - needs the tree root on sys.path, set just above
 from bin.lib.golden_diff import diffs, load_allowed, reviewed, unexplained  # noqa: E402 - needs the tree root on sys.path, set just above
-from workspace_broker import task_tables  # noqa: E402 - needs the tree root on sys.path, set just above
 
 GOLDENS = Path(__file__).resolve().parent / "goldens" / "ledgers"
 QUEUED = ("medchron", "demand", "drafting", "litigation", "negotiation")
@@ -304,18 +305,20 @@ class Seat:
 
 def stored(table: str) -> str:
     """The name the tree under test stores ``table`` under. The goldens keep the name each table was recorded with."""
-    return task_tables.TABLES.get(table, table) if task_tables.IN_USE else table
+    return names_before.TABLES.get(table, table)
 
 
 def settle(db: Path) -> None:
-    """What every boot does before the broker opens its ledgers."""
-    task_tables.main([str(db)])
+    """What the seat's database went through before this broker opens it (``names_before.py``)."""
+    conn = sqlite3.connect(db)
+    names_before.settle(conn)
+    conn.close()
 
 
 def as_recorded(doc: Any) -> Any:
     """``doc`` with every task table under the name the goldens record, unquoted (a renamed table's SQL quotes it)."""
     text = json.dumps(doc, sort_keys=True, default=str)
-    for table in task_tables.TABLES:
+    for table in names_before.TABLES:
         text = re.sub(rf"(?<![A-Za-z]){stored(table)}(?![A-Za-z])", table, text).replace(f'\\"{table}\\"', table)
     return json.loads(text)
 

@@ -46,7 +46,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-# stdlib ElementTree because the jobs venv carries no defusedxml: _xml refuses any DOCTYPE or ENTITY and caps
+# stdlib ElementTree because the tasks venv carries no defusedxml: _xml refuses any DOCTYPE or ENTITY and caps
 # each part's size before parsing, and expat resolves no external entity (as hermes-smd-overlay safe_package.py).
 from xml.etree import ElementTree  # nosemgrep: python.lang.security.use-defused-xml.use-defused-xml
 

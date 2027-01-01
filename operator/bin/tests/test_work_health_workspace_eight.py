@@ -177,12 +177,10 @@ def test_the_shell_half_run_for_real(tmp_path: Path) -> None:
     py.parent.mkdir(parents=True)
     py.write_text('#!/bin/sh\necho "$PWD $PYTHONPATH $*"\n')
     py.chmod(0o755)
-    assert run().stdout == "LISTED\n"  # a python, and no stamp: a venv whose making never ended
-    (py.parents[1] / ".jobs-pins.sha256").write_text("invented\n")
     said = run().stdout.splitlines()[0]
     top = f"{tmp_path}/dev/ss-console/operator"
     assert said.endswith(
-        f"{top} {top}:{top}/runners/tasks:{top}/runners/jobs -m eight.record --seat-app hermes-example-firm"
+        f"{top} {top}:{top}/runners/tasks -m document_deliverables.record --seat-app hermes-example-firm"
     )
 
 

@@ -8,7 +8,7 @@ as a cached system prompt, as the seat's chronology makes it (runners/tasks/task
 ONE CALL PATH. The request is shaped, cached, retried, recorded and batched by the task runner's doorway
 (runners/tasks/tasks/llm.py ``Doorway``): the same code the seat's chronology runs, never a second copy. Only its
 transport differs: the client here is ``wrapper_api.WrapperClient``, which reaches the Messages API through the
-root wrapper (ops-machine/bin/workrunner-agent ``--api``), because the driver never holds the client's key.
+root wrapper (ops-machine/bin/walled-agent ``--api``), because the driver never holds the client's key.
 
 A REQUEST, as the kind sends it through ``Ctx.model`` (packs/law_ca/chronology/visit_runs.py ``Direct``):
 ``{"stage", "model", "effort", "max_tokens", "system", "messages"}``, each message's content a list of blocks:

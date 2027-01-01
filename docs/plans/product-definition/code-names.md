@@ -27,7 +27,7 @@ Order: A now. B and C are built side by side. D merges only after B is live and 
 - The workspace's crontab, which is on the volume and patched by script name, and `ops-idle-stop`, which matches process names cut to 15 characters.
 - The four path lists in `.github/`: a folder missing from them builds no release or skips its tests. A test holds that every folder under `operator/` is on a list or named as excused.
 - The hourly watch on smd-ops, which reads the workspace by path and updates separately: it learns both in B.
-- The tools a skill names. An Operator takes its image before its skills, so until F an image offers every renamed tool under both names; the pairs have one home, `operator/connectors/_contract/records_contract/older_names.py`, which F takes out.
+- The tools a skill names. An Operator takes its image before its skills, so the release that renamed them offered every one under both names. The image built since 2026-12-31 offers today's alone.
 - Module names passed to `python -m`, `PYTHONPATH` lines, briefs and agent-read pages.
 
 **Left as written, on purpose:** past Record entries and the vocabulary that checks them; the saved files of finished tasks on each Operator's disk (many shapes; one missed makes a finished task read as never finished). One generated reader of past names understands both.
@@ -37,16 +37,16 @@ Order: A now. B and C are built side by side. D merges only after B is live and 
 ## Slice D, as built
 
 - **Where things are.** `operator/document_deliverables` is the system; `runs` was `workrunner`, `support` was `workrunner_adapters`, `pickup` was `ops-machine/finisher/candidates.py`. The plans moved to `docs/plans/document-deliverables`.
-- **The old names still answer.** `operator/eight`, `workrunner` and `workrunner_adapters` are one line each (`support/old_names.py`): the same module under both names, for a session or a run begun before a pull. They go in slice F.
-- **Left for the next image of the workspace:** `ops-machine/finisher/settings.json`, `sudoers` and `offline`. The Dockerfile copies them by that path, and a merge does not rebuild a Machine's image. Nothing else is in that folder.
+- **The old names are gone (2026-12-31).** `operator/eight`, `workrunner`, `workrunner_adapters` and `support/old_names.py` answered for a session or a run begun before the pull. A request stopped before it is finished by today's code: each step is a new agent, told today's command (`tests/plumbing/test_begun_before.py`). The lines of `document_deliverables/settings.json` that named them went with them.
+- **The workspace's image (2026-12-31)** has one name for each script: no links, `ops-machine/walled/{settings.json,sudoers,offline}`, and its reason codes without `workrunner_`. What it reads in two names, because a volume or an older tick may hold either: a claim's reason (`ops-coordinator-take`, `ops-coordinator-tick`) and `~/schedules-off` (`ops-schedule`). Those readers go in F.
 - **What a deployed image asks of a checkout** is read off the image's own files by `tests/ops-image-checkout.test.ts`: every path, every program it asks the launcher for, and every setting must be there after a pull.
-- **The programs' venv** is `runners/tasks/.venv`, made by the first tick after the pull. `runners/jobs/.venv` stays on a workspace's disk until slice F removes it.
+- **The programs' venv** is `runners/tasks/.venv`, made by the first tick after the pull. Nothing runs on `runners/jobs/.venv` since 2026-12-31; the folder stays on a workspace's disk until it is removed there by hand.
 - **Not moved:** `~/workrunner`, `~/finisher`, `state/monitor/eight`, `needs_smd:*`, `workrunner_*` and the settings keys. They are stored names, slice E.
 - **To run the move again** on a newer main: merge main, `git add -A`, `move_document_deliverables.py --apply`, `git add -A`, `ruff format`, then `--check` and `code_words.py --check`. By hand: an edit main made to `operator/eight/README.md` or to one of the three old `__init__.py` files belongs in the new one, and a file the script spares (its `SPARED`) is read by eye. A file that says both names on purpose is not rewritten: the script names it, and `--check` fails until a person has read it.
 
 ## Slice E: the stored names that move
 
-**Built 2026-12-30, not released.** The release before it (B2) hears both spellings, writes the old ones and undoes this one at its own boot. The seat's pairs have one home, `operator/connectors/_contract/records_contract/both_names.py`; the tables' and columns' are in `workspace_broker/task_tables.py`. The programs outside the seat hear both too: `operator/bin/lib/seat_names.py` and `src/lib/operator/request-card-wire-names.ts` hold their pairs, and `operator/bin/tests/test_stored_names_heard.py`, and in `operator/document_deliverables`, `support/tests/test_stored_names_read.py` and `tests/plumbing/test_stored_names.py`, hold the readers.
+**Built 2026-12-30, not released.** The release before it (B2) hears both spellings, writes the old ones and undoes this one at its own boot. The seat's pairs have one home, `operator/connectors/_contract/records_contract/both_names.py`; the tables' and columns' were in `workspace_broker/task_tables.py` until 2026-12-31. The programs outside the seat hear both too: `operator/bin/lib/seat_names.py` and `src/lib/operator/request-card-wire-names.ts` hold their pairs, and `operator/bin/tests/test_stored_names_heard.py`, and in `operator/document_deliverables`, `support/tests/test_stored_names_read.py` and `tests/plumbing/test_stored_names.py`, hold the readers.
 
 ### Three rules
 
@@ -56,7 +56,7 @@ Order: A now. B and C are built side by side. D merges only after B is live and 
 
 ### Tables and columns, in the seat's `audit.db`
 
-The boot step that moved the task tables (`workspace_broker/task_tables.py`) does this, before the broker starts and in its one transaction.
+The boot step that moved the task tables (`workspace_broker/task_tables.py`, taken out 2026-12-31) did this, before the broker started and in its one transaction.
 
 | Table                   | Old column or name  | New                   | Who writes                 | Who reads                                                                                                      |
 | ----------------------- | ------------------- | --------------------- | -------------------------- | -------------------------------------------------------------------------------------------------------------- |
@@ -148,30 +148,28 @@ Every variable, parameter, attribute, function, class, module and test name says
 
 **What the two sides say to each other.** The hearer learns both names in F1; the sayer keeps the old one wherever the hearer live at that moment may not know the new one.
 
-| Who says it to whom                                                                                                                 | Hears both from                               | What is said in F1, and what must be live before the new word is said                                                           |
-| ----------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| Seat runner and gateway to the broker (`job_id`, `lane`, `for_job`, `exclude_job_id`, the actions)                                  | F1, at the broker's door (`both_names.asked`) | The new names. All three are in one release; bundle layout 6 keeps a new runner off an older image.                             |
-| Workspace to seat (op arguments, `python -m tasks.handed_seat`)                                                                     | F1 on the seat                                | The new names since 2026-12-31: every running Operator hears them. The seat hears the old ones until no workspace can say them. |
-| Seat to workspace (answers: `job`, `jobs`, `job_state`, `job_reason`, `job_clients`, `job_pages_credited`, `job_ids`, `lanes_read`) | F1 on the workspace (`known_answer`)          | Still the old names. The new ones once the workspace runs F1.                                                                   |
-| Seat to the console (heartbeat, request cards) and to the release tool and hourly check                                             | F1 on the console, the laptop and smd-ops     | The cards keep their old wire words until F2. The heartbeat says the new ones, and since 2026-12-31 the console hears no other. |
-| Workspace checkout to the programs in its image (claim records, `dry-manifest.json`, `envelope.lane` in `workspaces.json`)          | the image, when it is next built              | The old names, until an image that hears both is live.                                                                          |
-| smd-ops checkout to its image (the miss queue's `lane`, a kept case's `miss.json`)                                                  | the image, when it is next built              | The old names, until an image that hears both is live.                                                                          |
+| Who says it to whom                                                                                                                 | Hears both from                                                  | What is said in F1, and what must be live before the new word is said                                                           |
+| ----------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| Seat runner and gateway to the broker (`job_id`, `lane`, `for_job`, `exclude_job_id`, the actions)                                  | F1, at the broker's door, until the image built since 2026-12-31 | The new names. All three are in one release; bundle layout 6 keeps a new runner off an older image.                             |
+| Workspace to seat (op arguments, `python -m tasks.handed_seat`)                                                                     | F1 on the seat                                                   | The new names since 2026-12-31: every running Operator hears them. The image built since 2026-12-31 hears no other.             |
+| Seat to workspace (answers: `job`, `jobs`, `job_state`, `job_reason`, `job_clients`, `job_pages_credited`, `job_ids`, `lanes_read`) | F1 on the workspace (`known_answer`)                             | Still the old names. The new ones once the workspace runs F1.                                                                   |
+| Seat to the console (heartbeat, request cards) and to the release tool and hourly check                                             | F1 on the console, the laptop and smd-ops                        | The cards keep their old wire words until F2. The heartbeat says the new ones, and since 2026-12-31 the console hears no other. |
+| Workspace checkout to the programs in its image (claim records, `dry-manifest.json`, `envelope.lane` in `workspaces.json`)          | the image, when it is next built                                 | The old names, until an image that hears both is live.                                                                          |
+| smd-ops checkout to its image (the miss queue's `lane`, a kept case's `miss.json`)                                                  | the image, when it is next built                                 | The old names, until an image that hears both is live.                                                                          |
 
 So the order is: the workspace (it follows main), then every Operator, then the two images; then F2 says the new words and takes the old ones out.
 
 **A client's own settings are not rewritten.** `per_job_cap_usd`, `machine.lane_memory_mb` and the rest of `operator/contracts/client-settings-names.yaml` are heard under both names.
 
-### Kept in the spelling before, until slice F2
+### Kept in the spelling before
 
-These places still say the old words after E and F1, because the release before looks for them by those words and either can be put back. A miss there tells SMD of the same stop twice.
+Since 2026-12-31 a seat writes `daemon.json`'s `proof_alerts` keys and the Record's alert about no one task in the new words too: every image it can be put back to reads both. What was written before stays as it is and is still read. These still say the old words:
 
-- `daemon.json`'s `proof_alerts` keys (`job_stopped:drafting_job:<id>:1:failed`): `runners/tasks/tasks/proof/watch.py`, `alert`. Written old; read either way from slice F1 on.
-- The Record's alert about no one task (the month's drafting cost limit): what it is about is no ULID, so it stays under `job_id`. `connectors/_contract/records_contract/both_names.py`, `stored`.
 - What the hourly check on smd-ops keeps: the key of a delivery that was not proven (kept as a hash, so no reader can translate it), and a miss's key, report name and `Miss-fixed:` trailer. `bin/lib/seat_names.py`, `kept_code`.
 
 - One constant's name, `JOB_CAP_MICROS` (`packs/law_ca/negotiation/task.py`), which is what one task may spend. The merge check of the Captain's own calls (`scripts/captain-approval-proof.mjs`) reads a limit by its name, so a new name reads as the limit removed. Kept in `scripts/rename/code_words.py`, `SETTLED`.
 
-F2 writes the new words in the first two, and is the first release that may: what it can be put back to already reads both. For the third it also has to look the old key up beside the new one, since a hash and a file name on smd-ops stay as they were written.
+To say the hourly check's in the new words, it has to look the old key up beside the new one, since a hash and a file name on smd-ops stay as they were written.
 
 ### What the workspace still calls by the old word, on its own side
 

@@ -1,5 +1,5 @@
 {
-  "_why": "This change (2026-12-31, the program's own names): each entry is a name the program holds, changed with it, or what follows from one: the order of two fields sorted by name, and the number of a value the recorder keeps once. What was sent, filed, charged, stored and answered is as before. This change (2026-12-30, the stored names of a seat move): each entry is a name the seat stores, changed with it: a task's id and its kind in the Record, a folder of tasks, the proofs and holds, a table and its columns. What was sent, filed, charged and answered is as before. Dotted paths (list indexes as numbers) that may differ from a job host matrix cell's golden, keyed by the golden's file name without .json (e.g. medchron__delivered); <file> allows the file to appear or go. Each entry names one exact path; a wildcard is refused. Empty: no difference is allowed. A PR that changes a host's behaviour on purpose names each path it changes here; the edit is reviewed with the PR, and the integrity job (bin/goldens/golden-integrity.py) holds the committed goldens to the merge-base tree's behaviour everywhere else, fails on an entry that explains no difference or that the merge-base already carried, and on the push to main fails until a merged change's entries are cleared. This change (2026-12-28, moving a colleague's cases): the litigation ledger's row gains plan_json, ask_id, ask_until, answers_ask and asked_json (the list a move carries and the question it waits on); each path is one of those columns in a row the broker answers with, always null for a status list. This change (2026-12-28, the task folders under their new names): the program a child is started with is /opt/tasks/.venv/bin/tasks, where it was /opt/jobs/.venv/bin/jobs.",
+  "_why": "This change (2026-12-31, the release that hears no older name): the key a stopped task's alert is kept under is said in today's words; the alert, and how often it is sent, are as before. Earlier (2026-12-31, the program's own names): each entry is a name the program holds, changed with it, or what follows from one: the order of two fields sorted by name, and the number of a value the recorder keeps once. What was sent, filed, charged, stored and answered is as before. Earlier (2026-12-30, the stored names of a seat move): each entry is a name the seat stores, changed with it: a task's id and its kind in the Record, a folder of tasks, the proofs and holds, a table and its columns. What was sent, filed, charged and answered is as before. Dotted paths (list indexes as numbers) that may differ from a job host matrix cell's golden, keyed by the golden's file name without .json (e.g. medchron__delivered); <file> allows the file to appear or go. Each entry names one exact path; a wildcard is refused. Empty: no difference is allowed. A PR that changes a host's behaviour on purpose names each path it changes here; the edit is reviewed with the PR, and the integrity job (bin/goldens/golden-integrity.py) holds the committed goldens to the merge-base tree's behaviour everywhere else, fails on an entry that explains no difference or that the merge-base already carried, and on the push to main fails until a merged change's entries are cleared. Earlier (2026-12-28, moving a colleague's cases): the litigation ledger's row gains plan_json, ask_id, ask_until, answers_ask and asked_json (the list a move carries and the question it waits on); each path is one of those columns in a row the broker answers with, always null for a status list. Earlier (2026-12-28, the task folders under their new names): the program a child is started with is /opt/tasks/.venv/bin/tasks, where it was /opt/jobs/.venv/bin/jobs.",
   "litigation__broker_down_mid_run": [
     "1.wire.0.reply.job.row.answers_ask",
     "1.wire.0.reply.job.row.ask_id",
@@ -465,7 +465,11 @@
     "1.readers.busy_probe.reasons.0",
     "1.wire.6.request.detail",
     "2.daemon.litigation-tasks/<ULID1>.wake.task",
-    "2.wake_posts.0.body.task"
+    "2.wake_posts.0.body.task",
+    "1.daemon.litigation-tasks/<ULID1>.proof_alerts.job_stopped:litigation_job:<ULID1>:1:failed",
+    "1.daemon.litigation-tasks/<ULID1>.proof_alerts.task_stopped:litigation_task:<ULID1>:1:failed",
+    "2.daemon.litigation-tasks/<ULID1>.proof_alerts.job_stopped:litigation_job:<ULID1>:1:failed",
+    "2.daemon.litigation-tasks/<ULID1>.proof_alerts.task_stopped:litigation_task:<ULID1>:1:failed"
   ],
   "litigation__held": [
     "1.wire.0.reply.job.row.answers_ask",
@@ -921,7 +925,11 @@
     "1.readers.busy_probe.reasons.0",
     "1.wire.6.request.detail",
     "2.daemon.litigation-tasks/<ULID1>.wake.task",
-    "2.wake_posts.0.body.task"
+    "2.wake_posts.0.body.task",
+    "1.daemon.litigation-tasks/<ULID1>.proof_alerts.job_stopped:litigation_job:<ULID1>:1:failed",
+    "1.daemon.litigation-tasks/<ULID1>.proof_alerts.task_stopped:litigation_task:<ULID1>:1:failed",
+    "2.daemon.litigation-tasks/<ULID1>.proof_alerts.job_stopped:litigation_job:<ULID1>:1:failed",
+    "2.daemon.litigation-tasks/<ULID1>.proof_alerts.task_stopped:litigation_task:<ULID1>:1:failed"
   ],
   "litigation__queued_behind_same_lane": [
     "2.wire.0.reply.job.row.answers_ask",
@@ -1300,7 +1308,15 @@
     "3.daemon.litigation-tasks/<ULID1>.wake.task",
     "3.readers.busy_probe.reasons.0",
     "4.daemon.litigation-tasks/<ULID1>.wake.task",
-    "4.wake_posts.0.body.task"
+    "4.wake_posts.0.body.task",
+    "1.daemon.litigation-tasks/<ULID1>.proof_alerts.job_stopped:litigation_job:<ULID1>:1:failed",
+    "1.daemon.litigation-tasks/<ULID1>.proof_alerts.task_stopped:litigation_task:<ULID1>:1:failed",
+    "2.daemon.litigation-tasks/<ULID1>.proof_alerts.job_stopped:litigation_job:<ULID1>:1:failed",
+    "2.daemon.litigation-tasks/<ULID1>.proof_alerts.task_stopped:litigation_task:<ULID1>:1:failed",
+    "3.daemon.litigation-tasks/<ULID1>.proof_alerts.job_stopped:litigation_job:<ULID1>:1:failed",
+    "3.daemon.litigation-tasks/<ULID1>.proof_alerts.task_stopped:litigation_task:<ULID1>:1:failed",
+    "4.daemon.litigation-tasks/<ULID1>.proof_alerts.job_stopped:litigation_job:<ULID1>:1:failed",
+    "4.daemon.litigation-tasks/<ULID1>.proof_alerts.task_stopped:litigation_task:<ULID1>:1:failed"
   ],
   "litigation__seat_paused": [
     "1.wire.0.reply.job.row.answers_ask",
@@ -1488,7 +1504,11 @@
     "3.log.0",
     "3.readers.busy_probe.reasons.0",
     "4.daemon.litigation-tasks/<ULID1>.wake.task",
-    "4.wake_posts.0.body.task"
+    "4.wake_posts.0.body.task",
+    "3.daemon.litigation-tasks/<ULID1>.proof_alerts.job_stopped:litigation_job:<ULID1>:1:failed",
+    "3.daemon.litigation-tasks/<ULID1>.proof_alerts.task_stopped:litigation_task:<ULID1>:1:failed",
+    "4.daemon.litigation-tasks/<ULID1>.proof_alerts.job_stopped:litigation_job:<ULID1>:1:failed",
+    "4.daemon.litigation-tasks/<ULID1>.proof_alerts.task_stopped:litigation_task:<ULID1>:1:failed"
   ],
   "litigation__stopped_by_smd_running": [
     "1.wire.0.reply.job.row.answers_ask",
@@ -2137,7 +2157,11 @@
     "1.wire.4.request.lane",
     "1.audit.1.metadata.detail",
     "1.readers.busy_probe.reasons.0",
-    "1.wire.4.request.detail"
+    "1.wire.4.request.detail",
+    "1.daemon.drafting-tasks/<ULID1>.proof_alerts.job_stopped:drafting_job:<ULID1>:1:failed",
+    "1.daemon.drafting-tasks/<ULID1>.proof_alerts.task_stopped:drafting_task:<ULID1>:1:failed",
+    "2.daemon.drafting-tasks/<ULID1>.proof_alerts.job_stopped:drafting_job:<ULID1>:1:failed",
+    "2.daemon.drafting-tasks/<ULID1>.proof_alerts.task_stopped:drafting_task:<ULID1>:1:failed"
   ],
   "library_setup__held": [
     "1.children.0.argv.8",
@@ -2208,7 +2232,11 @@
     "1.wire.4.request.lane",
     "1.audit.1.metadata.detail",
     "1.readers.busy_probe.reasons.0",
-    "1.wire.4.request.detail"
+    "1.wire.4.request.detail",
+    "1.daemon.drafting-tasks/<ULID1>.proof_alerts.job_stopped:drafting_job:<ULID1>:1:held",
+    "1.daemon.drafting-tasks/<ULID1>.proof_alerts.task_stopped:drafting_task:<ULID1>:1:held",
+    "2.daemon.drafting-tasks/<ULID1>.proof_alerts.job_stopped:drafting_job:<ULID1>:1:held",
+    "2.daemon.drafting-tasks/<ULID1>.proof_alerts.task_stopped:drafting_task:<ULID1>:1:held"
   ],
   "library_setup__lane_unproven": [
     "3.children.0.argv.8",
@@ -2401,7 +2429,13 @@
     "1.log.0",
     "1.log.1",
     "1.readers.busy_probe.reasons.0",
-    "1.wire.4.request.detail"
+    "1.wire.4.request.detail",
+    "1.daemon.drafting-tasks/<ULID1>.proof_alerts.job_stopped:drafting_job:<ULID1>:1:failed",
+    "1.daemon.drafting-tasks/<ULID1>.proof_alerts.task_stopped:drafting_task:<ULID1>:1:failed",
+    "2.daemon.drafting-tasks/<ULID1>.proof_alerts.job_stopped:drafting_job:<ULID1>:1:failed",
+    "2.daemon.drafting-tasks/<ULID1>.proof_alerts.task_stopped:drafting_task:<ULID1>:1:failed",
+    "3.daemon.drafting-tasks/<ULID1>.proof_alerts.job_stopped:drafting_job:<ULID1>:1:failed",
+    "3.daemon.drafting-tasks/<ULID1>.proof_alerts.task_stopped:drafting_task:<ULID1>:1:failed"
   ],
   "library_setup__no_verdict_usage": [
     "1.children.0.argv.8",
@@ -2474,7 +2508,11 @@
     "1.wire.4.request.lane",
     "1.audit.1.metadata.detail",
     "1.readers.busy_probe.reasons.0",
-    "1.wire.4.request.detail"
+    "1.wire.4.request.detail",
+    "1.daemon.drafting-tasks/<ULID1>.proof_alerts.job_stopped:drafting_job:<ULID1>:1:failed",
+    "1.daemon.drafting-tasks/<ULID1>.proof_alerts.task_stopped:drafting_task:<ULID1>:1:failed",
+    "2.daemon.drafting-tasks/<ULID1>.proof_alerts.job_stopped:drafting_job:<ULID1>:1:failed",
+    "2.daemon.drafting-tasks/<ULID1>.proof_alerts.task_stopped:drafting_task:<ULID1>:1:failed"
   ],
   "library_setup__seat_paused": [
     "3.children.0.argv.8",
@@ -2636,7 +2674,11 @@
     "1.log.0",
     "1.log.1",
     "1.readers.busy_probe.reasons.0",
-    "1.wire.4.request.detail"
+    "1.wire.4.request.detail",
+    "1.daemon.drafting-tasks/<ULID1>.proof_alerts.job_stopped:drafting_job:<ULID1>:1:failed",
+    "1.daemon.drafting-tasks/<ULID1>.proof_alerts.task_stopped:drafting_task:<ULID1>:1:failed",
+    "2.daemon.drafting-tasks/<ULID1>.proof_alerts.job_stopped:drafting_job:<ULID1>:1:failed",
+    "2.daemon.drafting-tasks/<ULID1>.proof_alerts.task_stopped:drafting_task:<ULID1>:1:failed"
   ],
   "library_setup__wake_lost": [
     "1.children.0.argv.8",

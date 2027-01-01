@@ -162,8 +162,7 @@ GATEWAY_LIVENESS_LEDGER_DIR="${HERMES_HOME:-/opt/data}/.smd-root/gateway-livenes
 # from the sweep for the same reason as the audit subtree, and reached by the
 # broker and the daemon through a bind mount below (the gateway's mid-boot
 # chmod of /opt/data severs a child dir's group-traverse; see the audit note).
-# ADR 0103 R2: the tree is /opt/data/tasks (entrypoint-work-kinds.sh moves the old
-# /opt/data/medchron there once). Exported: the tasks daemon passes it to each
+# ADR 0103 R2: the tree is /opt/data/tasks. Exported: the tasks daemon passes it to each
 # kind child, whose volume defaults resolve under it.
 export TASKS_DATA_DIR="${SMD_LAYOUT_TASKS_DATA}"
 # Group-readable default so the broker's rollback journal is readable by the
@@ -176,9 +175,8 @@ umask 027
 # to hermes on every reboot and silently false-close the tamper-resistance.
 # .smd-root is root's own audit-loss tally (overlay audit_failure_counter); re-
 # owning it would make smd_root_loss_dir wipe it as agent-planted every boot.
-# Every name of the tasks tree is pruned (ADR 0103): this sweep runs before
-# entrypoint-work-kinds.sh renames an older one, and must never hand it to hermes.
-find /opt/data \( -path "${AUDIT_DIR}" -o -path "${GATEWAY_LIVENESS_LEDGER_DIR}" -o -path /opt/data/sender-enrollment -o -path /opt/data/mailbox-keeper -o -path "${TASKS_DATA_DIR}" -o -path /opt/data/medchron -o -path /opt/data/jobs -o -path "${HERMES_HOME:-/opt/data}/.smd-root" \) -prune -o -print0 | xargs -0 -r chown hermes:hermes
+# The task tree is pruned (ADR 0103): this sweep must never hand it to hermes.
+find /opt/data \( -path "${AUDIT_DIR}" -o -path "${GATEWAY_LIVENESS_LEDGER_DIR}" -o -path /opt/data/sender-enrollment -o -path /opt/data/mailbox-keeper -o -path "${TASKS_DATA_DIR}" -o -path "${HERMES_HOME:-/opt/data}/.smd-root" \) -prune -o -print0 | xargs -0 -r chown hermes:hermes
 
 # NOTE: the broker reaches the ledger via the bind mount established below, NOT
 # by traversing /opt/data. The Hermes gateway chmods its home (/opt/data) to

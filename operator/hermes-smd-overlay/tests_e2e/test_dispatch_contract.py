@@ -236,40 +236,6 @@ def test_the_send_carries_the_model_payload(harness, agent):
     assert outcome.model_saw.startswith("Sent"), outcome.model_saw
 
 
-def test_a_renamed_tool_is_on_the_registry_under_both_names_alike(harness):
-    """A skill of the release before asks whether the older name is among its tools (2026-12-30).
-
-    FALSIFIER: register only today's name and no older one is found."""
-    from records_contract.older_names import by_older_name
-
-    from shared.action_classes import TOOL_ACTION_CLASS_MAP
-
-    tools = harness.overlay_tools()
-    renamed = {
-        was: now for was, now in by_older_name(TOOL_ACTION_CLASS_MAP).items() if now in tools
-    }
-    assert "records_job_submit" in renamed and len(renamed) > 5, sorted(renamed)
-    for was, now in renamed.items():
-        old, new = _tool_schema(was), _tool_schema(now)
-        assert was in tools and old["parameters"] == new["parameters"], was
-        assert now in old["description"] and "\n" not in old["description"], was
-
-
-@pytest.mark.parametrize("given", ["include_recent_jobs", "include_recent_tasks", "never_offered"])
-def test_hermes_takes_a_renamed_argument_under_both_names(harness, given):
-    """Hermes' own argument check, on the tool as it is registered: an argument the tool does not
-    declare is refused before the handler, so the older name has to be declared (2026-12-30).
-
-    FALSIFIER: drop the older argument from the registration and Hermes refuses it."""
-    from tools.arg_validation import check_tool_args
-    from tools.registry import registry
-
-    refusal, _unknown, _valid = check_tool_args(
-        registry.get_entry("medchron_allowance"), {given: True}
-    )
-    assert (refusal is None) is (given != "never_offered"), refusal
-
-
 @pytest.mark.parametrize("tool", sorted(GATED))
 def test_gated_reasons_are_overlay_gates(tool):
     """Every GATED reason is a substring authored in the overlay (not text a

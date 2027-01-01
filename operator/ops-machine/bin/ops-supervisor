@@ -64,8 +64,7 @@ venv_in_use() {  # a workspace task is on, or a process runs from the venv (a re
   # hand filing names it by its short path), or the processes cannot be listed: an unread list is never "nothing runs"
   local all
   all=$("${OPS_PS:-ps}" -axww -o args= 2>/dev/null) && [ -n "$all" ] || return 0
-  # both of the script's names: a run started under the old one is still a run
-  case "$all" in *ops-coordinator-run* | *ops-workrunner-run* | *"$("$RUN" in-use || echo .venv/)"*) return 0 ;; esac
+  case "$all" in *ops-coordinator-run* | *"$("$RUN" in-use || echo .venv/)"*) return 0 ;; esac
   return 1
 }
 pins_current() {  # the programs' venv brought to the checkout's pins (the header above); never waits, never stops the tick

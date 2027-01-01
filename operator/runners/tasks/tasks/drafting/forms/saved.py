@@ -99,7 +99,7 @@ def purge(run_dir: Path, *, task: str | None = None, matter: str | None = None) 
 
 
 def main(argv: list[str] | None = None) -> int:
-    """``python -m tasks.drafting.forms.saved purge --job <id> | --matter <id> [--run-dir <dir>]``."""
+    """``python -m tasks.drafting.forms.saved purge --task <id> | --matter <id> [--run-dir <dir>]``."""
     import argparse
     import os
 

@@ -157,7 +157,7 @@ def _cannot_open(rows: list[dict[str, Any]], without: dict[str, set[int]], files
     for fid in sorted(bad):
         if exhibit_image.unread_heic(files[fid]):
             print(f"CANNOT OPEN {fid}: an iPhone photograph (HEIC), and this workspace's Python has no reader for it"
-                  " (pillow-heif: SMD runs ops-jobs-venv). No other tool here converts one. Build the exhibit without it,"
+                  " (pillow-heif: SMD runs ops-tasks-venv). No other tool here converts one. Build the exhibit without it,"
                   " and say in the reply, by file name, which photograph is not in it and that a JPG can be added")  # fmt: skip
             continue
         print(f"CANNOT OPEN {fid}: no page could be made from it. Make a PDF or pictures of what it holds, put each in"
