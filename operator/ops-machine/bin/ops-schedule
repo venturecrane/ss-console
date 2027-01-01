@@ -17,11 +17,10 @@ file it is about to replace, and a schedule whose line is commented out there (w
 goes into ~/schedules-off. So a stop set before this image was deployed holds. A file an older image wrote is kept
 beside it (~/.crontab.old-<time>), never deleted.
 
-A script's old name (a link beside it in the image) means the script: in ~/schedules-off, on the command line and in a
-crontab. A line that is off names it too, so an older image put back by a rollback, whose entrypoint adds any line it
-does not find by its old name, finds it and leaves the stop alone.
+A stop a volume holds under a script's name of before 2026-12-31 (``MOVED``) still stops it, and ``install`` writes
+~/schedules-off in today's names.
 
-``ticks`` prints the names ps may show for the scripts scheduled now, old and new, one a line (bin/ops-idle-stop).
+``ticks`` prints the scripts scheduled now, one a line (bin/ops-idle-stop).
 
 Exit 0 done; 2 a name or a usage that is not one; 1 anything else (the schedule loaded before is still loaded).
 Test seams: OPS_SCHEDULE_FILE (the image's file), OPS_SCHEDULE_BIN (its scripts).
@@ -52,6 +51,8 @@ STOPPED = re.compile(
 )
 OFF_LINE = "# off, in ~/schedules-off"
 SHELLS = {"bash", "sh", "env"}
+#: The two scheduled scripts that had another name, read in what a volume holds and nowhere else.
+MOVED = {"ops-monitor": "ops-supervisor", "ops-finisher-tick": "ops-coordinator-tick"}
 
 
 def image_file() -> Path:
@@ -60,13 +61,8 @@ def image_file() -> Path:
 
 
 def real(name: str) -> str:
-    """The script a name means: an old name is a link beside the script it is now."""
-    at = BIN / name
-    return at.resolve().name if at.is_symlink() else name
-
-
-def old_names(name: str) -> list[str]:
-    return sorted(p.name for p in BIN.iterdir() if p.is_symlink() and real(p.name) == name) if BIN.is_dir() else []
+    """The script a name on the volume means."""
+    return MOVED.get(name, name)
 
 
 def script(command: str) -> str:
@@ -121,8 +117,7 @@ def rendered(image: str, off: list[str]) -> str:
         found = None if line.lstrip().startswith("#") else LINE.match(line.strip())
         name = script(found[2]) if found else ""
         if name and name in off:
-            was = "".join(f" (was {old})" for old in old_names(name))
-            line = f"{OFF_LINE}{was}: {line}"
+            line = f"{OFF_LINE}: {line}"
         lines.append(line)
     return "\n".join(lines) + "\n"
 
@@ -149,7 +144,7 @@ def install(switched_on: str = "") -> int:
             print(f"ops-schedule: the crontab there was is kept as {kept}")
         for name in sorted(set(live) - set(known)):
             print(f"ops-schedule: not carried over, no schedule of this image: {live[name]}")
-    if carried or switched_on:
+    if carried or switched_on or any(line.split("#")[0].strip() in MOVED for line in read(OFF).splitlines()):
         said = "# The schedules that are off on this Machine (ops-schedule off|on <name>), one script a line.\n"
         write(OFF, said + "".join(f"{n}\n" for n in [*off, *carried]))
     write(TAB, rendered(image, [*off, *carried]))
@@ -165,7 +160,7 @@ def main(argv: list[str]) -> int:
     if argv == ["install"]:
         return install()
     if len(argv) == 2 and argv[0] in ("off", "on"):
-        name = real(argv[1])
+        name = argv[1]
         if name not in known:
             print(f"ops-schedule: no schedule here is named {argv[1]}; they are: {' '.join(known)}", file=sys.stderr)
             return 2
@@ -188,7 +183,7 @@ def main(argv: list[str]) -> int:
         live, _ = schedules(read(TAB), known)
         for name in live:
             if (BIN / name).exists():  # a script of ours; never a general program a line happens to run
-                print("\n".join([name, *old_names(name)]))
+                print(name)
         return 0
     print("usage: ops-schedule install | off <name> | on <name> | list | ticks", file=sys.stderr)
     return 2

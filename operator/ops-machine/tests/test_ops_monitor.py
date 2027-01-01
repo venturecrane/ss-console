@@ -385,7 +385,7 @@ def test_what_still_runs_on_the_venv_before_this_one_does_not_hold_up_its_instal
 
 def test_a_runs_own_settings_are_written_by_no_agent_whichever_name_the_folder_has() -> None:
     """The runs' folder is ``jobs`` until the workspace is renamed, then ``tasks``. FALSIFIER: drop either."""
-    deny = json.loads((BIN.parent / "finisher" / "settings.json").read_text())["permissions"]["deny"]
+    deny = json.loads((BIN.parent / "walled" / "settings.json").read_text())["permissions"]["deny"]
     for act in ("Write", "Edit"):
         for folder in ("jobs", "tasks"):
             assert f"{act}(//home/finisher/{folder}/.config-*/**)" in deny
@@ -399,28 +399,20 @@ def test_the_eight_components_agents_reach_the_seat_through_their_one_tool_only(
     got = json.loads((BIN.parents[1] / "document_deliverables" / "settings.json").read_text())
     deny = [r[5:-1] for r in got["permissions"]["deny"] if r.startswith("Bash(")]
     allow = [r[5:-1] for r in got["permissions"]["allow"] if r.startswith("Bash(")]
-    # The one tool, by the folder's old name and its new one, with the workspace's python in its old place and its new.
-    pythons = ("python", "runners/jobs/.venv/bin/python", "runners/tasks/.venv/bin/python")
-    tool = {f"{p} -m {name}.tool *" for p in pythons for name in ("eight", "document_deliverables")}
+    tool = {f"{p} -m document_deliverables.tool *" for p in ("python", "runners/tasks/.venv/bin/python")}
     assert set(allow) == tool and len(allow) == len(tool)
     py = "cd /home/ops/dev/ss-console/operator && runners/tasks/.venv/bin/python"
     for verb in ("thread", "library", "ready"):
         assert not any(fnmatchcase(f"{py} -m document_deliverables.tool {verb} {ROW}", d) for d in deny)
     for words in (
         *(
-            f"-m {package}.{m} {ROW}"
-            for package in ("eight", "document_deliverables")
+            f"-m document_deliverables.{m} {ROW}"
             for m in ("coordinator", "supervisor", "finish", "save", "reply", "record", "plumbing.take")
         ),
-        f"-m workrunner_adapters.row_tools thread {ROW}",
         f"-m document_deliverables.support.row_tools thread {ROW}",
-        "-c 'from eight import finish'",
-        "-c 'from eight.plumbing import seat'",
-        "eight/save.py",
         "-c 'from document_deliverables import finish'",
         "-c 'from document_deliverables.plumbing import seat'",
         "document_deliverables/save.py",
-        "-m jobs.seat",
         "-m tasks.seat",
     ):
         assert any(fnmatchcase(f"{py} {words}", d) for d in deny), words

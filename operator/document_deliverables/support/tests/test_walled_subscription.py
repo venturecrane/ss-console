@@ -43,7 +43,7 @@ if sys.argv[1:] == ["--accounts"]:
     if conf.get("FLAKY") and len((here / "probes.log").read_text().split()) == 1:
         sys.exit(1)
     if old:
-        print("REFUSED_HERE usage: workrunner-agent <inputs_dir> <out_dir> <budget_usd> <timeout_s>")
+        print("REFUSED_HERE usage: walled-agent <inputs_dir> <out_dir> <budget_usd> <timeout_s>")
         sys.exit(2)
     if conf.get("WRAPPER") == "broken":
         sys.exit(1)
@@ -240,7 +240,7 @@ def test_the_wall_lists_lettered_accounts_only_and_hands_on_no_key(tmp_path: Pat
     lister.write_text("import sys\nprint('')\n")
     assert WallAccounts.probe_wall((sys.executable, str(lister))) == (SUBSCRIPTION, None)
     lister.write_text(
-        "import sys\nprint('REFUSED_HERE usage: workrunner-agent <i> <o> <budget_usd> <timeout_s>')\nsys.exit(2)\n"
+        "import sys\nprint('REFUSED_HERE usage: walled-agent <i> <o> <budget_usd> <timeout_s>')\nsys.exit(2)\n"
     )
     assert WallAccounts.probe_wall((sys.executable, str(lister))) == (METERED, None)
     lister.write_text("import sys\nprint('REFUSED_HERE runs as root through sudo only')\nsys.exit(2)\n")

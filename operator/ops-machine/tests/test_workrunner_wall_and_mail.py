@@ -24,7 +24,7 @@ def _exe(path: Path, text: str) -> None:
 
 def test_an_attempt_is_stopped_at_the_wall_with_everything_it_started(tmp_path: Path) -> None:
     """Fix 5. The driver (here one that never ends, with a child) is stopped at the wall, its whole process
-    group with it, and the claim ends held ``workrunner_wall_clock`` before its grace could start attempt 2."""
+    group with it, and the claim ends held ``wall_clock`` before its grace could start attempt 2."""
     home, repo, fake = tmp_path / "home", tmp_path / "repo", tmp_path / "bin"
     (home).mkdir()
     (home / ".ops-secrets").write_text("ANTHROPIC_API_KEY=k\nFLY_API_TOKEN=t\nOPS_SEAT_APP=hermes-x\n")
@@ -53,7 +53,7 @@ def test_an_attempt_is_stopped_at_the_wall_with_everything_it_started(tmp_path: 
     began = time.monotonic()
     subprocess.run([str(BIN / "ops-coordinator-run"), TASK, "1"], env=env, check=True, timeout=25)  # noqa: S603 - the script under test and a fixed task id
     assert time.monotonic() - began < 20
-    assert (tmp_path / "claim.log").read_text().split() == ["end", TASK, "1", "held", "workrunner_wall_clock"]
+    assert (tmp_path / "claim.log").read_text().split() == ["end", TASK, "1", "held", "wall_clock"]
     child = int((tmp_path / "child").read_text())
     try:
         os.kill(child, 0)
@@ -66,7 +66,7 @@ def test_an_attempt_is_stopped_at_the_wall_with_everything_it_started(tmp_path: 
 def test_a_driver_stopped_at_its_memory_ceiling_ends_held_by_that_name_never_a_crash(tmp_path: Path) -> None:
     """2026-12-09: a driver the kernel killed at 11 GB left no ending and was held ``crash_rc137``. A driver
     stopped at its own ceiling (document_deliverables/support/memory_ceiling.py) prints its ending and then is killed:
-    the claim ends held ``workrunner_memory_ceiling``."""
+    the claim ends held ``memory_ceiling``."""
     home, repo, fake = tmp_path / "home", tmp_path / "repo", tmp_path / "bin"
     home.mkdir()
     (home / ".ops-secrets").write_text("FLY_API_TOKEN=t\nOPS_SEAT_APP=hermes-x\n")
@@ -92,10 +92,16 @@ def test_a_driver_stopped_at_its_memory_ceiling_ends_held_by_that_name_never_a_c
         "OPS_FINISHER_BIN": str(fake),
     }
     subprocess.run([str(BIN / "ops-coordinator-run"), TASK, "1"], env=env, check=True, timeout=25)  # noqa: S603 - the script under test and a fixed task id
-    assert (tmp_path / "claim.log").read_text().split() == ["end", TASK, "1", "held", "workrunner_memory_ceiling"]
+    assert (tmp_path / "claim.log").read_text().split() == ["end", TASK, "1", "held", "memory_ceiling"]
 
 
-@pytest.mark.parametrize("reason", ["workrunner_help_readback_mismatch", "workrunner_memory_ceiling"])
+#: Every code whose filing may be on the matter. ``workrunner_`` before one: a claim an older image recorded, or one a
+#: workspace still on that image reports.
+MAY_BE_FILED = ["help_readback_mismatch", "help_effect_unknown", "stop_refused", "deliver_no_draft", "wall_clock",
+                "memory_ceiling", "claim_stale"]  # fmt: skip
+
+
+@pytest.mark.parametrize("reason", [f"{before}{code}" for code in MAY_BE_FILED for before in ("", "workrunner_")])
 def test_a_work_runner_hold_with_a_filing_on_the_matter_is_mailed_do_not_finish_by_hand(
     tmp_path: Path, reason: str
 ) -> None:
@@ -138,11 +144,12 @@ def test_a_work_runner_hold_with_a_filing_on_the_matter_is_mailed_do_not_finish_
     subprocess.run([str(tick)], env=env, check=True, timeout=60)  # noqa: S603 - the script under test
     mail = (tmp_path / "mail.txt").read_text()
     assert "Do not finish by hand" in mail and "SMD's to finish by hand" not in mail
+    assert f"Why it held: {reason.removeprefix('workrunner_')}\n" in mail  # as the runbook lists it
 
 
 def test_a_work_runner_claim_that_died_without_an_ending_is_held_and_reported_once(tmp_path: Path) -> None:
     """A run killed between the seat task's stop and its delivery leaves a claim "running" that nothing
-    offers again: past its wall and grace, report ends it held ``workrunner_claim_stale``, once."""
+    offers again: past its wall and grace, report ends it held ``claim_stale``, once."""
     claims = tmp_path / "finisher" / "claims"
     claims.mkdir(parents=True)
     started = 1_000_000
@@ -158,7 +165,7 @@ def test_a_work_runner_claim_that_died_without_an_ending_is_held_and_reported_on
 
     assert run("report", now=started + 60) == ""  # still inside its wall: left running
     late = started + 25200 + 2190 + 1
-    assert run("report", now=late).split() == ["HELD", TASK, "discovery_response", "1", "workrunner_claim_stale"]
+    assert run("report", now=late).split() == ["HELD", TASK, "discovery_response", "1", "claim_stale"]
     run("ack", TASK, now=late)
     assert run("report", now=late + 600) == ""  # mailed once
 
@@ -189,7 +196,7 @@ def _claim_run(tmp_path: Path, *args: str, now: int = 1_000_100) -> str:
     return subprocess.run(argv, env=_claim_env(tmp_path, now), capture_output=True, text=True, check=True).stdout  # noqa: S603 - the script under test
 
 
-@pytest.mark.parametrize("reason", ["crash_rc137", "crash_rc139", "workrunner_memory_ceiling"])
+@pytest.mark.parametrize("reason", ["crash_rc137", "crash_rc139", "memory_ceiling"])
 @pytest.mark.parametrize("kind", ["discovery_response", "medical_chronology"])
 def test_a_run_the_machine_killed_before_any_filing_runs_again_as_the_same_task_unmailed(
     tmp_path: Path, reason: str, kind: str
@@ -216,10 +223,10 @@ def test_a_machine_kill_after_a_filing_began_or_on_the_last_attempt_is_held_and_
 
     other = tmp_path / "second"
     _running_claim(other, attempt=2)
-    assert _claim_run(other, "end", TASK, "2", "held", "workrunner_memory_ceiling").split()[2] == "held"
+    assert _claim_run(other, "end", TASK, "2", "held", "memory_ceiling").split()[2] == "held"
 
 
-@pytest.mark.parametrize("reason", ["workrunner_wall_clock", "workrunner_help_readback_mismatch", "no_seat_token"])
+@pytest.mark.parametrize("reason", ["wall_clock", "help_readback_mismatch", "no_seat_token"])
 def test_a_hold_that_is_not_a_machine_kill_is_held_as_before(tmp_path: Path, reason: str) -> None:
     _running_claim(tmp_path)
     assert _claim_run(tmp_path, "end", TASK, "1", "held", reason).split()[2] == "held"
@@ -296,7 +303,7 @@ def test_a_seat_out_of_reach_after_a_filing_or_on_the_last_attempt_is_held_and_m
     assert _claim_run(other, "end", TASK, "2", "held", UNREACHED).split()[2] == "held"
 
 
-@pytest.mark.parametrize("reason", ["workrunner_could_not_end:plan_refused_no_envelope", "workrunner_end_refused"])
+@pytest.mark.parametrize("reason", ["could_not_end:plan_refused_no_envelope", "end_refused"])
 def test_a_seat_that_answered_no_is_held_as_before(tmp_path: Path, reason: str) -> None:
     _running_claim(tmp_path)
     assert _claim_run(tmp_path, "end", TASK, "1", "held", reason).split()[2] == "held"

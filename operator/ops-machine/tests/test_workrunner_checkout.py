@@ -17,7 +17,7 @@ import pytest
 
 BIN = Path(__file__).resolve().parents[1] / "bin"
 TASK = "01HRCCCCCCCCCCCCCCCCCCCCCC"
-STUCK = ["waiting", "needs_smd:workrunner_checkout_stuck"]
+STUCK = ["waiting", "needs_smd:checkout_stuck"]
 GIT_ENV = {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.invalid", "GIT_COMMITTER_NAME": "t",
            "GIT_COMMITTER_EMAIL": "t@example.invalid", "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1"}  # fmt: skip
 
@@ -272,7 +272,7 @@ def test_the_good_fetch_mark_is_made_with_a_git_older_than_path_format(tmp_path:
 def _agent(root: Path, passes: bool) -> str:
     """A stand-in for the walled agent's wrapper: its canary passes (and is marked) only when ``passes``."""
     mark, calls = root / "canary-passed", root / "agent.log"
-    on_canary = f"touch {mark}; echo PASS" if passes else "echo FAIL workrunner-agent: canary"
+    on_canary = f"touch {mark}; echo PASS" if passes else "echo FAIL walled-agent: canary"
     _exe(
         root / "bin" / "agent",
         f'echo "$1" >> {calls}\ncase "$1" in --canary-passed) [ -f {mark} ] ;; --canary) {on_canary} ;; esac',
@@ -284,15 +284,15 @@ def test_a_client_workspace_that_lost_its_key_waits_on_smd_under_its_own_reason(
     root, _, _ = _workspace(tmp_path, "no-key")
     agent = root / "bin" / "agent"
     _exe(agent, 'case "$1" in --accounts) echo "NO_CLIENT_KEY no key"; exit 5 ;; --canary) echo FAIL ;; esac; exit 1')
-    assert _ran(root, OPS_WORKRUNNER_AGENT=str(agent)) == ["waiting", "needs_smd:workrunner_no_client_key"]
+    assert _ran(root, OPS_WORKRUNNER_AGENT=str(agent)) == ["waiting", "needs_smd:no_client_key"]
 
 
 def test_no_task_runs_until_the_walled_agents_canary_has_passed_on_this_image(tmp_path: Path) -> None:
     root, _, _ = _workspace(tmp_path, "canary-fails")
     failed = _ran(root, OPS_WORKRUNNER_AGENT=_agent(root, passes=False))
-    assert failed == ["waiting", "needs_smd:workrunner_canary_failed"]
+    assert failed == ["waiting", "needs_smd:canary_failed"]
     assert (root / "agent.log").read_text().split() == ["--canary-passed", "--canary", "--canary-passed", "--accounts"]
-    assert "FAIL workrunner-agent" in _log(root)  # the canary's own lines are in the run's log
+    assert "FAIL walled-agent" in _log(root)  # the canary's own lines are in the run's log
     root, _, _ = _workspace(tmp_path, "canary-passes")
     assert _ran(root, OPS_WORKRUNNER_AGENT=_agent(root, passes=True))[0] == "held"  # it ran the driver
     assert _ran(root, OPS_WORKRUNNER_AGENT=_agent(root, passes=True))[0] == "held"

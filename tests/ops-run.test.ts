@@ -19,13 +19,13 @@ import {
   rmSync,
   statSync,
   lstatSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterAll, afterEach, describe, expect, it } from 'vitest'
-import { imageBin, oldNames } from './_support/workspace-bin'
 
 const OP = join(fileURLToPath(new URL('..', import.meta.url)), 'operator')
 const OPS = join(OP, 'ops-machine')
@@ -124,7 +124,7 @@ describe('the image names no module and no folder of the checkout', () => {
     'PYTHONPATH="$REPO/operator:$REPO/operator/runners/jobs"',
     '"$PY" -m workrunner_adapters.stock_keeper run',
     '# (seat_doorway.py writes it first)',
-    'python3 "$REPO/operator/ops-machine/finisher/candidates.py"',
+    'python3 "$REPO/operator/ops-machine/walled/candidates.py"',
     'load(Path("packs/general/kinds/as_asked/kind.toml"))',
     'cd "$REPO/operator/workrunner" && ls',
   ])('a line that does is found: %s', (line) => {
@@ -134,7 +134,7 @@ describe('the image names no module and no folder of the checkout', () => {
   it.each([
     'for l in "$HOME"/state/monitor/eight/*/lock "$HOME"/workrunner/*/ready/lock; do',
     '.eight.ready_made[]? | select(.routine == $k)',
-    'needs_smd:workrunner_checkout_stuck',
+    'needs_smd:checkout_stuck',
     'OPS_WORK = "/home/ops/workrunner/"',
     '~/workrunner/<job>/matter',
   ])('a stored name is none of them: %s', (line) => {
@@ -320,35 +320,28 @@ describe('the launcher', () => {
   })
 })
 
-describe('a script with a new name', () => {
-  const image = mkdtempSync(join(tmpdir(), 'ops-image-'))
-  const bin = imageBin(image)
-  afterAll(() => rmSync(image, { recursive: true, force: true }))
-
-  it.each(oldNames())(
-    '%s is a link the image makes to %s, and no file of the checkout',
-    (old, now) => {
-      expect(lstatSync(join(bin, old)).isSymbolicLink()).toBe(true)
-      expect(readlinkSync(join(bin, old))).toBe(now) // beside it, so it holds wherever the folder is
-      expect(lstatSync(join(BIN, now)).isFile()).toBe(true) // the real file, never a link to a link
-      expect(existsSync(join(BIN, old))).toBe(false)
-    }
-  )
-
-  it('the seven that were renamed are on the list, and git holds no link', () => {
-    expect(oldNames()).toHaveLength(7)
-    const links = readdirSync(BIN, { withFileTypes: true }).filter((f) => f.isSymbolicLink())
-    expect(links).toEqual([])
+describe('the scripts of the image', () => {
+  it('each has one name: no link in git, and none the Dockerfile makes', () => {
+    const links = readdirSync(OPS, { recursive: true, withFileTypes: true })
+    expect(links.filter((f) => f.isSymbolicLink())).toEqual([])
+    expect(DOCKERFILE.match(/\bln -s\w* .*\/opt\/ops.*/g)).toBeNull()
   })
 
-  it('a ~/bin copy by an old name is pointed at the image link, and a second boot is quiet', () => {
-    const home = join(image, 'home-bin')
-    mkdirSync(home)
-    writeFileSync(join(home, 'ops-monitor'), 'a copy kept by hand')
+  it('a ~/bin copy is pointed at the image, a link to a script it no longer has is removed, and the rest is left', () => {
+    const home = mkdtempSync(join(tmpdir(), 'ops-home-bin-'))
+    dirs.push(home)
+    writeFileSync(join(home, 'ops-triage'), 'a copy kept by hand')
+    writeFileSync(join(home, 'mine'), 'a person wrote this')
+    symlinkSync(join(BIN, 'gone-now'), join(home, 'gone-now'))
+    symlinkSync('/nowhere/of-mine', join(home, 'of-mine'))
     const sync = () =>
-      spawnSync('bash', [join(bin, 'ops-home-bin-sync'), bin, home], { encoding: 'utf8' })
-    expect(sync().stdout).toContain('ops-monitor now points at')
-    expect(readlinkSync(join(home, 'ops-monitor'))).toBe(join(bin, 'ops-monitor'))
+      spawnSync('bash', [join(BIN, 'ops-home-bin-sync'), BIN, home], { encoding: 'utf8' })
+    const said = sync()
+    expect(said.status).toBe(0)
+    expect(said.stdout).toContain('ops-triage now points at')
+    expect(said.stdout).toContain('gone-now removed')
+    expect(readlinkSync(join(home, 'ops-triage'))).toBe(join(BIN, 'ops-triage'))
+    expect(readdirSync(home).sort()).toEqual(['mine', 'of-mine', 'ops-triage'])
     expect(sync().stdout).toBe('')
   })
 
@@ -357,7 +350,7 @@ describe('a script with a new name', () => {
     const alias: Record<string, string[]> = {}
     const given: string[] = []
     const list = (words: string[]) => words.join(' ').split(', ')
-    for (const line of readFileSync(join(OPS, 'finisher', 'sudoers'), 'utf8').split('\n')) {
+    for (const line of readFileSync(join(OPS, 'walled', 'sudoers'), 'utf8').split('\n')) {
       const [head, ...rest] = line.trim().split(/\s+/)
       if (!head || head[0] === '#' || head.split('!')[0] === 'Defaults') continue
       if (head === 'Cmnd_Alias') alias[rest[0]] = list(rest.slice(2))
@@ -372,7 +365,7 @@ describe('a script with a new name', () => {
 
   // MUTATION: take one spelling of a denied folder out of the walled agent's settings.
   it("the walled agent's settings deny each folder of its own under both its user's names and both words", () => {
-    const file = join(OPS, 'finisher', 'settings.json')
+    const file = join(OPS, 'walled', 'settings.json')
     const deny = (JSON.parse(readFileSync(file, 'utf8')) as { permissions: { deny: string[] } })
       .permissions.deny
     const other = (r: string, a: string, b: string) =>
@@ -386,23 +379,12 @@ describe('a script with a new name', () => {
     }
   })
 
-  // MUTATION: take the old spelling out of its alias. sudo matches the path as typed, never where a link leads.
-  it('sudo lets each spelling through, as typed, to the same user, and nothing beside them', () => {
-    const given = grants()
-    const names = given.map((g) => g.replace(/ \*$/, ''))
-    const of = (name: string) =>
-      names.filter((g) => basename(g) === name).map((g) => g.slice(0, -name.length))
-    // whatever is on the list: an old name has the very grants its script has
-    const uneven = oldNames().filter(([old, now]) => of(old).join() !== of(now).join())
-    expect({ given, uneven }).toEqual({
-      given: [
-        'ops ALL=(walled) /opt/ops/bin/walls',
-        'ops ALL=(walled) /opt/ops/bin/finisher-walls',
-        'ops ALL=(root) /opt/ops/bin/walled-agent *',
-        'ops ALL=(root) /opt/ops/bin/workrunner-agent *',
-      ],
-      uneven: [],
-    })
+  // MUTATION: give a script a second entry, or widen one. sudo matches the path as typed.
+  it('sudo lets the two scripts through, each to its user, and nothing beside them', () => {
+    expect(grants()).toEqual([
+      'ops ALL=(walled) /opt/ops/bin/walls',
+      'ops ALL=(root) /opt/ops/bin/walled-agent *',
+    ])
   })
 
   it("the agent's canary is keyed to real files, never to a link a new image could leave as it was", () => {
@@ -424,7 +406,7 @@ print(json.dumps([str(k) for k in mod.KEYED]))`
 
 describe('the walled user', () => {
   const deny = (
-    JSON.parse(readFileSync(join(OPS, 'finisher', 'settings.json'), 'utf8')) as {
+    JSON.parse(readFileSync(join(OPS, 'walled', 'settings.json'), 'utf8')) as {
       permissions: { deny: string[] }
     }
   ).permissions.deny

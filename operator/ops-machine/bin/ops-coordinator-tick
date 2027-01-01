@@ -2,9 +2,7 @@
 # ops-coordinator-tick (cron on smd-ops, every 2 minutes; no model): start the
 # workspace on each task waiting on a seat, on the workspaces that switched
 # the task's kind on, and mail SMD once for each attempt that ended held
-# (docs/runbooks/operator/finisher.md). (Until 2026-12-30 this was
-# ops-finisher-tick; that name is a link to it here until every caller says this one. Its log, lock and mail files
-# keep their names.)
+# (docs/runbooks/operator/finisher.md).
 #
 # 0. Before it reads anything, it brings smd-ops's checkout (OPS_REPO, default
 #    ~/dev/ss-console), which holds workspaces.json and the launcher, to
@@ -55,7 +53,7 @@
 #    point (`continue`) is offered again on the next tick and never mailed; a
 #    second chronology on the same workspace answers WAIT until the first is
 #    over. Only one held at the same point three runs in a row
-#    (workrunner_no_progress) is mailed, once.
+#    (no_progress) is mailed, once.
 # 6. A task WAITING on SMD (an approval past the page allowance, or an answer
 #    only SMD gives): `report` lists it once per task and code, and again every
 #    3 days while it lasts, mailed as "[SMD Ops] Finisher waiting on SMD"
@@ -152,7 +150,7 @@ wake() {
     wfly "$ws" machine start "$id" -a "$app" >/dev/null 2>&1 || true
   fi
   for _ in 1 2 3 4 5 6 7 8 9 10 11 12; do
-    [ "$(FLY_S="$PROBE_S" wssh "$ws" "$app" echo finisher-awake | tail -1)" = finisher-awake ] && return 0
+    [ "$(FLY_S="$PROBE_S" wssh "$ws" "$app" echo coordinator-awake | tail -1)" = coordinator-awake ] && return 0
     sleep "${OPS_FINISHER_SLEEP:-5}"
   done
   echo "$(stamp) $ws: $app did not answer over ssh"; return 1
@@ -353,6 +351,8 @@ while IFS=$'\t' read -r ws app; do
   fi
   wssh "$ws" "$app" "/opt/ops/bin/ops-coordinator-take report" | grep -E '^(HELD|WAITING) ' | while read -r tag job kind attempt reason age; do
     [[ "$job" =~ ^[0-9A-HJKMNP-TV-Z]{26}$ ]] || continue
+    # A claim recorded before 2026-12-31 has its code with this word before it.
+    reason="${reason#workrunner_}"; reason="${reason/#needs_smd:workrunner_/needs_smd:}"
     body="$HOME/state/finisher-held-$job.txt"
     what="drafting task"
     [[ "$kind" =~ ^(revise_)?medical_chronology$ ]] && what="medical chronology"
@@ -363,14 +363,14 @@ while IFS=$'\t' read -r ws app; do
     fi
     {
       case "$reason" in
-        workrunner_no_progress)
+        no_progress)
           # Three runs in a row stopped at the same point (ops-coordinator-take end, continue).
           echo "A medical chronology on the $ws workspace stopped at the same point three runs in a row, so it is not run again."
           echo "Read its log on the workspace first: if ~/workrunner/$job/filed.json exists a filing may be on the matter; do not finish by hand until you have checked." ;;
-        workrunner_kind_removed|workrunner_kind_removed_filed)
+        kind_removed|kind_removed_filed)
           # Its claim was left from before the kind was switched off there (ops-coordinator-take kinds).
           echo "This kind of task ($kind) is no longer run here: the $ws workspace will not start this one again, so it needs a hand finish."
-          if [ "$reason" = workrunner_kind_removed ]; then
+          if [ "$reason" = kind_removed ]; then
             echo "Its record on the workspace shows nothing filed. It may be old: check the matter and the requester's thread first, in case it was answered since."
           else
             echo "A filing had begun, so a document may be on the matter already. Do not finish by hand until you have checked the matter."
@@ -383,14 +383,14 @@ while IFS=$'\t' read -r ws app; do
           # Asked in the thread; nothing carries the firm's reply back to the task yet.
           echo "A drafting task on the $ws workspace waits on the firm: the Operator asked them ${reason#asked_firm:} in the requester's thread."
           echo "Nothing was filed. When the firm answers in that thread, carry the answer to the task; it stays waiting on the seat." ;;
-        finisher_partial|filing_in_flight|sent_unanswered|workrunner_help_readback_mismatch|workrunner_help_effect_unknown|workrunner_stop_*|workrunner_deliver_*|workrunner_wall_clock|workrunner_memory_ceiling|workrunner_claim_stale|crash_rc*)
+        finisher_partial|filing_in_flight|sent_unanswered|help_readback_mismatch|help_effect_unknown|stop_*|deliver_*|wall_clock|memory_ceiling|claim_stale|crash_rc*)
           # A filing may already be on the matter: a hand delivery would file beside it. The workspace's
           # codes here: a filing not proven at its read-back or cut short (help), its seat task not stopped
           # or its delivery not recorded after filing, or the run stopped at the wall or at its memory ceiling
           # crashed mid-way, or
           # died with no ending at all (its claim stale).
           echo "The Coordinator stopped on a drafting task on the $ws workspace while a filing may be on the matter."
-          echo "Do not finish by hand: check the ledger and the matter first; for a partial filing run drafting_job_finish_resume." ;;
+          echo "Do not finish by hand: check the ledger and the matter first, and finish only what is not there yet." ;;
         *)
           echo "The Coordinator could not finish a drafting task on the $ws workspace, so it is SMD's to finish by hand." ;;
       esac

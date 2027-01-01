@@ -14,6 +14,8 @@ import sys
 import threading
 from pathlib import Path
 
+import pytest
+
 from document_deliverables.support import tasks_python
 
 BIN = Path(__file__).resolve().parents[1] / "bin"
@@ -69,9 +71,9 @@ def test_a_missing_or_stale_tasks_venv_is_refreshed_and_otherwise_waits_for_smd_
     ran = tmp_path / "driver-ran"
     stale = f'case "$*" in *--check-kind*) [ -e {tmp_path}/fixed ] && exit 0; exit 1 ;; esac\ntouch {ran}'
     none = _run(_claim(tmp_path, "none", python=None, venv_fix="exit 1"))
-    assert none == ["waiting", "needs_smd:workrunner_no_jobs_venv"]
+    assert none == ["waiting", "needs_smd:no_tasks_venv"]
     assert _run(_claim(tmp_path, "stale", python=stale, venv_fix="exit 0")) == [
-        "waiting", "needs_smd:workrunner_stale_install"
+        "waiting", "needs_smd:stale_install"
     ]  # fmt: skip
     assert not ran.exists()  # the driver never started
     assert (tmp_path / "none" / "venv.log").read_text().split() == ["ran"]  # once each
@@ -128,7 +130,7 @@ def test_a_refresh_that_runs_past_its_bound_is_stopped_and_the_task_waits(tmp_pa
     python = 'case "$*" in *--check-kind*) exit 1 ;; esac'
     root = _claim(tmp_path, "hang", python=python, venv_fix=f"sleep 60 & echo $! > {child}; wait")
     began = time.monotonic()
-    assert _run(root, OPS_WORKRUNNER_REFRESH_SECONDS="1") == ["waiting", "needs_smd:workrunner_stale_install"]
+    assert _run(root, OPS_WORKRUNNER_REFRESH_SECONDS="1") == ["waiting", "needs_smd:stale_install"]
     assert time.monotonic() - began < 20
     try:
         os.kill(int(child.read_text()), 0)
@@ -140,7 +142,7 @@ def test_a_refresh_that_runs_past_its_bound_is_stopped_and_the_task_waits(tmp_pa
 
 def test_a_lock_another_claim_holds_too_long_is_its_own_wait(tmp_path: Path) -> None:
     """A lock not had within its bound says nothing about this task's install: the task waits
-    needs_smd:workrunner_lock_timeout, never stale_install, and nothing is checked or refreshed."""
+    needs_smd:lock_timeout, never stale_install, and nothing is checked or refreshed."""
     import fcntl
 
     ran = tmp_path / "checked"
@@ -148,7 +150,7 @@ def test_a_lock_another_claim_holds_too_long_is_its_own_wait(tmp_path: Path) -> 
     lock = root / "repo" / "operator" / "runners" / "tasks" / ".venv.lock"
     with lock.open("w") as fh:
         fcntl.flock(fh, fcntl.LOCK_EX)
-        assert _run(root, OPS_WORKRUNNER_LOCK_SECONDS="1") == ["waiting", "needs_smd:workrunner_lock_timeout"]
+        assert _run(root, OPS_WORKRUNNER_LOCK_SECONDS="1") == ["waiting", "needs_smd:lock_timeout"]
     assert not ran.exists() and not (root / "venv.log").exists()
 
 
@@ -164,12 +166,12 @@ def test_the_workspaces_own_waits_are_mailed_once_whichever_cause_an_offer_meets
     (a fetch, then a refresh, then the lock) is not mailed again, and the listed line names the cause."""
     t = 1_000_000
     _real_claim(tmp_path, "start", TASK, "medical_chronology", "workrunner", now=t)
-    _real_claim(tmp_path, "end", TASK, "1", "waiting", "needs_smd:workrunner_checkout_stuck", now=t + 1)
+    _real_claim(tmp_path, "end", TASK, "1", "waiting", "needs_smd:checkout_stuck", now=t + 1)
     listed = _real_claim(tmp_path, "report", now=t + 2).split()
-    assert listed[:2] == ["WAITING", TASK] and listed[-2] == "needs_smd:workrunner_checkout_stuck"
+    assert listed[:2] == ["WAITING", TASK] and listed[-2] == "needs_smd:checkout_stuck"
     _real_claim(tmp_path, "ack", TASK, now=t + 3)
-    causes = ["needs_smd:workrunner_stale_install", "needs_smd:workrunner_lock_timeout",
-              "needs_smd:workrunner_no_jobs_venv", "needs_smd:workrunner_checkout_stuck"]  # fmt: skip
+    causes = ["needs_smd:stale_install", "needs_smd:lock_timeout",
+              "needs_smd:no_tasks_venv", "needs_smd:checkout_stuck"]  # fmt: skip
     for i, cause in enumerate(causes, start=1):
         at = t + i * 3700
         assert _real_claim(tmp_path, "start", TASK, "medical_chronology", "workrunner", now=at).startswith("STARTED")
@@ -181,6 +183,41 @@ def test_the_workspaces_own_waits_are_mailed_once_whichever_cause_an_offer_meets
     _real_claim(tmp_path, "start", TASK, "medical_chronology", "workrunner", now=t + 30000)
     _real_claim(tmp_path, "end", TASK, "1", "waiting", "needs_smd:example_needed", now=t + 30001)
     assert _real_claim(tmp_path, "report", now=t + 30002).split()[-2] == "needs_smd:example_needed"
+
+
+@pytest.mark.parametrize(
+    ("recorded", "said"),
+    [
+        ("needs_smd:workrunner_environment", "needs_smd:stale_install"),
+        ("needs_smd:workrunner_canary_failed", "needs_smd:canary_failed"),
+        ("needs_smd:workrunner_no_subscription", "needs_smd:workrunner_no_subscription"),  # the checkout's own word
+        ("needs_smd:workrunner_a_code_nobody_listed", "needs_smd:a_code_nobody_listed"),
+    ],
+)
+def test_a_wait_the_image_before_recorded_is_the_same_wait(tmp_path: Path, recorded: str, said: str) -> None:
+    """FALSIFIER: compare the two spellings as typed. A new image comes up over a claim that waits, and SMD is mailed
+    of it anew with its age back at nothing."""
+    t = 1_000_000
+    _real_claim(tmp_path, "start", TASK, "medical_chronology", "workrunner", now=t)
+    _real_claim(tmp_path, "end", TASK, "1", "waiting", said, now=t + 1)
+    at = tmp_path / "finisher" / "claims" / f"{TASK}.json"
+    before = json.loads(at.read_text()) | {
+        "reason": recorded,
+        "wait_code": recorded,
+        "mailed": recorded,
+        "mailed_at": t,
+    }
+    at.write_text(json.dumps(before))
+    assert _real_claim(tmp_path, "report", now=t + 2) == ""
+    assert _real_claim(tmp_path, "start", TASK, "medical_chronology", "workrunner", now=t + 3700).startswith("STARTED")
+    _real_claim(tmp_path, "end", TASK, "1", "waiting", said, now=t + 3701)
+    after = json.loads(at.read_text())
+    assert _real_claim(tmp_path, "report", now=t + 3702) == ""
+    assert after["waiting_since"] == t + 1 and "workrunner" not in after["reason"]
+    # and another wait is another mail
+    _real_claim(tmp_path, "start", TASK, "medical_chronology", "workrunner", now=t + 9000)
+    _real_claim(tmp_path, "end", TASK, "1", "waiting", "needs_smd:example_needed", now=t + 9001)
+    assert _real_claim(tmp_path, "report", now=t + 9002).split()[-2] == "needs_smd:example_needed"
 
 
 #: The driver of a task, as far as its first step: the real executor's child, asked what it is and for a kind's modules.
@@ -228,7 +265,7 @@ def test_an_old_venv_its_steps_could_not_run_on_starts_nothing(tmp_path: Path) -
     """The stamp is right and a module the steps import is gone. FALSIFIER: take the stamp for the answer."""
     old = _claim_on_the_old_venv(tmp_path)
     shutil.rmtree(tmp_path / "repo/operator/connectors/_contract/records_contract")
-    assert _run(tmp_path) == ["waiting", "needs_smd:workrunner_stale_install"]
+    assert _run(tmp_path) == ["waiting", "needs_smd:stale_install"]
     assert not (tmp_path / "step").exists() and (tmp_path / "venv.log").read_text().split() == ["ran"]
     log = next((tmp_path / "home/logs").glob("workrunner-*")).read_text()
     assert f"in {old}/bin/python: " in log  # the python it judged

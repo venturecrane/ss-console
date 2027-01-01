@@ -483,7 +483,7 @@ class WalledWorker(CliWorker):
         self._wall, self.accounts = wall, accounts
         if wall == METERED:
             print(
-                "workrunner-agent: the metered wrapper: the agent runs on the firm's own key, under a dollar budget from "
+                "walled-agent: the metered wrapper: the agent runs on the firm's own key, under a dollar budget from "
                 "the task's cap",
                 file=sys.stderr,
             )

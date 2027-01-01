@@ -8,11 +8,17 @@
 # switch; a session ran on the spent account while account B was idle. The
 # volume outlives the image, so a copy there silently pins old behaviour. The
 # entrypoint runs this on every boot; the selftest fails if one comes back.
-# A ~/bin file with no image counterpart is the operator's own and is left alone.
+# A ~/bin file with no image counterpart is the operator's own and is left alone;
+# a link made here to an image script that is gone is taken away.
 set -euo pipefail
 img="${1:-/opt/ops/bin}"
 home_bin="${2:-$HOME/bin}"
 [ -d "$home_bin" ] || exit 0
+for t in "$home_bin"/*; do
+  [ -L "$t" ] && [ ! -e "$t" ] && [ "$(readlink "$t")" = "$img/$(basename "$t")" ] || continue
+  rm -f -- "$t"
+  echo "ops-home-bin-sync: $t removed, the image has no such script now"
+done
 for f in "$img"/*; do
   n=$(basename "$f")
   t="$home_bin/$n"

@@ -253,13 +253,13 @@ def test_the_same_progress_three_times_running_is_held_and_mailed_once(tmp_path:
         ] == ("continue")
         _claim(tmp_path, "start", NEW, "medical_chronology", "workrunner", now=t + 15 + i * 900)
     out = _claim(tmp_path, "end", NEW, "1", "continue", "continue:batches_4_of_9", now=t + 1810)
-    assert out.split() == ["ENDED", NEW, "held", "workrunner_no_progress"]
+    assert out.split() == ["ENDED", NEW, "held", "no_progress"]
     assert _claim(tmp_path, "report", now=t + 1811).split() == [
         "HELD",
         NEW,
         "medical_chronology",
         "1",
-        "workrunner_no_progress",
+        "no_progress",
     ]
     _claim(tmp_path, "ack", NEW, now=t + 1812)
     assert _claim(tmp_path, "report", now=t + 1813) == ""
@@ -270,7 +270,7 @@ def test_the_same_progress_is_held_only_once_it_has_lasted_thirty_minutes_not_fo
     tmp_path: Path,
 ) -> None:
     """FALSIFIER: count the stalls in passes, every 2 minutes since 2026-12-15, and a seat restart of a few
-    minutes holds a moving request for SMD (workrunner_no_progress); 30 minutes is three passes of the old
+    minutes holds a moving request for SMD (no_progress); 30 minutes is three passes of the old
     every-10-minutes tick."""
     t = 1_000_000
     _claim(tmp_path, "start", NEW, "medical_chronology", "workrunner", now=t)
@@ -282,7 +282,7 @@ def test_the_same_progress_is_held_only_once_it_has_lasted_thirty_minutes_not_fo
     assert at - 120 - (t + 10) <= 360
     # The same marker still, 30 minutes after it was first reported: held.
     out = _claim(tmp_path, "end", NEW, "1", "continue", "continue:batches_4_of_9", now=t + 10 + 1800)
-    assert out.split() == ["ENDED", NEW, "held", "workrunner_no_progress"]
+    assert out.split() == ["ENDED", NEW, "held", "no_progress"]
     # Progress resets the clock: a new marker after a long run of the old one is not held.
     other = "01HDYYYYYYYYYYYYYYYYYYYYYY"
     _claim(tmp_path, "start", other, "medical_chronology", "workrunner", now=t)
@@ -297,8 +297,8 @@ def test_the_same_progress_is_held_only_once_it_has_lasted_thirty_minutes_not_fo
 def test_an_ordinary_failure_keeps_two_attempts(tmp_path: Path) -> None:
     t = 1_000_000
     _claim(tmp_path, "start", NEW, "medical_chronology", "workrunner", now=t)
-    _claim(tmp_path, "end", NEW, "1", "held", "workrunner_could_not", now=t + 10)
-    assert _claim(tmp_path, "report", now=t + 11).split()[-1] == "workrunner_could_not"
+    _claim(tmp_path, "end", NEW, "1", "held", "could_not", now=t + 10)
+    assert _claim(tmp_path, "report", now=t + 11).split()[-1] == "could_not"
     assert _claim(tmp_path, "start", NEW, "medical_chronology", "workrunner", now=t + 12).split()[0] == "HELD"
 
 
@@ -330,12 +330,12 @@ def test_a_restart_after_a_filing_began_is_not_resumed(tmp_path: Path) -> None:
         == "BUSY"
     )
     late = t + 25200 + 2190 + 1
-    assert _claim(tmp_path, "report", now=late, boot="boot-b").split()[-1] == "workrunner_claim_stale"
+    assert _claim(tmp_path, "report", now=late, boot="boot-b").split()[-1] == "claim_stale"
 
 
 def test_a_document_task_a_restart_cut_short_resumes_at_once_and_is_never_stale(tmp_path: Path) -> None:
     """The 12-09 miss: a discovery response whose run a restart killed sat "running" to its wall, was ended
-    workrunner_claim_stale and finished by hand. Every kind resumes now, as a chronology does."""
+    claim_stale and finished by hand. Every kind resumes now, as a chronology does."""
     t = 1_000_000
     _claim(tmp_path, "start", DRAFT, "discovery_response", "workrunner", now=t, boot="boot-a")
     # Past the wall and grace on the new boot, report leaves it for start.
@@ -364,7 +364,7 @@ def test_a_document_task_with_a_filing_begun_is_not_resumed(tmp_path: Path) -> N
         == "BUSY"
     )
     late = t + 25200 + 2190 + 1
-    assert _claim(tmp_path, "report", now=late, boot="boot-b").split()[-1] == "workrunner_claim_stale"
+    assert _claim(tmp_path, "report", now=late, boot="boot-b").split()[-1] == "claim_stale"
 
 
 @pytest.mark.parametrize("kind", ["revise_mediation_brief", "records", "litigation_status", "as_asked"])
@@ -399,7 +399,7 @@ def test_resumes_are_capped_then_the_attempt_cap_ends_it(tmp_path: Path) -> None
         out = _claim(tmp_path, "start", DRAFT, "discovery_response", "workrunner", now=t, boot=f"boot-{n}")
         assert out.split() == ["STARTED", DRAFT, "attempt", "2", "(resume)"]
     late = t + wall + 1
-    assert _claim(tmp_path, "report", now=late, boot="boot-8").split()[-1] == "workrunner_claim_stale"
+    assert _claim(tmp_path, "report", now=late, boot="boot-8").split()[-1] == "claim_stale"
     assert (
         _claim(tmp_path, "start", DRAFT, "discovery_response", "workrunner", now=late + 1, boot="boot-8").split()[0]
         == "HELD"
@@ -457,7 +457,7 @@ def test_a_chronology_held_for_no_progress_is_mailed_as_a_chronology(tmp_path: P
     _exe(
         tmp_path / "bin" / "ops-triage", f'#!/bin/sh\necho "$2" > {tmp_path}/subject.txt\ncp "$3" {tmp_path}/mail.txt\n'
     )
-    report = f"HELD {NEW} medical_chronology 1 workrunner_no_progress"
+    report = f"HELD {NEW} medical_chronology 1 no_progress"
     _exe(
         tmp_path / "path" / "fly",
         "#!/bin/sh\n"
@@ -776,7 +776,7 @@ def test_an_orphaned_chronology_is_mailed_once_and_frees_the_workspaces_place(tm
         NEW,
         "medical_chronology",
         "1",
-        "workrunner_claim_stale",
+        "claim_stale",
     ]
     _claim(tmp_path, "ack", NEW, now=t + 14)
     assert _claim(tmp_path, "report", now=t + 15) == ""  # mailed once
@@ -790,7 +790,7 @@ def test_the_tick_ends_a_continue_claim_the_seat_no_longer_offers_at_once(tmp_pa
         _claim(tmp_path, "end", task, "1", "continue", "continue:batches_1_of_9", now=t + 1)
     _claim(tmp_path, "start", DRAFT, "discovery_response", "workrunner", now=t)  # running: never touched here
     assert _claim(tmp_path, "orphans", UPD, now=t + 2).split() == ["ORPHANED", NEW]
-    assert _record(tmp_path, NEW)["state"] == "held" and _record(tmp_path, NEW)["reason"] == "workrunner_claim_stale"
+    assert _record(tmp_path, NEW)["state"] == "held" and _record(tmp_path, NEW)["reason"] == "claim_stale"
     assert _record(tmp_path, UPD)["state"] == "continue"
     assert _record(tmp_path, DRAFT)["state"] == "running"
 
@@ -808,7 +808,7 @@ def _tick_calls(tmp_path: Path, candidates_out: str) -> str:
         "#!/bin/sh\n"
         f'echo "$*" >> {tmp_path}/fly.log\n'
         'if [ "$1" = machine ]; then echo \'[{"state":"started","id":"m1","created_at":"2026-12-06"}]\'; exit 0; fi\n'
-        'case "$*" in *"echo finisher-awake"*) echo finisher-awake ;; esac\n',
+        'case "$*" in *"echo coordinator-awake"*) echo coordinator-awake ;; esac\n',
     )
     home = tmp_path / "home"
     _exe(home / "bin" / "ss-env", f"#!/bin/sh\nprintf '{candidates_out}'\n")
@@ -942,7 +942,7 @@ def test_a_document_tasks_stale_continue_and_no_progress_are_held_the_same_way(t
         DRAFT,
         "discovery_response",
         "1",
-        "workrunner_claim_stale",
+        "claim_stale",
     ]
     other = "01HDZZZZZZZZZZZZZZZZZZZZZZ"
     _claim(tmp_path, "start", other, "mediation_brief", "workrunner", now=t)
@@ -953,7 +953,7 @@ def test_a_document_tasks_stale_continue_and_no_progress_are_held_the_same_way(t
         "ENDED",
         other,
         "held",
-        "workrunner_no_progress",
+        "no_progress",
     ]
 
 
@@ -977,12 +977,12 @@ def test_a_document_tasks_existing_endings_and_emails_are_unchanged(tmp_path: Pa
     assert _claim(home, "start", other, "memo", "workrunner", now=t + 2).split() == [
         "ASKED", other, "asked_firm:example_needed", str(t + 1 + 3600)
     ]  # fmt: skip
-    subject, body, _ = _tick(tmp_path / "tick", f"HELD {DRAFT} discovery_response 1 workrunner_could_not")
+    subject, body, _ = _tick(tmp_path / "tick", f"HELD {DRAFT} discovery_response 1 could_not")
     assert subject == f"[SMD Ops] Coordinator held: acme drafting task {DRAFT[-8:]}"
     assert body == (
         "The Coordinator could not finish a drafting task on the acme workspace, so it is SMD's to finish by hand.\n\n"
         f"Task: {DRAFT} (ref {DRAFT[-8:]})\nKind: discovery_response\nAttempts: 1 of 2 (it is not tried again)\n"
-        "Why it held: workrunner_could_not\n\nRead the claim and its log on the workspace, then follow\n"
+        "Why it held: could_not\n\nRead the claim and its log on the workspace, then follow\n"
         'docs/runbooks/operator/finisher.md, "A held claim", for this reason.\n'
     )
 

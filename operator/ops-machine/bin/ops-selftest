@@ -121,7 +121,7 @@ if [ -f /etc/smd-ops-workspace ]; then
     wr=$(sudo -n /opt/ops/bin/walled-agent --canary 2>&1)
     wrc=$?
     printf '%s\n' "$wr" | grep -E '^(PASS|FAIL) '
-    grep -q '^PASS workrunner-agent: ' <<<"$wr" || bad "the walled agent's canary did not run ($(printf '%s' "$wr" | head -1 | cut -c1-80))"
+    grep -q '^PASS walled-agent: ' <<<"$wr" || bad "the walled agent's canary did not run ($(printf '%s' "$wr" | head -1 | cut -c1-80))"
     [ "$wrc" -eq 0 ] || rc=1
   else
     bad "no walled user in this image"
@@ -169,7 +169,7 @@ else
       FLY_API_TOKEN="$FLY_API_TOKEN" fly status -a "$app" >/dev/null 2>&1 && ok "fly status $app" || bad "fly status $app"
     done
   fi
-  # The finisher trigger's own Machine lookup, in the empty environment cron
+  # The pickup's own Machine lookup, in the empty environment cron
   # gives it (2026-12-01: under cron it never loaded ~/.fly-tokens, and every
   # tick said "has no Machine" for a started workspace).
   probe=$(env -i HOME="$HOME" PATH="$PATH" /opt/ops/bin/ops-coordinator-tick --probe 2>&1)

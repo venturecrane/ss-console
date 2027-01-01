@@ -57,7 +57,7 @@ class World:
             "#!/bin/bash\n"
             'if [ "$1" = machine ]; then echo \'[{"state":"started","id":"m1","created_at":"2026-12-06"}]\'; exit 0; fi\n'
             'cmd="${@: -1}"\n'
-            'case "$cmd" in *finisher-awake*) echo finisher-awake ;; /opt/ops/bin/ops-coordinator-take*)\n'
+            'case "$cmd" in *coordinator-awake*) echo coordinator-awake ;; /opt/ops/bin/ops-coordinator-take*)\n'
             f"  HOME={self.space} exec bash {BIN}/ops-coordinator-take ${{cmd#/opt/ops/bin/ops-coordinator-take}} ;; esac\n",
         )
         spaces = {"acme": {"app": "ops-acme", "seat_app": "hermes-acme",
@@ -116,7 +116,7 @@ def test_a_claim_of_a_removed_kind_is_ended_mailed_once_and_a_new_request_starts
     w.tick(now)
     assert w.record(NEW)["state"] == "running"  # the firm's request started in the same tick
     old = w.record(OLD)
-    assert (old["state"], old["reason"], old["reported"]) == ("held", "workrunner_kind_removed", True)
+    assert (old["state"], old["reason"], old["reported"]) == ("held", "kind_removed", True)
     assert w.text("subjects").splitlines() == [f"[SMD Ops] Coordinator held: acme drafting task {OLD[-8:]}"]
     assert f"This kind of task ({kind}) is no longer run here" in w.text("mails")
     assert "needs a hand finish" in w.text("mails")
@@ -142,7 +142,7 @@ def test_a_filing_begun_is_mailed_as_one_to_check_first(tmp_path: Path) -> None:
     (w.space / "workrunner" / OLD).mkdir(parents=True)
     (w.space / "workrunner" / OLD / "filed.json").write_text("{}")
     w.tick(T0 + 60)
-    assert w.record(OLD)["reason"] == "workrunner_kind_removed_filed"
+    assert w.record(OLD)["reason"] == "kind_removed_filed"
     assert "Do not finish by hand until you have checked the matter" in w.text("mails")
 
 
@@ -162,7 +162,7 @@ def test_a_kind_still_run_and_a_hand_over_are_as_they_were(tmp_path: Path, left:
         w.offer(f"CAND\tacme\tops-acme\t{OLD}\t{kind}\tworkrunner_queued")
         w.tick(T0 + 60)
         rec = w.record(OLD)
-        assert not str(rec.get("reason")).startswith("workrunner_kind_removed")
+        assert not str(rec.get("reason")).startswith("kind_removed")
         assert rec["state"] != "held" and w.text("subjects") == ""
 
 

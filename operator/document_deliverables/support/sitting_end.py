@@ -47,7 +47,7 @@ def read_ending(name: str, error: object) -> str:
     ``continue`` marker's STALLS); a scheduled kind's slot is ended failed instead, and the next slot reads
     again (lane_sitting ``run_lane_job``, ``NEXT_SLOT``). Any other failure is ``<name>_<error>``, as
     before. WHY: a negotiation plan read past the 900 s seat-call wait ended the slot held for SMD
-    (``workrunner_plan_timeout_expired``) with nothing done, a person in the loop for a wait (2026-12-13).
+    (``plan_timeout_expired``) with nothing done, a person in the loop for a wait (2026-12-13).
     A read that could not reach the seat at all, through the restart the call waited out (seat_calls
     ``RESTART_PAUSES``), is the same wait (seat_errors ``unreachable``): 2026-12-14, a slot claimed as a
     release restarted the seat ended held, its plan read unanswered."""

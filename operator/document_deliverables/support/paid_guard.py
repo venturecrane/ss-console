@@ -1,9 +1,9 @@
 """The one guard every replay, rehearsal and score tool runs before it can start a model run.
 
 WHY (2026-12-14). Since 2026-12-11 every model run code starts on a client workspace is billed to that firm's
-own metered API key: the walled agent (ops-machine/bin/workrunner-agent: "ON A CLIENT WORKSPACE THE AGENT RUNS
+own metered API key: the walled agent (ops-machine/bin/walled-agent: "ON A CLIENT WORKSPACE THE AGENT RUNS
 ON THAT CLIENT'S OWN METERED API KEY"), the default agent through the claude shim (ops-machine/bin/claude:
-every session runs on the client's key, hand work too since 2026-12-29) and the direct calls (``workrunner-agent --api``).
+every session runs on the client's key, hand work too since 2026-12-29) and the direct calls (``walled-agent --api``).
 Tools written before that still said their real worker ran on the subscription at no cost (the rehearsals'
 default agent), so a proving run on a client workspace was a paid run on the
 firm's key. The rule is no paid proving runs: a replay, rehearsal or score is $0 or it does not start.
@@ -34,10 +34,10 @@ from pathlib import Path
 
 from workspace_broker.model_call import KEY_ENV
 
-#: The wrapper's own line for the client's key in the tool secrets file (workrunner-agent ``KEY_LINE``;
+#: The wrapper's own line for the client's key in the tool secrets file (walled-agent ``KEY_LINE``;
 #: tests/test_paid_guard.py runs both on the same lines).
 KEY_LINE = re.compile(rf"^export {KEY_ENV}=(.+)$")
-#: The tool secrets file, ops's own on a workspace (workrunner-agent ``SECRETS``, the shim's ``~/.ops-secrets``).
+#: The tool secrets file, ops's own on a workspace (walled-agent ``SECRETS``, the shim's ``~/.ops-secrets``).
 SECRETS_NAME = ".ops-secrets"
 #: The client-workspace marker, as the shim reads it (bin/claude ``SMD_OPS_WORKSPACE_MARKER``).
 MARKER_ENV, MARKER_DEFAULT = "SMD_OPS_WORKSPACE_MARKER", "/etc/smd-ops-workspace"

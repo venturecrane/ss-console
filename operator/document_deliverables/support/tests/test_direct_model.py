@@ -285,7 +285,7 @@ def test_eight_stages_each_waiting_a_full_window_trip_no_watcher(tmp_path: Path,
     assert len(waited) == 8 and all(w >= DM.BATCH_WINDOW_S or cut[s] for s, w in waited.items()), waited
     assert sum(w >= DM.BATCH_WINDOW_S for w in waited.values()) >= 7 and sittings == 2, (waited, sittings)
     for begun, ended in walls:
-        assert ended - begun < seat_task.WALL_S - 1800, "well inside the wall (held workrunner_wall_clock)"
+        assert ended - begun < seat_task.WALL_S - 1800, "well inside the wall (held wall_clock)"
     # The hourly triage: the job's audit rows as the seat writes them (each new note a PROGRESS row), read at
     # every minute of the run; no job_stuck item, ever.
     task = "01JOBBATCHWAITAAAAAAAAAAAA"

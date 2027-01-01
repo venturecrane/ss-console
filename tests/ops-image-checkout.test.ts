@@ -12,7 +12,6 @@ import { tmpdir } from 'node:os'
 import { join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterAll, describe, expect, it } from 'vitest'
-import { oldNames } from './_support/workspace-bin'
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
 const OPS = join(ROOT, 'operator', 'ops-machine')
@@ -119,7 +118,6 @@ describe('a checkout pulled under an image already deployed', () => {
       (m) => m[0].match(/\/opt\/ops\/[\w/-]+/g) ?? []
     )
     expect(said).toEqual(['/opt/ops/bin/walled-agent', '/opt/ops/walled/offline'])
-    const olds = new Map(oldNames())
     const there = (at: string) =>
       COPIES.some(
         ([from, to]) =>
@@ -129,7 +127,6 @@ describe('a checkout pulled under an image already deployed', () => {
             existsSync(join(OPS, from, at.slice(to.length))))
       )
     expect(said.filter((p) => !there(p))).toEqual([])
-    expect(said.filter((p) => olds.has(p.split('/').at(-1) ?? ''))).toEqual([]) // by its own name, not a link's
   })
 
   it('has every setting the image reads of a client in the workspaces file', () => {

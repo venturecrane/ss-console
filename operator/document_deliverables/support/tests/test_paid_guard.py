@@ -26,7 +26,7 @@ PACKAGE = Path(paid_guard.__file__).resolve().parent
 #: direct model port (for_workspace) or the wrapper's API client.
 BUILDS = re.compile(r"(?<![\w.])(CliWorker|walled|WalledWorker|WrapperClient)\(|\bfor_workspace\(")
 DEFINES = re.compile(r"^\s*(def|class)\s+(CliWorker|walled|WalledWorker|WrapperClient|for_workspace)\b")
-METERED_WRAPPER = "#!/bin/sh\necho 'usage: workrunner-agent <in> <out> <budget_usd> <timeout_s>'\nexit 2\n"
+METERED_WRAPPER = "#!/bin/sh\necho 'usage: walled-agent <in> <out> <budget_usd> <timeout_s>'\nexit 2\n"
 SUBSCRIPTION_WRAPPER = "#!/bin/sh\necho 'A B'\nexit 0\n"
 
 
