@@ -389,12 +389,16 @@ def test_what_one_reader_alone_lists_first_hand_keeps_a_copy_of_another_day_out(
     assert _demands(seat) == [] and SECOND_HAND in _reasons(seat)
 
 
-def _bare(said: str = "Our demand on behalf of Dana Example is attached.", **more: Any) -> dict[str, Any]:
+#: An email of ours that names no amount.
+BARE = "Our demand on behalf of Dana Example is attached."
+
+
+def _bare(said: str = BARE, **more: Any) -> dict[str, Any]:
     """The email of ours of that day as one reader lists it: a demand, with no amount."""
     return _quoted(("c1", 0), **{"said": said, "amount": None, **more})
 
 
-def _beside_our_own_email(seat: Seat, body: str = "Our demand on behalf of Dana Example is attached.") -> None:
+def _beside_our_own_email(seat: Seat, body: str = BARE) -> None:
     _save(seat, "c1", _mail(FIRM, CARRIER, 5, body))
     _save(seat, "c2", _mail(CARRIER, FIRM, 20, f"{ANSWER}{_block(*HEAD)}"))
 
@@ -410,9 +414,6 @@ def test_an_entry_one_reader_gives_with_no_amount_is_no_second_figure(tmp_path, 
     seat.run(reads if first else reads[::-1], capsys)
     assert _demands(seat) == [("250000", "2026-10-05")]
     assert SECOND_HAND not in _reasons(seat) and len(seat.client.alerts) == 1  # the bare entry is still SMD's
-
-
-BARE = "Our demand on behalf of Dana Example is attached."
 
 
 @pytest.mark.parametrize(
