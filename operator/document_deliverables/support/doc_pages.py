@@ -35,7 +35,7 @@ import re
 from pathlib import Path
 from typing import Any
 
-from records_contract import order_rules
+from records_contract import case_words, order_rules
 
 from document_deliverables.support import chron_pages, chron_records
 
@@ -193,7 +193,7 @@ def file_text(path: Path, dest: Path, tools: Any, store: Any = None) -> Path:
         layer_record(out).write_text(json.dumps({"no_layer": no_layer(layers), "filled": filled}), encoding="utf-8")
     elif suffix in EMAILS:
         text = email_text(path)
-    elif suffix == ".docx":
+    elif suffix == ".docx" or case_words.is_docx(path):
         try:
             from tasks.matter.word import record_docx_text  # pyright: ignore[reportMissingImports] - the task runner
         except ImportError as exc:

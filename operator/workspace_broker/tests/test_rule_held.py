@@ -315,7 +315,7 @@ def test_one_email_about_two_documents_is_one_instance() -> None:
     assert rule_kept.instances(one) == one[:1] and len(rule_kept.instances([*one, more])) == 2
     assert len(rule_kept.instances(edits)) == 2
     for seen in (one, [*one, more], edits):
-        assert len({wording_rules._instance(e) for e in seen}) == len(rule_kept.instances(seen)), "root counts the same"
+        assert wording_rules.instances(seen) == rule_kept.instances(seen), "root counts the same"
 
 
 # -- room -----------------------------------------------------------------------------------------------------------

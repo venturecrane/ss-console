@@ -13,7 +13,7 @@ from typing import Any
 
 import pytest
 
-from document_deliverables import coordinator, finish, save
+from document_deliverables import coordinator, finish, record, save, supervisor
 from document_deliverables.plumbing import STAGED
 from document_deliverables.tests.plumbing.fake_seat import AFTER, BEFORE, FOLDER, MATTER, ROW, SIGNER
 from document_deliverables.tests.plumbing.fake_seat import Killed, killed_everywhere, sha
@@ -230,6 +230,23 @@ def test_a_reply_that_did_not_go_is_asked_for_again_with_the_same_words(own: Sta
     own.makes()
     own.seat.reply_outcomes = ["failed", "unknown"]
     assert own.go() == "filed" and own.replies() == ["It is there."] and own.sent() == ["send_file"]
+
+
+def test_a_reply_never_known_to_have_gone_is_smds_and_never_filed(own: Stand) -> None:
+    """The seat's answer once a send may or may not have gone, however often it is asked. Saved once, asked half an hour,
+    started again once by the Supervisor, then SMD's by the request's name. FALSIFIER: take it as sent and it is filed."""
+    own.makes()
+    own.seat.reply_outcomes = ["unknown"] * 2 * coordinator.TRIES
+    own.patch.setattr(supervisor, "start", lambda _place, _row: None)
+    own.patch.setattr(supervisor, "orders", lambda _place, _lines: {})  # its agent says nothing: the rule alone
+    paged: list[str] = []
+    own.patch.setattr(record, "page", paged.append)
+    for _ in range(2):
+        assert own.go() == "stopped:reply_unknown" and own.rec.state.get("ended") is None and paged == []
+        assert not (own.row_home / "delivered.json").exists() and supervisor.look(own.place)
+    assert own.rec.state["ended"] == "person:supervisor" and paged == [f"monitor {ROW} supervisor"]
+    assert ROW in own.told() and "reply_unknown" in own.told()
+    assert own.seat.reply_outcomes == [] and own.sent() == ["send_file"] and not own.replies()
 
 
 def test_a_file_slower_to_show_than_one_try_waits_is_delivered_by_a_later_one(own: Stand) -> None:
@@ -455,7 +472,6 @@ def test_nothing_here_asks_anything_of_the_code_before_it() -> None:
         "records_contract",
         "httpx",
         "operator_connector_sdk",
-        "pypdf",
     }
 
 

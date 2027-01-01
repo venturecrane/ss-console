@@ -113,7 +113,7 @@ def test_a_cover_for_anything_but_an_exhibits_letter_is_refused(tmp_path: Path) 
 
 
 def test_the_cover_is_the_drafting_work_kinds_own(tmp_path: Path) -> None:
-    pytest.importorskip("pymupdf", reason="the cover maker's library is the jobs venv's")
+    pytest.importorskip("pymupdf", reason="the cover maker's library is the tasks venv's")
     first = doc_pages.exhibit_cover("B", tmp_path)
     assert first.read_bytes().startswith(b"%PDF") and doc_pages.exhibit_cover("B", tmp_path) == first  # made once
 
@@ -125,7 +125,7 @@ def test_a_drafting_read_is_answered_as_before(tmp_path: Path) -> None:
 
 @pytest.mark.skipif(not shutil.which("pdfinfo"), reason="poppler")
 def test_the_real_cut_copies_pages_and_never_renders_them(tmp_path: Path) -> None:
-    pytest.importorskip("pymupdf", reason="the cut's library is the jobs venv's")
+    pytest.importorskip("pymupdf", reason="the cut's library is the tasks venv's")
     source = tmp_path / "source.pdf"
     source.write_bytes(_pdf(["first page text"] * 40))
     other = tmp_path / "other.pdf"
@@ -279,3 +279,13 @@ def test_on_a_workspace_a_scanned_page_is_read_from_the_seats_page_store(
     deaf.tools = FakeTools()  # type: ignore[attr-defined]
     blank = Path(deaf.read("file_text", {"matter": "M-1", "file": "c-1"})["path"]).read_text().split("\f")
     assert blank == ["", LAYER]  # a seat that does not answer leaves the page its blank layer, never a guess
+
+
+def test_a_word_file_is_read_whatever_it_is_named(tmp_path: Path) -> None:
+    docx = pytest.importorskip("docx", reason="the Word reader's library is the tasks venv's")
+    doc = docx.Document()
+    doc.add_paragraph("Invented letter words.")
+    for name in ("f1 Letter.doc", "f1 Letter", "f1 Letter.docx"):
+        doc.save(str(tmp_path / name))
+        text = Path(doc_pages.file_text(tmp_path / name, tmp_path / "t", FakeTools())).read_text()
+        assert "Invented letter words." in text

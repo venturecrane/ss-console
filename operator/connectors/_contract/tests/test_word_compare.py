@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 
 from records_contract import money
-from records_contract.word_compare import compared, made_from
+from records_contract.word_compare import compared, made_from, text_of
 
 W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
 
@@ -53,6 +53,30 @@ def test_of_several_files_the_one_most_of_it_came_from_is_first(tmp_path: Path) 
         (tmp_path / name).write_bytes(paper(*said))
     found = made_from(paper("One.", "Two.", "Three."), [tmp_path / name for name in texts])
     assert [p.name for _c, p in found] == ["most", "some"]
+
+
+def test_tracked_changes_are_read_as_a_reader_sees_them() -> None:
+    """FALSIFIER: read every text run, and words moved elsewhere are there twice. The mark on a paragraph's own break
+    (an empty ``w:del`` or ``w:moveFrom``) takes nothing with it."""
+    by = 'w:id="1" w:author="Robin Vale" w:date="2026-01-05T10:00:00Z"'
+    run = "<w:r><w:t>{}</w:t></w:r>".format
+    words = ("One crate of tin.", "Forty crates of clay.", "Six crates of sand.")
+    bodies = (
+        f"<w:pPr><w:rPr><w:del {by}/></w:rPr></w:pPr>{run('One crate of ')}<w:del {by}><w:r><w:delText>tin</w:delText>"
+        f"</w:r></w:del><w:ins {by}>{run('zinc')}</w:ins>{run('.')}",
+        f'<w:pPr><w:rPr><w:moveFrom {by}/></w:rPr></w:pPr><w:moveFromRangeStart {by} w:name="m"/>'
+        f'<w:moveFrom {by}>{run(words[1])}</w:moveFrom><w:moveFromRangeEnd w:id="1"/>',
+        run(words[2]),
+        f"<w:pPr><w:rPr><w:moveTo {by}/></w:rPr></w:pPr><w:moveTo {by}>{run(words[1])}</w:moveTo>",
+    )
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w") as z:
+        body = "".join(f"<w:p>{b}</w:p>" for b in bodies)
+        z.writestr("word/document.xml", f"<w:document {W}><w:body>{body}</w:body></w:document>")
+    now = out.getvalue()
+    assert text_of(now).split("\n") == ["One crate of zinc.", "", words[2], words[1]]
+    said = [f"CHANGED, body 1: {words[0]}", "  NOW: One crate of zinc.", f"MOVED, body 3: {words[2]}"]
+    assert compared(paper(*words), now).lines() == said, "two changed places: one of them is said to have moved"
 
 
 @pytest.mark.parametrize("cells", [["0.00"], ["0.00", "Yes", "No", "Wren", "n/a"]])

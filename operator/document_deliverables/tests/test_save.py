@@ -13,7 +13,17 @@ from records_contract import first_copy
 from document_deliverables import save
 from document_deliverables.plumbing import NOTHING_SENT
 from document_deliverables.save import Stop
-from document_deliverables.tests.plumbing.fake_seat import AFTER, BEFORE, FOLDER, HALF, MATTER, FakeSeat, sha
+from document_deliverables.tests.plumbing.fake_seat import (
+    AFTER,
+    BEFORE,
+    FOLDER,
+    HALF,
+    MATTER,
+    Call,
+    FakeSeat,
+    Killed,
+    sha,
+)
 
 LOST = "connection_reset_error"
 SENDS = ("make_folder", "send_file", "send_version")
@@ -156,21 +166,182 @@ def test_a_copy_of_the_new_version_asked_for_beside_it_is_a_file_of_its_own(at: 
     assert len({f["file_id"] for f in saved}) == 2 == len(at.seat.files()) and saved == at.go()
 
 
-def test_the_same_bytes_twice_are_one_file(at: Home) -> None:
+def test_the_same_bytes_twice_for_one_folder_are_one_file(at: Home) -> None:
+    """However its folder is written, and when only the first of the two was known before a kill."""
     at.seat.late_files = 1
-    one, two = at.new("A.pdf").new("B.pdf").go()
+    one, two = at.new("A.pdf").new("B.pdf", folder=" work").go()
     assert one["file_id"] == two["file_id"] and sent(at.seat) == ["send_file"]
+    save.receipt(at.home, "file-1").unlink()
+    assert at.go() == [one, two] and sent(at.seat) == ["send_file"]
 
 
-def test_a_file_already_there_with_these_bytes_is_the_one_saved(at: Home) -> None:
-    """In any folder and under any name, and no folder is made for it. One of its name with other bytes is not it."""
+FOUR = {"a": ("One", ""), "b": ("Two", ""), "c": ("Three", ""), "d": ("Four", "a")}
+
+
+@pytest.fixture
+def four(at: Home) -> Home:
+    """One paper planned for four folders of the matter."""
+    folders(at.seat, **FOUR)
+    for name in ("One", "Two", "Three", "One/Four"):
+        at.new(folder=name)
+    return at
+
+
+def placed(at: Home, saved: list[dict[str, Any]]) -> list[str]:
+    """The folder each file named as saved is in."""
+    held = {f["id"]: f["folder"] for f in at.seat.files()}
+    return [held[f["file_id"]] for f in saved]
+
+
+def test_a_paper_planned_for_several_folders_is_saved_to_each(four: Home) -> None:
+    four.seat.late_files = 1
+    saved = four.go()
+    assert placed(four, saved) == ["a", "b", "c", "d"] and len({f["file_id"] for f in saved}) == 4
+    assert four.go() == saved and sent(four.seat) == ["send_file"] * 4
+
+
+def losing(at: Home, folder: str, landed: bool) -> None:
+    """The send to this folder gets no answer; ``landed``: it took effect all the same."""
+    call = at.seat.call
+
+    def lost(op: str, **args: Any) -> dict[str, Any]:
+        if op != "send_file" or args["folder_id"] != folder:
+            return call(op, **args)
+        if landed:
+            call(op, **args)
+        else:
+            at.seat.calls.append(Call(op, args))
+        return {"ok": False, "error": LOST}
+
+    at.seat.call = lost  # type: ignore[method-assign]
+
+
+@pytest.mark.parametrize("folder", ["a", "b", "d"])
+def test_a_lost_answer_on_one_of_several_sends_none_of_them_twice(four: Home, folder: str) -> None:
+    losing(four, folder, landed=True)
+    four.seat.late_files = 12  # not shown for a whole try, and found at the next
+    assert code(four.go) == save.NOT_SHOWN
+    assert placed(four, four.go()) == ["a", "b", "c", "d"] and sent(four.seat) == ["send_file"] * 4
+
+
+def test_one_of_several_that_never_landed_is_not_proven_by_the_others(four: Home) -> None:
+    losing(four, "b", landed=False)
+    assert [code(four.go), code(four.go)] == [save.NOT_SHOWN] * 2
+    assert sent(four.seat) == ["send_file"] * 4 and len(four.seat.files()) == 3
+
+
+@pytest.mark.parametrize("cut", range(4))
+def test_a_run_that_died_at_any_of_the_sends_is_taken_up_where_it_was(four: Home, cut: int) -> None:
+    call, asks = four.seat.call, list[str]()
+
+    def dies(op: str, **args: Any) -> dict[str, Any]:
+        got = call(op, **args)
+        asks.append(op)
+        if op == "send_file" and asks.count(op) == cut + 1:
+            raise Killed
+        return got
+
+    four.seat.call = dies  # type: ignore[method-assign]
+    with pytest.raises(Killed):
+        four.go()
+    assert placed(four, four.go()) == ["a", "b", "c", "d"] and sent(four.seat) == ["send_file"] * 4
+
+
+def told_one_id(at: Home, fid: str, *files: int) -> None:
+    """The receipts as the release before kept them: no folder in any, and one id in all."""
+    for n in files:
+        save.receipt(at.home, f"file-{n}").parent.mkdir(parents=True, exist_ok=True)
+        save.keep(save.receipt(at.home, f"file-{n}"), {"file_id": fid})
+
+
+@pytest.mark.parametrize(("lies", "new"), [("a", "bcd"), ("c", "abd"), ("e", "bcd")])
+def test_receipts_that_all_name_one_file_have_the_missing_ones_sent_once(four: Home, lies: str, new: str) -> None:
+    """In the first folder, where it was sent; in another, where the client had it; or moved out of all four since."""
+    folders(four.seat, **FOUR, e=("Elsewhere", ""))
+    fid = four.seat.add_file("Work.docx", b"new words", folder=lies)
+    told_one_id(four, fid, 0, 1, 2, 3)
+    saved = four.go()
+    assert sorted(set(placed(four, saved)) - {lies}) == list(new) and len({f["file_id"] for f in saved}) == 4
+    assert four.go() == saved and sent(four.seat) == ["send_file"] * 3
+
+
+def test_receipts_of_the_release_before_are_right_after_a_second_kill_too(four: Home) -> None:
+    told_one_id(four, four.seat.add_file("Work.docx", b"new words", folder="a"), 0, 1, 2, 3)
+    four.seat.fail(BEFORE, "seat_unreachable:nothing_placed", "send_file")
+    assert code(four.go).startswith("seat_error_")
+    four.seat.fail(AFTER, None, "send_file")
+    with pytest.raises(Killed):
+        four.go()
+    assert placed(four, four.go()) == ["a", "b", "c", "d"] and not four.seat.repeated()
+
+
+def test_one_receipt_of_the_release_before_is_still_the_file_wherever_it_is_now(at: Home) -> None:
+    folders(at.seat, a=("Work", ""), b=("Elsewhere", ""))
+    told_one_id(at.new(), fid := at.seat.add_file("Work.docx", b"new words", folder="b"), 0)
+    assert at.go()[0]["file_id"] == fid and not sent(at.seat)
+
+
+def test_a_file_moved_after_it_was_seen_is_neither_sent_again_nor_taken_for_another(at: Home) -> None:
+    """Moved into the very folder a second one was sent to and never came: that one is still not shown."""
+    folders(at.seat, a=("One", ""), b=("Two", ""))
+    at.new(folder="One").new(folder="Two")
+    losing(at, "b", landed=False)
+    assert code(at.go) == save.NOT_SHOWN
+    (first,) = at.seat.files()
+    at.seat.matters[MATTER]["files"][first["id"]]["folder"] = "b"
+    assert code(at.go) == save.NOT_SHOWN and sent(at.seat) == ["send_file"] * 2
+
+
+def test_the_folder_it_was_sent_to_is_where_it_is_looked_for_whatever_it_is_called_now(at: Home) -> None:
+    folders(at.seat, a=("Work", ""))
+    at.new().seat.late_files = 99
+    assert code(at.go) == save.NOT_SHOWN
+    folders(at.seat, a=("Renamed", ""))
+    at.seat.late_files, at.seat._unlisted = 0, {}
+    assert placed(at, at.go()) == ["a"] and sent(at.seat) == ["send_file"]
+
+
+def test_the_same_bytes_on_two_matters_are_a_file_on_each(at: Home) -> None:
+    """Each in the folder of its name there, and one matter's never proves the other's."""
+    at.seat.add_matter("matter-2", "2", "Another")
+    at.new().new()
+    at.files[1]["matter_id"] = "matter-2"
+    one, two = at.go()
+    assert [f["id"] for m in (MATTER, "matter-2") for f in at.seat.files(m)] == [one["file_id"], two["file_id"]]
+    assert one["file_id"] != two["file_id"] and sent(at.seat) == ["send_file"] * 2
+
+
+def test_a_file_already_in_the_folder_with_these_bytes_is_the_one_saved(at: Home) -> None:
+    """Under any name, and whoever put it there. One of its name with other bytes is not it."""
     at.seat.add_file("Work.docx", b"old words")
     at.new()
     (saved,) = at.go()
     assert sent(at.seat) == ["send_file"]
-    again = Home(at.home.parent / "again").new("Other.docx", folder="Fresh")
+    again = Home(at.home.parent / "again").new("Other.docx")
     again.seat = at.seat
     assert again.go()[0]["file_id"] == saved["file_id"] and sent(at.seat) == ["send_file"]
+
+
+def test_the_clients_own_copy_in_one_of_two_folders_is_that_folders_alone(at: Home) -> None:
+    folders(at.seat, a=("One", ""), b=("Two", ""), top=("Top", ""))
+    theirs = at.seat.add_file("Their name.docx", b"new words", folder="b")
+    saved = at.new(folder="One").new(folder="Two").new(folder="Fresh").go()
+    assert saved[1]["file_id"] == theirs and placed(at, saved)[:2] == ["a", "b"]
+    assert len(set(placed(at, saved))) == 3 and sent(at.seat).count("send_file") == 2
+
+
+def test_a_copy_at_the_top_of_the_matter_is_no_proof(at: Home) -> None:
+    listing = at.seat._op_matter_listing
+    loose = at.seat.add_file("Work.docx", b"new words")
+
+    def rows(matter_id: str, within: float = 0) -> dict[str, Any]:
+        got = listing(matter_id)
+        return got | {
+            "files": [r | ({"folderId": None, "folder": ""} if r["id"] == loose else {}) for r in got["files"]]
+        }
+
+    at.seat._op_matter_listing = rows  # type: ignore[method-assign]
+    assert at.new().go()[0]["file_id"] != loose and sent(at.seat) == ["send_file"]
 
 
 def test_a_look_that_failed_is_asked_again_and_a_receipt_nobody_can_read_stops_it(at: Home) -> None:

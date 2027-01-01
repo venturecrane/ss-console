@@ -74,12 +74,12 @@ from pathlib import Path
 from typing import Any
 
 from records_contract import first_copy
+from records_contract.whole_file import whole as write_whole
 
 from document_deliverables.support import lead_says, still_ours, tool_says
 from document_deliverables.support.row_home import CASE_FILES
 from document_deliverables.support.seat_calls import SeatCall, error_code
 from document_deliverables.support.seat_errors import case_turns, shown_name, unreachable
-from document_deliverables.support.seat_home import write_whole as _write_whole
 
 VERBS = (
     "thread",
@@ -110,11 +110,6 @@ PREPARE_OUT = "prepare.out"
 REQUESTER = "requester"
 #: Where the seat app's name is, in the environment of each agent (document_deliverables/agents.py sets it too).
 SEAT_APP = "OPS_SEAT_APP"
-
-
-def write_whole(path: Path, text: str) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    _write_whole(path, text)
 
 
 def own_task(ops_home: Path, rid: str) -> bool:

@@ -239,6 +239,8 @@ def why_not_read(row: dict[str, Any]) -> str:
     error, status = str(row.get("error") or ""), row.get("http_status")
     if "No space left" in error or "Errno 28" in error:
         return "no_space"
+    if "File too large" in error:  # over what one program may write (ops-machine/run)
+        return "too_large"
     if status == 403 or "HTTP 403" in error:
         return "refused"
     if status == 404 or "HTTP 404" in error:

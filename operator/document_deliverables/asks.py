@@ -17,6 +17,7 @@ def verdict(said: str) -> str:
     return re.sub(r"[*_#>`.-]", "", said.lower()).strip().rpartition("\n")[2].strip()
 
 
+RIGHT = "verdict: right"
 #: What the Lead says after ``CHANGE:`` where we delivered a document in the conversation before (pages/lead.md, step 1).
 CHANGES = ("correction", "new change", "unclear")
 
@@ -65,3 +66,6 @@ for one paper or more. Look at the work for each of them alone, change nothing, 
 End with one last line: VERDICT: WRONG if one a person stated is not followed, else VERDICT: RIGHT"""
 LINE = """You have checked this work, and what you wrote is below: open nothing and check nothing again. Its last line is not
 the one asked for. Going by what you wrote, answer with that one line alone: VERDICT: WRONG or VERDICT: RIGHT"""
+SEVERAL = """You have checked this work, and what you wrote is below, in more than one message: open nothing and check nothing
+again. What one of them finds WRONG stands, whatever the last one says, unless a later one takes it back or shows it is not so.
+Going by what you wrote, answer with one line alone: VERDICT: WRONG or VERDICT: RIGHT"""

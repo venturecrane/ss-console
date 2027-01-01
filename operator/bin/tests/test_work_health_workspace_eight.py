@@ -60,8 +60,12 @@ def test_a_request_filed_or_closed_is_fine(tmp_path: Path) -> None:
     assert _look(tmp_path, lines) == ([], {})
 
 
-def test_a_scheduled_run_that_is_over_is_fine(tmp_path: Path) -> None:
-    assert _look(tmp_path, f"EIGHT {ROW} routine 9000 closed:routine_done -\n") == ([], {})
+@pytest.mark.parametrize("how", ["closed:routine_done", "closed:routine_failed"])
+def test_a_scheduled_run_that_is_over_is_the_seats_to_tell(tmp_path: Path, how: str) -> None:
+    """Read, no gap, and no line here: the seat's line on a failed one, which has its reason, is the one kept."""
+    items, gaps = _look(tmp_path, f"EIGHT {ROW} routine 9000 {how} -\n")
+    assert (items, gaps) == ([], {})
+    assert eight.once([_seat_line("job_failed", ROW), *items]) == [_seat_line("job_failed", ROW)]
 
 
 def _seat_line(kind: str, task: str) -> wh.Item:

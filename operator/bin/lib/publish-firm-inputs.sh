@@ -24,11 +24,9 @@
 #      checkout). The caller names the runner the SEAT runs (its tasks bundle's
 #      ss_console_sha), so inputs are never ahead of the schema that reads them.
 #      Both runner layouts are understood: operator/runners/tasks (package tasks)
-#      and operator/runners/jobs (package tasks, a runner built before 2026-12-29).
-#      drafting first takes any pinned input the checkout lacks out of R2 into a
-#      private temp copy (client documents are not in the repo, Law 15), so the
-#      pin check proves the exact bytes and the --delete sync below keeps them.
-#      A publisher that skipped this step would DELETE the firm's exemplars.
+#      and operator/runners/jobs (package jobs, a runner built before 2026-12-29).
+#      A pinned file missing from <src-dir> is refused: nothing is ever copied
+#      back out of storage (a firm's documents live in its Document Library).
 #   2. lists every key it will write, through the kind's own filters, and
 #      refuses the whole publish if any key falls outside
 #      vaults/<slug>/<kind>/[A-Za-z0-9._/-]+ (medchron: exactly
@@ -153,35 +151,6 @@ fi
 }
 command -v uv >/dev/null 2>&1 || { _say "uv is not on PATH; the validator cannot run"; exit 4; }
 
-STAGE="${SRC}"
-if [ "${KIND}" = "drafting" ]; then
-  # The R2 backfill (Law 15). Runs BEFORE the delete-sync, always.
-  STAGE="${WORK}/stage"
-  mkdir -p "${STAGE}"
-  cp -R "${SRC}/." "${STAGE}/"
-  if ! missing="$(uv run --quiet --with pyyaml python3 - "${STAGE}" <<'PY'
-import sys, pathlib, yaml
-root = pathlib.Path(sys.argv[1])
-data = yaml.safe_load((root / "drafting-firm.yaml").read_text(encoding="utf-8")) or {}
-for rel in (data.get("inputs") or {}):
-    if not (root / rel).is_file():
-        print(rel)
-PY
-)"; then
-    _say "could not read the drafting inputs list for ${SLUG}; nothing was written"
-    exit 4
-  fi
-  while IFS= read -r rel_in; do
-    [ -n "${rel_in}" ] || continue
-    if [[ ! "${rel_in}" =~ ^[A-Za-z0-9._/-]+$ || "/${rel_in}/" == */../* ]]; then
-      _say "refusing a pinned drafting input outside the kind's key space: ${rel_in}"
-      exit 1
-    fi
-    mkdir -p "$(dirname "${STAGE}/${rel_in}")"
-    r2 s3 cp "s3://${BUCKET}/vaults/${SLUG}/drafting/${rel_in}" "${STAGE}/${rel_in}" --only-show-errors \
-      || _say "WARN pinned drafting input ${rel_in} is in neither the checkout nor R2"
-  done <<< "${missing}"
-fi
 
 vrc=0
 if [ "${KIND}" = "medchron" ]; then
@@ -189,7 +158,7 @@ if [ "${KIND}" = "medchron" ]; then
   # the seat client (2026-12-06: a publish of a one-line budget change was reported "refused" with a traceback,
   # because the runner the seat ran needed httpx and this environment had only pyyaml). A check that crashes
   # for any reason other than the config's own refusal is "could not run" (4), never "refused" (1).
-  vout="$(PYTHONPATH="${PYPATH}${EXTRA_PYPATH}" uv run --quiet --with pyyaml --with httpx python3 - "${VMOD}" "${STAGE}/${MARKER}" 2>&1 <<'PY'
+  vout="$(PYTHONPATH="${PYPATH}${EXTRA_PYPATH}" uv run --quiet --with pyyaml --with httpx python3 - "${VMOD}" "${SRC}/${MARKER}" 2>&1 <<'PY'
 import importlib, sys
 try:
     config = importlib.import_module(sys.argv[1])
@@ -208,7 +177,7 @@ print(f"medchron firm config OK ({cfg.slug})")
 PY
 )" || vrc=$?
 else
-  vout="$(PYTHONPATH="${PYPATH}${EXTRA_PYPATH}" uv run --quiet --with pyyaml python3 -m "${VMOD}" "${STAGE}" 2>&1)" || vrc=$?
+  vout="$(PYTHONPATH="${PYPATH}${EXTRA_PYPATH}" uv run --quiet --with pyyaml python3 -m "${VMOD}" "${SRC}" 2>&1)" || vrc=$?
 fi
 if [ -n "${VLOG}" ]; then
   printf '%s\n' "${vout}" > "${VLOG}"
@@ -230,7 +199,7 @@ if [ "${KIND}" = "medchron" ]; then
 else
   keys_ok=1
   while IFS= read -r -d '' f; do
-    rel="${f#"${STAGE}"/}"
+    rel="${f#"${SRC}"/}"
     _included "${rel}" || continue
     key="${PREFIX}${rel}"
     if [[ ! "${key}" =~ ^vaults/${SLUG}/(${KEY_KINDS})/[A-Za-z0-9._/-]+$ || "/${rel}/" == */../* ]]; then
@@ -238,7 +207,7 @@ else
       keys_ok=0
     fi
     nkeys=$((nkeys + 1))
-  done < <(find "${STAGE}" \( -type f -o -type l \) -print0)
+  done < <(find "${SRC}" \( -type f -o -type l \) -print0)
   [ "${keys_ok}" -eq 1 ] || { _say "nothing was written"; exit 1; }
 fi
 _included "${MARKER}" || [ "${KIND}" = "medchron" ] || { _say "the kind of work filters drop ${MARKER}; refusing"; exit 2; }
@@ -246,11 +215,11 @@ _included "${MARKER}" || [ "${KIND}" = "medchron" ] || { _say "the kind of work 
 # ---------- 3. the write ----------
 _say "publishing ${nkeys} file(s) to s3://${BUCKET}/${PREFIX}"
 if [ "${KIND}" = "medchron" ]; then
-  r2 s3 cp "${STAGE}/${MARKER}" "s3://${BUCKET}/${PREFIX}" --only-show-errors \
+  r2 s3 cp "${SRC}/${MARKER}" "s3://${BUCKET}/${PREFIX}" --only-show-errors \
     || { _say "R2 upload of the medchron firm config failed"; exit 3; }
   MKEY="${PREFIX}"
 else
-  r2 s3 sync "${STAGE}/" "s3://${BUCKET}/${PREFIX}" --delete "${FILTERS[@]}" --only-show-errors \
+  r2 s3 sync "${SRC}/" "s3://${BUCKET}/${PREFIX}" --delete "${FILTERS[@]}" --only-show-errors \
     || { _say "R2 sync of the ${KIND} firm inputs failed"; exit 3; }
   MKEY="${PREFIX}${MARKER}"
 fi
@@ -258,7 +227,7 @@ fi
 # ---------- 4. read the marker back, byte for byte ----------
 r2 s3 cp "s3://${BUCKET}/${MKEY}" "${WORK}/readback" --only-show-errors \
   || { _say "could not read ${MKEY} back"; exit 3; }
-cmp -s "${STAGE}/${MARKER}" "${WORK}/readback" \
+cmp -s "${SRC}/${MARKER}" "${WORK}/readback" \
   || { _say "the read-back of ${MKEY} differs from what was published"; exit 3; }
 etag="$(r2 s3api head-object --bucket "${BUCKET}" --key "${MKEY}" --query ETag --output text 2>/dev/null | tr -d '"' || true)"
 echo "published ${SLUG}/${KIND} etag=${etag:0:8}"

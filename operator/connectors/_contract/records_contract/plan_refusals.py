@@ -15,15 +15,13 @@ from __future__ import annotations
 SHARED = frozenset({"bad_by", "no_lane", "no_job", "not_waiting", "no_envelope"})
 #: The negotiation read's own (tasks/negotiation/enter_plan.py ``firm_of``, view.py ``task_view``).
 NEGOTIATION = frozenset({"no_firm_domain", "seed_unusable"})
-#: The demand read's own (tasks/demand/workspace_task.py ``inputs``).
-DEMAND = frozenset({"demand_inputs_unusable"})
 #: An error no read raises on purpose, by its kind (workspace_plan ``code_of``).
 ERRORS = frozenset({"error_broker", "error_os", "error_value"})
 #: A refusal with no code from this registry: a bare ``Refused`` on the seat, or a code the workspace does not
 #: know. Ours to label, never a kind's "no".
 UNLABELLED = "unlabelled"
 
-CODES = SHARED | NEGOTIATION | DEMAND | ERRORS | {UNLABELLED}
+CODES = SHARED | NEGOTIATION | ERRORS | {UNLABELLED}
 
 
 def known(code: object) -> str:
@@ -31,4 +29,4 @@ def known(code: object) -> str:
     return code if isinstance(code, str) and code in CODES else UNLABELLED
 
 
-__all__ = ["CODES", "DEMAND", "ERRORS", "NEGOTIATION", "SHARED", "UNLABELLED", "known"]
+__all__ = ["CODES", "ERRORS", "NEGOTIATION", "SHARED", "UNLABELLED", "known"]

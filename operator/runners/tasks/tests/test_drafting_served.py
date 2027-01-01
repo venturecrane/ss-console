@@ -30,7 +30,7 @@ from pathlib import Path
 import pytest
 from drafting_testkit import CAPTION, make_inputs, seat_with, standard_docs
 from tasks.drafting import outcome, parties, served, sets
-from tasks.drafting import review as review_mod
+from tasks.drafting import asked
 from test_drafting_review import Client
 
 DELTA, CITY = "DELTA EXAMPLE CORPORATION", "CITY OF EXAMPLETOWN"
@@ -240,87 +240,40 @@ def _responses(label: str, numbers: list[int], restate: bool = True) -> str:
     return "\n\n".join(parts)
 
 
-SERVED_MAP = {"set-1": {"set_type": "special_interrogatories", "count": 22}}
-
-
-def _paper(text: str, key: str = "set-1") -> review_mod.Paper:
-    return review_mod.Paper(key, "Responses to Special Interrogatories, Set One", text, "plain")
-
-
-def test_a_clean_response_set_has_no_numbering_finding():
-    text = _responses("SPECIAL INTERROGATORY", list(range(1, 23)))
-    assert review_mod.response_findings([_paper(text)], SERVED_MAP) == []
+SERVED_SET = {"set_type": "special_interrogatories", "count": 22}
+NO_GAPS = asked.Gaps((), ())
 
 
 @pytest.mark.parametrize(
-    "numbers, said",
+    "numbers, gaps",
     [
-        ([n for n in range(1, 23) if n != 14], "no response to number 14"),
-        ([*range(1, 10), 9, *range(10, 23)], "two or more responses to number 9"),
-        ([*range(1, 23), 23], "past the served set's 22"),
-        ([2, 1, *range(3, 23)], "out of order"),
+        (list(range(1, 23)), NO_GAPS),
+        ([n for n in range(1, 23) if n != 14], asked.Gaps(("14",), ())),
+        ([*range(1, 24)], asked.Gaps((), ("23",))),
     ],
 )
-def test_a_gap_a_double_response_an_extra_or_the_wrong_order_holds_the_task(numbers, said):
-    found = review_mod.response_findings([_paper(_responses("SPECIAL INTERROGATORY", numbers))], SERVED_MAP)
-    assert any(said in f.finding for f in found), [f.finding for f in found]
-    assert all(f.grade == review_mod.MUST for f in found)
+def test_a_gap_or_an_extra_response_is_found(numbers, gaps):
+    assert asked.gaps(_responses("SPECIAL INTERROGATORY", numbers), SERVED_SET) == gaps
 
 
 @pytest.mark.parametrize(
     "prose",
     ["Response to this interrogatory will be supplemented.", "RESPONSE TO ALL REQUESTS: responding party objects."],
 )
-def test_a_prose_line_starting_response_is_not_a_second_response(prose):
-    """FALSIFIER (review, 11-19): a body line counted as a second response."""
-    text = _responses("SPECIAL INTERROGATORY", list(range(1, 23))).replace(
-        "RESPONSE TO SPECIAL INTERROGATORY NO. 3:\nResponding party responds as follows.",
-        f"RESPONSE TO SPECIAL INTERROGATORY NO. 3:\nResponding party responds as follows.\n{prose}",
-    )
-    assert review_mod.response_findings([_paper(text)], SERVED_MAP) == []
+def test_a_prose_line_starting_response_is_not_a_response_heading(prose):
+    """FALSIFIER (review, 11-19): a body line read as a heading takes the text from the response above it."""
+    text = _responses("SPECIAL INTERROGATORY", list(range(1, 23)))
+    answer = "RESPONSE TO SPECIAL INTERROGATORY NO. 3:\n"
+    said = text.replace(f"{answer}Responding party responds as follows.", f"{answer}{prose}")
+    assert said != text and asked.gaps(said, SERVED_SET) == NO_GAPS
 
 
-def test_a_lettered_subpart_belongs_to_its_number_and_is_no_duplicate():
-    """FALSIFIER: "NO. 12(a)" read as a second response to 12."""
+def test_a_lettered_subpart_belongs_to_its_number():
     text = _responses("SPECIAL INTERROGATORY", list(range(1, 23))).replace(
         "RESPONSE TO SPECIAL INTERROGATORY NO. 12:\nResponding party responds as follows.",
         "RESPONSE TO SPECIAL INTERROGATORY NO. 12(a):\nPart a.\n\nRESPONSE TO SPECIAL INTERROGATORY NO. 12(b):\nB.",
     )
-    assert review_mod.response_findings([_paper(text)], SERVED_MAP) == []
-
-
-def test_a_restated_request_must_be_the_served_text_word_for_word():
-    """The served text is what is answered: a reworded restatement holds."""
-    served_text = {i: f"Example request {i}." for i in range(1, 23)}
-    m = {"set-1": {**SERVED_MAP["set-1"], "requests": served_text}}
-    clean = _responses("SPECIAL INTERROGATORY", list(range(1, 23)))
-    assert review_mod.response_findings([_paper(clean)], m) == []
-    reworded = clean.replace("NO. 7:\nExample request 7.", "NO. 7:\nA reworded request 7.")
-    found = review_mod.response_findings([_paper(reworded)], m)
-    assert [f.finding for f in found] == [
-        "Responses to Special Interrogatories, Set One: request 7 is not restated as served"
-    ]
-    spaced = clean.replace("NO. 7:\nExample request 7.", "NO. 7:\nExample   request\n7.")
-    assert review_mod.response_findings([_paper(spaced)], m) == []  # whitespace aside
-
-
-def test_the_code_check_runs_for_a_response_task_through_code_findings():
-    text = _responses("SPECIAL INTERROGATORY", [n for n in range(1, 23) if n != 14])
-    found = review_mod.code_findings("discovery_response", [_paper(text)], "", "", {}, False, served=SERVED_MAP)
-    assert any("number 14" in f.finding and f.grade == review_mod.MUST for f in found)
-    assert not any(
-        "number 14" in f.finding
-        for f in review_mod.code_findings("discovery_response", [_paper(text)], "", "", {}, False)
-    )
-
-
-def test_a_form_set_is_counted_by_its_dotted_numbers():
-    nums = ["1.1", "2.1", "2.2", "4.1"]
-    text = "\n\n".join(f"RESPONSE TO FORM INTERROGATORY NO. {n}:\nAnswer." for n in nums)
-    form = {"set-1": {"set_type": "form_interrogatories", "count": 4}}
-    assert review_mod.response_findings([_paper(text)], form) == []
-    form["set-1"]["count"] = 5
-    assert review_mod.response_findings([_paper(text)], form)
+    assert asked.gaps(text, SERVED_SET) == NO_GAPS
 
 
 # ---- 5b. end to end: two documents filed, one set with SMD ------------------------------------
@@ -739,6 +692,6 @@ def test_the_numbering_check_is_tolerant_of_the_label_and_strict_on_the_numbers(
             f"SPECIAL INTERROGATORY NO. {n}:\nExample.\n\n{label_text.format(n=n)}\nAnswer." for n in numbers
         )
 
-    m = {"set-1": {"set_type": "special_interrogatories", "count": 5}}
-    assert review_mod.response_findings([_paper(doc([1, 2, 3, 4, 5]))], m) == []
-    assert review_mod.response_findings([_paper(doc([1, 2, 4, 5]))], m)  # a gap still holds
+    unit = {"set_type": "special_interrogatories", "count": 5}
+    assert asked.gaps(doc([1, 2, 3, 4, 5]), unit) == NO_GAPS
+    assert asked.gaps(doc([1, 2, 4, 5]), unit) == asked.Gaps(("3",), ())

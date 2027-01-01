@@ -61,8 +61,16 @@ choose() {
   echo "$(date -u +%FT%TZ) tasks venv not at the checkout's pins (its install failed or was put off): running $on" >&2
 }
 
+# The most one program under a request may write to one file, in KiB: 1 GiB (2026-12-31: a converter an agent started
+# wrote one file of 8.8 GB and filled the disk under every other request). Set once here, it holds for all that is
+# started beneath, whoever starts it: the Coordinators, the agents, their shells, the ready-made runs. A program that
+# reaches it fails by itself and its caller carries on. It is over everything our own code writes on purpose: a source
+# file of 600 MB (smokeball_connector/matter_files.py), an exhibit, a kept work file. A matter's file larger than this is
+# not fetched, and is said to be too large. It is refused only to a caller that is under a lower one, which it keeps.
+FILE_KB="${OPS_FILE_LIMIT_KB:-1048576}"
+
 # module <module> [args]: from the operator tree, with the task runner's own folder on the path.
-module() { choose; cd "$op" || exit 1; PYTHONPATH="$op:$home" exec "$PY" -m "$@"; }
+module() { ulimit -f "$FILE_KB" 2>/dev/null || :; choose; cd "$op" || exit 1; PYTHONPATH="$op:$home" exec "$PY" -m "$@"; }
 # plain <args>: the operator tree alone on the path, as a step's child sees it, so the task runner it reads is the
 # venv's own install and a stale copy there is not hidden.
 plain() { cd "$op" || exit 1; PYTHONPATH="$op" exec "$PY" "$@"; }

@@ -83,9 +83,10 @@ So the skill has two modes, and both are short.
 The classes, and which asks each one takes, are in `drafting_task_submit`'s
 `document_class` description. One email may ask for two documents (a memo and a depo
 outline): submit one request per class, each on its own call. An ask that fits none of
-them (a demand is never this skill; a motion, a letter to opposing counsel; a note or
-memo entry in the practice-management record, such as "add a note to file") submits
-nothing here and is never a paid task.
+them (a demand is never this skill; a motion, a letter to opposing counsel; a short note
+on the matter of something that happened or a fact they give you to record, such as
+"note that the client called") submits
+nothing here. A paper the person wants to have is never that note, whatever they call it.
 
 **The attorney's own sets.** When the email ATTACHES Word documents that are sets the
 attorney drafted himself and asks for them to be put in the caption or on pleading

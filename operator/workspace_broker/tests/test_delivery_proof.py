@@ -378,30 +378,11 @@ def test_a_review_release_on_a_hold_that_is_not_the_reviews_is_refused(tmp_path)
         mt.call(v, "medchron_task_resume", peer_uid=ROOT, task_id=j, reason="x", redo=[], release_review=True)
 
 
-def test_a_failed_demand_resume_carries_the_release_into_its_marker(tmp_path):
-    import test_demand_verbs as dt
-    from workspace_broker.audit_ledger import LedgerWriter
-    from workspace_broker.demand_verbs import DemandVerbs
-    from workspace_broker.server import Broker
-
-    db = str(tmp_path / "audit.db")
-    yaml_path = tmp_path / "customer.yaml"
-    yaml_path.write_text(dt.YAML.format(allowance=25))
-    queue = tmp_path / "demand-queue"
-    broker = Broker.__new__(Broker)
-    broker.gateway_pid = dt.GATEWAY_PID
-    broker.agent_uid = dt.AGENT_UID
-    broker.ledger = LedgerWriter(db)
-    broker.demand = DemandVerbs(
-        DemandLedger(db, queue), customer_yaml=str(yaml_path), audit_append=broker.ledger.append
-    )
-    task = rb._task(tmp_path, ["running"])
-    DemandLedger(db, queue).record(task, "failed", {"reason": "review_held: a false declaration"})
-    out = dt.call(broker, "demand_task_resume", uid=ROOT, task_id=task, reason="read; file it", release_review=True)
-    assert out["queued"] is True
-    assert json.loads((queue / f".resume-{task}.json").read_text())["release_review"] is True
-    with pytest.raises(ValueError):
-        dt.call(broker, "demand_task_resume", uid=ROOT, task_id=task, reason="x", release_review=True, redo_review=True)
+def test_a_resume_carries_one_review_decision_and_never_both():
+    assert delivery_proof.resume_extras({"release_review": True}) == {"release_review": True}
+    assert delivery_proof.resume_extras({"redo_review": True}) == {"redo": ["review"]}
+    with pytest.raises(ValueError, match="two different decisions"):
+        delivery_proof.resume_extras({"release_review": True, "redo_review": True})
 
 
 # ---- AgentMail seats: dispatched sends are the reply evidence ---------------------

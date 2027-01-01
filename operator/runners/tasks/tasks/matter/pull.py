@@ -57,6 +57,8 @@ HTTP_REFUSED = 403
 RETRY_PASSES = 2
 RETRY_PAUSE_SECONDS = 20.0
 _FINAL = re.compile(r"HTTP 40[34]\b")
+#: The disk's own refusal of a file over what one program may write (``ops-machine/run`` ``module``).
+_TOO_LARGE = "File too large"
 #: The connector's own sign-in refused (``client.SmokeballAuthError``), whatever its status: it says nothing of a file.
 _SIGN_IN = re.compile(r"token mint \(")
 _MISMATCH = re.compile(r"size mismatch: got (\d+), expected (\d+)")
@@ -216,14 +218,19 @@ def fetch_row(seat: Any, d: dict[str, Any], minted: dict[str, Any], raw: Path, s
 
 
 def retryable(row: dict[str, Any]) -> bool:
-    """A failed row a retry can fix: not a 403 (Smokeball will not serve it)
+    """A failed row a retry can fix: not one too large for this machine, not a 403 (Smokeball will not serve it)
     and not a 404 (it does not hold it), unless the sign-in was what it refused."""
     if row.get("ok"):
         return False
     if row.get("http_status") in (HTTP_ABSENT, HTTP_REFUSED):
         return False
     error = str(row.get("error") or "")
-    return bool(_SIGN_IN.search(error)) or not _FINAL.search(error)
+    return bool(_SIGN_IN.search(error)) or not (_FINAL.search(error) or too_large(row))
+
+
+def too_large(row: dict[str, Any]) -> bool:
+    """The file is over what one program may write on this machine: no retry changes that."""
+    return not row.get("ok") and _TOO_LARGE in str(row.get("error") or "")
 
 
 def refused(row: dict[str, Any]) -> bool:
@@ -366,4 +373,5 @@ __all__ = [
     "retryable",
     "storage_error_body",
     "target",
+    "too_large",
 ]

@@ -251,6 +251,10 @@ OVERRIDES: dict[str, dict[str, Any]] = {
     "operator/hermes-smd-overlay/shared/logic_in_code.py::load_switch": {
         "kwargs": lambda c, m: {"key": m.PRINTED_SOURCE_CHECK, "path": str(c.path)},
     },
+    # Handed the parser its caller passes; ``CustomerConfig.from_volume`` is a row of its own.
+    "operator/hermes-smd-overlay/shared/seat_file.py::read": {
+        "kwargs": lambda c, m: {"path": c.path, "parse": seat_config.parse},
+    },
     "operator/hermes-smd-overlay/skills_applier/sync.py::refresh_profiles": {
         "kwargs": lambda c, m: _booted_home(c),
     },

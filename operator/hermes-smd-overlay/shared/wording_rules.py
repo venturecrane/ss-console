@@ -110,7 +110,9 @@ def reach_fields(
 
 #: The most learned items one property holds, of its whole ceiling.
 LEARNED_CAP = 20
-#: What an ``evidence`` entry says: something a person said, or a change they made to our work.
+#: What an ``evidence`` entry says: something a person said of our work, or a change they made to it. Something they
+#: asked for is given here as an ``edit`` with its email and no file: an earlier release refuses every rule there is
+#: over one kind it does not know, so none is added while a seat can be put back to one.
 EVIDENCE_KINDS = ("said", "edit")
 _EVIDENCE_KEYS = ("kind", "file", "email", "request", "at")
 #: The most entries one record keeps; a later one adds nothing it does not already show.
@@ -185,10 +187,25 @@ def _evidence_problem(entry: Any) -> bool:
     )
 
 
-def _instance(entry: dict[str, Any]) -> tuple[Any, ...]:
-    """One instance: the same file changed, or the same email, whatever it says and of how many files, is one."""
-    by = ("email", "file") if entry.get("kind") == "said" else ("file", "email")
-    return entry.get("kind"), next((entry[k] for k in by if entry.get(k)), None)
+def _marks(entry: dict[str, Any]) -> set[tuple[str, Any]]:
+    """What one thing seen is known by. Said: its email, whatever it says and of how many files. Changed or asked for:
+    its request, its file and its email, any one of which makes two of them one instance."""
+    if entry.get("kind") == "said":
+        return {("said", entry.get("email") or entry.get("file"))}
+    return {(k, entry[k]) for k in ("request", "file", "email") if entry.get(k)}
+
+
+def instances(
+    evidence: list[dict[str, Any]], had: list[dict[str, Any]] | None = None
+) -> list[dict[str, Any]]:
+    """The first of each instance in ``evidence`` that ``had`` does not show (the broker's ``rule_kept.instances``)."""
+    seen: set[tuple[str, Any]] = set().union(*map(_marks, had or []))
+    out = []
+    for entry in evidence:
+        if not (marks := _marks(entry)) & seen:
+            out.append(entry)
+        seen |= marks
+    return out
 
 
 def visible(adjustment: dict[str, Any]) -> bool:
@@ -197,7 +214,7 @@ def visible(adjustment: dict[str, Any]) -> bool:
     if not wording_rules_store.learned(adjustment):
         return True
     evidence = adjustment.get("evidence") or []
-    return any(e["kind"] == "said" for e in evidence) or len({_instance(e) for e in evidence}) > 1
+    return any(e["kind"] == "said" for e in evidence) or len(instances(evidence)) > 1
 
 
 def add_evidence(
@@ -212,8 +229,7 @@ def add_evidence(
     if held is None:
         return None, False
     had = list(held.get("evidence") or [])
-    seen = {_instance(e) for e in had}
-    new = [e for e in adjustment.get("evidence") or [] if _instance(e) not in seen]
+    new = instances(adjustment.get("evidence") or [], had)
     room = new[: max(0, MAX_EVIDENCE - len(had))]
     if not room:
         return list(adjustments), False

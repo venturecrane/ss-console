@@ -38,7 +38,6 @@ DIRECT = (
     "attachment_put",
     "demand_allowance",
     "drafting_allowance",
-    "demand_task_resume",
     "drafting_task_resume",
     "firm_answer_file",
     "firm_answer_thread",

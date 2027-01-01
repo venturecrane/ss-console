@@ -11,10 +11,10 @@ import re
 import shutil
 import tempfile
 import zipfile
-from itertools import groupby
 from pathlib import Path
 
 from tasks import case_turn  # pyright: ignore[reportMissingImports] - the task runner
+from tasks.matter.case_file import FEW_WORDS as FEW_WORDS, few as _few, is_pdf, laid, layers as _layers, said_of, spans as _spans  # fmt: skip # pyright: ignore[reportMissingImports] - the task runner
 from tasks.matter.store import PageStore  # pyright: ignore[reportMissingImports] - the task runner
 from records_contract import first_copy
 
@@ -28,8 +28,8 @@ OF_BYTES = ".sha256"  # in a page folder: the sha256 of the file its pages were 
 STORE = "page-store"  # the workspace's own store of page readings, in the folder that holds every row's home
 BY_AGENT = "read by an agent"  # on the first line of a page one read itself, so whoever checks looks at the page
 PAID = ".paid"  # <n>.paid beside a page paid for before: it was looked at, however few words it holds
+WORDS = "text.txt"  # in a page folder: all the words of a Word file
 MOST_PAGES = 400
-FEW_WORDS = 20  # a page with fewer is most often a scan with a printed stamp or header over it
 NO_MATTER = "No matter is set on this request: find it with `cases`, then set it with `matter`."
 
 
@@ -85,10 +85,9 @@ def _own(home: Path, row: Row) -> None:
     """Files and pages of the matter the row had before are taken away, so none is ever used on this one. Never which
     copy of a file came first: a matter set back would forget it, and old work would go over the client's newer words."""
     mark = home / OF_MATTER
-    if mark.is_file() and mark.read_text(encoding="utf-8") == row.matter_id:
-        return
-    clear(home)
-    whole(mark, row.matter_id)  # last: cut short before it, the clearing is done again
+    if not mark.is_file() or mark.read_text(encoding="utf-8") != row.matter_id:
+        clear(home)
+        whole(mark, row.matter_id)  # last: cut short before it, the clearing is done again
 
 
 def clear(home: Path, *more: str) -> None:
@@ -122,8 +121,7 @@ def _shown(home: Path, fid: str) -> str:
 
 
 def fetched(home: Path, fid: str) -> Path | None:
-    found = sorted((home / CASE_FILES).glob(f"{glob.escape(fid)} *")) if fid else []
-    return found[0] if found else None
+    return next(iter(sorted((home / CASE_FILES).glob(f"{glob.escape(fid)} *"))), None) if fid else None
 
 
 def _here(home: Path, row: Row, fid: str, say: Say) -> Path | None:
@@ -156,9 +154,8 @@ def fetch(seat: Seat, home: Path, row: Row, ids: list[str], say: Say) -> bool:
             first_copy.keep(home, fid, _sha(Path(came, names[fid])))  # before the copy is here to work from
             if zipfile.is_zipfile(Path(came, names[fid])):
                 shutil.copyfile(Path(came, names[fid]), aside / names[fid])
-            path = Path(came, names[fid]).rename(dest / names[fid])
-            _pages_of(home, path)
-            say(str(path))
+            said = said_of(*_words(home, Path(came, names[fid])))
+            say(f"{Path(came, names[fid]).rename(dest / names[fid])}{said}")  # last, all else done
     for fid, why in got["failed"].items():
         say(f"NOT FETCHED {fid}: {why}. Run `fetch` for it once more; if not there still, say so where it was needed.")
     return not got["failed"]
@@ -175,18 +172,9 @@ def _pages_of(home: Path, path: Path) -> Path:
     return folder
 
 
-def _layers(path: Path) -> list[str] | None:
-    """Each page's own text ("" for a page with none); None for a file that is no PDF or cannot be opened as one. Told
-    by its first bytes: a client's file is often named without its ending."""
-    with path.open("rb") as f:
-        if b"%PDF-" not in f.read(1024):
-            return None
-    try:
-        from pypdf import PdfReader  # pyright: ignore[reportMissingImports] - the tasks venv has it; CI may not
-
-        return [(page.extract_text() or "").strip() for page in PdfReader(str(path)).pages]
-    except Exception:  # noqa: BLE001 - a damaged PDF, or no PDF library here: no text is read, and that is said
-        return None
+def _words(home: Path, path: Path) -> tuple[Path | None, str]:
+    """Where a Word file's words are, or None and why nobody could read it. Any other file has neither."""
+    return laid(path, _pages_of(home, path) / WORDS, path.name.partition(" ")[2])
 
 
 def pages_named(text: str) -> list[int]:
@@ -197,11 +185,6 @@ def pages_named(text: str) -> list[int]:
             return []
         out |= set(range(int(m[1]), int(m[2] or m[1]) + 1))
     return sorted(out) if 0 not in out and len(out) <= MOST_PAGES else []
-
-
-def _spans(pages: list[int]) -> str:
-    runs = [[n for _, n in run] for _, run in groupby(enumerate(pages), lambda at: at[1] - at[0])]
-    return ", ".join(f"{r[0]}-{r[-1]}" if len(r) > 1 else str(r[0]) for r in runs)
 
 
 def _paid_for(seat: Seat, home: Path, sha: str, pages: list[int], say: Say) -> dict[int, str]:
@@ -226,6 +209,10 @@ def read(seat: Seat, home: Path, row: Row, fid: str, pages: list[int], say: Say)
     if layers is not None and pages[-1] > len(layers):
         say(f"This file has {len(layers)} pages and no more.")
         pages = [n for n in pages if n <= len(layers)]
+    held, no = _words(home, path)
+    if held:
+        say(f"This file is not read by page: all its words are in {held}.")
+        return True
     mine = {n for n in pages if _by_agent(folder / f"{n}.txt")}
     asked = [n for n in pages if n not in mine]
     saved = _paid_for(seat, home, _sha(path), asked, say)
@@ -237,7 +224,10 @@ def read(seat: Seat, home: Path, row: Row, fid: str, pages: list[int], say: Say)
         say(f"Pages {_spans(have)} are in {folder}, each as <page>.txt.")
     if thin := [n for n, text in own.items() if _few(text)]:
         say(f"Pages {_spans(thin)} hold only a few words and may be scans with a stamp: look at them in {path}.")
-    if unread := [n for n in pages if n not in have]:
+    unread = [n for n in pages if n not in have]
+    if unread and no:
+        say(f"NOT READ: {path}: {no}. Take nothing from it, and if the work rests on it, say there it was not read.")
+    elif unread:
         why = "they have no text, most often a scan" if layers else "this could not be opened as a PDF"
         say(f"UNREAD: pages {_spans(unread)}: {why}. Take nothing from them yet. Open {path} yourself, then keep what "
             "you read with `save` so nobody reads it twice. For many pages, see whether `ready` names a run that reads "
@@ -246,22 +236,26 @@ def read(seat: Seat, home: Path, row: Row, fid: str, pages: list[int], say: Say)
 
 
 def not_read(home: Path) -> list[str]:
-    """Each fetched PDF with pages of few words or none that nobody's reading is kept of, or that cannot be opened: a paper
-    can be fetched, even named as a source, and never looked at. A photo, which an agent opens as it is, never."""
+    """Each fetched PDF with pages of few words or none that nobody's reading is kept of, or that cannot be opened, and
+    each Word file nobody could read: a paper can be fetched, even named as a source, and never looked at. A photo, which
+    an agent opens as it is, never."""
     out, store = list[str](), PageStore(home.parent / STORE, work_kind="drafting", read_only=True, log=lambda _: None)
-    for path in sorted(p for p in (home / CASE_FILES).glob("*") if p.is_file() and b"%PDF-" in p.read_bytes()[:1024]):
+    for path in sorted(p for p in (home / CASE_FILES).glob("*") if p.is_file()):
+        if not (no := _words(home, path)[1]) and not is_pdf(path):
+            continue
         folder, sha, layers = home / PAGES / path.name.partition(" ")[0], _sha(path), _layers(path)
         kept = {p.stem for p in folder.glob("*.*") if p.suffix == PAID or _by_agent(p)}
         thin = [n for n, text in enumerate(layers or [], 1) if _few(text) and str(n) not in kept]
         if left := [n for n in thin if not store.any_reading(sha, n)]:
             out.append(f"NOT READ: pages {_spans(left)} of {path}: few words or none, and no reading of them is kept.")
         elif layers is None and not kept:
-            out.append(f"NOT READ: {path}: it could not be opened here, and no reading of it is kept.")
+            out.append(f"NOT READ: {path}: {no or 'it could not be opened here'}, and no reading of it is kept.")
     return out
 
 
-def _few(text: str) -> bool:
-    return len(re.findall(r"[^\W\d_]{2,}", text)) < FEW_WORDS
+def paper_of(line: str) -> str:
+    """The fetched file a line of ``not_read`` names, by its id at the start of its name: a reason may hold any words."""
+    return line.partition(f"{CASE_FILES}/")[2].partition(" ")[0] or line
 
 
 def _by_agent(page: Path) -> bool:

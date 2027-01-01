@@ -76,7 +76,6 @@ from document_deliverables.support.work_kind_queues import WORK_KIND_QUEUES
 from document_deliverables.support.names import fit_name
 from document_deliverables.support.seat_calls import SeatCall
 from document_deliverables.support.seat_chron import chron_argv
-from document_deliverables.support.seat_demand import DEMAND_READS, demand_argv
 from document_deliverables.support.seat_matter_record import MATTER_RECORD_READS
 from document_deliverables.support.seat_litigation import (
     LITIGATION_DRY_READS,
@@ -92,12 +91,12 @@ READ_OPS = frozenset(
     {"envelope", "chron_envelope", "chron_facts", "chron_approved", "chron_approval_file", "client_names",
      "matter_listing", "pull_matter", "pull_files", "library", "rules", "read_sha", "matter_attorney", "voice",
      "lead_attorney", "kept_envelope"}
-) | frozenset(WORK_KIND_QUEUES) | NEGOTIATION_READS | DEMAND_READS | ORDER_READS | LITIGATION_READS | MATTER_RECORD_READS  # fmt: skip
+) | frozenset(WORK_KIND_QUEUES) | NEGOTIATION_READS | ORDER_READS | LITIGATION_READS | MATTER_RECORD_READS  # fmt: skip
 #: The envelope reads of every queue: a task-dir copy is read in their place only in a dry sitting.
 ENVELOPE_OPS = frozenset({"envelope", *WORK_KIND_QUEUES})
 #: The reads of a task this sitting never takes, made as the dry sitting's (``--dry`` on the seat: any task the
 #: kind's ledger holds, whatever its state, read only): a past request replayed is never a waiting one.
-DRY_READS = LITIGATION_DRY_READS | frozenset({"demand_inputs", "negotiation_plan"})
+DRY_READS = LITIGATION_DRY_READS | frozenset({"negotiation_plan"})
 #: Why a record was not checked by the recorder's code in this process (written to record-check.txt).
 NOT_CHECKED: list[str] = []
 #: A synthetic task (built from --matter): no row on the seat to read an approval of.
@@ -247,7 +246,6 @@ class DrySeat:
             return shlex.join(chron_argv(self.layout, verb, task, *rest))
         for prefix, argv_of in (
             ("negotiation_", negotiation_argv),
-            ("demand_", demand_argv),
             (LITIGATION_OPS, litigation_argv),
         ):
             if op.startswith(prefix) and op.removeprefix(prefix) in take_verbs(args):

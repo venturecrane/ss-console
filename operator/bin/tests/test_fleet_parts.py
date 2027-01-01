@@ -708,7 +708,7 @@ def _done(seat: str, ring: int):
 def _waves_args(only: str | None) -> object:
     import argparse
 
-    return argparse.Namespace(only=only, dry_run=False, parallel=1)
+    return argparse.Namespace(only=only, dry_run=False, parallel=1, past_hold=False)
 
 
 def test_cli_only_runs_beside_a_full_rollout_and_never_takes_the_fleet_lease() -> None:
@@ -761,7 +761,7 @@ def test_cli_dry_run_summary_claims_nothing_about_the_release() -> None:
     store.insert_release(rel)
     logs: list[str] = []
     ctx = cli.Ctx(REPO, ScriptRunner(), store, FakeR2(), FakeFly(), log=logs.append)  # type: ignore[arg-type]
-    args = argparse.Namespace(only="smd-guide", dry_run=True, parallel=1)
+    args = argparse.Namespace(only="smd-guide", dry_run=True, parallel=1, past_hold=False)
     assert cli._run_waves(ctx, args, rel, _done, "h") == 0  # type: ignore[arg-type]
     assert logs[-1] == "dry run: nothing deployed, nothing recorded"
     assert not any("not yet done" in line for line in logs)

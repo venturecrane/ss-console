@@ -30,7 +30,7 @@ def test_every_switched_on_work_runner_kind_is_built() -> None:
     # switched on here again.
     gone = ["demand_letter", "memo", "revise_memo", "discovery_response", "pleadings_chart"]
     assert unbuilt(gone) == gone
-    assert _task_kinds()["demand-letter-drafter"] == "demand_letter"
+    assert "demand-letter-drafter" not in _task_kinds()
     # The negotiation watch's slot is built (document_deliverables/support/negotiation_sitting.py); no revision kind.
     assert unbuilt(["negotiation_offers", "revise_negotiation_offers"]) == ["revise_negotiation_offers"]
     assert _task_kinds()["negotiation-watch"] == "negotiation_offers"

@@ -314,20 +314,38 @@ def test_a_new_file_is_checked_under_the_name_it_is_saved_under(back: Stand, nam
     assert on(back) == {MATTER: [f"{name}.docx"]}
 
 
-@pytest.mark.parametrize("revises", [False, True])
-def test_the_same_bytes_twice_for_one_matter_are_refused(two: Stand, revises: bool) -> None:
-    """They are saved once, so the reply would name a document that is not there. FALSIFIER: let the save find the first
-    for the second."""
+def test_the_same_bytes_twice_for_one_folder_are_refused(two: Stand, capsys: pytest.CaptureFixture[str]) -> None:
+    """They are saved once, so the reply would name a document that is not there; however the folder is written."""
     ask(two, MEMO, BRIEF)
     given_back(two)
     same = doc("The same words.")
     files = [paper(two, MEMO, same), paper(two, BRIEF, same)]
+    files[1]["folder_name"] = f" {files[0]['folder_name'].upper()} "
     given = result(*files, message="01MEMO and 01BRIEF are there.")
-    if revises:  # one of them a new version of the client's own
-        fid = two.seat.add_file("Theirs.docx", doc("Their words."), MATTER)
-        files[0]["file_id"], given["form"] = fid, "revision"
-        given["message"] = f"{two.fetch(fid).name.partition(' ')[2]} and 01BRIEF are there."
     assert save(two, given) == "same_document_twice" and not two.sent() and not two.replies()
+    assert "01MEMO.docx, 01BRIEF.docx" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("name", ["", "Other name.docx"])
+def test_one_paper_for_several_folders_is_saved_to_each(back: Stand, name: str) -> None:
+    files = [paper(back, MEMO, doc("The same words.")) for _ in range(3)]
+    files[1]["folder_name"], files[2]["folder_name"] = "Fresh", "Fresh/Under it"
+    files[1] |= {"name": name} if name else {}
+    said = f"01MEMO is in all three folders. {name}"
+    assert save(back, result(*files, message=said)) == "delivered" and len(back.replies()) == 1
+    held = back.seat.files()
+    assert len(held) == 3 == len({f["folder"] for f in held}) and len({f["sha256"] for f in held}) == 1
+
+
+def test_a_new_version_and_a_copy_of_it_are_two_files(two: Stand) -> None:
+    ask(two, MEMO, BRIEF)
+    given_back(two)
+    same, fid = doc("The same words."), two.seat.add_file("Theirs.docx", doc("Their words."), MATTER)
+    files = [paper(two, MEMO, same), paper(two, BRIEF, same)]
+    files[0]["file_id"] = fid
+    said = f"{two.fetch(fid).name.partition(' ')[2]} and 01BRIEF are there."
+    assert save(two, {**result(*files, message=said), "form": "revision"}) == "delivered"
+    assert {f["sha256"] for f in two.seat.files()} == {hashlib.sha256(same).hexdigest()} and len(two.seat.files()) == 2
 
 
 def test_a_list_already_on_its_own_matter_is_not_said_to_be_saved_there_again(

@@ -585,7 +585,7 @@ def test_failed_then_resumed_then_delivered_replies_once(tmp_path: Path) -> None
 def test_the_ledgers_reply_mark_is_honored(tmp_path: Path) -> None:
     """The task record already shows this outcome replied to (a reply sent by an
     earlier broker, say): nothing is sent and the binding claim is given back.
-    FALSIFIER: ignore mark_replied's return value."""
+    FALSIFIER: do not ask the ledger before the send."""
     task = _task(tmp_path, ["running", "delivered"])
     DemandLedger(str(tmp_path / "audit.db"), tmp_path / "q").mark_replied(task, "1:delivered")
     box = FakeMailbox()
@@ -596,18 +596,21 @@ def test_the_ledgers_reply_mark_is_honored(tmp_path: Path) -> None:
     assert not bound_replies.claimed(broker.audit_db_path, f"demand_task:{task}:1:delivered")
 
 
-def test_a_ledger_write_that_raises_gives_the_claim_back(tmp_path: Path, monkeypatch) -> None:
-    """mark_replied raises (a locked or broken DB): nothing is sent, and the
+def test_a_ledger_that_cannot_be_read_gives_the_claim_back(tmp_path: Path, monkeypatch) -> None:
+    """The ledger cannot be read at the send (a locked or broken DB): nothing is sent, and the
     binding claim is released so a retry can still reply. FALSIFIER: drop the
     try/release and the claim stays spent with nothing sent."""
     task = _task(tmp_path, ["running", "delivered"])
     box = FakeMailbox()
-
-    def boom(self, task_id, key="reply"):
-        raise sqlite3.OperationalError("database is locked")
-
-    monkeypatch.setattr(DemandLedger, "mark_replied", boom)
     broker = _broker(tmp_path, box)
+    read = DemandLedger.read
+
+    def boom(self, task_id):
+        if bound_replies.claimed(broker.audit_db_path, f"demand_task:{task}:1:delivered"):  # it is at the send
+            raise sqlite3.OperationalError("database is locked")
+        return read(self, task_id)
+
+    monkeypatch.setattr(DemandLedger, "read", boom)
     with pytest.raises(sqlite3.OperationalError):
         _send(broker, {"kind": "demand_task", "task_id": task})
     assert box.replies() == []

@@ -57,10 +57,11 @@ class Hand(Route):
         plan = super()._readied(row)
         if not handed_finish.checked(self.rec.home, {"filings": plan["files"]}):
             raise saves.Stop("finish_not_checked", "A file is not the one the check passed: run `save` again with it.")
-        held = [(f["matter_id"], f["sha256"]) for f in plan["files"]]
+        held = [(f["matter_id"], f["file_id"] or saves._key(f["folder_name"]), f["sha256"]) for f in plan["files"]]
         if twice := [f["name"] for f, at in zip(plan["files"], held, strict=True) if held.count(at) > 1]:
-            raise saves.Stop("same_document_twice", f"The same bytes for one matter, where they are saved once and under "
-                             f"one name: {', '.join(twice)}. Hand back one, and name it alone in the reply.")  # fmt: skip
+            raise saves.Stop("same_document_twice", f"The same bytes for one folder of a matter, where they are saved once "
+                             f"and under one name: {', '.join(twice)}. Hand back one for that folder, and name it alone "
+                             "in the reply.")  # fmt: skip
         return plan
 
     @staticmethod

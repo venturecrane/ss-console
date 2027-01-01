@@ -91,26 +91,6 @@
     "ok": true,
     "reason": "task 01KTJ0BX000000000000000001 is submitted; only a finished task is re-run"
   },
-  "demand_task_resume | gateway | empty": {
-    "error": "PermissionError",
-    "message": "demand_task_resume is not permitted for this caller",
-    "ok": false
-  },
-  "demand_task_resume | gateway | known job": {
-    "error": "PermissionError",
-    "message": "demand_task_resume is not permitted for this caller",
-    "ok": false
-  },
-  "demand_task_resume | root | empty": {
-    "error": "ValueError",
-    "message": "demand_task_resume requires task_id",
-    "ok": false
-  },
-  "demand_task_resume | root | known job": {
-    "error": "ValueError",
-    "message": "demand_task_resume requires a reason: what was fixed, and why the done stages still hold",
-    "ok": false
-  },
   "demand_task_status | gateway | empty": {
     "jobs": [
       {

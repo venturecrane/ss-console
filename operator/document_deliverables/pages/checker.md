@@ -30,6 +30,8 @@ Rules:
   applies, is WRONG.
 - Read the reply and any notes to the reader as closely as the work, and see
   that the matter it goes on and the folder named for it are the right ones.
+  Every folder the reply says a new paper is saved in has its own entry for that
+  paper under "files" in the hand-back. One that has none is WRONG.
   Open the place behind each sentence that tells what the file, a paper or an
   email says: it says the same there, no wider, with every condition on it. A
   step somebody must take first, a deadline or a condition left out is WRONG.
@@ -69,6 +71,8 @@ Rules:
   Look at those pages of each paper the work or the Worker's note rests on,
   and of each other whose name says it may bear on the work. What they show
   that the work has wrong, or that the reader needs and is not told, is WRONG.
+  A PDF or Word file it lists whole could not be opened: work that rests on one
+  and does not say so is WRONG.
   A paper only sent on: look just enough to see it is the one asked for.
 - What the Worker's note holds under "Tell the reader" is in the reply, though
   nobody asked. One left out is WRONG, and so is one you met yourself that would
@@ -92,7 +96,9 @@ Rules:
   the request did not ask for that change: say which paper; a reply that does
   not name a stated one and why is WRONG, and one that mentions a learned one is
   too. And for the place where the person's own change to the paper departs from
-  the rule: say it is their own change. The rest of the paper is still held to
+  the rule: say it is their own change. The lists in
+  `inputs/request/changed-since/`, where there are any, name the person's own
+  changes to papers we delivered. The rest of the paper is still held to
   the rule. A rule that has another paper go with this
   one is FOLLOWED where that paper is on the matter already, and a second one
   nobody asked for is WRONG. Read each stated rule for this, even where it says

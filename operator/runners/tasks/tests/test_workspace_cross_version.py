@@ -14,6 +14,7 @@ unset, both are this tree and one case checks the instrument."""
 
 from __future__ import annotations
 
+import functools
 import json
 import os
 import re
@@ -70,8 +71,32 @@ else:
 """
 
 
+#: Whether a version's workspace calls the task it asks its seat about a job, asked of that version's own code.
+SAYS_JOB = """
+import inspect
+try:
+    from document_deliverables.support import seat_calls
+except ModuleNotFoundError:
+    from workrunner_adapters import seat_calls
+print("job" in inspect.signature(seat_calls.RealSeat.op_negotiation_take).parameters)
+"""
+#: Whether a version's seat has a word of its own for a reply that may or may not have gone.
+SAYS_UNKNOWN = """
+from workspace_broker import bound_replies
+print(hasattr(bound_replies, "asked_again"))
+"""
+
+
 def _path(tree: Path) -> str:
     return os.pathsep.join(str(tree / r) for r in ROOTS)
+
+
+@functools.cache
+def _asks(tree: Path, program: str) -> bool:
+    """What a version says of itself: the one before has a name or a word until the release that changed it is that one."""
+    env = {"PATH": os.environ["PATH"], "PYTHONPATH": _path(tree)}  # and -P: never the tree this is run from
+    done = subprocess.run([sys.executable, "-P", "-c", program], env=env, capture_output=True, text=True, check=True)  # noqa: S603 - this test's own command
+    return done.stdout.strip() == "True"
 
 
 class Pair:
@@ -122,7 +147,7 @@ class Pair:
         return json.loads(out) if out.strip() else None
 
     def _call(self, which: str, op: str, args: dict[str, Any]) -> dict[str, Any]:
-        before = self.workspace == OLD != NEW and which == "adapter"  # what its own code calls the task it asks about
+        before = which == "adapter" and _asks(self.workspace, SAYS_JOB)
         if before and "task" in args:
             args = {("job" if key == "task" else key): value for key, value in args.items()}
         argv = [sys.executable, "-c", CALL, which, str(self.workspace.parent), op, json.dumps(args)]
@@ -187,7 +212,9 @@ def test_work_under_way_is_finished_once(tmp_path: Path, case: str, reply_lost: 
     pair.on_seat("break")
     assert not pair.ask("negotiation_enter", **entry)["ok"]
     if reply_lost:  # it went, and its answer never came: from here it is never sent again
-        assert pair.request("handover_deliver", **reply)["reply"] == "failed"
+        # A release from before the seat had a word for it says ``failed``; this tree, and any release since, ``unknown``.
+        said = "unknown" if pair.seat == NEW or _asks(pair.seat, SAYS_UNKNOWN) else "failed"
+        assert pair.request("handover_deliver", **reply)["reply"] == said
     else:
         assert pair.request("handover_stage", owed_id=owed)["staged"]
 
@@ -209,18 +236,23 @@ def test_work_under_way_is_finished_once(tmp_path: Path, case: str, reply_lost: 
 
 @pytest.mark.parametrize("case", list(CASES) if os.environ.get(OLD_ENV) else ["release_workspace_first"])
 def test_every_other_kind_is_held_given_back_and_ended(tmp_path: Path, case: str) -> None:
-    """A chronology, a demand and a litigation list, each taken on one pair, given back on the next, and taken again
-    and ended on a third: one row each, in the state the workspace left it."""
+    """A chronology and a litigation list, each taken on one pair, given back on the next, and taken again and ended
+    on a third: one row each, in the state the workspace left it. A demand, which no workspace takes, is read by each
+    pair and stays as it was submitted."""
     begun, carried_on, ended = CASES[case]
     pair = Pair(tmp_path)
 
     def states() -> dict[str, str]:
         rows = pair.on_seat("states")
-        assert len(rows) == len(kinds), rows
-        return dict(rows)
+        assert len(rows) == len(kinds) + 1, rows
+        assert pair.ask("demand_envelope", task=demand)["task"]["task_id"] == demand
+        held = dict(rows)
+        assert held.pop(demand) == "submitted"
+        return held
 
     pair.now(*begun)
     kinds = pair.on_seat("seed_kinds")
+    demand = kinds.pop("demand")
     pair.now(*begun)  # a table made since the last start is under its other name from the next one
     waiting = states()
     for op, task in kinds.items():
@@ -264,7 +296,7 @@ def test_what_the_workspace_reports_is_kept_and_a_stop_is_handed_back(tmp_path: 
         assert pair.on_seat("usage") == [[run["run"], run["work_kind"]] for run in runs]
 
         stop = {"task_id": task, "kind": kind, "stop_code": "draft_check_failed"}
-        its_own = seat_names.said_before(stop) if pair.workspace == OLD != NEW else stop
+        its_own = seat_names.said_before(stop) if _asks(pair.workspace, SAYS_JOB) else stop
         assert pair.ask("handover_stop_open", record=its_own) == {"ok": True, "opened": True}
 
 

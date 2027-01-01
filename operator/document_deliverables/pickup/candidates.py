@@ -66,21 +66,13 @@ carries a seventh column, the row's KEYS: ``m<16 hex>`` for its matter (``matter
 ``t<16 hex>`` for its thread, each the first 16 hex of a sha256 (:func:`claim_keys`), so no matter number reaches
 a log. The claim waits only on another live handed request sharing a key (bin/ops-coordinator-take, ONE AT A TIME).
 
-And, for the workspace, each DEMAND waiting on the seat (``lane_waiting`` with ``DEMAND``), of
-``demand_letter`` in the workspace's ``workrunner.enabled_kinds``, read from the kind's own rows
-(``DEMAND_JOB_*``, workspace_broker/demand_verbs.py and demand_take.py): its first SUBMITTED row (the broker's
-submission, which carries ``deliverables``) read, and a hold note ``lane_unproven:
-demand-letter-drafter`` on it, or a take of it already the workspace's. A demand with ANY row of the old
-route at work (running with no ``workrunner`` reason, held, delivered, failed: ``old_route``) is never
-offered, whatever follows: the workspace never claims or re-drives a demand the old route ran or SMD filed by
-hand. With ``demand_letter`` not listed, nothing is offered for the kind of work.
-
 And, for the workspace, each LITIGATION TASK waiting on the seat (``lane_waiting`` with ``LITIGATION``), of
 ``litigation_status`` in the workspace's ``workrunner.enabled_kinds``, read from the kind's own rows
 (``LITIGATION_JOB_*``, workspace_broker/litigation_verbs.py and litigation_take.py: its waiting state ``queued``
 is written SUBMITTED): its first SUBMITTED row (the broker's submission, which carries ``trigger``) read, and a
 hold note ``lane_unproven: litigation-status`` (or one of its reports' keys) on it, or a take of it
-already the workspace's. As for the demand, a task the old route ever touched is never offered. With
+already the workspace's. A task with ANY row of the old route at work
+(running with no ``workrunner`` reason, held, delivered, failed: ``old_route``) is never offered, whatever follows. With
 ``litigation_status`` not listed, nothing is offered for the kind of work.
 
     CAND <workspace> <app> <task_id> <kind> <reason code> [<keys>]   (keys: a handed request's, comma-separated)
@@ -152,8 +144,8 @@ class WaitingWorkKind:
     #: A row read as the state it returns the task to.
     read_as: dict[str, str] = field(default_factory=dict)
     #: Whether a task with any row of the seat's own route at work (``old_route``), anywhere in its history, is
-    #: never offered again, whatever rows follow. The demand's rule (2026-12-11): the workspace never claims or
-    #: re-drives a demand the old route ran, held, ended, or that SMD recorded by hand.
+    #: never offered again, whatever rows follow (2026-12-11): the workspace never claims or re-drives one the
+    #: old route ran, held, ended, or that SMD recorded by hand.
     old_route_final: bool = False
 
 
@@ -186,19 +178,6 @@ NEGOTIATION = WaitingWorkKind(
     first="trigger",
     read_as={"RELEASED": "SUBMITTED", "PROGRESS": "RUNNING"},
 )
-#: The demand and its gap audit (workspace_broker/demand_ledger.py: no QUEUED, a waiting demand stays
-#: SUBMITTED; its kind gate note, progress and release have rows of their own since 2026-12-11,
-#: workspace_broker/demand_take.py). Its first SUBMITTED row is the broker's submission, which carries
-#: ``deliverables``. A demand the old route ever touched is never offered (``old_route_final``).
-DEMAND = WaitingWorkKind(
-    row=_work_kind_row("DEMAND_TASK", "SUBMITTED|RUNNING|HELD|DELIVERED|FAILED"),
-    waiting="SUBMITTED",
-    kinds={"demand-letter-drafter": "demand_letter"},
-    take_key=re.compile(r"\((demand-letter-drafter)\)"),
-    first="deliverables",
-    read_as={"RELEASED": "SUBMITTED", "PROGRESS": "RUNNING"},
-    old_route_final=True,
-)
 #: The litigation status list and its reports (workspace_broker/litigation_ledger.py: its waiting state ``queued``
 #: is written SUBMITTED; its kind gate note, progress and release have rows of their own since 2026-12-12,
 #: workspace_broker/litigation_take.py). Its first SUBMITTED row is the broker's submission, which carries
@@ -219,7 +198,7 @@ LITIGATION = WaitingWorkKind(
     old_route_final=True,
 )
 #: Every kind of work with its own state rows the workspace takes waiting tasks from, in the order they are read.
-WAITING_WORK_KINDS = (CHRON, NEGOTIATION, DEMAND, LITIGATION)
+WAITING_WORK_KINDS = (CHRON, NEGOTIATION, LITIGATION)
 #: Every such kind's keys -> the workspace's kind for each (the two-switch check reads it).
 TASK_KINDS = {key: kind for work_kind in WAITING_WORK_KINDS for key, kind in work_kind.kinds.items()}
 DEFAULT_WORKSPACES = OPERATOR / "ops-machine" / "workspaces.json"

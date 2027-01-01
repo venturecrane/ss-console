@@ -245,7 +245,8 @@ def run(
     if retry:
         raise PullError(f"{len(retry)} of {len(rows)} documents are not pulled for a reason a retry can fix")
     refused = [str(r.get("name")) for r in rows if not r.get("ok") and _refused(r)]
-    absent = [str(r.get("name")) for r in rows if not r.get("ok") and not _refused(r)]
+    too_large = [str(r.get("name")) for r in rows if matter_pull.too_large(r)]
+    absent = [str(r.get("name")) for r in rows if not r.get("ok") and not _refused(r) and not matter_pull.too_large(r)]
     mail = split_emails(rows, data, firm, client_emails)
     files = [
         {**r, "kind": "file"} for r in rows if r.get("ok") and r.get("path") and (r.get("ext") or "").lower() != ".msg"
@@ -255,6 +256,7 @@ def run(
         "selected": len(targets),
         "absent_from_storage": absent,
         "refused_by_smokeball": refused,
+        "too_large_to_fetch": too_large,
         "emails_kept": sum(1 for k in mail["kept"] if k["kind"] == "email_body"),
         "emails_walled": [{"name": w["name"], "reason": w["reason"]} for w in mail["walled"]],
         "emails_unreadable": mail["unreadable"],

@@ -109,7 +109,6 @@ WORD_WRITERS = {
         "library by its authored name and refuse when it is missing; their file is the form itself"
     ),
     f"{TASKS}/demand/house.py": "the demand writer (ENTRY_POINTS)",
-    f"{TASKS}/demand/review.py": "the review's own report to SMD, not a firm document",
     f"{TASKS}/drafting/brief_base.py": "the firm-base plan: fills the base the resolver chose",
     f"{TASKS}/drafting/memo_base.py": "the firm-base plan for a memo: fills the base the resolver chose",
     f"{TASKS}/drafting/memo_charts.py": (

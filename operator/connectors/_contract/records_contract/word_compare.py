@@ -7,8 +7,8 @@ import difflib
 import re
 import zipfile
 from collections import Counter, defaultdict
-from collections.abc import Iterable
-from dataclasses import dataclass, field
+from collections.abc import Callable, Iterable
+from dataclasses import dataclass, field, replace
 from io import BytesIO
 from pathlib import Path
 
@@ -17,6 +17,8 @@ from records_contract import wordxml
 #: The Word parts read, in this order, and the name each finding gives its part.
 PARTS = (("word/document.xml", "body"), ("word/header", "header"), ("word/footer", "footer"),
          ("word/footnotes.xml", "footnote"), ("word/endnotes.xml", "endnote"))  # fmt: skip
+#: What a tracked change took away: gone to a reader. The words it moved stand where it put them, and are kept there.
+_GONE = re.compile(r"<w:(del|moveFrom)(?:\s[^>]*)?(?<!/)>.*?</w:\1>", re.DOTALL)
 _PLACEHOLDER = re.compile(r"\s*(?:[\[<{(][^\]>})]{0,60}[\]>})]|[_.\s\-–—]*)\s*")
 #: How many pairs of equal paragraphs are looked through at once, and the neighbours that tell repeated ones apart
 #: beyond that: a table of thousands of cells that say "Yes" or "0.00" would take minutes.
@@ -49,7 +51,7 @@ def paragraphs(data: bytes) -> list[Paragraph] | None:
     with zipfile.ZipFile(BytesIO(data)) as z:
         for prefix, part in PARTS:
             for name in sorted(n for n in names if n.startswith(prefix) and n.endswith(".xml")):
-                xml = z.read(name).decode("utf-8", errors="replace")
+                xml = _GONE.sub("", z.read(name).decode("utf-8", errors="replace"))
                 for p in wordxml.spans(xml, "w:p"):
                     text = ""
                     for r in wordxml.spans(xml, "w:r", p.start, p.end):
@@ -73,6 +75,7 @@ class Compared:
     was: int  # how many paragraphs each has
     now: int
     left_out: list[Paragraph] = field(default_factory=list)
+    fewer: list[Paragraph] = field(default_factory=list)  # those of ``left_out`` with fewer new ones in their place
     changed: list[tuple[Paragraph, Paragraph]] = field(default_factory=list)  # as it was, as it is: moved, or corrected
     replaced: list[tuple[Paragraph, Paragraph]] = field(default_factory=list)  # another in its place, little alike
     added: list[Paragraph] = field(default_factory=list)
@@ -117,9 +120,11 @@ def _said(p: Paragraph) -> str:
     return " ".join(p.text.split())
 
 
-def compared(base: bytes, now: bytes) -> Compared:
-    """``now`` beside ``base``. Capitals and the empty paragraphs are layout. A file that is no Word file has none."""
-    was, new = ([p for p in paragraphs(data) or [] if _said(p)] for data in (base, now))
+def compared(base: bytes, now: bytes, read: Callable[[str], str] = str) -> Compared:
+    """``now`` beside ``base``. Capitals and the empty paragraphs are layout. A file that is no Word file has none.
+    ``read`` gives the words of a paragraph that count, where not all do; what is found then holds those words."""
+    both = ([replace(p, text=read(p.text)) for p in paragraphs(data) or []] for data in (base, now))
+    was, new = ([p for p in paras if _said(p)] for paras in both)
     blocks = _blocks(*([(p.part, _said(p).lower()) for p in paras] for paras in (was, new)))
     out = Compared(len(was) - sum(i2 - i1 for i1, i2, _j1, _j2 in blocks), len(was), len(new))
     like = _corrected(was, new, [i for b in blocks for i in range(*b[:2])], [j for b in blocks for j in range(*b[2:])])
@@ -132,6 +137,7 @@ def compared(base: bytes, now: bytes) -> Compared:
             out.replaced += zip(old, its, strict=True)
         else:
             out.left_out += old
+            out.fewer += old if len(old) > len(its) else []
             out.added += its
     return out
 

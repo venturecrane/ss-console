@@ -11,8 +11,8 @@ asks the broker (``thread_recent``, gateway only; ss-console
 ``operator/workspace_broker/thread_recent.py``) for the messages this mailbox
 sent in that email's conversation (in-turn replies, SMD notes, task deliveries,
 SMD's own replies), newest :data:`MAX_SHOWN`, each its time, the start of its
-text and its attachment names, and the drafting files delivered for a request in
-that thread. :func:`render` turns them into a short block the model reads with
+text and its attachment names, and the documents delivered for a request in
+that thread, by the seat or by the firm's workspace. :func:`render` turns them into a short block the model reads with
 the rule: never contradict them; if the thing asked is already done, say so in
 one line.
 
@@ -61,10 +61,6 @@ MANY_FILED = (
     "which, " + HAND_OVER
 )
 
-#: A delivery that recorded no file names (a records task, until 2026-12-25, sent the documents
-#: in its own message, which the lines above show).
-NO_FILE_NAMES = "the documents went out in the message listed above"
-
 
 def _when(at: str) -> str:
     text = str(at or "")
@@ -99,8 +95,11 @@ def render(answer: dict[str, Any] | None) -> str:
     if filed:
         lines.append("Delivered for a request in this thread:")
         for f in filed[-MAX_SHOWN:]:
-            names = ", ".join(str(n) for n in f.get("files") or [] if n) or NO_FILE_NAMES
-            lines.append(f"- {_when(f.get('at', ''))}: {', '.join(_target(f))}: {names}")
+            names = ", ".join(str(n) for n in f.get("files") or [] if n)
+            lines.append(
+                f"- {_when(f.get('at', ''))}: {', '.join(_target(f))}"
+                + (f": {names}" if names else "")
+            )
         lines.append(FOLLOW_UP if len({_target(f) for f in filed}) == 1 else MANY_FILED)
     if not lines:
         return ""
@@ -134,7 +133,6 @@ __all__ = [
     "HEADER",
     "MANY_FILED",
     "MAX_SHOWN",
-    "NO_FILE_NAMES",
     "context_for",
     "render",
 ]

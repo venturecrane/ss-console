@@ -116,6 +116,8 @@ def thread_status(broker: BrokerContext, kind: str, ident: str) -> dict[str, Any
     except BindingRefused as exc:
         if exc.code in ("already_replied", "thread_answered"):
             return {"checked": True, "answered": str(exc)}
+        if exc.code == "reply_unknown":  # neither answered nor clear: nobody can say from here
+            return {"checked": False, "answered": ""}
         # Every other refusal (not ended, failed, no such task) is the bind's own
         # to say at the send; it is not a reply already in the thread.
         return {"checked": True, "answered": ""}

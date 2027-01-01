@@ -16,9 +16,10 @@ Ids and codes only. An item, with a stable key per request, NEW once and "still 
   at the time of the listing: those take hours. A stopped Machine runs nothing, so its last listing ages into an item.
   So is one its seat holds for a reason of its own (a limit that refuses saves, a file it cannot read), at any age.
 
-A ROUTINE (a scheduled run the seat queued, 2026-12-25) is listed the same way and ends ``closed:routine_done``. Its row is the
-seat's own task, which the seat's reading lists too when it is stuck, waiting or failed: :func:`once` keeps the line here,
-which says where to look, and drops the seat's for the same id. While its program runs the line is the seat's alone.
+A ROUTINE (a scheduled run the seat queued, 2026-12-25) is listed the same way and ends ``closed:routine_done``, or
+``closed:routine_failed`` when the seat calls it failed: nothing is said of it here. Its row is the seat's own task, which the
+seat's reading lists too when it is stuck, waiting or failed: :func:`once` keeps the line here when there is one, which says
+where to look, and drops the seat's for the same id. While its program runs the line is the seat's alone.
 
 ``filed`` and ``closed`` are fine. A listing without ``EIGHTLISTED`` (an older checkout, no tasks venv, a cut-off call)
 is the gap :data:`GAP`, and a line that is not ids and codes is refused and counted in a gap, its words never

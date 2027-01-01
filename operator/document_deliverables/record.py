@@ -130,17 +130,15 @@ class Record:
     def _sent(self, staged: Path) -> str:
         """The mark of a staged document (``<n> <name>``) whose save has a receipt. A receipt is there before its send,
         so it says to look, and never that the document is surely there."""
-        n = staged.name.partition(" ")[0]
-        sent = n.isdigit() and save.receipt(self.home, f"file-{int(n) - 1}").exists()
+        sent = (n := staged.name.partition(" ")[0]).isdigit() and save.receipt(self.home, f"file-{int(n) - 1}").exists()
         return " (already saved or sent: look on the matter before saving it again)" if sent else ""
 
     def close(self, how: str) -> None:
         """The request's task closed with its outcome, as bin/ops-supervisor ``close`` does."""
         self.save(ended=how)
         for task in (self.place.home / "inbox").glob(f"task-monitor-*-{self.row}.md"):
-            stamp = time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())
             with (self.place.home / "outbox" / task.name).open("a", encoding="utf-8") as out:
-                out.write(f"MONITOR {self.row} {how} at={stamp}\n")
+                out.write(f"MONITOR {self.row} {how} at={time.strftime('%Y%m%dT%H%M%SZ', time.gmtime())}\n")
             task.rename(task.with_name(f"closed-{task.name.removeprefix('task-')}"))
 
 
