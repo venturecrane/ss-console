@@ -18,6 +18,7 @@ the lane records:
 * :func:`page_prints`: each page's content fingerprint (the exhibit build's
   duplicate test).
 * :func:`drawn_pictures` and :func:`words_at`: what one page holds at a place (``close_up``).
+* :func:`words_on`: one page's words and where each is (``once_hidden``).
 * :class:`PageImages`: the image questions ``record_layers`` and
   ``readable.vision_pages`` ask of each page, in time that does not grow with
   the file.
@@ -137,6 +138,12 @@ def drawn_pictures(page: Any) -> list[dict[str, Any]]:
 def words_at(page: Any, place: Any) -> str:
     """The text that can be copied out at ``place``, in the page's own unturned points."""
     return str(page.get_text("text", clip=place)).strip()
+
+
+def words_on(page: Any) -> list[tuple[Any, ...]]:
+    """The page's words that can be copied out: each one's corners in the page's own unturned points, its text, block, line
+    and place in the line."""
+    return list(page.get_text("words"))
 
 
 class NotPdf(ValueError):

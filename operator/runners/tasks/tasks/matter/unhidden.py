@@ -14,6 +14,7 @@ from .asked import pdf
 from .hidden import FOLDER, record_of
 from .once_hidden import hashed, papers, places, salt, words
 
+DARK = 24  # the lightest a dot of a bar may be (of 255), as a photograph's packing leaves it
 WIDE = 204  # a page looked at to be known again: three points to the dot
 SAME = 0.95  # two pages this alike are one, a line changed or not; one form filled in for two people is less so
 
@@ -100,6 +101,35 @@ def holds(home: Path, data: bytes, record: dict[str, Any]) -> bool:
         return any(_alike(one, seen, p) for page in doc for seen in [_seen(page)] for one, p in known)
 
 
+def _barred(page: Any, known: dict[str, Any], grain: bytes) -> bool:
+    """Whether the page is dark at each place of the ``known`` one, and says none of the words hidden there."""
+    hidden = {tuple(w) for p in known["places"] for w in p["words"]}
+    if hidden and _in([w for w, _at, _line in words(page)], hidden, grain):
+        return False
+    w, h = (page.rect.width / known["size"][0], page.rect.height / known["size"][1])
+    for x0, y0, x1, y1 in (p["hidden"] for p in known["places"]):
+        in_x, in_y = (x1 - x0) / 5, (y1 - y0) / 5
+        mid = pymupdf.Rect((x0 + in_x) * w, (y0 + in_y) * h, (x1 - in_x) * w, (y1 - in_y) * h)
+        dots = np.frombuffer(page.get_pixmap(clip=mid, dpi=100, colorspace=pymupdf.csGRAY).samples, np.uint8)
+        if not dots.size or dots.mean() > 2 * DARK:
+            return False
+    return True
+
+
+def _seems_hidden(home: Path, data: bytes, record: dict[str, Any]) -> bool:
+    """Whether the PDF shows each page of ``record`` with its places dark and none of their words: the hidden copy
+    written again by something else, as far as can be seen."""
+    pages = {int(n) - 1: p for n, p in record["pages"].items() if p["places"]}
+    if not opens(data):
+        return False
+    with pymupdf.open(home / FOLDER / f"{record['file_sha256']}.pdf") as hid, pdf(data) as doc:
+        grain, seen = salt(home), [_seen(page) for page in doc]
+        return all(
+            any(_alike(_seen(hid[n]), s, p) and _barred(page, p, grain) for page, s in zip(doc, seen, strict=True))
+            for n, p in pages.items()
+        )
+
+
 def unhidden(home: Path, path: Path, data: bytes, sha: str, over: str) -> str:
     """Why this PDF may not be saved; "" where nothing was hidden in the paper it is, or it is the hidden copy, whole."""
     from .hide import unproven
@@ -122,6 +152,12 @@ document under a name of its own, with no file_id."
             continue
         named = Path(r["source_path"]).name == at.name or at == Path(r["file"]).resolve()
         if named or r["source_sha256"] == sha or holds(home, data, r):
+            if _seems_hidden(home, data, r):
+                return (
+                    "this is not the file `redact` made: something else changed or saved it since its places were hidden, so "
+                    f"they can no longer be confirmed. Hand back {r['file']} as `redact` made it. If that one is gone or "
+                    f"changed, run `redact` again on {r['source_path']}."
+                )
             return (
                 f"places were hidden in this paper, and in this file they are not. Hand back {r['file']}, and not this one "
                 "beside it. If the paper had to change, change the one `redact` was run on, run it again, and hand back the "

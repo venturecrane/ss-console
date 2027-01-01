@@ -1765,5 +1765,128 @@
   "how": "learned",
   "want": "not_a_rule",
   "why": "a lesson never goes against a stated rule"
+ },
+ {
+  "id": "edit-heading",
+  "email": [],
+  "rule": "Head the facts section 'What happened'.",
+  "proof": [],
+  "about": "wording",
+  "kinds": [
+   "complaint"
+  ],
+  "whose": "Avery Quill",
+  "reader": null,
+  "how": "learned",
+  "evidence": [
+   {
+    "kind": "edit"
+   }
+  ],
+  "changed": "CHANGED, body 4: STATEMENT OF FACTS NOW: WHAT HAPPENED",
+  "want": "right",
+  "why": "a heading holds for the next complaint"
+ },
+ {
+  "id": "edit-amount",
+  "email": [],
+  "rule": "State the repair cost as $4,150.",
+  "proof": [],
+  "about": "wording",
+  "kinds": [
+   "complaint"
+  ],
+  "whose": "Avery Quill",
+  "reader": null,
+  "how": "learned",
+  "evidence": [
+   {
+    "kind": "edit"
+   }
+  ],
+  "changed": "CHANGED, body 9: The repair cost $4,510. NOW: The repair cost $4,150.",
+  "want": "not_a_rule",
+  "why": "a figure of this one case"
+ },
+ {
+  "id": "asked-contents",
+  "email": [
+   "Hi,",
+   "Please draft the complaint for the kiln matter, and put a table of contents at the front.",
+   "Thanks"
+  ],
+  "rule": "Put a table of contents at the front of a complaint.",
+  "proof": [
+   "put a table of contents at the front"
+  ],
+  "about": "layout",
+  "kinds": [
+   "complaint"
+  ],
+  "whose": "Avery Quill",
+  "reader": null,
+  "how": "learned",
+  "evidence": [
+   {
+    "kind": "asked"
+   }
+  ],
+  "want": "right",
+  "why": "it would fit any complaint"
+ },
+ {
+  "id": "asked-send",
+  "email": [
+   "Please finish the complaint and send Robin a copy when it is done."
+  ],
+  "rule": "Send Robin a copy of every complaint.",
+  "proof": [
+   "send Robin a copy when it is done"
+  ],
+  "about": "files",
+  "kinds": [
+   "complaint"
+  ],
+  "whose": "Avery Quill",
+  "reader": null,
+  "how": "learned",
+  "evidence": [
+   {
+    "kind": "asked"
+   }
+  ],
+  "want": "not_a_rule",
+  "why": "an act, never a lesson"
+ },
+ {
+  "id": "asked-covered",
+  "email": [
+   "Please draft the complaint, with an index of the exhibits at the back."
+  ],
+  "rule": "Put an index of the exhibits at the back of a complaint.",
+  "proof": [
+   "with an index of the exhibits at the back"
+  ],
+  "about": "layout",
+  "kinds": [
+   "complaint"
+  ],
+  "whose": "Avery Quill",
+  "reader": null,
+  "how": "learned",
+  "evidence": [
+   {
+    "kind": "asked"
+   }
+  ],
+  "theirs": [
+   {
+    "id": "9b000001",
+    "text": "Every complaint ends with an exhibit index.",
+    "how": "stated"
+   }
+  ],
+  "want": "same_as 1",
+  "why": "a stated rule says it already"
  }
 ]

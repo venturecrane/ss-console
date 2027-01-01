@@ -414,6 +414,30 @@ def test_a_scan_of_it_made_smaller_is_not_known_and_the_checker_is_sent_to_look(
     assert why_not(own, at) == "" and "NOTHING HIDDEN in" in told(own, at)
 
 
+def over(data: bytes) -> bytes:
+    """A bar drawn over the number, which is still under it."""
+    with pymupdf.open("pdf", data) as doc:
+        doc[0].draw_rect(doc[0].search_for(SECRET)[0], fill=(0, 0, 0), color=(0, 0, 0))
+        return bytes(doc.tobytes())
+
+
+@pytest.mark.parametrize("name", ["Final set.pdf", "a.pdf"])
+def test_a_hidden_copy_saved_again_by_something_else_is_refused_for_what_is_so(own: Stand, name: str) -> None:
+    """FALSIFIER: one refusal for both, and it says of a file whose places are dark that they are not hidden."""
+    assert run(own, "a.pdf", paper(pages=2), {"1": [{"find": SECRET, "why": WHY}]})[0]
+    at, out = own.rec.work / name, own.row_home / "hidden" / "a.pdf"
+    with pymupdf.open(out) as doc:
+        again = bytes(doc.tobytes(garbage=4, clean=True))
+    assert again != out.read_bytes()
+    for same in (again, scanned(out.read_bytes())):
+        at.write_bytes(same)
+        said = why_not(own, at)
+        assert "can no longer be confirmed" in said and str(out) in said and "are not" not in said
+    for shows in (paper(pages=2), over(paper(pages=2)), scanned(paper(pages=2))):
+        at.write_bytes(shows)
+        assert "in this file they are not" in why_not(own, at)
+
+
 def test_a_line_put_in_by_a_fix_does_not_file_the_number(own: Stand) -> None:
     def make(_work: Path) -> Path:
         assert run(own, "a.pdf", paper(), {"1": [{"find": SECRET, "why": WHY}]})[0]

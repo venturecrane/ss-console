@@ -8,9 +8,7 @@ from functools import partial
 from typing import Any
 
 from bin.lib import seat_names
-from document_deliverables.plumbing import OPS, Seat
-
-Answer = dict[str, Any]
+from document_deliverables.plumbing import OPS, Answer, Seat
 
 
 def _ask(seat: Seat, op: str, **args: Any) -> Answer:

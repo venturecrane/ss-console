@@ -38,10 +38,9 @@ from .once_hidden import (
     words_under,
 )
 from .pdf import release
-from .unhidden import holds
+from .unhidden import DARK, holds
 
 DPI, LEAST = 200, 100
-DARK = 24  # the lightest a dot of a bar may be (of 255), as a photograph's packing leaves it
 DOTS = 40_000_000  # the largest picture made
 
 Say = Callable[[str], object]

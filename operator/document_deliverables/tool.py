@@ -9,7 +9,7 @@ THE MATTER
   cases <request> <name or number>          matters that match, with each one's number and id.
   matter <request> <number> <id>            sets the matter, when the request has none or has the wrong one.
   list <request>                            every file on the matter, with its id.
-  fetch <request> <file id> ...             those files, as the client has them now.
+  fetch <request> <file id> ...             those files, as they are now, and what was changed in one we made.
   read <request> <file id> <pages: 3-5,9>   those pages as text. It says plainly which are unread.
   save <request> <file id> <page> <file>    keeps your own reading of a page you opened, written in <file>.
 HIDING A DETAIL IN A PDF
@@ -23,6 +23,7 @@ HIDING A DETAIL IN A PDF
 HOW THIS CLIENT WANTS IT
   library <request>                         the kinds of paper the Library holds.
   library <request> <kind> [--for "<name>"] that kind's papers, rules and wording, for the person who signs.
+  left <request> <document>                 what your document leaves out of its Library paper with no line in your note.
   ready <request>                           ready-made runs that can do part of the work, if there are any.
   ready <request> <name> start [words]      starts one; it goes on by itself.
   ready <request> <name> status             where that one stands.
@@ -42,7 +43,7 @@ from functools import partial
 from pathlib import Path
 from typing import Any
 
-from records_contract import first_copy
+from records_contract import changed_since, first_copy, left_out
 from tasks.matter import hidden
 
 from document_deliverables.plumbing import REQUEST_DIR, SEAT_APP, Seat, cost, files, later, library, ready_made, take, thread  # fmt: skip
@@ -50,7 +51,8 @@ from document_deliverables.plumbing.thread import Say
 
 #: Each verb, and how many words it takes after the request: the fewest and the most (None: any number).
 VERBS: dict[str, tuple[int, int | None]] = {
-    **{"thread": (0, 0), "related": (0, 0), "list": (0, 0), "library": (0, None), "redact": (2, 2), "look": (2, 2)},
+    **{"thread": (0, 0), "related": (0, 0), "list": (0, 0), "library": (0, None), "left": (1, 1)},
+    **{"redact": (2, 2), "look": (2, 2)},
     **{"cases": (1, None), "matter": (2, 2), "fetch": (1, None), "read": (2, 2), "save": (3, 3), "ready": (0, None)},
 }
 _say = partial(print, flush=True)  # at once: a command cut short by its shell has still said what it had done
@@ -65,11 +67,10 @@ STOP = {
 
 def stopped(code: str) -> str:
     """Why nothing may be done on the request now, and what to do about it."""
-    if code in STOP:
-        return STOP[code]
     if later(code):
         return f"The Operator could not be reached ({code}). Nothing was changed. Wait a few minutes and run it again."
-    return f"The Operator would not give this request ({code}). Nothing was changed. Run it once more, then say so."
+    said = f"The Operator would not give this request ({code}). Nothing was changed. Run it once more, then say so."
+    return STOP.get(code, said)
 
 
 def run(verb: str, seat: Seat, home: Path, rest: list[str], say: Say, signer: str = "",
@@ -90,8 +91,7 @@ def run(verb: str, seat: Seat, home: Path, rest: list[str], say: Say, signer: st
             say("Run `thread` first: whose papers to take is read from the request.")
             return False
         ok, lines = library.lay(seat, home, row, " ".join(rest), signer, settings=settings or {})
-        for line in lines:
-            say(line)
+        say("\n".join(lines))
         return ok
     return {
         "thread": lambda: thread.lay(seat, home, row, say),
@@ -99,11 +99,12 @@ def run(verb: str, seat: Seat, home: Path, rest: list[str], say: Say, signer: st
         "cases": lambda: files.cases(seat, home, " ".join(rest), say),
         "matter": lambda: files.set_matter(seat, home, row, rest[0], rest[1], say),
         "list": lambda: files.listing(seat, home, row, say),
-        "fetch": lambda: files.fetch(seat, home, row, rest, say),
+        "fetch": lambda: changed_since.note(files.fetch(seat, home, row, rest, say), home, rest, row.raw, say),
         "read": lambda: files.read(seat, home, row, rest[0], files.pages_named(rest[1]), say),
         "save": lambda: files.save(home, row, rest[0], rest[1], Path(rest[2]), say),
         "redact": lambda: hidden.redact(home, Path(rest[0]), Path(rest[1]), say),
         "look": lambda: hidden.look(home, Path(rest[0]), Path(rest[1]), say),
+        "left": lambda: left_out.tell(home, rest[0], say),
         "ready": lambda: ready_made.ready(home, rest, settings or {}, say),
     }[verb]()
 

@@ -13,6 +13,7 @@ import numpy as np
 
 from .asked import No
 from .hidden import FOLDER, record_of
+from .pdf import words_on
 
 SALT = "salt"
 Word = tuple[str, tuple[float, float, float, float], tuple[int, int]]  # its letters and digits, its place, its line
@@ -64,7 +65,7 @@ def words(page: Any) -> list[Word]:
     import pymupdf
 
     w, h, out = page.rect.width, page.rect.height, list[Word]()
-    for x0, y0, x1, y1, text, block, line, _n in page.get_text("words"):
+    for x0, y0, x1, y1, text, block, line, _n in words_on(page):
         if said := "".join(c for c in text.casefold() if c.isalnum()):
             r = (pymupdf.Rect(x0, y0, x1, y1) * page.rotation_matrix).normalize()
             out.append((said, (r.x0 / w, r.y0 / h, r.x1 / w, r.y1 / h), (block, line)))

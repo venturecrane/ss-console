@@ -362,6 +362,16 @@ For each seat, in order, every step recorded in D1 `fleet_rollouts`:
   hold with who, when and why. On 2026-10-30 ashton-price sat held while
   several sessions waited for it to lift, and the hold named only the laptop
   login, so nobody could say whose it was.
+- **Releasing to a held seat.** Never lift the hold to do it: the run that
+  starts every 5 minutes can take the seat first, for the newest version
+  (2026-12-31: a client's seat got a version nobody had approved for it). Give
+  the exact version and go past the hold, which stays on for every other run:
+  `fleet release <id> --only <seat> --past-hold`, or `--skills <version>` or
+  `--bundle <version>` in place of the id. By hand from GitHub, tick
+  `past_hold` beside the seat on `release-tick`. `latest` is refused.
+  Do not cancel a run once it has started on a seat: the update already sent to
+  Fly still lands, and the pause on new work stands for up to 30 minutes. Once
+  the seat is up again, `fleet unquiesce <seat>` ends the pause.
 - **Preflight.** The release's required env must all be on the seat (secret
   names or rendered `[env]`); a staged secret the release does not declare is
   refused (`fly deploy` would apply it); a kind of document work
@@ -723,7 +733,8 @@ the image (about 6 minutes), then run `release-tick` by hand (Actions, Run
 workflow; it works from a phone) and pick the seat. That release goes to the one
 seat now, with no ring order and no bake, and a client seat does not wait for
 its release twin. The seat's self-test still judges it,
-a failure still rolls it back, a hold is still honored, and a running client task
+a failure still rolls it back, a hold is still honored unless `past_hold` is
+ticked with an exact release id, and a running client task
 is still waited for, up to 30 minutes. It runs in its own lane per seat, so it
 never queues behind a tick, and the tick later skips the seat as done.
 
@@ -812,9 +823,8 @@ Three lanes, depending on what the seat runs and what main holds.
   `SS_ALLOW_DIVERGENT_SOURCE=1 operator/bin/fleet build`. That image is never
   `latest` (`_image_release` in `operator/bin/lib/fleet/cli.py` takes only
   images built from main), so the controller cannot roll it to other rings.
-  With the seat idle (`fleet busy <seat>`), release it in one chained command
-  so the hold always comes back, even when the release fails:
-  `fleet unhold <seat> && fleet release <id> --only <seat>; fleet hold <seat> --reason "<the hold's reason>" --until "<its lift-when, as fleet status shows it>"`.
+  With the seat idle (`fleet busy <seat>`), release it with the hold left on:
+  `fleet release <id> --only <seat> --past-hold`.
   Read back `fleet status` (the hotfix image, a green heartbeat, held again)
   and record the lane in the release notes. The lane closes at the held
   change's promotion, and that promotion must use a main build that contains
@@ -1264,8 +1274,8 @@ the new name and deletes.
    `operator/customers/ap-staging/<kind>/` in `venturecrane/engagements`
    (medchron `firm.yaml`; demand, drafting and litigation
    `<kind>-firm.yaml` with what each pins), in A&P's shape with fictional
-   content: pilot-smokeball's fictional exemplars where engagements has them,
-   never an A&P document (Law 15). Merge to engagements main.
+   content, never an A&P document (Law 15). Settings only: document formats and
+   examples go in the twin's Document Library. Merge to engagements main.
    Probe: `git -C ~/dev/engagements show origin/main:operator/customers/ap-staging/medchron/firm.yaml >/dev/null && echo ok`,
    once per kind. The medchron config is what the self-test count turns on: A&P
    runs 101 checks, smd-staging 92, and the 9 between them are the medchron

@@ -373,9 +373,8 @@ DECLARED_ACTION_TYPES = frozenset(
         "DEMAND_TASK_DELIVERED",
         "DEMAND_TASK_FAILED",
         "DEMAND_TASK_RESUME_REQUESTED",
-        # 2026-12-11: the firm's workspace handed a demand back to its lane gate's wait
-        # (workspace_broker/demand_ledger.RELEASE_EDGE), and the same-state notes of the lane gate's
-        # wait and of progress while the workspace runs it (workspace_broker/demand_take.py).
+        # The note that a demand waits, and two rows more. Nothing writes those two, or the resume request above,
+        # since 2026-12-31; they stay so past entries read (workspace_broker/demand_ledger.py RETIRED_AUDIT_TYPES).
         "DEMAND_TASK_RELEASED",
         "DEMAND_TASK_KIND_HELD",
         "DEMAND_TASK_PROGRESS",

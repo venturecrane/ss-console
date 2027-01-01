@@ -7,17 +7,14 @@
 # shellcheck shell=bash
 
 # ---------- Step 2e: the drafting job's firm inputs (2026-10-07) ----------
-# The drafting job (runners/tasks/tasks/drafting/) reads the firm's house
-# style, per-class skeletons, prompts and exemplars, and the served attachments,
-# all private, all in engagements operator/customers/<slug>/drafting/, and
-# drafting-firm.yaml pins every one by sha256. Validated against THIS
-# checkout's runner (python -m tasks.drafting.firm: schema AND pins),
+# drafting-firm.yaml holds the firm's drafting settings, private, in engagements
+# operator/customers/<slug>/drafting/. A real firm's formats, examples and writing
+# style are never here: they live in its Document Library. Validated against THIS
+# checkout's runner (python -m tasks.drafting.firm),
 # refused unless drafting-firm.yaml is engagements origin/main, and SYNCED with
 # --delete to vaults/<slug>/drafting/ (gone means gone). The entrypoint pulls
 # the prefix into a root-owned tree on every boot. A seat with no drafting
 # inputs is skipped quietly here; its drafting lane defers drafting jobs.
-# The R2 backfill of pinned client exemplars (Law 15: they live only in R2)
-# runs inside the publisher, before its --delete sync.
 # The write itself (validation, the key guard, the --delete sync, the read-back)
 # is lib/publish-firm-inputs.sh, the one writer, which the engagements repo's
 # merge workflow also runs (2026-11-05): provisioning and a merge publish the

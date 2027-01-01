@@ -341,10 +341,15 @@ revoked for the task program in `kind-proofs.yaml`.
   Lead, Worker or Checker. A kind with no such entry runs under its claim, as
   the chronology and drafting kinds above do.
 - **How it ends.** The slot is over when the seat says `delivered` or `failed`,
-  and its record then says `closed:routine_done`. A failed slot is not made again: the
-  next one reads the same documents. If the program stops with the seat's row
-  still open, the Supervisor has it started again; after three starts SMD is
-  told once (`routine_unfinished`) and the record is closed.
+  and its record then says `closed:routine_done` or `closed:routine_failed`. A failed
+  slot is not made again: the next one reads the same documents, and the hourly
+  triage reports it from the seat's own row, with its reason. If the program stops
+  with the seat's row still open, the Supervisor has it started again; after three
+  starts SMD is told once (`routine_unfinished`) and the record is closed. A plan
+  read the seat's broker did not answer is asked again before the slot fails: by the
+  seat-restart wait no new try starts more than 330 seconds after the first, though a
+  long plan can run past that, and a read always gets three tries. One the broker
+  refused fails at once.
 - **An offer entered on the wrong matter.** SMD takes it back, one row at a time, as root on the seat:
   `fly ssh console -a hermes-<slug> --pty=false -C "env -i PATH=/usr/bin:/bin /opt/tasks/.venv/bin/python -m tasks.negotiation.take_back row --matter <matter id> --plaintiff <N> --row <1-10> --by <you> --dry-run"`.
   It prints the values that would go, the note, and the summary now and after.
@@ -524,8 +529,8 @@ cd ~/dev/ss-console/operator && PYTHONPATH=$PWD:$PWD/runners/tasks runners/tasks
   nothing to read (`NOT CHECKED`): look at those yourself. Nothing is saved unless it is the very file the check passed.
   It makes the same paid read of the facts as the older command below.
 - Where the request asks for a chronology and the result brings none from the measured run, the result is refused
-  (`chronology_not_measured`) unless `left` says what was not made. The same bytes twice for one matter are refused
-  (`same_document_twice`).
+  (`chronology_not_measured`) unless `left` says what was not made. The same bytes twice for one folder of a
+  matter are refused (`same_document_twice`); the same paper for several folders is saved to each.
 - `save` with no result goes on with a save that was cut short (`save_begun_go_on_without_a_result`,
   `seat_error_...`, `reply_failed`): it sends nothing twice, checks nothing and makes no paid read. A save the system
   itself began was never checked here, and is said to be `NOT CHECKED`. Before anything was saved it refuses

@@ -174,7 +174,7 @@ def audit_plugin():
         # A block that is NOT ours belongs to neither ladder.
         ({"status": "blocked", "error_type": "tool_error"}, []),
         # A GATE THAT NEVER ANSWERED IS NOT A GATE THAT SAID NO (2026-09-18):
-        # a timed-out pre-call callback feeds the failure arm, never refusal.
+        # a timed-out pre-call callback feeds neither arm (2026-12-31).
         (
             {
                 "status": "blocked",
@@ -182,7 +182,7 @@ def audit_plugin():
                 "tool_name": "mail_list_attachments",
                 "result": '{"error": "pre_tool_call plugin callback timed out or is still running"}',
             },
-            [("failure", "mail_list_attachments")],
+            [],
         ),
         # A real refusal still counts, with a message or without one.
         (

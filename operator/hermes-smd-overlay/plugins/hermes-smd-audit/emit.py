@@ -39,7 +39,7 @@ import re
 import time
 from typing import Any
 
-from shared import object_identity, search_egress, submit_codes
+from shared import check_stalled, object_identity, search_egress, submit_codes
 from shared.action_classes import (
     BannedToolError,
     ToolClassification,
@@ -768,18 +768,15 @@ def skill_procedure(tool_name: str, args: dict | None) -> str | None:
 _HOOK_STATUSES = frozenset({"ok", "error", "blocked"})
 _HOOK_ERROR_TYPES = frozenset({"tool_error", "plugin_block"})
 
-#: The host's words for a pre-call callback that did not answer in time; the
-#: same phrase match ``hermes-smd-audit``'s ``_is_callback_timeout`` uses.
-_CALLBACK_TIMEOUT_MARKERS = ("callback timed out", "is still running")
 
-
-def hook_stamps(hook_status: Any, hook_error_type: Any, result: Any) -> dict[str, Any]:
+def hook_stamps(hook_status: Any, hook_error_type: Any, result: Any, trust: Any = None) -> dict:
     """The post-hook's own envelope, in its closed vocabulary.
 
     A plugin BLOCK is the policy layer saying no, which the shortfall query
-    files under "not allowed"; a callback that never answered is not a no, and
-    is marked so it is filed with failures instead (the same split
-    ``_meter_loop_arms`` draws for the sticky-stop ladder).
+    files under "not allowed"; a check that never finished is not a no, and is
+    marked ``callback_timeout`` so it is filed with failures instead, whether
+    Hermes gave up on the hook or the trust hook gave up waiting
+    (``shared.check_stalled``; the same split ``_meter_loop_arms`` draws).
     """
     out: dict[str, Any] = {}
     if hook_status in _HOOK_STATUSES:
@@ -787,8 +784,7 @@ def hook_stamps(hook_status: Any, hook_error_type: Any, result: Any) -> dict[str
     if hook_error_type in _HOOK_ERROR_TYPES:
         out["hook_error_type"] = hook_error_type
     if hook_status == "blocked" and hook_error_type == "plugin_block":
-        text = result.lower() if isinstance(result, str) else ""
-        if text and all(marker in text for marker in _CALLBACK_TIMEOUT_MARKERS):
+        if check_stalled.stalled(result, trust):
             out["callback_timeout"] = True
         else:
             out["plugin_block"] = True
@@ -941,7 +937,7 @@ def emit_tool_event(
     # nothing here may carry a name, an address, or a word of a document.
     if shortfall_code is not None:
         metadata["shortfall_code"] = shortfall_code
-    metadata.update(hook_stamps(hook_status, hook_error_type, result))
+    metadata.update(hook_stamps(hook_status, hook_error_type, result, trust))
     metadata.update(
         bundle_stamps(
             tool_name,
