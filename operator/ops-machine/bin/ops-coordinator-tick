@@ -351,7 +351,7 @@ while IFS=$'\t' read -r ws app; do
   fi
   wssh "$ws" "$app" "/opt/ops/bin/ops-coordinator-take report" | grep -E '^(HELD|WAITING) ' | while read -r tag job kind attempt reason age; do
     [[ "$job" =~ ^[0-9A-HJKMNP-TV-Z]{26}$ ]] || continue
-    # A claim recorded before 2026-12-31 has its code with this word before it.
+    # A claim recorded before 2026-12-31 has its code with this word before it, and `report` says some with it.
     reason="${reason#workrunner_}"; reason="${reason/#needs_smd:workrunner_/needs_smd:}"
     body="$HOME/state/finisher-held-$job.txt"
     what="drafting task"

@@ -211,7 +211,14 @@ def denied(command: str) -> bool:
                 *(f"operator/{SYSTEM}/{m}.py" for m in PROGRAMS),
             )
         ),
-        *(f"{CALL} -m tasks.{m} x" for m in ("handover_seat", "handed_seat", "seat", "workspace_seat", "filing")),
+        # ``jobs`` is not in this tree and is refused all the same: a live Operator of an older release runs it, and so
+        # does a workspace whose disk still holds runners/jobs/.venv. Until neither is left anywhere.
+        *(
+            f"{python} -m {package}.{m} x"
+            for python in (CALL, "runners/jobs/.venv/bin/python", "bash -c 'fly ssh console -C \"python")
+            for package in ("tasks", "jobs")
+            for m in ("handover_seat", "handed_seat", "seat", "workspace_seat", "filing")
+        ),
         f"{CALL} -c 'from tasks.seat import x'",
         "fly ssh console -a app",
         "/usr/local/bin/fly ssh sftp",
@@ -227,7 +234,7 @@ def test_what_saves_sends_or_spends_is_refused(command: str) -> None:
 
 
 def test_no_package_has_a_second_name_an_agent_could_run_it_by() -> None:
-    """The refusals by a package's old name went on 2026-12-31 with the packages. FALSIFIER: put one back beside the
+    """The refusals by a package's old name went on 2026-12-31 with the packages, but for ``jobs``. FALSIFIER: put one back beside the
     system or the tasks, and by it an agent runs what it is refused by the new one."""
     operator = ROOT.parent
     for old in ("eight", "workrunner", "workrunner_adapters", "runners/jobs", "runners/tasks/jobs"):

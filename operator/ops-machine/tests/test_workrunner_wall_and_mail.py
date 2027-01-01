@@ -96,9 +96,10 @@ def test_a_driver_stopped_at_its_memory_ceiling_ends_held_by_that_name_never_a_c
 
 
 #: Every code whose filing may be on the matter. ``workrunner_`` before one: a claim an older image recorded, or one a
-#: workspace still on that image reports.
+#: workspace still on that image reports. ``report`` says each with it, whichever the claim holds: an smd-ops still on
+#: that image knows them by it alone (FALSIFIER: say one bare, and its mail has SMD finish by hand).
 MAY_BE_FILED = ["help_readback_mismatch", "help_effect_unknown", "stop_refused", "deliver_no_draft", "wall_clock",
-                "memory_ceiling", "claim_stale"]  # fmt: skip
+                "memory_ceiling", "claim_stale", "no_progress", "kind_removed_filed"]  # fmt: skip
 
 
 @pytest.mark.parametrize("reason", [f"{before}{code}" for code in MAY_BE_FILED for before in ("", "workrunner_")])
@@ -114,7 +115,15 @@ def test_a_work_runner_hold_with_a_filing_on_the_matter_is_mailed_do_not_finish_
     shutil.copy(BIN / "ops-lock-run", tick.parent / "ops-lock-run")  # the tick runs itself under it
     shutil.copy(BIN / "ops-bounded", tick.parent / "ops-bounded")  # and every call it waits on under this
     _exe(tmp_path / "bin" / "ops-triage", f'#!/bin/sh\ncp "$3" {tmp_path}/mail.txt\n')
-    report = f"HELD {TASK} discovery_response 1 {reason}"
+    claim = {"job": TASK, "kind": "discovery_response", "mode": "workrunner", "attempt": 1, "started_at": 1, "state": "held",
+             "reason": reason, "ended_at": 2, "reported": False}  # fmt: skip
+    claims = tmp_path / "workspace" / "finisher" / "claims"
+    claims.mkdir(parents=True)
+    (claims / f"{TASK}.json").write_text(json.dumps(claim))
+    there = {"PATH": os.environ["PATH"], "HOME": str(tmp_path / "workspace")}
+    report = subprocess.run([str(BIN / "ops-coordinator-take"), "report"], env=there, capture_output=True, text=True, check=True).stdout.strip()  # noqa: S603 - the script under test  # fmt: skip
+    code = reason.removeprefix("workrunner_")
+    assert report == f"HELD {TASK} discovery_response 1 workrunner_{code}"
     _exe(
         tmp_path / "path" / "fly",
         "#!/bin/sh\n"
@@ -143,8 +152,8 @@ def test_a_work_runner_hold_with_a_filing_on_the_matter_is_mailed_do_not_finish_
     }
     subprocess.run([str(tick)], env=env, check=True, timeout=60)  # noqa: S603 - the script under test
     mail = (tmp_path / "mail.txt").read_text()
-    assert "Do not finish by hand" in mail and "SMD's to finish by hand" not in mail
-    assert f"Why it held: {reason.removeprefix('workrunner_')}\n" in mail  # as the runbook lists it
+    assert "do not finish by hand" in mail.lower() and "SMD's to finish by hand" not in mail
+    assert f"Why it held: {code}\n" in mail  # as the runbook lists it
 
 
 def test_a_work_runner_claim_that_died_without_an_ending_is_held_and_reported_once(tmp_path: Path) -> None:
@@ -165,7 +174,7 @@ def test_a_work_runner_claim_that_died_without_an_ending_is_held_and_reported_on
 
     assert run("report", now=started + 60) == ""  # still inside its wall: left running
     late = started + 25200 + 2190 + 1
-    assert run("report", now=late).split() == ["HELD", TASK, "discovery_response", "1", "claim_stale"]
+    assert run("report", now=late).split() == ["HELD", TASK, "discovery_response", "1", "workrunner_claim_stale"]
     run("ack", TASK, now=late)
     assert run("report", now=late + 600) == ""  # mailed once
 

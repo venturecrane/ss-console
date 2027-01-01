@@ -522,6 +522,10 @@ cmd_end() {
   echo "ENDED $job $ending $reason"
 }
 
+# The held codes that mean a filing may be on the matter. `report` says each with the `workrunner_` they had until
+# 2026-12-31: the tick of an smd-ops image from before then knows them by it alone, and would have SMD finish by hand a
+# request already filed. Today's tick reads both. It goes when no Machine has an image of before then.
+MAY_BE_FILED='^(wall_clock|memory_ceiling|claim_stale|no_progress|kind_removed_filed|help_readback_mismatch|help_effect_unknown|stop_.*|deliver_.*)$'
 cmd_report() {
   local f job
   for f in "$CLAIMS"/*.json; do
@@ -538,7 +542,8 @@ cmd_report() {
   # and found its task no longer offered, or `kinds`, when the workspace no longer runs its kind.
   for f in "$CLAIMS"/*.json; do
     [ -f "$f" ] || continue
-    jq -r 'select(.state == "held" and (.reported | not)) | "HELD \(.job) \(.kind) \(.attempt) \(.reason)"' "$f" 2>/dev/null
+    jq -r --arg filed "$MAY_BE_FILED" 'select(.state == "held" and (.reported | not))
+      | "HELD \(.job) \(.kind) \(.attempt) \(.reason | if (. // "" | test($filed)) then "workrunner_" + . else . end)"' "$f" 2>/dev/null
     # A wait is listed when its email has not gone yet, and again every REMIND (3 days) while it lasts,
     # with its age in whole days.
     # A usage limit's wait is listed once, only after the same marker has waited USAGE_MAIL.

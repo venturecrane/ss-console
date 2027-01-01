@@ -224,6 +224,7 @@ describe('ops-schedule off and on', () => {
   // MUTATION: read ~/schedules-off as typed, and the image that drops the old names starts what a person had stopped.
   it.each([
     [WORKSPACE, 'ops-monitor', 'ops-supervisor'],
+    [WORKSPACE, '/opt/ops/bin/ops-monitor', 'ops-supervisor'],
     [SMD_OPS, 'ops-finisher-tick', 'ops-coordinator-tick'],
   ])(
     'a stop kept by the name a script had holds, and is kept in its name now (%s)',
@@ -234,7 +235,7 @@ describe('ops-schedule off and on', () => {
         expect(m.run('install')).toEqual({ rc: 0, out: '' })
         expect(live(m.file('loaded'))).toEqual(imageLines(image).filter((l) => !l.includes(name)))
       }
-      expect(m.file('schedules-off').match(/^[a-z-]+$/gm)).toEqual([name])
+      expect(m.file('schedules-off')).toBe(`# why\n${name}  # until the fix\n`)
       expect(m.run('off', old).rc).toBe(2) // on the command line a script has one name
       expect(m.run('on', name).rc).toBe(0)
       expect(live(m.file('loaded'))).toEqual(imageLines(image))

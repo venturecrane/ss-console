@@ -17,8 +17,8 @@ file it is about to replace, and a schedule whose line is commented out there (w
 goes into ~/schedules-off. So a stop set before this image was deployed holds. A file an older image wrote is kept
 beside it (~/.crontab.old-<time>), never deleted.
 
-A stop a volume holds under a script's name of before 2026-12-31 (``MOVED``) still stops it, and ``install`` writes
-~/schedules-off in today's names.
+A stop a volume holds under a script's name of before 2026-12-31 (``MOVED``), or by the script's whole path, still stops
+it, and ``install`` writes that name as it is today, in its place: the line's note and every other line stay.
 
 ``ticks`` prints the scripts scheduled now, one a line (bin/ops-idle-stop).
 
@@ -49,6 +49,7 @@ STOPPED = re.compile(
     r"(?:[0-9*][0-9*/,-]*|(?:mon|tue|wed|thu|fri|sat|sun)[a-z,-]*)\s+(\S.*)$",
     re.IGNORECASE,
 )
+OFF_HEADER = "# The schedules that are off on this Machine (ops-schedule off|on <name>), one script a line."
 OFF_LINE = "# off, in ~/schedules-off"
 SHELLS = {"bash", "sh", "env"}
 #: The two scheduled scripts that had another name, read in what a volume holds and nowhere else.
@@ -60,8 +61,9 @@ def image_file() -> Path:
     return Path(named or ("/opt/ops/crontab-workspace" if WORKSPACE.exists() else "/opt/ops/crontab"))
 
 
-def real(name: str) -> str:
-    """The script a name on the volume means."""
+def real(said: str) -> str:
+    """The script a name or a path on the volume means."""
+    name = os.path.basename(said)
     return MOVED.get(name, name)
 
 
@@ -69,13 +71,13 @@ def script(command: str) -> str:
     """The script a schedule's command runs, by the name it has now."""
     for word in command.split():
         if os.path.basename(word) not in SHELLS and "=" not in word:
-            return real(os.path.basename(word))
+            return real(word)
     return ""
 
 
 def scheduled(command: str, known: Iterable[str]) -> str:
     """The first of the ``known`` scripts a command names, wherever it stands (``cd x && <script>``); "" for none."""
-    return next((n for w in re.split(r"[\s;&|()'\"`]+", command) if (n := real(os.path.basename(w))) in known), "")
+    return next((n for w in re.split(r"[\s;&|()'\"`]+", command) if (n := real(w)) in known), "")
 
 
 def schedules(text: str, known: Iterable[str] = ()) -> tuple[dict[str, str], dict[str, str]]:
@@ -101,6 +103,19 @@ def read(path: Path) -> str:
 def names_off() -> list[str]:
     words = (line.split("#")[0].strip() for line in read(OFF).splitlines())
     return list(dict.fromkeys(real(w) for w in words if w))
+
+
+def rewritten(said: str, switched_on: str, carried: list[str]) -> str:
+    """~/schedules-off as it is kept: each line as a person left it, its name as it is today."""
+    lines = said.splitlines() or [OFF_HEADER]
+    kept = []
+    for line in lines:
+        if word := line.split("#")[0].strip():
+            if real(word) == switched_on:
+                continue
+            line = line.replace(word, real(word), 1)
+        kept.append(line)
+    return "".join(f"{line}\n" for line in [*kept, *carried])
 
 
 def write(path: Path, text: str) -> None:
@@ -144,9 +159,9 @@ def install(switched_on: str = "") -> int:
             print(f"ops-schedule: the crontab there was is kept as {kept}")
         for name in sorted(set(live) - set(known)):
             print(f"ops-schedule: not carried over, no schedule of this image: {live[name]}")
-    if carried or switched_on or any(line.split("#")[0].strip() in MOVED for line in read(OFF).splitlines()):
-        said = "# The schedules that are off on this Machine (ops-schedule off|on <name>), one script a line.\n"
-        write(OFF, said + "".join(f"{n}\n" for n in [*off, *carried]))
+    said = read(OFF)
+    if (said or carried) and (now := rewritten(said, switched_on, carried)) != said:
+        write(OFF, now)
     write(TAB, rendered(image, [*off, *carried]))
     done = subprocess.run(["crontab", str(TAB)], check=False)
     if done.returncode:
