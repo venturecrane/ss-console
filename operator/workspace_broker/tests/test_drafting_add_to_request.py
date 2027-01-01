@@ -1,6 +1,6 @@
 """``drafting_task_add_to_request``: the attorney's later email in a running
-job's thread reaches the job, or he is told it did not (2026-11-05, A&P). The
-broker cannot read a job dir, so a root-side daemon answers it: this drives the
+task's thread reaches the task, or he is told it did not (2026-11-05, A&P). The
+broker cannot read a task dir, so a root-side daemon answers it: this drives the
 real ``request_additions.take`` on a thread, as the seat does."""
 
 from __future__ import annotations
@@ -44,7 +44,7 @@ personas:
 
 
 class _Daemon:
-    """The lane surface ``take`` reads: a queue, job dirs, each job's state."""
+    """The kind of work surface ``take`` reads: a queue, task dirs, each task's state."""
 
     def __init__(self, queue: Path, root: Path) -> None:
         self.queue, self.root = queue, root
@@ -190,7 +190,7 @@ def _queued(queue: Path) -> list[dict]:
 
 
 def test_after_compose_the_words_wait_and_run_when_the_draft_delivers(seat, daemon, monkeypatch) -> None:
-    """Cause 7 (2026-12-01, the closed-door drop): words that reach a job after
+    """Cause 7 (2026-12-01, the closed-door drop): words that reach a task after
     it read its request are kept as a change waiting for it, and submitted as a
     revision of it the moment it delivers, with nobody at SMD involved.
     FALSIFIER: keep them only on the row and the delivery reply names them as
@@ -232,9 +232,9 @@ def test_after_compose_a_held_draft_owes_the_words_and_keeps_them_waiting(seat, 
 def test_after_compose_a_change_that_cannot_wait_is_owed_and_never_bounced_to_the_firm(
     seat, daemon, monkeypatch
 ) -> None:
-    """A change the running job cannot take and that cannot wait for it (a job
+    """A change the running task cannot take and that cannot wait for it (a task
     filed to another matter) is work SMD owes, recorded in the same step, and
-    stays owed after that job delivers. FALSIFIER: keep the words on the row
+    stays owed after that task delivers. FALSIFIER: keep the words on the row
     and the delivery reply tells the firm to reply again to have them added."""
     broker, db, queue = seat
     monkeypatch.setattr(drafting_additions, "keep_waiting", lambda *a, **k: "")
@@ -465,7 +465,7 @@ def test_a_revision_carries_the_words_the_first_draft_did_not_cover(seat, daemon
     row = broker.drafting.ledger.read(task_id)
     drafting_additions.note_addition(
         broker.drafting.ledger, task_id, key="k", digest="", at="t", by=ADMIN, words=WORDS
-    )  # a job filed to another matter keeps them here (``keep_waiting`` cannot)
+    )  # a task filed to another matter keeps them here (``keep_waiting`` cannot)
     row = broker.drafting.ledger.read(task_id)
     out = drafting_additions.with_carried_words({"request_text": "Please add them."}, row)
     assert out["request_text"].startswith("Please add them.") and out["request_text"].endswith(WORDS)
@@ -491,7 +491,7 @@ def _owed(db: str) -> list[dict]:
 
 def test_an_addition_to_a_failed_task_is_owed_to_smd_in_the_same_step(seat) -> None:
     """Owner's ruling, 2026-11-20: the addition cannot reach a failed draft, so
-    the broker records it as work SMD owes before answering, naming the job.
+    the broker records it as work SMD owes before answering, naming the task.
     FALSIFIER: answer smd_told without the row and the attorney is promised a
     change nobody is told to make."""
     broker, db, queue = seat

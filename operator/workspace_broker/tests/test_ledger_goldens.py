@@ -1,10 +1,10 @@
-"""Every broker job ledger compared with its goldens (``ledger_golden_kit.py``):
+"""Every broker task ledger compared with its goldens (``ledger_golden_kit.py``):
 the schema on a fresh file and on each aged schema, the full state x
 transition matrix, reply-once, the month at Pacific month edges, and every
 verb's reply.
 
 A change to a ledger must leave each golden equal, except the dotted paths
-``goldens/ledgers/allowed-changes.json`` names (key ``<lane>/<golden>``), a
+``goldens/ledgers/allowed-changes.json`` names (key ``<kind>/<golden>``), a
 reviewed change made in the PR that changes the behaviour (an entry the
 merge-base already carried excuses nothing, ``golden_diff.reviewed``).
 
@@ -37,7 +37,7 @@ CASES = [
 
 
 def test_every_work_kind_has_every_golden():
-    """MUTATION: drop a lane's golden file and this fails."""
+    """MUTATION: drop a kind's golden file and this fails."""
     for work_kind, golden in CASES:
         assert (GOLDENS / work_kind / f"{golden}.json").is_file(), (work_kind, golden)
         assert (GOLDENS / work_kind / "aged.json").is_file(), work_kind

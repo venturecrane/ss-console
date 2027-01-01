@@ -1,8 +1,8 @@
-"""The one reader of an installed ``layout.json``: the letter and the lane ask here.
+"""The one reader of an installed ``layout.json``: the letter and the kind of work ask here.
 
-WHY (2026-11-05). The drafting lane checked the file against the digest in the
+WHY (2026-11-05). The drafting kind of work checked the file against the digest in the
 manifest and the install letter did not, so a torn store told the firm a rule
-was "in effect" while the lane applied nothing. They now share this code. The
+was "in effect" while the kind of work applied nothing. They now share this code. The
 seat runs them in different venvs, so the file exists twice, byte for byte, at
 ``operator/hermes-smd-overlay/shared/layout_store.py`` and
 ``operator/runners/tasks/tasks/drafting/layout_store.py``, and
@@ -13,7 +13,7 @@ different responses: ``NONE`` is an ordinary seat with no layout rules, ``OK`` i
 a file its manifest vouches for, and ``UNUSABLE`` is a present-but-broken store,
 which applies nothing, is recorded and pages SMD.
 
-STDLIB ONLY: the lane's tests and both venvs load it.
+STDLIB ONLY: the kind's tests and both venvs load it.
 """
 
 from __future__ import annotations
@@ -71,7 +71,7 @@ def _rule_problems(rule: Any, problems: Callable[[str, Any], list[str]] | None) 
 
 
 def read(spec_dir: str | Path, problems: Callable[[str, Any], list[str]] | None = None) -> Store:
-    """What the spec store holds for the drafting lane. Never raises.
+    """What the spec store holds for the drafting kind of work. Never raises.
 
     ``problems(key, value)`` is the caller's own validator of a value, so a key
     its venv does not know reads as unusable rather than being applied.

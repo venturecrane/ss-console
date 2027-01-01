@@ -1,7 +1,7 @@
 """llm.build_params_marked: a dict-valued ``effort`` (the negotiation read's
-structured output, #3122) must not move any other lane's request by a byte.
+structured output, #3122) must not move any other kind's request by a byte.
 
-Every caller in the demand, drafting, chronology and litigation lanes passes
+Every caller in the demand, drafting, chronology and litigation kinds of work passes
 ``effort`` as a string, "" or None (``git grep effort=`` over the runner). For
 each such value and every stage with a table default, the params are compared,
 as canonical JSON, with what the code before #3122 built: ``output_config`` is

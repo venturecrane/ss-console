@@ -112,7 +112,7 @@ CUT_TO_CONSTANTS = [
 
 def _ended(code: str, verb: str) -> str:
     """What the lead is shown when ``verb`` ends with ``code``, or a check finding carries it: never the generic. A
-    ``-run`` verb's stdout is a log; bin/ops-monitor resumes the lead with ``lead_says <code> --verb <verb>``."""
+    ``-run`` verb's stdout is a log; bin/ops-supervisor resumes the lead with ``lead_says <code> --verb <verb>``."""
     if verb and not verb.endswith("-run"):
         return lead_says.row_words(code, verb, "")
     return lead_says.known(code, verb)
@@ -135,7 +135,7 @@ def test_what_the_second_cut_took_out_is_said_by_its_finding(module: ModuleType,
 #: (the brief's sentence, in short; the tool whose real output now carries it, by its tool_says name). Each is proved
 #: by running that tool on the path where its line is printed, on one where it is not, and again on the same row
 #: (printed once per run of the lead): below, and for ``exhibit`` and exhibits.txt in test_exhibit_complete.py (the PDF library
-#: is the jobs venv's). A rule the lead needs before the call that would print it is not here: it stays in the brief
+#: is the tasks venv's). A rule the lead needs before the call that would print it is not here: it stays in the brief
 #: (how other papers mark their exhibits, every bill in a bills exhibit, a picture file as any other exhibit).
 CUT_TO_TOOL = [
     ("a queued-as-its-own-request message is not the lead's to answer", "thread", "QUEUED"),
@@ -172,7 +172,7 @@ def test_every_sentence_the_third_cut_took_out_has_its_words_in_the_tool():
 
 
 def as_lead(home: Path, sid: str = "sess-invented-a", run: int = 1) -> Path:
-    """The row's lead as bin/ops-monitor lays it out: its session id and its run (prepare_reads ``_lead``)."""
+    """The row's lead as bin/ops-supervisor lays it out: its session id and its run (prepare_reads ``_lead``)."""
     from document_deliverables.support.prepare_reads import _lead
 
     lead = _lead(home)

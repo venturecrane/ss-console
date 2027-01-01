@@ -39,7 +39,7 @@ from .printpage import (  # re-exported: the read-back, the review and the tests
     section_dates,
 )
 
-#: The proof alert a job raises when the firm's recipe was refused and the
+#: The proof alert a task raises when the firm's recipe was refused and the
 #: print-out fell back to the default (``layout.refused``): SMD only.
 RECIPE_REFUSED = "stage_refused"
 
@@ -232,7 +232,7 @@ def scan(pdf: Path) -> list[tuple[str, str, str]]:
 
 
 def refused_note(firm: Any, log: Any) -> dict[str, Any]:
-    """A refused recipe (``layout.refused``), noted in the job's log and its
+    """A refused recipe (``layout.refused``), noted in the task's log and its
     ``book-printout.json`` for SMD; the print-out was built with the default.
     Empty when the recipe is sound or absent."""
     from .layout import refused_for
@@ -359,7 +359,7 @@ def check(pdf: Path, ms: list[dict[str, Any]], layout: Layout = DEFAULT_LAYOUT) 
 
 def main(argv: list[str] | None = None) -> int:
     """``python -m tasks.litigation.printout <job data dir> --layout <yaml> --out <pdf>``:
-    a job's print-out rebuilt under a recipe, counts only (``printreplay.py``)."""
+    a task's print-out rebuilt under a recipe, counts only (``printreplay.py``)."""
     from .printreplay import main as replay
 
     return replay(sys.argv[1:] if argv is None else argv)

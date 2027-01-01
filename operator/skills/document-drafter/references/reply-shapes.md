@@ -2,7 +2,7 @@
 
 Each shape the skill may send, and the one it never sends. All are plain
 email in the requester's own thread, no em dashes, no timing, no figure, no
-job id. Matter numbers come only from a record read this turn or the job row.
+task id. Matter numbers come only from a record read this turn or the task row.
 
 **The firm never reads about our machinery.** A reply speaks of the document, the file
 and the record, never of a job, a run, a pipeline, a model, a lane or the system. Not
@@ -50,7 +50,7 @@ for this is the complaint" but "The source for this is the complaint".
   exactly as filed and where (the client matter, or the firm's library matter
   for a rehearsal), then each of the requester's later words the record carries
   as `additions_not_covered`, then that nothing was sent outside the firm.
-- **failed, held or waiting.** NO reply. One `drafting_task_status` call (for a failed job it
+- **failed, held or waiting.** NO reply. One `drafting_task_status` call (for a failed task it
   raises SMD's shortfall alert) and the turn ends. The firm hears nothing
   about our own machinery.
 - **bind refused.** Nothing to anyone, by any tool. The refusal sentence goes

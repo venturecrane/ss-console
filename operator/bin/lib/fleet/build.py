@@ -6,7 +6,7 @@
 2. The registry app ``hermes-fleet`` (no Machines) exists, or is created.
 3. ``fly deploy --build-only --push --remote-only -a hermes-fleet`` with the
    label rel-<ss8>-<overlay8>-<utc minute>; the build-args are SS_CONSOLE_SHA
-   and the jobs bundle floor SMD_BUNDLE_FLOOR_SHA / _SEQ (ordering.bundle_floor,
+   and the tasks bundle floor SMD_BUNDLE_FLOOR_SHA / _SEQ (ordering.bundle_floor,
    the oldest bundle commit this image runs with); the Hermes and overlay pins
    are the Dockerfile's own.
 4. The release's artifacts go to R2 fleet/images/<digest-hex>/:
@@ -54,7 +54,7 @@ ARTIFACT_PATHS = {
     "_env-arrays.generated.sh": "app/_env-arrays.generated.sh",
 }
 LAYER_SIZE_CAP = 64 * 1024 * 1024
-#: Each firm-input lane's schema module (its firm_module in
+#: Each firm-input kind's schema module (its firm_module in
 #: operator/contracts/work-kinds.yaml), as a repo path.
 WORK_KIND_SCHEMA_MODULES = {
     work_kind: "operator/runners/tasks/" + module.replace(".", "/") + ".py"
@@ -310,7 +310,9 @@ class Builder:
         """floor(sha) and its commit number, baked into the image for its self-test (tasks-bundle-built-for-image)."""
         found = ordering.bundle_floor(self.runner, self.repo, sha)
         if not found:
-            raise Refusal(f"no commit at or before {sha[:8]} changed a jobs bundle path; the image has no bundle floor")
+            raise Refusal(
+                f"no commit at or before {sha[:8]} changed a tasks bundle path; the image has no bundle floor"
+            )
         return found, ordering.commit_seq(self.runner, self.repo, found)
 
     def guard(self) -> None:

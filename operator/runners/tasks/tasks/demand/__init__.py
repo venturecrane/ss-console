@@ -1,6 +1,6 @@
-"""The demand job (docs/specs/operator/demand-drafting-routine.md): a firm
+"""The demand task (docs/specs/operator/demand-drafting-routine.md): a firm
 administrator's request for a gap audit and a draft time-limited demand on one
-matter, run on the seat as a queued job beside the chronology package.
+matter, run on the seat as a queued task beside the chronology package.
 
 The stages, in order, and where nothing is paid before the estimate holds:
 
@@ -10,8 +10,8 @@ The stages, in order, and where nothing is paid before the estimate holds:
     preflight   extract, route blank/junk pages to transcription, scan names
                 and subjects for premise facts, reconcile the Medicals tab
                 with the bills, and estimate the cost             $0
-    estimate    hold the job, before anything is paid, when the estimate is
-                over the firm's per-job cap or the month's budget $0
+    estimate    hold the task, before anything is paid, when the estimate is
+                over the firm's per-task cap or the month's budget $0
     premise     the skeleton's Section 0 gate, decided from the record's own
                 documents; a failure files a coverage report and ends $0
     transcribe  scanned and junk-layer files, page by page, live, in parallel

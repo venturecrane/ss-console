@@ -4,7 +4,7 @@ The yaml names one source per shared module and every place that carries a copy
 of it: skill folders (``skills``) and, for a module shared across processes,
 other repo paths (``copies``). A skill folder ships alone (the scheduler stages
 one directory, and a stdlib-only ``pre_run.py`` cannot install a package); the
-broker, the gateway, the job runner and each connector run in separate
+broker, the gateway, the task runner and each connector run in separate
 virtualenvs that import nothing from one another. So each copy is a whole file.
 The copies are the source's bytes exactly: they are what the image, the skills
 release and each venv ship, so this module never adds a header.

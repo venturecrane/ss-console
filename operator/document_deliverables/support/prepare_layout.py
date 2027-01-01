@@ -212,7 +212,7 @@ def read_record(seat: Any, matter: str, work: Path) -> dict[str, Any]:
 
 
 def _parties(path: Path) -> tuple[str, list[str]] | None:
-    """(sender, recipients) of a saved email by address, the demand lane's reader for a .msg; None unreadable."""
+    """(sender, recipients) of a saved email by address, the demand kind's reader for a .msg; None unreadable."""
     try:
         if path.suffix.lower() == ".msg":
             from tasks.demand.pull import _open_msg  # pyright: ignore[reportMissingImports] - the task runner

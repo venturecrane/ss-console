@@ -2,7 +2,7 @@
 
 Why this exists (2026-11-22): a chronology update review sent one request of
 1,187,421 input tokens to a model whose window is 1,000,000. The API refused
-it, the stage failed partway with a generic message, and the job lost $41 of
+it, the stage failed partway with a generic message, and the task lost $41 of
 paid work and about four and a half hours. Nothing in the runner measured a
 request before it went out. This module does, in the one doorway every paid
 call walks through (``llm.Doorway.call`` and the batch round), so no stage can
@@ -34,8 +34,8 @@ An API refusal for size (HTTP 413, or a 400 that says too long / too large)
 raised by the send is translated into ``RequestTooLarge`` with no measured
 figure: the API bills nothing for a refused request.
 
-How a lane ends on it is the lane's: the chronology driver holds with
-``CHRONOLOGY_HOLD`` (``as_hold``), the other lanes end ``failed`` and
+How a kind of work ends on it is the kind's: the chronology driver holds with
+``CHRONOLOGY_HOLD`` (``as_hold``), the other kinds of work end ``failed`` and
 resumable with the SMD-facing reason ``str(exc)``, which starts with the
 reason code ``request_too_large``.
 
@@ -81,7 +81,7 @@ DEFAULT_WINDOW = 200_000
 #: The 1,000,000-token window, by generation rather than by id (the context
 #: windows page, fetched 2026-11-22): every generation-5 model of every family
 #: (Fable, Mythos, Opus, Sonnet, Haiku), and Opus and Sonnet from 4.6 on. Every
-#: other Claude model has 200,000 (Haiku 4.5 among them). The jobs' pinned tiers
+#: other Claude model has 200,000 (Haiku 4.5 among them). The tasks' pinned tiers
 #: (Opus 5.5 and Sonnet 5, ``medchron/probes.py``) are generation 5. Model ids
 #: themselves live in the firm config, not here (the sprawl audit's
 #: ``model-id-literals``: one home for model facts).

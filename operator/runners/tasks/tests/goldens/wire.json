@@ -7023,7 +7023,7 @@
       {
         "reply": {
           "error": "ValueError",
-          "message": "library_setup_accept_status names no spooled accept job",
+          "message": "library_setup_accept_status names no spooled accept task",
           "ok": false
         },
         "request": {
@@ -7033,7 +7033,7 @@
       {
         "reply": {
           "error": "ValueError",
-          "message": "library_setup_accept_status names no spooled accept job",
+          "message": "library_setup_accept_status names no spooled accept task",
           "ok": false
         },
         "request": {
@@ -7046,7 +7046,7 @@
       {
         "reply": {
           "error": "ValueError",
-          "message": "library_setup_accept_submit names no running accept job",
+          "message": "library_setup_accept_submit names no running accept task",
           "ok": false
         },
         "request": {
@@ -7056,7 +7056,7 @@
       {
         "reply": {
           "error": "ValueError",
-          "message": "library_setup_accept_submit names no running accept job",
+          "message": "library_setup_accept_submit names no running accept task",
           "ok": false
         },
         "request": {
@@ -7442,7 +7442,7 @@
       {
         "reply": {
           "error": "ValueError",
-          "message": "task_measures_record: unknown lane None",
+          "message": "task_measures_record: unknown kind of work None",
           "ok": false
         },
         "request": {
@@ -7452,7 +7452,7 @@
       {
         "reply": {
           "error": "ValueError",
-          "message": "task_measures_record: unknown lane None",
+          "message": "task_measures_record: unknown kind of work None",
           "ok": false
         },
         "request": {

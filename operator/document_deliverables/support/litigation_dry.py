@@ -1,6 +1,6 @@
-"""A litigation job's $0 dry sitting (dry_sitting.py): the child's doors and the scratch it runs in.
+"""A litigation task's $0 dry sitting (dry_sitting.py): the child's doors and the scratch it runs in.
 
-The litigation sitting (litigation_sitting.py) runs the task runner's own job in a CHILD process that opens its
+The litigation sitting (litigation_sitting.py) runs the task runner's own task in a CHILD process that opens its
 own seat and its own model client, so the parent's DrySeat and stub never reach it. A dry sitting therefore
 gives the child two other doors (``child_doors``):
 
@@ -10,11 +10,11 @@ gives the child two other doors (``child_doors``):
 * ``TASKS_MODEL_CLIENT=stub`` on the stub worker (runners/tasks/tasks/paid/stub_client.py): no model is called;
   every call gets the reply that says nothing, and the process's own model clients are shut.
 
-And it runs in the dry sitting's own scratch (``lay_scratch``), never the workspace's: the job homes are under
-``<out>/home``, so the lane's data (its state and its store of paid text, ``litigation-data``) is
+And it runs in the dry sitting's own scratch (``lay_scratch``), never the workspace's: the task homes are under
+``<out>/home``, so the kind's data (its state and its store of paid text, ``litigation-data``) is
 ``<out>/home/litigation-data``, laid as a COPY of the workspace's (read only, never written), else read from the
 seat as a first list would. What a past run of the list paid for is served from its saved reads: each matter's
-``read1.json``, ``read2.json`` and ``read3.json`` laid in the dry job's own data folder, which the job's own
+``read1.json``, ``read2.json`` and ``read3.json`` laid in the dry task's own data folder, which the task's own
 resume never asks a model for again.
 
 Nothing here names a firm, a matter or a value from a file.
@@ -28,14 +28,14 @@ from typing import Any
 
 from document_deliverables.support import litigation_sitting as ls
 
-#: Where the workspace keeps the lane's data: beside the work runner's job homes (litigation_sitting ``DATA``).
+#: Where the workspace keeps the kind's data: beside the workspace's task homes (litigation_sitting ``DATA``).
 WORKSPACE_DATA = Path.home() / "workrunner" / ls.DATA
 #: A matter's saved reads: what a run paid a model for, by matter (tasks/litigation/passes.py).
 READS = ("read1.json", "read2.json", "read3.json")
 
 
 class OutsideScratch(RuntimeError):
-    """A dry sitting asked to run a litigation job outside its own out folder: refused, nothing written."""
+    """A dry sitting asked to run a litigation task outside its own out folder: refused, nothing written."""
 
 
 def child_doors(out: Path, model_client: str) -> dict[str, str]:
@@ -47,7 +47,7 @@ def child_doors(out: Path, model_client: str) -> dict[str, str]:
 
 
 def saved_reads_root(answers: Path) -> Path | None:
-    """The folder of per-matter reads in a past litigation run: its home's job dir, a job dir, or its data."""
+    """The folder of per-matter reads in a past litigation run: its home's task dir, a task dir, or its data."""
     for root in (answers / ls.TASK / "data" / "m", answers / "data" / "m", answers / "m"):
         if root.is_dir():
             return root
@@ -55,10 +55,10 @@ def saved_reads_root(answers: Path) -> Path | None:
 
 
 def lay_scratch(home: Path, out: Path, data_from: Path | None, answers_from: Path | None) -> dict[str, Any]:
-    """The dry job's scratch: the lane's data copied in once, and the saved reads laid. Counts only."""
+    """The dry task's scratch: the kind's data copied in once, and the saved reads laid. Counts only."""
     base = out.resolve()
     if base not in home.resolve().parents:
-        raise OutsideScratch(f"a dry litigation job runs only under its out folder ({out}), not {home}")
+        raise OutsideScratch(f"a dry litigation task runs only under its out folder ({out}), not {home}")
     got: dict[str, Any] = {"data": "seat", "reads_laid": 0}
     dest = ls.data_root(home)
     if dest.exists():

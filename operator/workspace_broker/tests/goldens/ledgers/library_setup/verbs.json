@@ -11,12 +11,12 @@
   },
   "library_setup_accept_status | root | empty": {
     "error": "ValueError",
-    "message": "library_setup_accept_status names no spooled accept job",
+    "message": "library_setup_accept_status names no spooled accept task",
     "ok": false
   },
   "library_setup_accept_status | root | known job": {
     "error": "ValueError",
-    "message": "library_setup_accept_status names no spooled accept job",
+    "message": "library_setup_accept_status names no spooled accept task",
     "ok": false
   },
   "library_setup_accept_submit | gateway | empty": {
@@ -31,12 +31,12 @@
   },
   "library_setup_accept_submit | root | empty": {
     "error": "ValueError",
-    "message": "library_setup_accept_submit names no running accept job",
+    "message": "library_setup_accept_submit names no running accept task",
     "ok": false
   },
   "library_setup_accept_submit | root | known job": {
     "error": "ValueError",
-    "message": "library_setup_accept_submit names no running accept job",
+    "message": "library_setup_accept_submit names no running accept task",
     "ok": false
   },
   "library_setup_choose | gateway | empty": {

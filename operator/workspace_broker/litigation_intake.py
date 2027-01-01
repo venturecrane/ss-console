@@ -1,4 +1,4 @@
-"""What the litigation lane's submit reads from authored config, held apart from
+"""What the litigation kind's submit reads from authored config, held apart from
 the verbs so each reader is one small, testable function.
 
 Three sources, all authored, none from the model:
@@ -32,7 +32,7 @@ SKILL_NAME = "litigation-status"
 FIRM_FILE = "litigation-firm.yaml"
 FIRM_CONFIG_ENV = "SMD_LITIGATION_FIRM_CONFIG"
 DEFAULT_FIRM_CONFIG = seat_layout.LITIGATION_BROKER_FIRM_YAML
-#: The skill settings this lane reads (scalars, ADR 0075).
+#: The skill settings this kind reads (scalars, ADR 0075).
 FOLDER_KEY = "folder_name"
 FILE_TO_KEY = "file_to_matter_id"
 RECIPIENTS_KEY = "scheduled_recipients"

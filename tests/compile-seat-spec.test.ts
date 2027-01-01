@@ -1,7 +1,7 @@
 /**
  * The seat-spec compiler (scripts/lib/seat-spec*.ts, Wave 2 W4): golden refusal
  * cases, byte stability, the signing contract, and the two tables it must hold
- * equal to the code it mirrors (fleet build's lane schema modules, the committed
+ * equal to the code it mirrors (fleet build's kind schema modules, the committed
  * public key's id). The shell callers are covered by
  * tests/config-publish-guards.test.ts and tests/r2-config-reconcile.test.ts.
  */
@@ -140,7 +140,7 @@ describe('compileSpec: golden cases', () => {
   describe('the tasks bundle provides its guaranteed paths (ADR 0100 W5, Deploy run 41704284912)', () => {
     // A&P-shaped: a tracker skill runs the Smokeball connector's python, which
     // since #3694 only the tasks bundle carries; the image's capabilities list
-    // everything else. Before this, every config publish on a lane seat was
+    // everything else. Before this, every config publish on a task seat was
     // refused with "the enabled skills need what the seat's image does not
     // provide: path:/opt/connectors/smokeball/.venv/bin/python".
     const SB = '/opt/connectors/smokeball/.venv/bin/python'
@@ -218,7 +218,7 @@ describe('compileSpec: golden cases', () => {
     })
   })
 
-  it('refuses the SPEC, not the config, when a lane schema digest differs from the image', () => {
+  it('refuses the SPEC, not the config, when a kind schema digest differs from the image', () => {
     const r = compileSpec(
       inputs({
         kinds: ['demand'],
@@ -229,12 +229,12 @@ describe('compileSpec: golden cases', () => {
     expect(r.kindRefusals.join('\n')).toContain('kind of work demand')
   })
 
-  it('refuses a lane whose image recorded no lane-input digests', () => {
+  it('refuses a kind of work whose image recorded no kind-input digests', () => {
     const r = compileSpec(inputs({ kinds: ['demand'], imageKindInputs: undefined }))
     expect(r.kindRefusals.join('\n')).toContain('cannot determine')
   })
 
-  it('names a staged lane by key only and pins its schema, never its inputs (2026-11-05)', () => {
+  it('names a staged kind of work by key only and pins its schema, never its inputs (2026-11-05)', () => {
     const r = compileSpec(inputs({ kinds: ['demand'] }))
     expect((r.spec.lanes as Record<string, unknown>).demand).toEqual({
       key: 'vaults/seat-alpha/demand/demand-firm.yaml',
@@ -436,7 +436,7 @@ describe('tables held equal to the code they mirror', () => {
   // derived from operator/contracts/work-kinds.yaml; tests/work-kind-lists.test.ts
   // and operator/bin/tests/test_task_work_kind_lists.py hold each to it.
 
-  it('every lane schema module is copied into the image at the path the spec names', () => {
+  it('every kind schema module is copied into the image at the path the spec names', () => {
     const dockerfile = readFileSync(join(REPO_ROOT, 'operator/templates/Dockerfile'), 'utf8')
     expect(dockerfile).toContain('COPY operator/runners/ /app/runners/')
     for (const { module } of Object.values(KIND_INPUTS)) {

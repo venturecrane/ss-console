@@ -1,7 +1,7 @@
 """The made-up seat ``test_workspace_cross_version.py`` boots, reached as the firm's workspace reaches the real one.
 
     workspace_cross_version_seat.py ssh console -a <app> --pty=false -C <command>   (this file is ``fly`` on PATH)
-    workspace_cross_version_seat.py python <the arguments of the seat's jobs python>
+    workspace_cross_version_seat.py python <the arguments of the seat's tasks python>
 
 ``ssh`` runs the command with every seat path under ``$XV_ROOT``; a path the booted version does not have is not
 there. ``python`` is the interpreter the image holds: the booted version's own runner and broker, with a made-up
@@ -87,7 +87,7 @@ WORDS = ("TASKS", "JOBS")
 
 
 def _environment(at: dict[str, str]) -> None:
-    """What the entrypoint exports to the jobs daemon, which a root command takes from it."""
+    """What the entrypoint exports to the tasks daemon, which a root command takes from it."""
     run = _first(at, "TASKS_RUN", "JOBS_RUN")
     os.environ |= {
         "CUSTOMER_SLUG": "example",

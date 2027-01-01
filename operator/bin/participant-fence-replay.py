@@ -3,16 +3,16 @@
 
 WHY (2026-10-07 plan, section 6). Before the fence ships, every send the seat
 made in the last N days is run through the exact decision code that will
-enforce it (``workspace_broker/participant_fence.py``), with the anchor and lane
-the NEW overlay would pass, and every would-be refusal is listed by job. Each
+enforce it (``workspace_broker/participant_fence.py``), with the anchor and kind of work
+the NEW overlay would pass, and every would-be refusal is listed by task. Each
 one must be the incident class (a firm person who was not on the request) or be
 fixed in the same change. A refusal nobody looked at before merge is a client
 who stops hearing from the Operator after the reprovision.
 
 WHAT IT READS, and nothing else:
-  * the audit ledger (``CONFIRM_SEND_*``, the job event rows, ``INBOUND_RECEIVED``,
-    ``REPLY_SENT``) and the job / pending-rule tables, opened ``mode=ro``;
-  * customer.yaml (the authored people and lanes);
+  * the audit ledger (``CONFIRM_SEND_*``, the task event rows, ``INBOUND_RECEIVED``,
+    ``REPLY_SENT``) and the task / pending-rule tables, opened ``mode=ro``;
+  * customer.yaml (the authored people and kinds of work);
   * the mailbox, through GETs on the READ credential only: the anchor emails'
     participants, and each sent message's actual To/Cc/Bcc.
 It never POSTs, never writes a file, and prints no subject or body: firm staff
@@ -22,11 +22,11 @@ outside recipient is printed as ``outside``.
 HOW THE ANCHOR IS RECONSTRUCTED (what the new overlay would have passed):
   * a reply answers its own email, and a bound reply its verified one: allowed
     without a lookup, exactly as the broker decides it;
-  * a routine's code-rendered send (``skill_name`` on the row) rides its lane:
+  * a routine's code-rendered send (``skill_name`` on the row) rides its kind of work:
     ``skill:<name>`` when the skill authors ``settings.recipient``, else
     ``escalation``;
-  * a send in a job's completion wake (a job event row just before the
-    session's first row) anchors on that job;
+  * a send in a task's completion wake (a task event row just before the
+    session's first row) anchors on that task;
   * a ``[rule ...]`` request to the administrators is a letter the Operator no
     longer writes, so it is counted as ``retired`` and not judged; a rule's
     outcome letter anchors on its row (whose origin an old row lacks);
@@ -237,7 +237,7 @@ RETIRED = "rule_request(retired)"
 def derive(
     fence: ModuleType, facts: Any, ledger: Ledger, send: Send, subject: str, channel_kind: str
 ) -> tuple[str, dict[str, str] | None, str | None]:
-    """(path, anchor, lane) the new overlay would pass for this send."""
+    """(path, anchor, kind of work) the new overlay would pass for this send."""
     if send.verb in REPLY_VERBS:
         return ("bound_reply" if send.verb.endswith("_bound") else "reply"), None, None
     if send.skill:
@@ -307,13 +307,13 @@ def resolver(fence: ModuleType, mail: Mail, ledger: Ledger, channel_kind: str) -
         row = ledger.tasks.get((anchor.kind, anchor.ident)) or {}
         ref, requester = str(row.get("request_ref") or ""), str(row.get("requester") or "").strip().lower()
         if not ref or "@" not in requester:
-            raise unverifiable("the job records no request email or no requester address")
+            raise unverifiable("the task records no request email or no requester address")
         graph_id = mail.find_by_imid(ref) if "@" in ref else ref
         if not graph_id:
-            raise unverifiable("the job's request email is not in the mailbox")
+            raise unverifiable("the task's request email is not in the mailbox")
         home = message(channel_kind, graph_id)
         if home.sender != requester:
-            raise unverifiable("the request email was not sent by the job's requester")
+            raise unverifiable("the request email was not sent by the task's requester")
         return home
 
     return resolve

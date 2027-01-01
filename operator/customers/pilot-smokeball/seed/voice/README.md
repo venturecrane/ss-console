@@ -1,6 +1,6 @@
 # Demo voice corpus — Brannock & Ferreira LLP (fictional) — REHEARSAL ONLY
 
-Staging voice assets for the work-product drafting lane on this rehearsal seat.
+Staging voice assets for drafting work product on this rehearsal seat.
 
 ## The corpus
 
@@ -13,7 +13,7 @@ Staging voice assets for the work-product drafting lane on this rehearsal seat.
   carrying zero sentences from the corpus, produced by the highest-scoring of
   four independently-proposed representations in the 2026-08-01 offline
   bake-off. It goes into the seat's vault object as the `work_product` class's
-  `voice` body, where the applier installs it root-owned and the drafting lane
+  `voice` body, where the applier installs it root-owned and drafting
   reads it before composing.
 
   Scored 93.7 against a verbatim-exemplar control at 85.8 and a no-spec floor
@@ -56,4 +56,4 @@ writing.
 authored through the portal** — not the retired `voice/samples/` prefix, which
 belonged to the sample-transform mechanism ADR 0083 removed. Seeding there today
 primes nothing, because the spec loader resolves from the root-owned manifest.
-See `operator/grading/drafting-lane-rehearsal.md` setup step 2.
+See `operator/grading/drafting-rehearsal.md` setup step 2.

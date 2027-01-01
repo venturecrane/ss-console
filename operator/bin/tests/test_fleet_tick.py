@@ -107,8 +107,8 @@ def test_a_full_release_by_ticks_never_redeploys_and_completes(tmp_path) -> None
 
 
 def test_a_preflight_refusal_the_declarations_now_cover_is_retried_not_halted() -> None:
-    """A `failed` row that deployed nothing (a lane-input refusal) stops standing as a halt once
-    ``retriable`` says main now declares its lanes: the seat is pending and the front ring rolls.
+    """A `failed` row that deployed nothing (a kind-input refusal) stops standing as a halt once
+    ``retriable`` says main now declares its kinds: the seat is pending and the front ring rolls.
     FALSIFIER: without the retriable hook the same rows are a standing halt (asserted below)."""
     now = datetime.fromtimestamp(T0, timezone.utc)
     refused = "preflight refused: lane records: the lane's firm-input schema changed; re-stage with operator/bin/reprovision.sh ashton-price"
@@ -348,7 +348,7 @@ def test_an_older_release_gives_way_to_a_newer_one_about_to_reach_the_ring(tmp_p
 
 def test_a_release_published_mid_run_ends_the_run_so_the_next_one_takes_it(tmp_path) -> None:
     """2026-11-05: run 41958879617 rolled a76ce77a through all six seats while 6e384840's
-    image waited 33 minutes for the lane. With a refresh after each ring, the run ends
+    image waited 33 minutes for its turn. With a refresh after each ring, the run ends
     once a newer release shows up, and the next run starts from ring 0 on it.
     FALSIFIER: drop the refresh and the older release takes the client seat and every
     later seat in this run; the newer one waits for all of them."""
@@ -685,7 +685,7 @@ def test_a_pass_that_holds_the_last_ring_stops_before_it(tmp_path) -> None:
 
 def test_a_latest_tick_gives_client_rings_every_release_before_the_last_ring(monkeypatch) -> None:
     """2026-11-05, run 42041885945: ashton-price took the image at 14:23Z, the run deployed it to SMD's
-    own four seats until 14:52Z, and the client's jobs bundle only then started (15:02Z). The order is
+    own four seats until 14:52Z, and the client's tasks bundle only then started (15:02Z). The order is
     now image, skills, bundle for the rings before the last one, then the three again for the last.
     FALSIFIER: step the image through every ring first and the first call is ("image", None)."""
     from types import SimpleNamespace
@@ -1050,7 +1050,7 @@ def test_a_registry_call_carries_the_registry_token_alone() -> None:
 
 
 def test_the_build_push_hands_fly_both_bundle_floor_build_args() -> None:
-    """The image bakes its jobs bundle floor (2026-11-07). FALSIFIER: drop either
+    """The image bakes its tasks bundle floor (2026-11-07). FALSIFIER: drop either
     --build-arg and the Dockerfile refuses every build."""
     runner = RecordingRunner()
     Fly(runner, "/repo", FlyTokens(CI_ENV)).build_push("/tmp/fly.toml", "rel-x", "1" * 40, ("f" * 40, 2680))  # type: ignore[arg-type]

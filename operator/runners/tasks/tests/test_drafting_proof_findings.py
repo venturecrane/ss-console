@@ -10,7 +10,7 @@ settles that class before a review is paid for.
 4. Findings the audit flagged and nobody fixed, forwarded as "open items"
    (``compose.STRICT_CLASSES``, ``finish._draft``).
 5. A request whose premise the record does not bear out (the same: a served
-   paper's audit finding is repaired or the job fails, never marked in place).
+   paper's audit finding is repaired or the task fails, never marked in place).
 6. A defined term worded differently from the served response, and
 7. the attorney block and a shared term worded differently across the sets of
    one request (``sets.align``, ``sets.authored_head``).
@@ -49,7 +49,7 @@ def _checker(monkeypatch):
 # ---- 3. a note that says nothing never reaches the attorney -----------------------------------
 
 
-# ---- 4 and 5. a served paper's audit findings are applied, or the job fails -------------------
+# ---- 4 and 5. a served paper's audit findings are applied, or the task fails -------------------
 
 
 # ---- 6 and 7. one front matter across the sets of one request ----------------------------------
@@ -153,6 +153,13 @@ def test_the_systems_words_are_found_in_a_document_but_a_papers_own_words_are_no
     assert wording.document_vocabulary("The record digest shows it.") == ["record digest"]
     assert wording.document_vocabulary("REQUEST FOR PRODUCTION NO. 1 the audit trail, the pipeline") == []
     assert wording.document_vocabulary('The note reads "record digest".') == []
+    assert wording.document_vocabulary("Job ID 01J0") != []
+    # "Task" is a served paper's own word. FALSIFIER: add "task id" beside "job id".
+    for asked in (
+        "Produce all documents identifying the task ID for each repair.",
+        "DESCRIBE each task YOU performed for the task force under the task order, and the task's duration.",
+    ):
+        assert wording.document_vocabulary(asked) == [], asked
 
 
 # ---- what the replay of the held run showed (2026-10-14) ------------------------------------

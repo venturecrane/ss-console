@@ -1,5 +1,5 @@
 """Crash points: no-op by default, a record of every point reached, and a hard exit at a named
-(point, job, ordinal) that does not move when two jobs interleave differently."""
+(point, task, ordinal) that does not move when two tasks interleave differently."""
 
 from __future__ import annotations
 
@@ -15,7 +15,7 @@ from document_deliverables.runs.reference.scenarios import by_id
 from document_deliverables.runs.reference.scenarios.schema_second import SECOND_TABLE_CRASH_POINTS as CRASH_POINTS
 
 OPERATOR = Path(__file__).resolve().parents[3]
-# Job 1 and job 2 each commit once; the order between them is the scheduler's.
+# Task 1 and task 2 each commit once; the order between them is the scheduler's.
 _ONE_THEN_TWO = "crashpoint.hit('step_committed', 1)\ncrashpoint.hit('step_committed', 2)\n"
 _TWO_THEN_ONE = "crashpoint.hit('step_committed', 2)\ncrashpoint.hit('step_committed', 1)\n"
 
@@ -42,10 +42,10 @@ def test_no_fault_set_is_a_no_op(monkeypatch: pytest.MonkeyPatch) -> None:
 
 @pytest.mark.parametrize("order", [_ONE_THEN_TWO, _TWO_THEN_ONE])
 def test_a_task_named_kill_lands_whatever_the_interleaving(order: str) -> None:
-    """The flake this design removes: a process-wide ordinal ``step_committed:2`` meant job 2 in one
-    order and job 1 in the other. ``<point>:<job>:<ordinal>`` means the same commit in both."""
+    """The flake this design removes: a process-wide ordinal ``step_committed:2`` meant task 2 in one
+    order and task 1 in the other. ``<point>:<task>:<ordinal>`` means the same commit in both."""
     assert _run(order, {crashpoint.ENV: "step_committed:2:1"}) == crashpoint.KILL_CODE
-    # Falsifier: an ordinal job 2 never reaches leaves the process running to the end, in either order.
+    # Falsifier: an ordinal task 2 never reaches leaves the process running to the end, in either order.
     assert _run(order, {crashpoint.ENV: "step_committed:2:2"}) == 0
 
 
@@ -68,7 +68,7 @@ def test_arm_counts_from_the_moment_it_is_armed(monkeypatch: pytest.MonkeyPatch)
     crashpoint.hit("effect_sent", 7)
     crashpoint.arm("effect_sent", 7, 2)
     crashpoint.hit("effect_sent", 7)  # the first since arming: no kill
-    crashpoint.hit("effect_sent", 8)  # another job's point never counts toward job 7's
+    crashpoint.hit("effect_sent", 8)  # another task's point never counts toward task 7's
     crashpoint.reset()
     monkeypatch.delenv(crashpoint.ENV)
 

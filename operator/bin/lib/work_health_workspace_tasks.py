@@ -1,13 +1,13 @@
 """Each client ops workspace's waiting hand-work tasks, read by the hourly triage
 (work-health.py --machines, run by operator/ops-machine/bin/ops-triage on smd-ops).
 
-WHY (the Captain, 2026-12-14: stalled work must not "just sit"). A job the
-workspace could not finish, or a hand-over it could not finish, leaves one task
+WHY (the Captain, 2026-12-14: stalled work must not "just sit"). A task the
+workspace could not finish, or a handed request it could not finish, leaves one task
 file in the workspace's ``~/inbox`` (bin/ops-coordinator-run ``hand_work_task``),
 which a person's ``ops <client>`` session takes (bin/ops-start renames it
 ``task-<stamp>-<pid>.md``) and answers in ``~/outbox`` under the same name.
 Nothing scheduled may open that session, and nothing told anyone a task was
-waiting: a recipe job's hand work is not mailed at all, so its task could sit
+waiting: a recipe task's hand work is not mailed at all, so its task could sit
 for days unseen. Now every task is an item here once it has waited too long:
 
 * a task nobody took (``pending-*.md``) past :data:`PENDING_AFTER`;
@@ -78,7 +78,7 @@ VOICE_WITHIN = timedelta(hours=24)
 VOICE_KIND = "delivered_without_voice"
 #: One line per delivered row whose record filed a new Word document (never a note or an exhibit copy) while a
 #: drafting kind's voice was not laid out or not read: ``NOVOICE <delivered epoch> <row> <codes>``, judged by the
-#: workspace's own checkout (document_deliverables/support/handed.py ``unvoiced``), as its job runner runs it. Ids and codes
+#: workspace's own checkout (document_deliverables/support/handed.py ``unvoiced``), as its task runner runs it. Ids and codes
 #: only; nothing of the record is printed. ``VOICELISTED`` follows only when it ran: without it the reading says the
 #: voice was not checked, never that no row lacked one.
 NO_VOICE = run_in_checkout("support.handed", 'unvoiced "$HOME/workrunner"', " && echo VOICELISTED")
@@ -175,7 +175,7 @@ def task_items(
         if pending:
             what = (
                 f"MISS: a hand-work task on the ops workspace {ws['app']} has waited {hours} hours with nobody taking "
-                f"it ({name}): a held job or a hand-over that could not finish, which no one is working on."
+                f"it ({name}): a held task or a handed request that could not finish, which no one is working on."
             )
             todo = (
                 f"Open a session on that workspace (ops {ws['slug']}); it takes the oldest waiting task. The task "
@@ -191,7 +191,7 @@ def task_items(
                 "outcome to the outbox file of the same name once it is answered."
             )
         waiting = wh.item(ws["seat"], KIND, f"{ws['app']}:{name}", since, what, todo)
-        waiting.rank = RANK  # beside a held job: work nobody is doing
+        waiting.rank = RANK  # beside a held task: work nobody is doing
         out.append(waiting)
     return out
 

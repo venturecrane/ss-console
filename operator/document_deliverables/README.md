@@ -119,6 +119,13 @@ beside our own latest copy, kept with the request that saved it, and lists what 
 (`records_contract/changed_since.py`), so the Worker keeps it. Where it cannot be sure the
 change is theirs, nothing is listed.
 
+A detail a rule keeps from the reader of a PDF is hidden with the tool's `redact` and
+no other way: the page becomes one picture with the place painted out, as tall as its line.
+Once something was hidden in a paper, only that hidden copy can be saved, as a new file, and it
+stays hidden in every later run unless it is taken back with a reason, which the Checker is told.
+Before work leaves the client for a court or anyone else, it looks at every page, exhibits and
+records too, for details about a person that must not reach that reader in full.
+
 ## 4. Checker (pages/checker.md)
 
 Asks the same four questions of every piece of work, with proof for every
@@ -133,6 +140,11 @@ reply names it if somebody stated it), and where the person's own change departs
 with the ids marked. Ids with fewer lines than papers go back to the Checker once, for
 those lines alone; with or without them the reply goes. A stated rule not followed is wrong, a
 learned one could be better.
+
+It opens both close-ups of each place hidden in a PDF (as it prints, and what the file holds),
+which code lists with its reason: any part of a hidden line still visible is wrong. A place covered
+by other means it looks under itself, with the tool's `look`, and it looks at every page of work
+that leaves the client for a detail that should have been hidden and was not.
 
 ## 5. Supervisor (pages/supervisor.md)
 

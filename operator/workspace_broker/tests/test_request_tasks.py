@@ -48,7 +48,7 @@ def on(handing, monkeypatch):
 
 
 def _want(broker, work_kind: str, matter: str = HARLAN, n: int = 1, by_number: bool = False) -> dict:
-    """A submit of email ``n`` whose lane's own checks passed."""
+    """A submit of email ``n`` whose kind's own checks passed."""
     named = {"matter_id": NUMBER[matter]} if by_number else {"matter": {"id": matter, "number": NUMBER[matter]}}
     sent = {"request_ref": _ref(n), "requested_by": lv.ADMIN, "request_text": "Please.", **named}
     return task_intake.hand(broker, f"{work_kind}_task_submit", {"envelope": sent})
@@ -530,7 +530,7 @@ def test_a_joined_ask_finds_the_earlier_documents_of_its_own_class(on, klass, fo
 
 
 def test_every_report_the_workspace_makes_has_its_words() -> None:
-    assert set(REPORT_CALLED) == set(REPORTS) - set(ACTS) - {"status"}  # the list itself is the lane's own words
+    assert set(REPORT_CALLED) == set(REPORTS) - set(ACTS) - {"status"}  # the list itself is the kind's own words
 
 
 def test_two_lists_are_two_tasks_and_only_the_one_filed_is_counted(on) -> None:

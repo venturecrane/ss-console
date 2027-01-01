@@ -31,7 +31,7 @@ WHAT GETS MOUNTED (:func:`decide`):
 * a pointed-at version that fails to verify: the on-disk ``current`` (the
   version the seat ran before, N-1) when it still verifies, else NOTHING, and
   the reasons are logged. A bad publish costs the seat the update, never its
-  job runner. The image's own copy is the last resort: since runner changes
+  runner. The image's own copy is the last resort: since runner changes
   stopped building images (the cut), it is a seed frozen at the image's build.
 
 THE TREE CHECK. ``.smd-root`` lives under ``/opt/data``, which the agent uid
@@ -40,7 +40,7 @@ have been written by root, so before ANY mount the whole chain (``.smd-root``,
 ``bundles``, ``<name>``, the version dir) and every entry under the version dir
 must be root-owned, a real directory or file (never a link where a directory
 belongs), and not group- or other-writable. A tree that fails is not mounted:
-the root job runner never executes anything another uid could have written.
+the root runner never executes anything another uid could have written.
 At this point in boot no agent process exists, and the bind mount pins the
 checked inodes, so the check is not raced.
 """

@@ -1,4 +1,4 @@
-"""The hand-over row, seat side (docs/plans/document-deliverables/map.md;
+"""The handed request row, seat side (docs/plans/document-deliverables/map.md;
 ``workspace_broker/handed.py``).
 
 Every value is invented.
@@ -26,7 +26,7 @@ OTHER = "<CAhandover2@mail.firm.example>"
 
 @pytest.fixture
 def proofs(tmp_path, monkeypatch):
-    """The seat's lane-proof directory, with the switch written by each test."""
+    """The seat's kind proof directory, with the switch written by each test."""
     base = tmp_path / "proofs"
     base.mkdir()
     monkeypatch.setenv("SMD_KIND_PROOFS_DIR", str(base))
@@ -184,7 +184,7 @@ def test_a_part_smd_owes_by_hand_does_not_keep_the_email_from_being_handed_over(
 
 
 def test_a_could_not_is_final_for_that_email(ledger, proofs) -> None:
-    """FALSIFIER: let a second call open a row and an ended hand-over hands itself over again."""
+    """FALSIFIER: let a second call open a row and an ended handed request hands itself on again."""
     db, append, pages = ledger
     proofs("change_to_filed")
     _refuse(db, append)
@@ -242,7 +242,7 @@ def test_the_sweep_verb_is_the_runners(seat, tmp_path, proofs) -> None:
     assert call(broker, "handed_sweep", uid=0) == {"ok": True, "ended": []}
 
 
-# -- a drafting job that ended held or failed -------------------------------------------
+# -- a drafting task that ended held or failed -------------------------------------------
 
 
 def _task_ends(broker, state: str, reason: str) -> str:
@@ -332,7 +332,7 @@ def test_the_work_kind_proof_validator_knows_the_same_reasons() -> None:
     )
 
 
-#: The census's keep-out list (12-09): none of these may ever hand over, from any source.
+#: The census's keep-out list (12-09): none of these may ever be handed, from any source.
 KEPT_OUT = (
     "stopped_by_smd",
     "limit",
@@ -363,15 +363,15 @@ KEPT_OUT = (
 
 @pytest.mark.parametrize("code", KEPT_OUT)
 def test_no_safety_code_hands_over_as_a_task_stop(code) -> None:
-    """None of these is a stop any kind declares ``owner = "workspace"``, so none hands over from any source."""
+    """None of these is a stop any kind declares ``owner = "workspace"``, so none is handed from any source."""
     assert not any(handed.admitted(kind, code) for kind in handed.STOPPED_KINDS)
     assert all(admitted != code for _src, admitted in handed.ADMITS)
 
 
 def test_a_stopped_task_hands_over_only_on_a_stop_declared_the_workspaces() -> None:
-    """12-14: who finishes a job's stop is declared where the stop is defined (``owner`` in its kind.toml), read
+    """12-14: who finishes a task's stop is declared where the stop is defined (``owner`` in its kind.toml), read
     by one function on both sides. FALSIFIER: judge by a deny-list again and an undeclared seat reason
-    (``held_for_smd``) or a declared safeguard (``walled_text``) hands over."""
+    (``held_for_smd``) or a declared safeguard (``walled_text``) is handed."""
     k = handed
     assert not {src for src, _code in k.ADMITS} & k.STOPPED_KINDS
     for kind in k.STOPPED_KINDS:
@@ -409,7 +409,7 @@ def test_a_seat_task_held_on_an_smd_stop_opens_no_row(seat, proofs, reason) -> N
 
 
 def test_a_held_task_that_already_filed_stays_smds() -> None:
-    """A stop after a filing needs a correction, not a fresh do: never handed over, unreadable counted as filed."""
+    """A stop after a filing needs a correction, not a fresh do: never handed, unreadable counted as filed."""
     assert handed.filed({"delivery_json": json.dumps({"files": [{"name": "x.docx"}]})})
     assert handed.filed({"delivery_json": "{not json"})
     assert not handed.filed({"delivery_json": json.dumps({"files": []})})
@@ -429,13 +429,13 @@ def test_a_held_drafting_task_with_a_filed_document_opens_no_row(seat, proofs) -
 
 
 def test_a_review_hold_is_never_handed_over_from_any_source(seat, proofs) -> None:
-    """The review-before-delivery safeguard (the firm's ``review_first``) stays SMD's in every lane, with
-    every other reason switched on. FALSIFIER: admit ``review_held`` for any lane, and this fails."""
+    """The review-before-delivery safeguard (the firm's ``review_first``) stays SMD's in every kind of work, with
+    every other reason switched on. FALSIFIER: admit ``review_held`` for any kind of work, and this fails."""
     for source in {src for src, _code in handed.ADMITS} | set(handed.TASK_KINDS.values()):
         assert handed.reason_for(source, "review_held") == ""
         assert (source, "review_held") not in handed.ADMITS
     broker, db, *_ = seat
-    proofs(*sorted(handed.REASONS - {handed.REQUEST}))  # a request handed at intake has no seat job to hold
+    proofs(*sorted(handed.REASONS - {handed.REQUEST}))  # a request handed at intake has no seat task to hold
     _task_ends(broker, "held", "review_held: held for a person to read before it is filed")
     assert smd_owed.open_items(db)["owed"] == []
 
@@ -548,7 +548,7 @@ def test_a_hand_over_rows_deadline_is_exact_however_far_the_clock_moves_between_
 )
 def test_a_seat_task_held_at_a_filing_stage_stays_smds_with_no_delivery_recorded(seat, proofs, reason) -> None:
     """Fail closed (review of #4642, finding B): a filing whose outcome is unknown counts as filed, whether or not
-    the job's delivery record names a file. FALSIFIER: judge it by ``delivery_json`` alone and each opens a row."""
+    the task's delivery record names a file. FALSIFIER: judge it by ``delivery_json`` alone and each opens a row."""
     broker, db, *_ = seat
     proofs("task_stopped")
     _task_ends(broker, "held", reason)

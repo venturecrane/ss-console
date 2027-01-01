@@ -1,11 +1,11 @@
-"""The drafting lane's fixed sentences that were prose or untrue (review 2026-11-19).
+"""The drafting kind's fixed sentences that were prose or untrue (review 2026-11-19).
 
 * A request naming no matter number answered with prose the model could relay
   ("nothing was queued"); it is now a fixed sentence asking for the number.
 * An email whose draft of this kind was already queued always got the
   fresh-draft acknowledgment; a revision now gets the revise sentence, and a
   draft already filed or on hold gets the sentence true for it, never a promise
-  of a reply "when it's filed". The broker returns the queued job's mode and
+  of a reply "when it's filed". The broker returns the queued task's mode and
   state; never its id.
 
 Matter numbers and addresses are invented.

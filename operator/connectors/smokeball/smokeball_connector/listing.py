@@ -81,7 +81,7 @@ def contact_listing_is_complete(resp: dict, *, offset: int, limit: int, narrowed
     not among them" proves non-membership. The other direction proves it just as
     validly: if the full list of matters a PERSON is party to is known, and the
     cited matter is not in it, the person is not a party. That axis is keyed off
-    the read the reply lane actually performs — ``list_matters`` fires on 34 of 86
+    the read the reply turn actually performs — ``list_matters`` fires on 34 of 86
     reply turns against ``get_matter``'s 8 (vfy_01KZRRWG2WZKTRNZQRDEX494GZ) — so
     it is where the gate can actually conclude something.
 

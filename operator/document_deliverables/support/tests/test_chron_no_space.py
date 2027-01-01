@@ -103,6 +103,6 @@ def test_a_full_volume_holds_the_sitting_and_the_next_goes_on_from_the_same_step
     assert task_id in rt.out_of_time  # this sitting claims it no more
     assert sitting_end.deferred_ending(rt.store.conn, task_id, "gather", "gather") == "no_space"
 
-    tools.full = False  # SMD frees the volume; the next sitting claims the job where it was
+    tools.full = False  # SMD frees the volume; the next sitting claims the task where it was
     again = steps.begin_attempt(rt, claim(rt, task_id), "gather")
     assert Path(executor.serve(rt, again, ask)["ok"]["path"]).is_file()

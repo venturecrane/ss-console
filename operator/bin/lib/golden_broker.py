@@ -1,11 +1,11 @@
 """The real broker the golden sets drive: ``workspace_broker.server.Broker``
 constructed by its own ``__init__``, from the environment the broker process
-reads on a seat, so every lane's verbs and ledgers are built exactly as the
+reads on a seat, so every kind's verbs and ledgers are built exactly as the
 entrypoint builds them. The credentials, mail transports and establishment
 spool are absent (their variables unset), so the verbs that need them answer
 as a seat without them does.
 
-Shared by the job host matrix (``runners/tasks/tests/host_matrix_kit.py``), the
+Shared by the task host matrix (``runners/tasks/tests/host_matrix_kit.py``), the
 broker ledger goldens (``workspace_broker/tests/ledger_golden_kit.py``) and the
 wire snapshot, so all three drive one construction of the broker. Its callers
 name the queue dirs.
@@ -19,7 +19,7 @@ from typing import Any
 
 import yaml
 
-#: The job skills a golden seat's customer.yaml enables.
+#: The task skills a golden seat's customer.yaml enables.
 SKILLS = (
     "medical-chronology-maintainer",
     "demand-letter-drafter",
@@ -56,7 +56,7 @@ GATEWAY_PID = 999_999_999
 
 
 def queue_env(work_kind: str) -> str:
-    """The variable ``Broker.__init__`` reads a lane's queue dir from."""
+    """The variable ``Broker.__init__`` reads a kind's queue dir from."""
     return f"SMD_{work_kind.upper()}_QUEUE_DIR"
 
 
@@ -76,7 +76,7 @@ def broker_env(root: Path, audit_db: Path, queues: dict[str, Path], *, slug: str
 def build_broker(
     root: Path, audit_db: Path, queues: dict[str, Path], *, slug: str = "example", socket_path: Path | None = None
 ) -> Any:
-    """A ``Broker`` built by ``Broker.__init__`` on ``audit_db``, whose lane
+    """A ``Broker`` built by ``Broker.__init__`` on ``audit_db``, whose kind of work
     verbs queue into ``queues[lane]``. The process environment is set for the
     construction only and restored after it."""
     from workspace_broker.server import Broker

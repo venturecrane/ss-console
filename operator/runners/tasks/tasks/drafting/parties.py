@@ -1,9 +1,9 @@
 """Propounded discovery to more than one party: who each set is served on.
 
 **The incident.** On 2026-11-05 an attorney asked for RFA, RFPD and SROG to
-two defendants, a City and a School District. The job planned one unit per SET
+two defendants, a City and a School District. The task planned one unit per SET
 TYPE, never per party, so it drafted to one defendant only; SMD submitted a
-second job by hand, seeded it from the first, and fixed it by hand again.
+second task by hand, seeded it from the first, and fixed it by hand again.
 
 **The design: the request names the parties, the caption verifies them.** A
 court's caption prints its defendants in one string, segmented any number of
@@ -24,13 +24,13 @@ person printed surname first ("DOE, JANE": two pieces joined by one comma) is
 also named by the request's given-first spelling ("Jane Doe"), the same whole
 words, with one middle name or initial printed on one side only (2026-11-23: a
 request named four individuals given name first, the caption printed each
-surname first, no name matched and the paid job stopped); the party planned is
+surname first, no name matched and the paid task stopped); the party planned is
 the caption's printed form. So the request decides the split: "City of X" named in the request is
 its own party even inside the District's value.
 
 * Two or more distinct names in the request: one unit per (named party, set).
 * A "to X only" line (the attorney's words, or SMD's hand line on a
-  re-submitted job: the envelope's only free text is ``request_text``) narrows
+  re-submitted task: the envelope's only free text is ``request_text``) narrows
   the plan to exactly those names, even one.
 * "all / each / both defendants", or "to the defense" when the request names
   no party (never "the defense's expert", "defense counsel" or "on the defense
@@ -45,9 +45,9 @@ its own party even inside the District's value.
   "<Name> City School District") names it; a second party phrase in the same
   sending list that names no caption party stops (``party_phrase.py``).
 * One name, or none, with one defendant on the caption: no parties are
-  planned, and the job drafts exactly as it always did.
+  planned, and the task drafts exactly as it always did.
 
-SMD may name the parties by hand in the job directory's ``parties.json``
+SMD may name the parties by hand in the task directory's ``parties.json``
 (``{"parties": [...]}``); each must be a candidate.
 
 ``bind`` then writes the unit's party into its identification block, its title
@@ -566,7 +566,7 @@ def _task(data: Path, task_dir: Path, request: str) -> Resolved:
 
 
 def served_on(data: Path, task_dir: Path, request: str) -> list[str]:
-    """The parties a job's request serves its sets on (``override``, else
+    """The parties a task's request serves its sets on (``override``, else
     ``resolve``), from its data directory; ``PartyUnknown`` stops it."""
     return _task(data, task_dir, request).planned
 
@@ -674,7 +674,7 @@ def bind(doc: str, party: str, theirs: list[str]) -> tuple[str, list[str], list[
 def bound(doc: str, party: str | None, label: str, data: Path, task_dir: Path, request: str) -> tuple[str, list[str]]:
     """``bind`` for a unit served on ``party`` (none: unchanged), against every
     party the request and caption name; a definition of YOU still naming
-    another party fails the job (``party_mismatch``)."""
+    another party fails the task (``party_mismatch``)."""
     if not party:
         return doc, []
     doc, notes, problems = bind(doc, party, _task(data, task_dir, request).known)
@@ -695,7 +695,7 @@ def drop_party_terms(front: str) -> str:
 
 
 def main(argv: list[str] | None = None) -> int:
-    """$0 rehearsal: the parties a job's request would plan, read from its own files."""
+    """$0 rehearsal: the parties a task's request would plan, read from its own files."""
     args = list(sys.argv[1:] if argv is None else argv)
     if len(args) != 1:
         print("usage: python -m tasks.drafting.parties <task_dir>", file=sys.stderr)

@@ -1,18 +1,18 @@
 """The checks of a chronology the firm's workspace delivers (``deliver_by_smd --by workrunner``).
 
 Split from ``deliver_by_smd.py``, which keeps the record, the digest and the
-writes; these are the work runner's own refusals, each a gate of the move onto
-the rebuilt job runner (2026-12-07):
+writes; these are the workspace's own refusals, each a gate of the move onto
+the Document Deliverables System (2026-12-07):
 
 * ``row``: only an open take is recorded (the daemon state ``workrunner``, the
   row ``running`` with a ``workrunner`` reason, not the allowance wait); a
-  running cost on the row must be the work runner's own (``progress --cents``),
+  running cost on the row must be the workspace's own (``progress --cents``),
   never the old route's; an update reads no file an earlier delivery covers; and
   the pages read fit the cycle's pages left plus SMD's approved pages, read
   from the ledger now (``over_allowance_unapproved``).
 * ``gate``: with ``--notify``, every filed file is read back from the matter by
   its id, at its size, and its sha256 compared, never by the date it was filed:
-  a work-runner delivery may be recorded the day after its filing (a joint
+  a workspace delivery may be recorded the day after its filing (a joint
   matter filed across two days, a filing just before midnight, a retry next
   morning), and the hand route's today-or-24-hours rule (``hand_notify``) would
   refuse it forever.
@@ -39,36 +39,36 @@ def _already_covered(d: Any, env: dict[str, Any], read: dict[str, int]) -> list[
     """The files read that an earlier delivery on the matter already covers."""
     matter_id = str((env.get("matter") or {}).get("id") or "")
     if not matter_id:
-        raise Refused("the job's envelope names no matter id; an update's new pages cannot be checked")
+        raise Refused("the task's envelope names no matter id; an update's new pages cannot be checked")
     got = hand_delivery.client(d)._request({"action": "medchron_task_status", "matter_id": matter_id})
     before = set((got.get("matter") or {}).get("covered_document_ids") or [])
     return sorted(before & set(read))
 
 
 def _within_allowance(d: Any, task_id: str, pages: int) -> None:
-    """The pages read fit the cycle's pages left (this job's own work left out) plus
-    the pages SMD approved for this job; refused under ``OVER_ALLOWANCE`` otherwise."""
+    """The pages read fit the cycle's pages left (this task's own work left out) plus
+    the pages SMD approved for this task; refused under ``OVER_ALLOWANCE`` otherwise."""
     state = d.broker.allowance(exclude_task_id=task_id)
     left = int(state.get("remaining") or 0) if state.get("authored") else 0
     approved = allowance.approved_pages(d.task_dir(task_id))
     if pages > left + approved:
         raise Refused(
             f"{OVER_ALLOWANCE}: the delivery read {pages:,} pages and the cycle has {left:,} left with "
-            f"{approved:,} approved past the allowance for this job; nothing was written"
+            f"{approved:,} approved past the allowance for this task; nothing was written"
         )
 
 
 def row(
     d: Any, task_id: str, fields: dict[str, Any], *, update: bool, same: Callable[[dict[str, Any]], bool]
 ) -> dict[str, Any]:
-    """The ledger row of the work runner's delivery, every check passed. Raises Refused."""
+    """The ledger row of the workspace's delivery, every check passed. Raises Refused."""
     got, st, env = hand_delivery.check_task(
         d,
         task_id,
         noun="chronology",
         recordable=frozenset(),
         resumable_daemon=frozenset({DOCUMENT_DELIVERABLES}),
-        refused_why="the Document Deliverables System records a delivery only for a job the firm's workspace took",
+        refused_why="the Document Deliverables System records a delivery only for a task the firm's workspace took",
         requester_keys=("requested_by", "request_ref"),
         reply_kind="medchron_task",
         finishable=same,
@@ -78,13 +78,13 @@ def row(
         return got  # this tool's own write, cut short: the checks below held when it landed
     reason = str(got.get("reason") or "")
     if not reason.startswith(DOCUMENT_DELIVERABLES):
-        raise Refused(f"job {task_id} is running but not in the firm's workspace (no workrunner reason)")
+        raise Refused(f"task {task_id} is running but not in the firm's workspace (no workrunner reason)")
     if reason.startswith(allowance.WORKSPACE_WAITING):
-        raise Refused(f"job {task_id} waits on SMD's approval of pages past the allowance; nothing was written")
+        raise Refused(f"task {task_id} waits on SMD's approval of pages past the allowance; nothing was written")
     cents = int(got.get("cents") or 0)
     if cents > 0 and cents != st.get("cents"):
         raise Refused(
-            f"job {task_id} carries a cost the Document Deliverables System did not record ({cents:,} cents); its delivery "
+            f"task {task_id} carries a cost the Document Deliverables System did not record ({cents:,} cents); its delivery "
             "would replace it. Nothing was written"
         )
     twice = _already_covered(d, env, fields["delivery"]["pages_read"]) if update else []
@@ -107,7 +107,7 @@ def gate(
     try:
         env = both_names.read_json(d.task_dir(task_id) / "envelope.json")
     except (OSError, ValueError) as exc:
-        raise Refused(f"--notify needs the job's envelope ({exc}); nothing was written") from exc
+        raise Refused(f"--notify needs the task's envelope ({exc}); nothing was written") from exc
     matter_id = hand_notify.matter_id_of(env)
     if not matter_id:
         raise Refused("--notify needs the matter the files were filed to, and the envelope names none")

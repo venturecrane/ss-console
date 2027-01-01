@@ -41,7 +41,7 @@ reports what happened - to the requester, and to no one else.
 
 ## Who may invoke
 
-Firm Operator administrators (and the SMD operator). Person-invoked only -
+Firm Operator administrators (and the person at SMD). Person-invoked only -
 never scheduled, never triggered by a webhook. The platform resolves the
 requester per turn (the INITIATION AUTHORITY context): when it says
 Admin-classed YES, run the checklist; when it says Admin-classed NO for a

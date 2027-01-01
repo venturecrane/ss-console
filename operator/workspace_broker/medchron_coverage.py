@@ -4,7 +4,7 @@ deliveries.
 Split out of `medchron_ledger.py` at ss#2834, when that module crossed the
 500-logical-line ceiling. The cut is along a real seam rather than at a
 convenient line: everything here is about the coverage RECORD -- its shape, and
-how several of them combine -- while the ledger keeps job state, transitions and
+how several of them combine -- while the ledger keeps task state, transitions and
 the allowance. Neither half reaches into the other's concerns.
 
 Why the record exists at all: routine 11's UPDATE reads only the records the
@@ -123,7 +123,7 @@ def union_coverage(rows: list[dict[str, Any]]) -> dict[str, Any] | None:
     when no row carries a record.
 
     Cumulative, and that is the whole point. A delivery's record covers only the
-    units of that one job; nothing merges it with the delivery before it. Take
+    units of that one task; nothing merges it with the delivery before it. Take
     the newest row alone and the SECOND update is told the FIRST chronology's
     documents were never covered -- so it re-reads the entire matter, thousands
     of pages against a cycle allowance, on every matter, forever.
@@ -135,7 +135,7 @@ def union_coverage(rows: list[dict[str, Any]]) -> dict[str, Any] | None:
     cumulative. Before (2026-10-13), `uncovered` won across every row, so an id
     an early delivery could not use stayed uncovered after a later update cited
     it, and the next update read it again (70 ids on one matter). Within ONE
-    job the runner's `merge_covered` still lets `uncovered` win across units:
+    task the runner's `merge_covered` still lets `uncovered` win across units:
     those are concurrent parts of one delivery, not a replacement.
 
     Rows are ordered here by `created_at` (then `updated_at`), never by the
@@ -204,25 +204,25 @@ def parse_covered(raw: Any) -> tuple[list[str] | None, list[str] | None]:
         return None, None
 
 
-#: What ``recompute`` decided for one job.
+#: What ``recompute`` decided for one task.
 RECOMPUTE_OUTCOMES = ("recomputed", "unchanged", "unknown_job", "not_delivered", "no_record")
 
 
 def recompute(ledger: Any, task_id: str, covered: Any, *, dry_run: bool = False) -> tuple[str, dict[str, int]]:
-    """Replace a DELIVERED job's coverage record with one recomputed from its
-    own job directory on the seat (``tasks.medchron.covered_backfill``, root).
+    """Replace a DELIVERED task's coverage record with one recomputed from its
+    own task directory on the seat (``tasks.medchron.covered_backfill``, root).
 
-    WHY (2026-10-29). A joint matter (two clients, one job) recorded every
+    WHY (2026-10-29). A joint matter (two clients, one task) recorded every
     cited exhibit of both clients as uncovered: each unit judged the whole
     matter's manifest, so each client's cited files read "not explained" in
     the other client's record, and the union kept "uncovered in any unit".
     The next update on that matter re-read and re-filed exhibits the firm
     already had. The runner now judges each unit on its own files; this is
-    the door the corrected record comes back through for a job delivered
+    the door the corrected record comes back through for a task delivered
     before that fix.
 
     Only ``covered_json`` changes, and only on a row that is ``delivered`` and
-    already carries a record: a job never recorded is the pre-record
+    already carries a record: a task never recorded is the pre-record
     backfill's (``backfill_delivered``), never this. The payload passes the
     same validation as at delivery. Returns ``(outcome, counts)`` with the
     before and after set sizes; ``dry_run`` decides the same outcome and

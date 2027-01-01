@@ -53,7 +53,7 @@ see <document>, p.<n>`); they are never restated. No `$` figure ever appears in
 
 ## The delivery ledger note (create_memo)
 
-One entry per delivered job, written on DELIVER and confirmed by read. It carries
+One entry per delivered task, written on DELIVER and confirmed by read. It carries
 identifiers and counts only: the request, the delivered folder, the file count, and
 the covered set that an UPDATE later subtracts from the listing.
 
@@ -67,7 +67,7 @@ Package job: <job id>; covered document ids: <the ids the job was given to read,
 ```
 
 A joint matter (one chronology per client, each in its own folder) is still one
-entry: the delivery line names every delivered folder, and the counts are the job's,
+entry: the delivery line names every delivered folder, and the counts are the task's,
 stated once.
 
 The last line is the covered-set record `SKILL.md` names (the UPDATE cross-check);
@@ -106,8 +106,8 @@ header's, and no chronology content ever appears in the note.
    legible with "not legible" for the rest.
 6. **Conflicts are surfaced, not resolved.** Two records disagreeing on a date or
    diagnosis are both cited under **Gaps / conflicts**; the skill does not pick one.
-7. **One ledger entry per job.** The ledger note records a delivered job once; a
-   second DELIVER for the same job writes nothing (the idempotency pre-check in
+7. **One ledger entry per task.** The ledger note records a delivered task once; a
+   second DELIVER for the same task writes nothing (the idempotency pre-check in
    `SKILL.md`). It never deletes an earlier entry.
 8. **Confirm by read.** The ledger entry is reported as written only when
    `create_memo` returns `confirmed: true`; otherwise the run surfaces the write

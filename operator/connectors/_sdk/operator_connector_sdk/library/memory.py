@@ -1,7 +1,7 @@
 """A library held in memory: the reference implementation of ``LibraryStore``.
 
 It keeps every version of every file, so it answers all four calls completely.
-The resolver's and the ledger's tests run against it, and a jobs-runner test
+The resolver's and the ledger's tests run against it, and a task-runner test
 can stand it in for a case system. Nothing on a seat uses it.
 """
 

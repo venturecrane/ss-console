@@ -65,7 +65,7 @@ class BookStages:
         return shown
 
     def _shown(self) -> list[dict[str, Any]]:
-        """shown.json, or final.json for a job whose book stage ran before the
+        """shown.json, or final.json for a task whose book stage ran before the
         merge existed (its files were built from the final values)."""
         return self._json("shown.json" if (self.data / "shown.json").is_file() else "final.json")
 
@@ -121,7 +121,7 @@ class BookStages:
         return book.tagged_header(len(who) > 1), book.tagged_rows(self._json("final.json"), self._matters(), who)
 
     def _ensure_per_case(self) -> None:
-        """A job whose book stage ran before the per-case copy (or the
+        """A task whose book stage ran before the per-case copy (or the
         print-out) existed builds it on resume, through the same leak gate."""
         if self._out().is_file() and not self._per_case_out().is_file():
             self._build_per_case()
@@ -158,7 +158,7 @@ class BookStages:
         dump(self.data / "filed-printout.json", rec)
 
     def _filed(self) -> list[tuple[str, dict[str, Any]]]:
-        """(role, filed record) for every file this job filed; a job filed
+        """(role, filed record) for every file this task filed; a task filed
         before the print-out existed has none for it."""
         out = [("workbook", self._json("filed.json")), (PER_CASE_ROLE, self._json("filed-percase.json"))]
         if (self.data / "filed-printout.json").is_file():

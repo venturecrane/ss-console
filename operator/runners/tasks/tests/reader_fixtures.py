@@ -17,7 +17,7 @@ way the seat lists a file), and the bytes. ``x_emailed`` and ``x_filed`` are the
 pair whose joined names meet: ``x.pdf`` as an email attachment is pulled with
 its extension in its name AND in ``ext``; ``x`` + ``.pdf`` is the same name filed.
 
-The boundary pairs sit on each lane's own threshold: ``edge14``/``edge15`` the
+The boundary pairs sit on each kind's own threshold: ``edge14``/``edge15`` the
 connector's 15 characters a page (averaged), ``edge24``/``edge25`` the 25 a page
 of litigation, negotiation and demand, ``thin199``/``thin200`` the chronology's
 thin page, ``absent399``/``absent400`` its absent text layer (400 over 200 pages).
@@ -103,7 +103,7 @@ def pdf(index: int, pages: list[Page]) -> bytes:
 #: AES-256 draws a fresh random salt and file key on every write, and about one
 #: write in fifty comes out 1 to 7 bytes shorter (measured: 1,960 of 2,000 at
 #: 1425, the rest 1418 to 1424). A short draw failed the reader goldens on
-#: main on 2026-11-21 (the casefile lane, since removed, litigation and negotiation), so
+#: main on 2026-11-21 (the casefile kind of work, since removed, litigation and negotiation), so
 #: ``locked`` draws again until the file is this size.
 LOCKED_SIZE = 1425
 

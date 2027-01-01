@@ -3,26 +3,26 @@
 WHY. SMD delivered chronologies on one A&P matter without reading a hospital's
 files. Re-reading those pages is a correction of SMD's own miss, and the firm
 must not pay for it out of its cycle allowance (Captain, 2026-10-29). Before
-this there was no mechanism: every job that recorded cents debited its pages
-(`medchron_ledger._DEBITS_SQL`). The correcting job can MIX waived pages with
-pages the firm asked for and pays for, so a whole-job "not billed" flag is the
+this there was no mechanism: every task that recorded cents debited its pages
+(`medchron_ledger._DEBITS_SQL`). The correcting task can MIX waived pages with
+pages the firm asked for and pays for, so a whole-task "not billed" flag is the
 wrong shape. A credit is a count of pages, written by a person, that one cycle
 does not charge. Credits are only ever a person's act (the root verb below);
 nothing in the runner writes one.
 
-ONE rule, shared with the console (`src/lib/admin/medchron-jobs-read.ts`):
+ONE rule, shared with the console (`src/lib/admin/medchron-tasks-read.ts`):
 
 * A credit lands in the cycle of its ``applies_at``. For a credit linked to a
-  job that is the JOB's ``created_at`` (the cycle the job's pages debit), so a
-  credit written on Nov 1 for an October job lightens October, and the job's
+  task that is the TASK's ``created_at`` (the cycle the task's pages debit), so a
+  credit written on Nov 1 for an October task lightens October, and the task's
   delivery "consumed" and the cycle's "remains" can never disagree. A credit
-  with no job applies at the moment it was written.
+  with no task applies at the moment it was written.
 * A cycle's pages used = debited pages in the window minus credited pages in
   the window, floored at 0.
 * Pages only. Documents and cents are untouched: the cents are SMD's real
   vendor cost and stay in its cost telemetry whoever pays for the pages.
-* When the runner meters a job (the ``exclude_job_id`` read) it leaves the
-  job's own pages out of "used", so that job's own credits come back as
+* When the runner meters a task (the ``exclude_job_id`` read) it leaves the
+  task's own pages out of "used", so that task's own credits come back as
   headroom instead, or a correction larger than the cycle's remainder would
   hold on pages the firm is not paying for.
 
@@ -64,7 +64,7 @@ CREDIT_PROJECTION = ("id", "created_at", "applies_at", "pages", "task_id")
 _IN_WINDOW_SQL = (
     "SELECT COALESCE(SUM(pages), 0) AS pages FROM medchron_page_credits WHERE applies_at >= ? AND applies_at < ?"
 )
-# The named job's work group (the group `_DEBITS_SQL_EXCLUDING` leaves out), so
+# The named task's work group (the group `_DEBITS_SQL_EXCLUDING` leaves out), so
 # a resume or a relaunch of the credited work still gets its credit back.
 _GROUP_IN_WINDOW_SQL = (
     "SELECT COALESCE(SUM(c.pages), 0) AS pages FROM medchron_page_credits c "
@@ -93,7 +93,7 @@ def ensure_schema(conn: sqlite3.Connection) -> None:
 
 
 def credited(conn: sqlite3.Connection, window: Window, exclude_task_id: str | None = None) -> tuple[int, int]:
-    """(credits against the window's usage, credits that are the excluded job's
+    """(credits against the window's usage, credits that are the excluded task's
     own headroom). Without ``exclude_job_id`` the second figure is 0 and every
     credit in the window reduces usage."""
     total = int(conn.execute(_IN_WINDOW_SQL, (window.start, window.end)).fetchone()["pages"])
@@ -104,8 +104,8 @@ def credited(conn: sqlite3.Connection, window: Window, exclude_task_id: str | No
 
 
 def task_credited(conn: sqlite3.Connection, task_id: str) -> int:
-    """Every page credited to the job's work group, whatever window: the
-    figure the delivery reply nets out of what the job consumed."""
+    """Every page credited to the task's work group, whatever window: the
+    figure the delivery reply nets out of what the task consumed."""
     return int(conn.execute(_GROUP_TOTAL_SQL, (task_id,)).fetchone()["pages"])
 
 
@@ -157,13 +157,13 @@ class CreditLedger:
     def credit_figures(
         self, window: Window, debited: int, exclude_task_id: str | None = None
     ) -> tuple[int, int, dict[str, int]]:
-        """(pages used, the excluded job's own headroom, the credit keys the
+        """(pages used, the excluded task's own headroom, the credit keys the
         allowance answer carries). Used is debited minus credited in the
-        window, floored at 0. A credit on the excluded job's own work comes
-        back as that job's headroom instead, because its pages are not in
+        window, floored at 0. A credit on the excluded task's own work comes
+        back as that task's headroom instead, because its pages are not in
         ``debited`` to be reduced. ``job_pages_credited`` is every page
-        credited to that job's work (0 without ``exclude_job_id``): credits
-        land in the job's own window, so the delivery's "consumed" (job pages
+        credited to that task's work (0 without ``exclude_job_id``): credits
+        land in the task's own window, so the delivery's "consumed" (task pages
         minus these) and the window's "remains" come from one rule."""
         others, own = self.credited_pages(window, exclude_task_id)
         keys = {
@@ -190,16 +190,16 @@ class CreditLedger:
     def add_credit(
         self, *, pages: int, by: str, why: str, task_id: str | None, now: str | None = None
     ) -> dict[str, Any]:
-        """A credit linked to a job applies in the JOB's window (its
-        ``created_at``), the window its pages debit; one with no job applies
-        when written. Raises ValueError for a job the ledger does not hold."""
+        """A credit linked to a task applies in the TASK's window (its
+        ``created_at``), the window its pages debit; one with no task applies
+        when written. Raises ValueError for a task the ledger does not hold."""
         credit_id = _ulid()
         created_at = now or _iso_utc()
         applies_at = created_at
         if task_id:
             row = self.read(task_id)
             if row is None:
-                raise ValueError(f"no such job {task_id}; nothing was credited")
+                raise ValueError(f"no such task {task_id}; nothing was credited")
             applies_at = str(row["created_at"])
         conn = self._connect()
         try:

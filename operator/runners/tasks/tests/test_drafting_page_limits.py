@@ -1,7 +1,7 @@
 """A section's page limit, measured on the rendered pages (``page_limits.py``).
 
 The firm's limit ("the liability section no more than three pages", 2026-11-03)
-is a fact of layout, so the job measures the PDF of the rendered file. These
+is a fact of layout, so the task measures the PDF of the rendered file. These
 tests build PDFs whose page layout is known, so each span is exact; one test
 runs the real LibreOffice conversion when the machine has it.
 """

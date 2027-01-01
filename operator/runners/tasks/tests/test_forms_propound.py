@@ -88,7 +88,7 @@ def test_a_box_is_on_with_a_strict_majority_of_at_least_three_sets() -> None:
 
 
 def test_a_kind_of_case_not_known_holds_and_never_widens(stocked: list[Stocked]) -> None:
-    """Every stocked set is motor vehicle; a job whose kind of case is not known
+    """Every stocked set is motor vehicle; a task whose kind of case is not known
     or not checked holds rather than taking them as its pattern."""
     assert pattern.choose(stocked, None, "person") == Hold(pattern.UNSETTLED)
     (h,) = propound.fill_sets(
@@ -441,12 +441,12 @@ def test_a_set_the_operator_fills_reads_as_unmarked(stocked: list[Stocked]) -> N
 # -- the stock tool --------------------------------------------------------------------
 
 
-#: An invented work-runner job home's filing record: one filed file of another job.
+#: An invented workspace task home's filing record: one filed file of another task.
 OTHER_FILING = {"receipts": {"r1": {"name": "Other.docx", "file_id": "F-9", "sha256": "ab" * 32}}}
 
 
 def _home(tmp: Path, filed: dict[str, object] = OTHER_FILING, raw: str | None = None) -> Path:
-    """A work runner's job homes with one job's ``filed.json`` (invented)."""
+    """A workspace's task homes with one task's ``filed.json`` (invented)."""
     home = tmp / "workrunner-home"
     (home / "job-1").mkdir(parents=True, exist_ok=True)
     (home / "job-1" / "filed.json").write_text(raw if raw is not None else json.dumps(filed), encoding="utf-8")
@@ -486,7 +486,7 @@ def test_a_set_the_operator_filed_is_refused_by_its_digest_though_it_carries_no_
     assert isinstance(ours, propound.Filled) and not propound.marked_as_ours(ours.pdf)  # no mark to find
     filed = {"files": [{"name": ours.name, "file_id": "F-1", "sha256": pf.sha256(ours.pdf), "bytes": len(ours.pdf)}]}
     assert _check_only(tmp_path, ours.pdf, home=_home(tmp_path, filed))["code"] == "operator_filed"
-    # The same record shape as the broker exports a delivered job: its files inside delivery_json.
+    # The same record shape as the broker exports a delivered task: its files inside delivery_json.
     row = {"jobs": [{"id": "J-1", "delivery_json": json.dumps(filed)}]}
     export = tmp_path / "broker-export.json"
     export.write_text(json.dumps(row), encoding="utf-8")
@@ -632,7 +632,7 @@ def test_the_court_2008_copy_is_pinned() -> None:
     assert pf.sha256(bc.SOURCE_2008.read_bytes()) == bc.SOURCE_2008_SHA256
     assert catalog.load_any(revision=catalog.REV_2008).sha256 == bc.SOURCE_2008_SHA256
     with pytest.raises(catalog.CatalogueError):
-        catalog.load(revision=catalog.REV_2008)  # the answering lane and the filler never take it
+        catalog.load(revision=catalog.REV_2008)  # the answering kind and the filler never take it
 
 
 def test_the_2008_catalogue_equals_a_fresh_build_from_the_court_pdf() -> None:

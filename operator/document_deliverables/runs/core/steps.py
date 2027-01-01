@@ -1,6 +1,6 @@
 """Steps: which runs next, the memo, one attempt's bookkeeping, the commit, and the Ctx reads.
 
-Steps run in declared order from the job's cursor; a Done commits its result
+Steps run in declared order from the task's cursor; a Done commits its result
 and its acts in one transaction, and the last commit stages "Here it is.".
 
 The memo. A saved result is keyed by the step's input hash (rev, the values of
@@ -34,7 +34,7 @@ def retry_delay(backoff_s: int, attempt: int) -> float:
     """Seconds before attempt ``attempt + 1`` may run: ``backoff_s`` doubling per attempt, capped at an hour.
 
     Zero (every reference kind) means at once in the same claim (D18). A
-    non-zero delay requeues the job with ``run_after``; the claim skips it until then.
+    non-zero delay requeues the task with ``run_after``; the claim skips it until then.
     """
     if backoff_s <= 0:
         return 0.0
@@ -201,7 +201,7 @@ def on_attempt_failed(rt: Runtime, run: StepRun, why: str) -> Next:
 
     D18: ``step_retry`` / ``step_timed_out`` / ``check_failed`` is recorded and
     the step runs again at once (``continue``) unless retry_delay says to wait,
-    in which case the job is requeued with ``run_after``. At max_attempts help
+    in which case the task is requeued with ``run_after``. At max_attempts help
     opens with ``attempts_exhausted``; a second failed check opens it with
     ``check_failed``. A step child that crashed has no event of its own: it is
     a retry the step did not ask for, recorded as ``step_retry`` with its why.

@@ -13,7 +13,7 @@
 #      nothing in it touched for CHECKOUT_HOURS (24), and no running process
 #      has a file open in it or works in it. The branch stays; the remote holds
 #      every commit.
-#   C. Job folders (~/work/<client>/<folder>) and archive folders
+#   C. Task folders (~/work/<client>/<folder>) and archive folders
 #      (~/archive/<folder>) with nothing touched for SLIM_DAYS (14) and nothing
 #      open by a running process are slimmed to their text and data: deleted
 #      are PDFs, images (png jpg jpeg tif tiff gif bmp), .msg .eml .zip .tar .gz
@@ -132,7 +132,7 @@ tidy_checkouts() {
   done
 }
 
-# C: slim old job and archive folders to their text and data.
+# C: slim old task and archive folders to their text and data.
 slim_one() {
   local d="$1" x f kb bytes name ext before after
   # Whole folders first: venvs, node_modules, code checkouts. Pruned, so

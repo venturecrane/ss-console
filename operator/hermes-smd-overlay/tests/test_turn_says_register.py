@@ -3,7 +3,7 @@ part compared (``plugins/hermes-smd-reply/relay_checks``, step 5a):
 
 * every sentence a turn notes is kept, in call order and de-duplicated, and the
   reply must carry all of them (an email asking for several documents gets one
-  sentence per job, and keeping only the last told the firm about one);
+  sentence per task, and keeping only the last told the firm about one);
 * every part the draft carries (text and HTML) must hold them.
 
 Names, numbers and addresses are invented.

@@ -67,7 +67,7 @@ _OPS_AUDIT_KEYS: tuple[str, ...] = (
     # answered, the source message the ops verb fetched and vetted itself
     # (msgraph_ops.reply). What joins a reply the broker sent (a bound reply
     # writes no REPLY_SENT) to the request it answered: the overlay's no-reply
-    # net (shared/request_cards.py) and a reply in a hand-over row's thread
+    # net (shared/request_cards.py) and a reply in a handed request row's thread
     # after its claim (answered_since.py), 2026-12-15.
     "in_reply_to",
     # ``html_body_sha256``: html_canon.html_body_sha256 of the exact html the
@@ -222,7 +222,7 @@ def append_send_row(
     ``skill_name`` off the column on both halves, and a value parked in
     metadata would be a fourth place to look. Popped, so it never appears
     twice; omitted when empty, like ``matter_ref``. The dict the caller
-    passed is mutated on purpose: every caller hands over a literal.
+    passed is mutated on purpose: every caller hands a literal.
     """
     if broker.ledger is None:
         return ""
@@ -481,8 +481,8 @@ def msgraph(broker: BrokerContext, action: str, request: dict[str, Any], _pid: i
             "msgraph transmit is not configured on this broker (needs SMD_MSGRAPH_CREDENTIAL_PATH and an audit ledger)"
         )
     if request.get("for_task") is not None:
-        # SMD's review release of a reply that IS a job's reply (2026-11-06):
-        # recorded as that job's bound reply, atomically with the send.
+        # SMD's review release of a reply that IS a task's reply (2026-11-06):
+        # recorded as that task's bound reply, atomically with the send.
         # Imported here: reply_binding imports this module.
         from . import hand_reply
 

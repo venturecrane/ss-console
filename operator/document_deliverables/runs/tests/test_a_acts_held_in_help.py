@@ -1,9 +1,9 @@
-"""One step stages two acts and the first goes unknown: the second is never performed while the job waits on
+"""One step stages two acts and the first goes unknown: the second is never performed while the task waits on
 help, in that outbox pass or any later one; once a person settles the first, the second is performed once.
 
-The fault this pins (twin, 2026-12-07): a drafting job's first filing was cut short by a kill and went
+The fault this pins (twin, 2026-12-07): a drafting task's first filing was cut short by a kill and went
 unknown, help opened, and the note staged in the same step was still filed, into a second folder, in the
-same outbox pass, because only replies were held back while a job waits on help.
+same outbox pass, because only replies were held back while a task waits on help.
 """
 
 from __future__ import annotations
@@ -102,7 +102,7 @@ def test_the_second_act_waits_for_the_person_then_goes_once(tmp_path: Path, land
     try:
         _until(runner, rt, task_id, "waiting_help")
         assert (_applied(door, ":first"), _applied(door, ":second")) == (int(landed), 0)
-        _ticks(runner, 30)  # later passes while the job waits on help
+        _ticks(runner, 30)  # later passes while the task waits on help
         assert store.task(rt.store.conn, task_id)["state"] == "waiting_help"
         assert _applied(door, ":second") == 0
         help_id = rt.store.conn.execute(

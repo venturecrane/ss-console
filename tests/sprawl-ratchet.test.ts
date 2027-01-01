@@ -16,8 +16,8 @@
  * The baseline may only go down. Raising a number by hand to pass this test is
  * the one edit it exists to stop; a reviewer should reject it.
  *
- * The second block is the same ratchet for ideas built more than once (the job
- * lane list, the broker socket client, the money formatter, ...): each concept
+ * The second block is the same ratchet for ideas built more than once (the task
+ * kind list, the broker socket client, the money formatter, ...): each concept
  * in scripts/sprawl/concepts.ts may not live in more places than
  * scripts/sprawl/concept-baseline.json allows, and a count that fell must be
  * locked in with `npx tsx scripts/sprawl-audit.ts --write-concept-baseline`.

@@ -70,10 +70,10 @@ engagements tree, or set SS_ALLOW_DIVERGENT_SOURCE=1 to upload this file on purp
   log "Firm config matches engagements origin/main"
 }
 # assert_kind_not_on_main <repo-relative firm file>: called when the CHECKOUT
-# lacks a lane's firm file, before "this seat authors no such lane" is said.
+# lacks a kind's firm file, before "this seat authors no such kind" is said.
 # The reverse of the check above, and the gap it left: a stale or feature-branch
-# checkout that predates the file made every lane silently skip staging, and the
-# seat then deferred that lane's jobs forever. 2026-10-23: the pilot's new demand
+# checkout that predates the file made every kind of work silently skip staging, and the
+# seat then deferred that kind's tasks forever. 2026-10-23: the pilot's new demand
 # inputs (engagements#293) were on main, the shared tree was not, and a
 # reprovision logged "No demand firm inputs" and exited zero. A file on main
 # that the checkout lacks is cannot-evaluate, never absent.

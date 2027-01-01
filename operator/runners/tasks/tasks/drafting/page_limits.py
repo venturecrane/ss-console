@@ -4,7 +4,7 @@ WHY. The attorney sets limits a model cannot keep by counting words: "the
 liability section no more than three pages" (Chris Price, 2026-11-03). A page
 is a fact of layout (the font, the double spacing, the chart sizes), so it is
 measured, never estimated: the rendered Word file is converted to PDF in the
-job (LibreOffice, headless, the same file the attorney receives), and the
+task (LibreOffice, headless, the same file the attorney receives), and the
 section's span is read off the PDF pages, from the page its heading is on to
 the last page holding its text.
 
@@ -15,11 +15,11 @@ the last page holding its text.
         "V. LIABILITY": 3      # a title from mediation_brief_sections; max pages
 
 An over-limit section is a CONTENT finding (``format_check.Result.model``): the
-job's one scoped format repair shortens it, the document is rendered and
-measured again, and a section still over its limit stops the job for SMD with
+task's one scoped format repair shortens it, the document is rendered and
+measured again, and a section still over its limit stops the task for SMD with
 the measured count (``length_limit``), nothing filed. A document that could not
 be measured (no converter on the machine, a conversion that failed, a heading
-not found on any page) is never read as within the limit: it stops the job the
+not found on any page) is never read as within the limit: it stops the task the
 same way, saying it could not be measured.
 """
 
@@ -40,7 +40,7 @@ _ROMAN = re.compile(r"^\s*[IVXLC]+\.\s*", re.I)
 #: A converter: (docx path, output dir) -> the PDF path.
 Converter = Callable[[Path, Path], Path]
 CONVERT_TIMEOUT_S = 180
-#: Seconds one job's exhibit Word conversions may take in all
+#: Seconds one task's exhibit Word conversions may take in all
 #: (``exhibit_word``): twenty slow files at the per-file limit would be an hour.
 CONVERT_TOTAL_S = 600
 #: The unit's record of what was measured.
@@ -122,9 +122,9 @@ def convert(docx: Path, out_dir: Path, timeout: float = CONVERT_TIMEOUT_S) -> Pa
         str(docx),
     ]
     try:
-        # The jobs uid has no home: LibreOffice gets the temp dir as one.
+        # The tasks uid has no home: LibreOffice gets the temp dir as one.
         env = {**os.environ, "HOME": str(out_dir)}
-        subprocess.run(  # noqa: S603 - argv is soffice from PATH, fixed flags and the job's own rendered file; no shell
+        subprocess.run(  # noqa: S603 - argv is soffice from PATH, fixed flags and the task's own rendered file; no shell
             cmd, check=True, capture_output=True, timeout=timeout, env=env
         )
     except (OSError, subprocess.SubprocessError) as exc:
@@ -213,10 +213,10 @@ def enforce(
     log: Callable[[str], None],
     converter: Converter | None = None,
 ) -> None:
-    """The job's step after the format check (``finish._render_unit``). Over a
+    """The task's step after the format check (``finish._render_unit``). Over a
     limit: a content finding on ``res``, so the one format repair shortens it;
     still over once that repair is done (``repaired``), or not measurable at
-    all: the job stops for SMD with the count (``length_limit``), nothing filed."""
+    all: the task stops for SMD with the count (``length_limit``), nothing filed."""
     from . import format_check
 
     if res.ours or not limits_for(fmt, cls):
@@ -242,7 +242,7 @@ def enforce(
 
 
 def step(run: Any, u: Any, path: Path, fmt: dict[str, Any], res: Any) -> None:
-    """``enforce`` as the drafting job calls it, on one unit of ``run`` (a ``finish.Finish``)."""
+    """``enforce`` as the drafting task calls it, on one unit of ``run`` (a ``finish.Finish``)."""
     enforce(
         path,
         run.cls,

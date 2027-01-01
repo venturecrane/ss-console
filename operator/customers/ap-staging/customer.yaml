@@ -3,8 +3,8 @@
 # ============================================================================
 # Not a real customer. This seat exists so that every change is rehearsed on a
 # copy of the A&P seat before A&P sees it (ADR 0107): the same model, the same
-# escalation model, the same Machine size and lane memory, the same region,
-# skills, lanes, crons, webhook triggers, permissions, send policy and output
+# escalation model, the same Machine size and task memory, the same region,
+# skills, kinds of work, crons, webhook triggers, permissions, send policy and output
 # classes. Everything that reaches a person, a mailbox or a tenant is SMD's:
 #   - Smokeball: SMD's own STAGING tenant (environment: staging), the tenant
 #     pilot-smokeball also uses, through SMD's sandbox app (SMOKEBALL_STAGING_*,
@@ -52,14 +52,14 @@ seat:
 # turns it on is rehearsed here first.
 # The Captain's standing order for the firm this seat twins (2026-12-08, "we are lifting all of
 # the limits for now. track them so we can price/charge for them"): no cost or
-# volume limit stops, holds or refuses a job. The chronology page allowance,
-# each lane's monthly budget, the per-job cost cap and the per-cycle document
-# counts are all passed. Every job's row keeps its measurements and the limits
+# volume limit stops, holds or refuses a task. The chronology page allowance,
+# each kind's monthly budget, the per-task cost cap and the per-cycle document
+# counts are all passed. Every task's row keeps its measurements and the limits
 # it ran under, so what it went past is read and charged
 # (python3 -m workspace_broker.job_measures --month YYYY-MM). Wall-clock limits,
 # attempt counts, the disk floor, the seat's daily cost stop and every
 # correctness check still hold. Absent, every limit binds. Read by the broker
-# (workspace_broker/job_measures.py).
+# (workspace_broker/task_measures.py).
 limits:
   mode: proceed
 output_classes:
@@ -79,8 +79,8 @@ model: claude-sonnet-5-5
 escalation_model: claude-opus-5-5
 machine:
   # Smaller than A&P on purpose (Captain, 2026-11-10): the twin proves each
-  # release boots and passes its checks; it never runs A&P's heavy jobs (every
-  # lane is capped at $0.01). The size smd-staging has passed every release on.
+  # release boots and passes its checks; it never runs A&P's heavy tasks (every
+  # kind of work is capped at $0.01). The size smd-staging has passed every release on.
   size: shared-cpu-2x
   memory_mb: 4096
 users:
@@ -527,7 +527,7 @@ personas:
         enabled: true
         settings:
           scheduled_recipients: ScottDurgan@smdopslab.onmicrosoft.com
-    # Scheduled jobs that call a model are OFF on the twin (Captain, 2026-11-10:
+    # Scheduled tasks that call a model are OFF on the twin (Captain, 2026-11-10:
     # no model spend he has not approved). The one row kept is the hourly
     # Smokeball sign-in check, which never wakes a model (its pre_run is
     # wakeAgent: false always) and is required on every Smokeball seat.
@@ -866,7 +866,7 @@ drafting_cost_limit:
   copy_to: [team@smd.services] # copied on both emails
 logic_in_code:
   library_setup: enforce
-  # Mirrors ashton-price (2026-11-21): the lanes read confirmed wording rules.
+  # Mirrors ashton-price (2026-11-21): the kinds read confirmed wording rules.
   wording_rules: enforce
   # Mirrors ashton-price (2026-12-06): the library accepts finished examples.
   library_examples: enforce

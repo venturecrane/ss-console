@@ -62,7 +62,7 @@ const PULL_PATTERNS = [
 /**
  * The tools that take client documents OFF a laptop (copy to a workspace with a
  * verified manifest, then delete the laptop copy). Naming a data folder is their
- * job, so a command that is exactly one of them, nothing chained, is allowed.
+ * task, so a command that is exactly one of them, nothing chained, is allowed.
  * WHY (2026-10-19): a 260k-file folder no manifest covered could not be moved to
  * the A&P workspace, because the guard blocked the move it exists to cause.
  */
