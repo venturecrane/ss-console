@@ -249,7 +249,7 @@ def test_a_chronology_over_its_ceiling_or_its_page_allowance_ends_before_any_spe
 def test_no_key_fails_with_its_code(tmp_path: Path) -> None:
     home = _row(tmp_path, {"f1 Scan.pdf": fake_pdf("")})
     end = _go(home, FakeClient(key=False))
-    assert end["state"] == "failed" and end["code"] == "workrunner_no_client_key"
+    assert end["state"] == "failed" and end["code"] == "no_client_key"
 
 
 def test_a_locked_pdf_is_listed_not_read(tmp_path: Path) -> None:
@@ -439,7 +439,7 @@ def test_a_prepare_again_ends_on_one_line_row_tools_reads(tmp_path: Path, monkey
     assert PM.again(home, "hermes-invented", tmp_path) == "ready"
     monkeypatch.setattr(PM, "_client", lambda _c: FakeClient(key=False))
     (home / "prepared" / "READY").unlink()
-    assert PM.again(home, "hermes-invented", tmp_path) == "failed:workrunner_no_client_key"
+    assert PM.again(home, "hermes-invented", tmp_path) == "failed:no_client_key"
 
 
 def test_the_seat_op_reads_the_record_and_the_privilege_settings_in_the_tasks_venv() -> None:

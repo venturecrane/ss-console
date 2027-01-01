@@ -46,7 +46,7 @@ TZ=America/Phoenix
 # Tell a handed-off task's session that stopped at its prompt with no outcome to carry on.
 */5 * * * * /opt/ops/bin/ops-task-nudge >> /home/ops/logs/task-nudge.log 2>&1
 # The lead of a firm request, one look a tick.
-*/5 * * * * /opt/ops/bin/ops-monitor >> /home/ops/logs/monitor.log 2>&1
+*/5 * * * * /opt/ops/bin/ops-supervisor >> /home/ops/logs/monitor.log 2>&1
 23 * * * * /bin/bash /home/ops/dev/ss-console/operator/ops-machine/bin/ops-library-keeper >> /home/ops/logs/library-keeper.log 2>&1
 `
 
@@ -116,7 +116,7 @@ describe('ops-schedule install', () => {
   it.each(['#', '# ', '## ', '  # '])(
     'a tick commented out in the old volume (%j) stays off, over this boot and the next',
     (mark) => {
-      const m = machine(OLD_VOLUME.replace(/^(.*ops-monitor.*)$/m, `${mark}$1`))
+      const m = machine(OLD_VOLUME.replace(/^(.*ops-supervisor.*)$/m, `${mark}$1`))
       for (let boot = 0; boot < 3; boot++) {
         const r = m.run('install')
         expect(r.rc).toBe(0)
@@ -164,7 +164,7 @@ describe('ops-schedule install', () => {
 
   it('a live line that reaches its script another way is that schedule, so an old stop beside it is none', () => {
     const m = machine(
-      `*/5 * * * * cd /home/ops && /opt/ops/bin/ops-monitor\n# old: */9 * * * * /opt/ops/bin/ops-monitor\n`
+      `*/5 * * * * cd /home/ops && /opt/ops/bin/ops-supervisor\n# old: */9 * * * * /opt/ops/bin/ops-supervisor\n`
     )
     m.run('install')
     expect(live(m.file('.crontab'))).toEqual(imageLines())
@@ -182,7 +182,7 @@ describe('ops-schedule install', () => {
 
   it('a note in words, a line of somebody else, and a stopped copy beside a live line are not stops', () => {
     const m = machine(
-      `${OLD_VOLUME}# 5 to 10 minutes after ops-monitor ends, look at ops-idle-stop\n` +
+      `${OLD_VOLUME}# 5 to 10 minutes after ops-supervisor ends, look at ops-idle-stop\n` +
         `#0 1 * * * /home/ops/own-script\n#*/9 * * * * /opt/ops/bin/ops-idle-stop\n`
     )
     m.run('install')
@@ -221,13 +221,12 @@ describe('ops-schedule off and on', () => {
     expect(live(m.file('loaded'))).toEqual(imageLines())
   })
 
-  // MUTATION: read ~/schedules-off as typed, and the image that drops the old names starts what a person had stopped.
+  // MUTATION: read ~/schedules-off as typed, and a stop written by hand as a path stops nothing.
   it.each([
-    [WORKSPACE, 'ops-monitor', 'ops-supervisor'],
-    [WORKSPACE, '/opt/ops/bin/ops-monitor', 'ops-supervisor'],
-    [SMD_OPS, 'ops-finisher-tick', 'ops-coordinator-tick'],
+    [WORKSPACE, '/opt/ops/bin/ops-supervisor', 'ops-supervisor'],
+    [SMD_OPS, '/opt/ops/bin/ops-coordinator-tick', 'ops-coordinator-tick'],
   ])(
-    'a stop kept by the name a script had holds, and is kept in its name now (%s)',
+    "a stop kept by a script's whole path holds, and is kept by its name (%s)",
     (image, old, name) => {
       const m = machine(null, image)
       writeFileSync(join(m.home, 'schedules-off'), `# why\n${old}  # until the fix\n`)
@@ -255,7 +254,10 @@ describe('ops-schedule off and on', () => {
 
   it('off by hand in the file, after a word and a comment, reads as written', () => {
     const m = machine(null)
-    writeFileSync(join(m.home, 'schedules-off'), '# why\n\nops-monitor  # until the fix\nno-such\n')
+    writeFileSync(
+      join(m.home, 'schedules-off'),
+      '# why\n\nops-supervisor  # until the fix\nno-such\n'
+    )
     expect(m.run('install').out).toContain('names no-such, which this Machine does not schedule')
     expect(live(m.file('.crontab')).some((l) => l.includes(TICK))).toBe(false)
   })

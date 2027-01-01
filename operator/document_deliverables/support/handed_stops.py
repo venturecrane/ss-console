@@ -93,7 +93,7 @@ _STATES = tuple(sorted(states.STATES, key=len, reverse=True))
 
 def classify(ending: str) -> tuple[str, str]:
     """(class, code) of an ending, read by its structure. Only :data:`KIND_STOP` hands."""
-    text = str(ending or "").strip().removeprefix("workrunner_")
+    text = str(ending or "").strip()
     if not text:
         return "unknown", ""
     if filing_stage(text):

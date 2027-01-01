@@ -31,7 +31,7 @@ MATTERS, RECORDS, OWN, WORK = ".matter", "records", "own", "work"
 RUNS, CACHE, PAGE_STORE, ALLOWANCE = "worker-runs", "prepared-cache", "page-store", "read_allowance_usd"
 #: The wall's inputs, kept on the matter side for the worker's own reads; the sittings a chronology left pages unread.
 WALL, UNREAD_SITTINGS, PAGES_UNREAD = "wall.json", "unread_sittings", "pages_unread"
-NO_KEY, LOCKED, OVER, WAITING = "workrunner_no_client_key", "pdf_locked", "over_ceiling", "waiting_allowance"
+NO_KEY, LOCKED, OVER, WAITING = "no_client_key", "pdf_locked", "over_ceiling", "waiting_allowance"
 VISION, DIGEST = "vision", "digest"
 WORD_FILES = (".docx", ".doc")
 #: A batch not back within this is cancelled (direct_model BATCH_WINDOW_S); less than MIN_WINDOW_S before the

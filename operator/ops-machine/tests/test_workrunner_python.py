@@ -14,7 +14,6 @@ import sys
 import threading
 from pathlib import Path
 
-import pytest
 
 from document_deliverables.support import tasks_python
 
@@ -183,41 +182,6 @@ def test_the_workspaces_own_waits_are_mailed_once_whichever_cause_an_offer_meets
     _real_claim(tmp_path, "start", TASK, "medical_chronology", "workrunner", now=t + 30000)
     _real_claim(tmp_path, "end", TASK, "1", "waiting", "needs_smd:example_needed", now=t + 30001)
     assert _real_claim(tmp_path, "report", now=t + 30002).split()[-2] == "needs_smd:example_needed"
-
-
-@pytest.mark.parametrize(
-    ("recorded", "said"),
-    [
-        ("needs_smd:workrunner_environment", "needs_smd:stale_install"),
-        ("needs_smd:workrunner_canary_failed", "needs_smd:canary_failed"),
-        ("needs_smd:workrunner_no_subscription", "needs_smd:workrunner_no_subscription"),  # the checkout's own word
-        ("needs_smd:workrunner_a_code_nobody_listed", "needs_smd:a_code_nobody_listed"),
-    ],
-)
-def test_a_wait_the_image_before_recorded_is_the_same_wait(tmp_path: Path, recorded: str, said: str) -> None:
-    """FALSIFIER: compare the two spellings as typed. A new image comes up over a claim that waits, and SMD is mailed
-    of it anew with its age back at nothing."""
-    t = 1_000_000
-    _real_claim(tmp_path, "start", TASK, "medical_chronology", "workrunner", now=t)
-    _real_claim(tmp_path, "end", TASK, "1", "waiting", said, now=t + 1)
-    at = tmp_path / "finisher" / "claims" / f"{TASK}.json"
-    before = json.loads(at.read_text()) | {
-        "reason": recorded,
-        "wait_code": recorded,
-        "mailed": recorded,
-        "mailed_at": t,
-    }
-    at.write_text(json.dumps(before))
-    assert _real_claim(tmp_path, "report", now=t + 2) == ""
-    assert _real_claim(tmp_path, "start", TASK, "medical_chronology", "workrunner", now=t + 3700).startswith("STARTED")
-    _real_claim(tmp_path, "end", TASK, "1", "waiting", said, now=t + 3701)
-    after = json.loads(at.read_text())
-    assert _real_claim(tmp_path, "report", now=t + 3702) == ""
-    assert after["waiting_since"] == t + 1 and "workrunner" not in after["reason"]
-    # and another wait is another mail
-    _real_claim(tmp_path, "start", TASK, "medical_chronology", "workrunner", now=t + 9000)
-    _real_claim(tmp_path, "end", TASK, "1", "waiting", "needs_smd:example_needed", now=t + 9001)
-    assert _real_claim(tmp_path, "report", now=t + 9002).split()[-2] == "needs_smd:example_needed"
 
 
 #: The driver of a task, as far as its first step: the real executor's child, asked what it is and for a kind's modules.

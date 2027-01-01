@@ -28,7 +28,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-#: The workspace's store, beside the work runner's job folders on the ops volume.
+#: The workspace's store, beside the requests' folders on the ops volume.
 STORE_DIR = Path.home() / "workrunner" / "page-store"
 #: The kind's transcription, as the store's ``<method>`` (12 hex): a page another way is another method.
 METHOD = hashlib.sha256(b"workspace medical_chronology transcribe v4").hexdigest()[:12]

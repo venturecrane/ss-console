@@ -50,7 +50,7 @@ PAID_ROUTE = True
 #: The ending of a runner task that finished this sitting: the kind's ``deliver`` runs next.
 FINISHED = "finished"
 #: A stop: no direct model calls now, and the walled agent's canary has not passed on this image (``sit``).
-WALL_UNPROVEN = "workrunner_canary_not_passed"
+WALL_UNPROVEN = "canary_not_passed"
 #: A kind's own driver: one sitting of one task, its ending (bin/ops-coordinator-run reads it).
 Driver = Callable[..., str]
 

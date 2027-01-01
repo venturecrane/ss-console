@@ -1,4 +1,4 @@
-"""The replay of requests the roles made. Each is a whole request run on the stand, so its folders are those the code
+"""The replay of requests the agents made. Each is a whole request run on the stand, so its folders are those the code
 leaves today. Every value is invented."""
 
 from __future__ import annotations
@@ -181,7 +181,7 @@ def edit(path: Path, change: Callable[[Any], Any]) -> None:
 
 
 @pytest.mark.parametrize("shape", SHAPES, ids=lambda s: s.__name__)
-def test_a_request_the_roles_made_matches_and_nothing_it_reads_is_touched(
+def test_a_request_the_agents_made_matches_and_nothing_it_reads_is_touched(
     stand: Stand, shape: Callable[[Stand], None], tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     made(stand, shape)

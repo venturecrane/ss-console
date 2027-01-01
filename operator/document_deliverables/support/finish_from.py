@@ -505,7 +505,7 @@ def main(argv: list[str]) -> int:
     ap.add_argument("--repo", required=True, help="this workspace's checkout")
     ap.add_argument("--home", default=str(Path.home() / "workrunner"), help="the workspace's task homes")
     ap.add_argument("--unless-held", action="store_true",
-                    help="bin/ops-monitor's finish: wait, filing and sending nothing, while a person holds the row")  # fmt: skip
+                    help="bin/ops-supervisor's finish: wait, filing and sending nothing, while a person holds the row")  # fmt: skip
     a = ap.parse_args(argv)
     manifest = Path(a.finish_from) / FINISH
     work_kind = known_fields(json.loads(manifest.read_text())).get("work_kind") if manifest.is_file() else None
