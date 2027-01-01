@@ -32,8 +32,7 @@ from tasks import arrivals
 from tasks.hand_delivery import Refused
 from tasks.negotiation import (
     doc_text,
-    enter_by_workspace as ebw,
-    enter_plan,
+    enter_apply,
     enter_record,
     look,
     plan_budget,
@@ -73,6 +72,10 @@ def _mail(seat: Seat, fid: str, sender: str, to: str, day: int, words: str) -> N
 
 def _cursor(seat: Seat) -> dict[str, Any]:
     return arrivals.cursor("negotiation", M1, data=seat.state) or {}
+
+
+def _at(*fids: str) -> dict[str, Any]:
+    return {"sources": [{"file": f, "message": 0} for f in fids]}
 
 
 def _holds(seat: Seat) -> list[dict[str, Any]]:
@@ -134,6 +137,23 @@ def test_a_yes_that_shows_an_offer_the_tab_holds_tells_nobody(tmp_path, monkeypa
     _new(seat, "n1", 13, "Please send the tax form.")
     task, _plan, alerts = _slot(seat, capsys, {"b1": True}, both(_offer("b1") | {"row": 1}))
     assert (alerts, seat.notices(task), seat.sb.writes, _holds(seat)) == (0, [], [], [])
+
+
+@pytest.mark.parametrize("answer", [True, False])
+def test_an_offer_a_yes_also_shows_that_cannot_be_entered_is_smds_as_any_earlier_papers_is(
+    tmp_path, monkeypatch, capsys, answer
+):
+    """The firm keeps this tab itself. FALSIFIER: give a yes the place of a paper there only for when it was saved."""
+    seat = _seat(tmp_path, monkeypatch)
+    rows = {0: {"row": 0, "offer_amount": "9000", "offer_date": "2026-09-01"}}
+    seat.sb.tabs[M1][0] |= {"rows": rows, "details": "Ours."}
+    _mail(seat, "b1", CARRIER, FIRM, 5, f"{OFFER} Dana Example.")
+    _passed(seat)
+    _new(seat)
+    task, _plan, alerts = _slot(
+        seat, capsys, {"b1": answer}, both(_offer("o1") | _at("o1", *(["b1"] if answer else [])))
+    )
+    assert (alerts, len(seat.notices(task)), seat.sb.writes) == (1, 0 if answer else 1, [])
 
 
 def test_a_word_release_beside_a_no_is_in_front_of_nobody_and_beside_a_yes_it_can_be_cited(
@@ -443,18 +463,16 @@ def test_a_workspace_of_the_release_before_leaves_the_earlier_emails_unasked_and
 
 def test_a_plan_the_release_before_saved_is_finished_by_this_one(tmp_path, monkeypatch, capsys):
     """The seat was updated between the dry run and the confirm, which writes the plan that was saved."""
-    whole = enter_plan.plan
+    whole, finished = enter_apply.apply, []
 
-    def older(*a: Any, **k: Any) -> dict[str, Any]:
-        out = whole(*a, **k)
-        out.pop("look_spend")
-        for mp in out["matters"]:
-            mp.pop("asked_back")
-        return out
+    def older(work_kind: Any, task_id: str, plan: dict[str, Any]) -> None:
+        finished.append(plan.pop("look_spend"))
+        for mp in plan["matters"]:
+            finished.append(mp.pop("asked_back"))
+        whole(work_kind, task_id, plan)
 
-    monkeypatch.setattr(enter_plan, "plan", older)
-    assert ebw.enter_plan.plan is older
+    monkeypatch.setattr(enter_apply, "apply", older)
     seat = _seat(tmp_path, monkeypatch)
     _new(seat)
     task, _plan, _alerts = _slot(seat, capsys, {}, both(_offer("o1")))
-    assert _amounts(seat) == ["15000"] and len(seat.notices(task)) == 1
+    assert _amounts(seat) == ["15000"] and len(seat.notices(task)) == 1 and finished == [None, []]
