@@ -1,0 +1,16 @@
+#!/bin/sh
+# Git starts this file; it runs the tracked hook of the same name in the tree
+# being committed or pushed (git runs hooks from that tree's root).
+#
+# TRACKED ON PURPOSE. `core.hooksPath` is one setting shared by every worktree
+# and it names this folder. husky used to generate the folder at `npm install`,
+# so a worktree that never ran one had no folder, and git skips a missing hook
+# without a word: on 2026-12-31, 64 of 74 agent worktrees had none. Tracked,
+# the folder arrives with the checkout. `-e` because a branch cut before that
+# day has hooks that count on it.
+hook=".husky/${0##*/}"
+if [ ! -f "$hook" ]; then
+  echo "${0##*/}: refused, $PWD has no $hook, so its gates cannot run. Restore it from origin/main and try again." >&2
+  exit 1
+fi
+exec sh -e "$hook" "$@"
