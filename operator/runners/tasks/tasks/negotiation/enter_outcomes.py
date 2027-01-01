@@ -76,7 +76,7 @@ from . import (
     state as state_mod,
     votes,
 )
-from .had import TAKEN_BACK
+from .had import EARLIER_ONLY, TAKEN_BACK
 from .votes import ACCEPTANCE, Agreed, Papers, Question
 
 GAVE_UP = "the Operator could not read it after three tries"
@@ -85,8 +85,6 @@ FIRM_KEEPS = "the firm keeps this tab itself"
 FULL = f"all {ROWS} rows of the tab are filled"
 TWICE = "the same file is saved to two matters and would be entered on both"
 NO_TEXT = "a page or attachment has no readable text"
-#: What SMD is told of an agreed event no run entered and no one was told of.
-EARLIER_ONLY = "no row of the tab holds it, and every paper that shows it was saved before this run"
 #: What the firm is told of a figure the readers agree on but not on its day or its row.
 UNSETTLED = "its date, or the row it belongs on, could not be settled"
 #: The keys a kept document carries once SMD was told that it was read under other instructions, or not read

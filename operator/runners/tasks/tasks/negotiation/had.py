@@ -11,6 +11,8 @@ from . import rows as rows_mod, state as state_mod
 from .votes import ACCEPTANCE, Source, cents_of
 
 TAKEN_BACK = "SMD took this very amount and date off the tab"
+#: What SMD is told of an agreed event no run entered and no one was told of (``enter_outcomes._missed``).
+EARLIER_ONLY = "no row of the tab holds it, and every paper that shows it was saved before this run"
 
 
 def heard(
@@ -30,9 +32,14 @@ def heard(
 
 
 def asked(holds: list[dict[str, Any]], mid: str, about: dict[str, Any]) -> bool:
-    """SMD was already told of a mention of this side's figure on this matter, whatever paper mentions it."""
-    same = {"matter_id": mid, **{k: about[k] for k in ("kind", "side", "cents")}}
-    return any(all(h.get(k) == v for k, v in same.items()) for h in holds)
+    """SMD was already told of this side's figure on this matter, as a mention or as an event of earlier papers alone,
+    whatever paper mentions it."""
+    same = {"matter_id": mid, **{k: about[k] for k in ("side", "cents")}}
+    return any(
+        all(h.get(k) == v for k, v in same.items())
+        and (h.get("kind") == about["kind"] or h.get("reason") == EARLIER_ONLY)
+        for h in holds
+    )
 
 
 def surfaced(holds: list[dict[str, Any]], mid: str, about: dict[str, Any]) -> bool:
@@ -75,4 +82,4 @@ def taken_back(state: Path, mid: str, tab: dict[str, Any], side: str, cents: int
     return any(rows_mod.holds(r, side, cents, when) for r in gone)
 
 
-__all__ = ["TAKEN_BACK", "asked", "heard", "surfaced", "taken_back", "told"]
+__all__ = ["EARLIER_ONLY", "TAKEN_BACK", "asked", "heard", "surfaced", "taken_back", "told"]

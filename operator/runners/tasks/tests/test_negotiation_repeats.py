@@ -344,3 +344,34 @@ def test_an_email_given_as_background_that_the_next_slot_reads_is_not_told_as_an
     seat.sb.add_file("e1", "Dana 10-09", carrier_email(f"{OFFER} Dana Example", 9), "2026-10-09T18:10:00Z")
     offer = event([("e1", 0)], OFFER, "offer", 15000, "2026-10-09")
     assert _later_slot(seat, capsys, both(offer)) == (0, 0) and _held(seat) == []
+
+
+@pytest.mark.parametrize("earlier_hold", [None, {"amount": 15000}, {"cents": 1_500_000}])
+def test_one_figure_offered_to_two_plaintiffs_is_told_once_for_each_tab(tmp_path, monkeypatch, capsys, earlier_hold):
+    """The firm takes the second plaintiff's row off after SMD heard of the first's. ``earlier_hold``: what an earlier
+    release kept of another day's offer in the same letter, with no side."""
+    seat = _old_paper(tmp_path, monkeypatch)
+    row = {"row": 0, "offer_amount": "15000", "offer_date": "2026-10-05"}
+    seat.sb.tabs[M1][1] = {"name": "Lee Example", "rows": {0: row}, "details": "Entered 9/1/26."}
+    old = [{"matter_id": M1, "file_id": "o1", "date": "2026-09-05", "reason": EARLIER_ONLY, **earlier_hold}] if earlier_hold else []  # fmt: skip
+    state_mod.dump(seat.state / state_mod.HELD, old)
+    lists = both(_counter(tab=1), _counter(tab=2))
+    got = [_later_slot(seat, capsys, lists, 9)]
+    seat.sb.tabs[M1][1]["rows"].clear()
+    got += [_later_slot(seat, capsys, lists, day) for day in (10, 11, 12, 13)]
+    assert got == [(0, 1), (0, 1), (0, 0), (0, 0), (0, 0)]
+    assert _held(seat)[: len(old)] == old and [h["tab"] for h in _held(seat)[len(old) :]] == [1, 2]
+
+
+@pytest.mark.parametrize(("kind", "cents"), [("counter_offer", 15000), ("acceptance", 15000), ("offer", 16000)])
+def test_a_later_mention_of_what_smd_was_told_of_an_earlier_paper_is_not_told(
+    tmp_path, monkeypatch, capsys, kind, cents
+):
+    """Only the same figure is known: a mention of another amount is still told."""
+    seat = _old_paper(tmp_path, monkeypatch)
+    said = _counter() | {"kind": kind}
+    assert _later_slot(seat, capsys, both(said), 9) == (0, 1)
+    mention = both(said, asides=[aside([("n10", 0)], "not_on_tab", cents)])
+    blob = carrier_email(f"As to the ${cents:,} we wrote of, please call. Dana Example", 10)
+    assert _slot(seat, capsys, "n10", blob, mention, 10) == (0, int(cents != 15000))
+    assert len(_held(seat)) == 1 + int(cents != 15000)

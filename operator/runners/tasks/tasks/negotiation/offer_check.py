@@ -10,7 +10,9 @@ from . import state as state_mod
 
 
 def _same(h: dict[str, Any]) -> tuple[Any, ...]:
-    return tuple(h.get(k) for k in ("matter_id", "file_id", "cents", "amount", "date", "reason"))
+    """What makes two holds one. As fine as what ``had`` tells apart: a hold dropped here is told on every run."""
+    about = ("tab", "side", "kind", "cents", "amount", "date", "row")
+    return tuple(h.get(k) for k in ("matter_id", "file_id", "reason", *about))
 
 
 def remember(state: Path, items: list[dict[str, Any]]) -> None:
