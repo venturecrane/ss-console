@@ -5,7 +5,7 @@ seat: no model, no money, no network, no real seat. Codes and counts are printed
 
 A saved request is a folder of ``<root>`` (``~/workrunner`` when none is given), in either of two shapes:
 
-  the roles' own    ``saves/`` (the plan, the receipts, the record sent), since 2026-12-25. The Worker's own hand-back
+  the agents' own    ``saves/`` (the plan, the receipts, the record sent), since 2026-12-25. The Worker's own hand-back
                     (``<root>/../work/*/handover-<request>/result.json``) is finished again, with the documents it names
                     or, where those are gone, the copies set aside for the save (``from_staged=<n>``).
   the one before    ``staged/record.json``: the hand-back is rebuilt from what that code staged.
@@ -13,7 +13,7 @@ A saved request is a folder of ``<root>`` (``~/workrunner`` when none is given),
 What is saved and said is held against the record. A line each, then the count. A line ends as a match, with
 ``differs=<what>``, or is ``skipped:<why>``. Exit 0: all replayed match; 1: one differs; 2: none could be replayed.
 
-MATCHES, the roles' own: each file goes to the matter and folder recorded, as a new file or over the version recorded,
+MATCHES, the agents' own: each file goes to the matter and folder recorded, as a new file or over the version recorded,
 with its name and bytes; the same folders are made; and there is one reply, with the words and papers recorded. The one
 before: every file saved is one the record staged, with its bytes, its name and folder or the version it goes over, and
 the one reply is the record's.
@@ -21,7 +21,7 @@ the one reply is the record's.
 NOT SHOWN BY IT, whichever the shape:
   the agents' judgment    no Lead, Worker or Checker runs: the last hand-back is taken as given, and whether it was
                           good work, or a page of theirs still leads to it, is not looked at. Nor are earlier tries.
-  a ready-made run        a chronology, a litigation list: neither the run nor its ``accept`` is asked. In the roles' own
+  a ready-made run        a chronology, a litigation list: neither the run nor its ``accept`` is asked. In the agents' own
                           shape its judgment is taken as recorded, and the line says ``run=as_recorded``; one of the
                           shape before is skipped.
   a wrong matter          the matter is the one recorded, right or wrong. So is a file saved on a second matter, which
@@ -58,7 +58,7 @@ from document_deliverables.record import ROW, Place, Record
 from document_deliverables.tests.plumbing.fake_seat import CLAIMED, FakeSeat, sha
 
 REPO = Path(__file__).resolve().parents[3]
-OLD = f"{STAGED}/record.json"  # what marks a request of the code before the roles' own save
+OLD = f"{STAGED}/record.json"  # what marks a request of the code before the agents' own save
 
 
 class Skip(BaseException):  # so nothing that forgives an error takes it for an answer
@@ -142,7 +142,7 @@ class SavedSeat(FakeSeat):
 
 class Case:
     """One saved request, copied: its home on an invented workspace, the seat, and the hand-back in the Worker's folder.
-    This one was staged by the code before the roles' own save; :class:`RolesCase` is one of theirs."""
+    This one was staged by the code before the agents' own save; :class:`AgentsCase` is one of theirs."""
 
     notes = ""  # what its line says beside the counts
 
@@ -264,8 +264,8 @@ def _said(record: dict[str, Any]) -> dict[str, Any]:
             for k, v in record.items() if v}  # fmt: skip
 
 
-class RolesCase(Case):
-    """One request the roles made: their own hand-back finished again, held against the plan and the record kept."""
+class AgentsCase(Case):
+    """One request the agents made: their own hand-back finished again, held against the plan and the record kept."""
 
     def __init__(self, saved: Path, scratch: Path) -> None:
         self.row, ops_home, was = saved.name, scratch / "home", saved.resolve().parents[1]
@@ -465,7 +465,7 @@ def _replayed(saved: Path) -> tuple[str, bool | None]:
     try:
         with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
             with mock.patch.object(save.time, "sleep"):  # the fake seat shows nothing later than at once
-                case = (Case if (saved / OLD).is_file() else RolesCase)(saved, scratch)
+                case = (Case if (saved / OLD).is_file() else AgentsCase)(saved, scratch)
                 code, differs = case.run()
     except Skip as why:
         return f"{saved.name} skipped:{why}", None

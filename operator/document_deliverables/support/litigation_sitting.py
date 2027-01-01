@@ -69,7 +69,7 @@ from workspace_broker import handed
 ENVELOPE = "litigation-envelope.json"
 #: The task dir the child runs in, under the task's home (``job.json``, ``envelope.json``, ``data/``).
 TASK = "job"
-#: The firm's litigation settings, laid out from the seat each sitting. Never ``inputs``: the roles' finish deletes a
+#: The firm's litigation settings, laid out from the seat each sitting. Never ``inputs``: the agents' finish deletes a
 #: delivered request's, and ``commit`` still needs these.
 INPUTS = "litigation-settings"
 DELIVERED = "delivered.json"
@@ -523,7 +523,7 @@ def _own_cost(home: Path, usd: float) -> None:
 
 
 def commit(home_root: Path) -> None:
-    """The task's closing step, once, for every request here whose built list the roles have delivered: each matter's
+    """The task's closing step, once, for every request here whose built list the agents have delivered: each matter's
     last delivered values, which the next list goes by. In the order they were built. One that cannot be marked stops
     no list: it is tried again at the next, which until then reads those matters over."""
     done = [(json.loads(p.read_text(encoding="utf-8")), p) for p in home_root.glob(f"*/{BUILT}")]

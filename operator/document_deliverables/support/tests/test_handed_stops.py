@@ -79,7 +79,7 @@ def test_a_content_failure_of_the_kind_asks_the_seat_with_its_code_and_task(tmp_
         ("kind_refused_inputs:negotiation_offers", "machinery"),
         ("could_not_question_unanswered", "firm_question"),
         ("needs_firm:which_set", "firm_question"),
-        ("needs_smd:workrunner_plan", "smd_wait"),
+        ("needs_smd:plan", "smd_wait"),
         ("help_a_stop_no_kind_declares", "unknown"),
         ("help_revise_form_by_hand", "smd_stop"),
         ("help_not_an_attorney", "smd_stop"),

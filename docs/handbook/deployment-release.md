@@ -352,12 +352,16 @@ before `b1075258c` (#5105): the workspace's code runs `tasks.handed_seat` there
 (`operator/runners/tasks/tasks/handed_seat.py`), which an earlier image does not
 have, so no handed request could be taken or returned. Nothing refuses it for you.
 
-The release that drops the older names (#5130) goes the other way round: the
+The release that drops the older names (#5134) goes the other way round: the
 workspace takes #5129 first, then the Operator takes the image. The Operator's
 skills must be `314038175` (#5064) or newer before it takes that image: older ones
 call its tools by names the image does not have. An older workspace
 asks a chronology's facts by a broker name that image does not have. From then on
 the workspace does not go back to a commit before #5129. Nothing refuses it for you.
+
+From #5138 on, an Operator with a workspace does not go back to an image before
+#5134's. That older image still answers the `jobs.*` programs, and the workspace's
+settings no longer refuse them to its agents. Nothing refuses it for you.
 
 For each seat, in order, every step recorded in D1 `fleet_rollouts`:
 
@@ -383,7 +387,9 @@ For each seat, in order, every step recorded in D1 `fleet_rollouts`:
   `past_hold` beside the seat on `release-tick`. `latest` is refused.
   Do not cancel a run once it has started on a seat: the update already sent to
   Fly still lands, and the pause on new work stands for up to 30 minutes. Once
-  the seat is up again, `fleet unquiesce <seat>` ends the pause.
+  the seat is up again, `fleet unquiesce <seat>` ends the pause, and then run the
+  `Deploy` workflow by hand: a cancelled run does not start it, so the seat keeps
+  the spec made for its older image.
 - **Preflight.** The release's required env must all be on the seat (secret
   names or rendered `[env]`); a staged secret the release does not declare is
   refused (`fly deploy` would apply it); a kind of document work
@@ -959,7 +965,11 @@ compares that with the seat's own.
   back: it finds its names, makes its own links and views again, and loses nothing.
 - **A stopped seat that is behind.** A seat still on the older names takes
   `img-202701010126-62713583` first, then the newer image and the skills that go
-  with it. The release tool refuses to skip that step and names the image.
+  with it. The release tool refuses to skip that step and names the image. All five
+  stopped Operators (`brokery`, `captain-mark`, `pilot-smokeball`, `smd-guide`,
+  `smd-office`) are behind, so bringing one back is: start it on the image it has,
+  lift its hold (`fleet unhold <slug>`) and take the `paused:` line out of its
+  `seat.yaml`, release it that image with `--only`, then the current one.
 
 The old folder names stay as links on a seat that had them, because a task's saved
 files name their own folder in full.
@@ -969,7 +979,7 @@ image stops carrying those moves it says so in the same place (`reads_from`), an
 a release, a rollback or a `provision-customer.sh --build` that would take a seat
 straight from the older names to it is refused. The refusal names the release to
 take first. Start the seat on its own image, release that one to it with
-`--only` (and `--past-hold` when it is held), then release as usual. The image of #5130 is the first that says it.
+`--only` (and `--past-hold` when it is held), then release as usual. The image of #5134 is the first that says it.
 
 **Putting a seat back by hand on an image from before 2026-12-31.** Put the
 skills back first, then the image: the older image does not have the tools the

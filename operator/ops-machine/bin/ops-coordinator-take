@@ -221,10 +221,6 @@ job_ok() { [[ "$1" =~ ^[0-9A-HJKMNP-TV-Z]{26}$ ]] || die "not a task id: $1"; }
 rec() { printf '%s/%s.json' "$CLAIMS" "$1"; }
 field() { jq -r --arg k "$2" '.[$k] // empty' "$(rec "$1")" 2>/dev/null; }
 
-# bare <code>: a code without the `workrunner_` that codes had until 2026-12-31. The checkout's programs and a claim
-# recorded before then still say it.
-bare() { local c="${1#workrunner_}"; printf '%s' "${c/#needs_smd:workrunner_/needs_smd:}"; }
-
 # write <task> <jq filter> [jq args...]: rewrite the record through a rename.
 write() {
   local job="$1" filter="$2"; shift 2
@@ -448,8 +444,8 @@ start_asked() {
 
 cmd_end() {
   [ $# -eq 4 ] || die "usage: ops-coordinator-take end <task> <attempt> done|held|asked|continue|waiting <reason>"
-  local job="$1" attempt="$2" ending="$3" reason mark prev stalls code since first was
-  reason=$(bare "$4")
+  local job="$1" attempt="$2" ending="$3" reason mark prev stalls code since first
+  reason="$4"
   job_ok "$job"
   [[ "$ending" =~ ^(done|held|asked|continue|waiting)$ ]] || die "ending is done, held, asked, continue or waiting"
   [[ "$reason" =~ ^[a-z0-9_.:,-]{1,200}$ ]] || die "reason is a code"
@@ -470,10 +466,9 @@ cmd_end() {
       needs_smd:checkout_stuck|needs_smd:no_tasks_venv|needs_smd:stale_install|needs_smd:lock_timeout)
         code=needs_smd:environment ;;
     esac
-    # When this wait began: kept while the same wait repeats, so its age in the reminders is true. A wait recorded
-    # before 2026-12-31 has the code's old spelling and keeps it, so it is the same wait and is not mailed anew.
-    since=$(field "$job" waiting_since); was=$(field "$job" wait_code)
-    if [ "$(bare "$was")" = "$code" ] && [ -n "$since" ]; then code="$was"; else since="$now"; fi
+    # When this wait began: kept while the same wait repeats, so its age in the reminders is true.
+    since=$(field "$job" waiting_since)
+    if [ "$(field "$job" wait_code)" != "$code" ] || [ -z "$since" ]; then since="$now"; fi
     write "$job" 'del(.progress, .stalls, .progress_since) | .state = "waiting" | .reason = $r | .wait_code = $c | .waiting_since = $s | .ended_at = $t' \
       --arg r "$reason" --arg c "$code" --argjson s "$since" --argjson t "$now"
     echo "ENDED $job waiting $reason"; return 0
@@ -522,10 +517,6 @@ cmd_end() {
   echo "ENDED $job $ending $reason"
 }
 
-# The held codes that mean a filing may be on the matter. `report` says each with the `workrunner_` they had until
-# 2026-12-31: the tick of an smd-ops image from before then knows them by it alone, and would have SMD finish by hand a
-# request already filed. Today's tick reads both. It goes when no Machine has an image of before then.
-MAY_BE_FILED='^(wall_clock|memory_ceiling|claim_stale|no_progress|kind_removed_filed|help_readback_mismatch|help_effect_unknown|stop_.*|deliver_.*)$'
 cmd_report() {
   local f job
   for f in "$CLAIMS"/*.json; do
@@ -542,8 +533,8 @@ cmd_report() {
   # and found its task no longer offered, or `kinds`, when the workspace no longer runs its kind.
   for f in "$CLAIMS"/*.json; do
     [ -f "$f" ] || continue
-    jq -r --arg filed "$MAY_BE_FILED" 'select(.state == "held" and (.reported | not))
-      | "HELD \(.job) \(.kind) \(.attempt) \(.reason | if (. // "" | test($filed)) then "workrunner_" + . else . end)"' "$f" 2>/dev/null
+    jq -r 'select(.state == "held" and (.reported | not))
+      | "HELD \(.job) \(.kind) \(.attempt) \(.reason)"' "$f" 2>/dev/null
     # A wait is listed when its email has not gone yet, and again every REMIND (3 days) while it lasts,
     # with its age in whole days.
     # A usage limit's wait is listed once, only after the same marker has waited USAGE_MAIL.

@@ -22,7 +22,7 @@ def marker(conn: Any, task_id: int) -> str:
 
 #: The ending of a sitting with no Claude subscription login for the walled agent to run on: the task waits on
 #: SMD (bin/ops-coordinator-run ``needs_smd:*``), never runs on the client's metered key instead.
-NO_SUBSCRIPTION = "needs_smd:workrunner_no_subscription"
+NO_SUBSCRIPTION = "needs_smd:no_subscription"
 
 
 #: The code a seat read ends with when it ran past its wait (seat_errors ``error_code`` of ``TimeoutExpired``).

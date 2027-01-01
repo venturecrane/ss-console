@@ -369,8 +369,8 @@ def test_without_direct_calls_no_read_runs_on_a_wall_whose_canary_has_not_passed
     monkeypatch.setattr(worker_cli.subprocess, "run", wrapper)
     monkeypatch.setattr(direct_model, "for_workspace", lambda *_a, **_k: (None, direct_model.route(False, [])))
     seat, worker = Seat(), Walled()
-    assert _run(tmp_path, seat, worker) == "could_not_workrunner_canary_not_passed"
-    assert [a["code"] for op, a in seat.calls if op == "negotiation_end"] == ["workrunner_canary_not_passed"]
+    assert _run(tmp_path, seat, worker) == "could_not_canary_not_passed"
+    assert [a["code"] for op, a in seat.calls if op == "negotiation_end"] == ["canary_not_passed"]
     assert worker.readers.keys == [] and seat.entered == []
     assert asked == [[*worker_cli.WALLED_AGENT, "--canary-passed"]]
     says[0] = 0  # the canary passed since: the next slot runs on the walled agents, as before

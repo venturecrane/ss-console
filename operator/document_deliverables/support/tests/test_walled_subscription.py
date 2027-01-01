@@ -222,7 +222,7 @@ def test_with_no_subscription_account_nothing_runs_and_the_task_waits_on_smd(tmp
     out = _run(tmp_path, [], LISTED="")  # the subscription wrapper, holding no token
     assert _calls(tmp_path) == []  # never run, so never on the client's key either
     assert out["state"] == "queued" and out["deferral"]["code"] == "no_subscription", out
-    assert out["ending"] == sitting_end.NO_SUBSCRIPTION == "needs_smd:workrunner_no_subscription"
+    assert out["ending"] == sitting_end.NO_SUBSCRIPTION == "needs_smd:no_subscription"
     assert out["spent"] == 0
 
 
