@@ -100,6 +100,7 @@ from shared import (
     matter_gate,
     msgraph_broker,
     output_checklist,
+    plugin_loops,
     policy_profile,
     provenance,
     reply_could_not,
@@ -253,7 +254,6 @@ def _commit_reply(reply_key: str, origin: inbound.InboundOrigin) -> None:
 # release is ON is a live per-call/per-pass question (send_policy), so the
 # sweeper thread starts unconditionally and no-ops while release is unauthored.
 _HELD_STORE: held_store.HeldReplyStore | None = None
-_SWEEPER: Any | None = None
 
 
 def _msgraph_reply_html(text: str, html: str) -> str:
@@ -1897,21 +1897,24 @@ def _start_held_release() -> None:
     and dropped) rather than failing registration — a broken release path must
     never take the reply channel down with it.
     """
-    global _HELD_STORE, _SWEEPER
+    global _HELD_STORE
 
-    # A second register keeps the sweeper already running (it reads this
-    # module's state): two sweeper threads passed over every row together, and
-    # one expiry wrote two REPLY_HELD rows 1 ms apart (2026-12-02).
-    running = _SWEEPER is not None and _SWEEPER.is_alive()
+    # A second register, a gateway start's forced reload included, starts no
+    # second sweeper (``shared.plugin_loops``): two passed over every row
+    # together, and one expiry wrote two REPLY_HELD rows 1 ms apart (2026-12-02).
+    running = plugin_loops.running(sweeper.THREAD_NAME)
     _HELD_STORE = None
     try:
         store = held_store.HeldReplyStore(
             os.environ.get("SMD_HELD_REPLY_DB_PATH") or held_store.DEFAULT_HELD_DB_PATH
         )
-        interrupted: list[int | str] = [*store.fail_interrupted_on_boot()]
-        # Before any sweeper runs no pass holds a claim, so a claimed review row
-        # is a death between its claim and its new status: failed, paged, unsent.
-        interrupted += [] if running else matter_file_review.fail_claimed_on_boot()
+        # Before any sweeper runs no pass is sending or holds a claim, so a row in
+        # that state is a death in the middle of it: failed, paged, unsent. While
+        # one runs it may be that pass's own.
+        interrupted: list[int | str] = []
+        if not running:
+            interrupted += store.fail_interrupted_on_boot()
+            interrupted += matter_file_review.fail_claimed_on_boot()
         _HELD_STORE = store
     except Exception as exc:  # noqa: BLE001
         logger.warning(
@@ -1930,10 +1933,8 @@ def _start_held_release() -> None:
         )
         _notify_hold(reason="hold_interrupted", pending=len(interrupted))
 
-    if running:
-        return
     try:
-        _SWEEPER = sweeper.start_sweeper_thread(sweep=_sweep_once)
+        sweeper.start_sweeper_thread(sweep=_sweep_once)
     except Exception as exc:  # noqa: BLE001
         logger.warning("hermes-smd-reply: held-reply sweeper failed to start (%s)", exc)
 
