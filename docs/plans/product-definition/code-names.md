@@ -168,7 +168,7 @@ Since 2026-12-31 a seat writes `daemon.json`'s `proof_alerts` keys and the Recor
 - What the hourly check on smd-ops keeps: the key of a delivery that was not proven (kept as a hash, so no reader can translate it), and a miss's key, report name and `Miss-fixed:` trailer. `bin/lib/seat_names.py`, `kept_code`.
 
 - One constant's name, `JOB_CAP_MICROS` (`packs/law_ca/negotiation/task.py`), which is what one task may spend. The merge check of the Captain's own calls (`scripts/captain-approval-proof.mjs`) reads a limit by its name, so a new name reads as the limit removed.
-- `principal`, how an administrator is stored ([alignment.md](alignment.md), row 25). Not changed until a client needs it.
+- `principal`, for an administrator. Open ([alignment.md](alignment.md), row 25): it is stored in the portal's access rows (`product_roles`) and the settings files of every Operator but `ashton-price` and `ap-staging`, which say `administrator`. Nobody at a client sees it, and changing it needs a stored-name move of its own.
 
 To say the hourly check's in the new words, it has to look the old key up beside the new one, since a hash and a file name on smd-ops stay as they were written.
 
@@ -176,9 +176,9 @@ To say the hourly check's in the new words, it has to look the old key up beside
 
 The workspace's own calls (`handover_row`, `handover_deliver` and the other nine, `document_deliverables/plumbing/__init__.py` `OPS`) are names inside the workspace: the seat is sent the verb alone (`row`, `deliver`). They stay until the agents' settings file is changed with them, because its refusals name two of them (`document_deliverables/settings.json`), and a call renamed without it would no longer be refused.
 
-### Not built until a client needs it
+### Not built yet, and what each waits for
 
-These are missing pieces, not old names, so no slice here covers them. Each has its row in [alignment.md](alignment.md): the Library beyond documents (5), Experience (4), handing a departing client's data back by a program (32), the Document Deliverables System reaching a system other than Smokeball (33), and "Asks first" in the portal (2).
+These are missing pieces, not old names, so no slice here covers them. Each has its row in [alignment.md](alignment.md): the Library beyond documents (5), handing a departing client's data back by a program (32), the Document Deliverables System reaching a system other than Smokeball (33), and "Asks first" in the portal (2) are built when a client needs them. Experience (4) is built when a point about a client's work is found corrected twice for want of it.
 
 ## Before the finish
 
