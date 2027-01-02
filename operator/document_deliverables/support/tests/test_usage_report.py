@@ -12,7 +12,8 @@ from typing import Any
 
 import pytest
 
-from document_deliverables import changes, coordinator, finish, reply
+from document_deliverables import changes, finish, reply
+from document_deliverables.coordinator import coordinator
 from document_deliverables.record import Place
 from document_deliverables.support import lead_spend, row_recipe, usage_report
 from workspace_broker import drafting_usage as du
@@ -183,7 +184,7 @@ def test_a_run_not_yet_on_the_record_is_the_open_step_s_and_never_that_of_a_requ
 
 def test_a_ready_made_run_says_its_kind_of_work(files: Files, monkeypatch: pytest.MonkeyPatch) -> None:
     entry = {"name": "recipe", "work_kind": "medchron"}
-    monkeypatch.setattr(usage_report.cost, "settings", lambda *_a: {"ready_made": [entry, {"name": "prepare"}]})
+    monkeypatch.setattr(usage_report.firm, "settings", lambda *_a: {"ready_made": [entry, {"name": "prepare"}]})
     files.record()
     for run in ("eight-1", "prepare-1", "recipe-1"):
         files.ran(run, 5.0, {"total_cost_usd": 1.0})

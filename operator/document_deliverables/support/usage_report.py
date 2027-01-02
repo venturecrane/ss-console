@@ -38,7 +38,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from document_deliverables.plumbing import cost, ready_made
+from document_deliverables.plumbing import firm, ready_made
 from document_deliverables.seat import ops, door as seat
 from document_deliverables.plumbing.thread import ROW_ID, read_json, whole
 from document_deliverables.record import Place, Record
@@ -122,7 +122,7 @@ def payload_of(place: Place, row: str) -> Payload | None:
     recorded, delivered = (rec.dir / "state.json").is_file(), (rec.home / "delivered.json").is_file()
     ended = str(state.get("ended") or "") if recorded else "no record"  # begun before records were kept
     is_open = not ended and not delivered
-    entries = ready_made.declared(cost.settings(place.repo, place.seat_app))
+    entries = ready_made.declared(firm.settings(place.repo, place.seat_app))
     does = {name: str(entry.get("work_kind") or "") for name, entry in entries.items()}
     runs = runs_of(rec.home, steps or {}, is_open, state["step"] if is_open and steps is not None else "", does)
     result = rec.result()

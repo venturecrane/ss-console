@@ -17,11 +17,12 @@ import traceback
 import uuid
 
 from document_deliverables import agents
+from document_deliverables.coordinator import limit
 from document_deliverables.finish import Route, not_yet
 from document_deliverables.plumbing import AWAITING, PAUSED, ready_made, take, thread
 from document_deliverables.record import Place, Record, place_from
 
-LOOK_EVERY_S, LOOK_USD = 3600.0, 1.00
+LOOK_EVERY_S = 3600.0
 LOOK_S = 600.0  # it runs inside bin/ops-supervisor's tick, which nothing else may wait on
 STARTS, UNFINISHED = 3, "routine_unfinished"  # the code SMD is told a scheduled run under
 ORDER = re.compile(r"^(RESTART|SMD) ([0-9A-HJKMNP-TV-Z]{26})\b:? ?(.*)$", re.M)
@@ -58,7 +59,7 @@ def orders(place: Place, lines: list[str]) -> dict[str, tuple[str, str]]:
     out = place.home / "state" / "monitor" / "eight" / "look.json"
     message = f"Read {agents.PAGES / 'supervisor.md'} and do what it says.\n" + ASK.format(lines="\n".join(lines))
     try:
-        agents.launch(place, message, LOOK_USD, str(uuid.uuid4()), out, seconds=LOOK_S)
+        agents.launch(place, message, limit.SUPERVISOR_LOOK_LIMIT_USD, str(uuid.uuid4()), out, seconds=LOOK_S)
         said = agents.words(agents.answer(out))
     except (agents.Stopped, agents.CostLimit):
         return {}

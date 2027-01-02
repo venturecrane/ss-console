@@ -16,6 +16,7 @@ from typing import Any
 import pytest
 
 from packs.law_ca.tests import revise_support as docs
+from document_deliverables.coordinator import limit
 from document_deliverables.support import handed_task, handed_staged
 
 OWED = "01JHANDOVER000000000000000"
@@ -122,7 +123,7 @@ def test_a_row_goes_to_the_lead_with_its_request_laid_out_and_nothing_filed(tmp_
     assert not WRITES & set(seat.ops)
     home = tmp_path / "workrunner" / OWED
     assert (home / "matter").read_text() == "M-1"
-    assert (home / "cap_usd").read_text().strip() == f"{handed_task.DEFAULT_CAP_USD:.2f}"
+    assert (home / "cap_usd").read_text().strip() == f"{limit.REQUEST_LIMIT_USD:.2f}"
     assert (home / "inputs" / "delivered" / "Responses.docx").read_bytes() == docs.responses()
 
 

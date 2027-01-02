@@ -363,8 +363,8 @@ jobs:
         run: python3 -m pip install --quiet httpx==0.28.1 lxml==6.1.3 pydantic==2.13.5 mcp==2.2.0
 
       # The connector SDK: the workspace route chooses a task's attorney and
-      # examples through its library package (document_deliverables/support/
-      # library_choice.py), and the pack holds each document to the falling
+      # examples through its library package (document_deliverables/library/
+      # by_hand/library_choice.py), and the pack holds each document to the falling
       # order in library/pick.py, as the workspace's tasks venv has them
       # (ops-machine/bin/ops-tasks-venv). Its package imports the MCP server
       # base, whose pinned mcp and pydantic the step above installs.

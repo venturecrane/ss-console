@@ -16,7 +16,8 @@ from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
 
-from document_deliverables.plumbing import cost
+from document_deliverables.coordinator import limit
+from document_deliverables.plumbing import firm
 from document_deliverables.plumbing.thread import text_of, whole
 
 FOLDER, LOCK = "ready", "ready/lock"
@@ -98,7 +99,7 @@ def _start(home: Path, entry: dict[str, Any], words: list[str], settings: dict[s
             last = _said(home, entry, mine[-1], settings)
             if len(mine) >= TRIES:
                 return False, f"{name} did not finish in {TRIES} tries: do without it. {last}"
-        if (money := cost.reserve(home, name, float(entry["share_of_limit"]))) is None:
+        if (money := limit.give(home, name, float(entry["share_of_limit"]))) is None:
             return False, f"{name} was not started: the request has reached its cost limit. Do without it."
         _launch(home, entry, money.result.stem, words, lock, settings)
         return True, f"{name} has started. {_GOING}"
@@ -127,7 +128,7 @@ def report(repo: Path, seat_app: str, home: Path) -> None:
     """The firm's ``eight.report`` started on its own: the seat is told what each request cost. Nothing waits for it, and
     whatever keeps it from starting is written in the log and stops nothing: the next one tells what this one did not."""
     try:
-        settings = cost.settings(repo, seat_app)
+        settings = firm.settings(repo, seat_app)
         if "report" in settings:
             cmd = _filled(settings["report"], home / "workrunner" / "all", settings)
             with (home / "logs" / "monitor.log").open("a", encoding="utf-8") as log:

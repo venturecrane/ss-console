@@ -357,6 +357,14 @@ def test_what_was_learned_on_one_kind_is_not_shown_for_another(seat: FakeSeat, t
     assert "A lesson." not in held(tmp_path, ".", "gadget_list")["rules.txt"]
 
 
+def test_rules_that_cannot_be_written_leave_no_record_of_them(seat: FakeSeat, tmp_path: Path) -> None:
+    """The Checker holds a request to the rule ids in choice.json: none may be there that the agent was not shown."""
+    rules(seat, {"rule_id": "r1", "text": "Half a character: \ud83d"})
+    with pytest.raises(UnicodeEncodeError):
+        lay(seat, tmp_path)
+    assert not list(tmp_path.rglob(reading.CHOICE))
+
+
 def test_no_rules_is_said_as_none(seat: FakeSeat, tmp_path: Path) -> None:
     assert "NO RULES recorded for widget note" in lay(seat, tmp_path)[1]
 

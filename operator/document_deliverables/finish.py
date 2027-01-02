@@ -23,7 +23,7 @@ from workspace_broker.knowledge_for import people_of, who_is
 
 from document_deliverables import attach, reply, save
 from document_deliverables.matter_file import files, strip
-from document_deliverables.plumbing import OPS, PAUSED, STAGED, Row, Seat, cost, later, ready_made, thread  # fmt: skip
+from document_deliverables.plumbing import OPS, PAUSED, STAGED, Row, Seat, firm, later, ready_made, thread  # fmt: skip
 from document_deliverables.seat import ops, reads, door as seat  # fmt: skip
 from document_deliverables.record import Record
 from document_deliverables.save import Stop, asked
@@ -63,7 +63,7 @@ Nobody resumes you. When a tool says to wait, wait and ask it again, or hand bac
 
     def __init__(self, rec: Record, door: Seat) -> None:
         self.rec, self.seat = rec, door
-        self.settings = cost.settings(rec.place.repo, rec.place.seat_app)
+        self.settings = firm.settings(rec.place.repo, rec.place.seat_app)
 
     @staticmethod
     def open_seat(rec: Record) -> Any:

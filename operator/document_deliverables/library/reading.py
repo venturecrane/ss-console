@@ -93,13 +93,15 @@ def _lay(seat: Seat, home: Path, matter: Row, kind: str, asked: str, standard: A
         likes(seat, to / PERSON, who.name, who.name, lines.append)
     of = {"person": who.name or who.asker, "subject": str(matter.raw.get("matter_number") or "")}
     known = _need(ops.knowledge_for(seat, work=kind, **of), "THE RULES")
+    # Before choice.json: the Checker is held to no rule the agent was not shown.
+    told_rules = rules(known, kind, to / RULES)
     chose, laid = _papers(got, who, standard, kind, to)
     spoken, told = _voice(seat, [f for f in got["files"] if f["role"] == "examples"], who, known, to)
     marked = {s["id"]: s["how"] for s in known["standards"] if s["group"] != "other_work" and s["id"]}
     kept = {"kind": kind, "attorney": who.key, "source": who.source, "hold": who.hold, **chose, "voice": spoken,
             "name": who.name, "person": [*who.emails, of["person"]][0], "rules": marked}  # fmt: skip
     (to / CHOICE).write_text(json.dumps(kept, indent=1), encoding="utf-8")
-    return [*lines, *rules(known, kind, to / RULES), *_notes(seat, kind, to / "smd-notes.txt"), *laid, *told]
+    return [*lines, *told_rules, *_notes(seat, kind, to / "smd-notes.txt"), *laid, *told]
 
 
 def _is(asked: str, name: str) -> bool:

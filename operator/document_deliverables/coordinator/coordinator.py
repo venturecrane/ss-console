@@ -290,7 +290,3 @@ def main(argv: list[str] | None = None) -> int:
         rec.drop()
         ready_made.report(place.repo, place.seat_app, place.home)
     return 0
-
-
-if __name__ == "__main__":
-    raise SystemExit(main())

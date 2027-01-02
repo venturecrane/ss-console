@@ -13,7 +13,8 @@ from typing import Any
 
 import pytest
 
-from document_deliverables import coordinator, finish, record, save, supervisor
+from document_deliverables import finish, record, save, supervisor
+from document_deliverables.coordinator import coordinator
 from document_deliverables.plumbing import STAGED
 from document_deliverables.tests.plumbing.fake_seat import AFTER, BEFORE, FOLDER, MATTER, ROW, SIGNER
 from document_deliverables.tests.plumbing.fake_seat import Killed, killed_everywhere, sha
@@ -459,6 +460,7 @@ def test_nothing_here_asks_anything_of_the_code_before_it() -> None:
         "runs/",
         "support/",
         "pickup/",
+        "coordinator/limit/",
         "library/by_hand/",
         "library/keeper/",
         "matter_file/paid/",
@@ -472,7 +474,7 @@ def test_nothing_here_asks_anything_of_the_code_before_it() -> None:
     old = ("document_deliverables.support.", "document_deliverables.runs.", "packs.")
     old += ("document_deliverables.library.by_hand.", "document_deliverables.library.keeper.")
     assert {str(p): bad for p in code if (bad := [n for n in imports(p) if f"{n}.".startswith(old)])} == {}
-    tell = "import sys, document_deliverables.coordinator, document_deliverables.supervisor, document_deliverables.tool; print(*sys.modules)"
+    tell = "import sys, document_deliverables.coordinator.coordinator, document_deliverables.supervisor, document_deliverables.tool; print(*sys.modules)"
     env = {**os.environ, "PYTHONPATH": os.pathsep.join(sys.path)}
     run = subprocess.run([sys.executable, "-c", tell], capture_output=True, text=True, check=True, env=env)  # noqa: S603 - this python, on the line above
     assert [m for m in run.stdout.split() if f"{m}.".startswith(old)] == []

@@ -8,7 +8,7 @@ OFF unless this workspace's workspaces.json entry names its cap, a finite positi
 Absent, zero, a string, a boolean or an infinity is off: it never launches. The reader is the FIRST FILL only,
 never a recurring run (Captain, 2026-12-22: an established firm rarely invents a kind of paper; upkeep is the
 lead's find and keep at request time, row_examples.py). ``first_fill_max_usd`` caps the lifetime total kept in
-the keeper's ``reader.json``; one pass is given at most :data:`PASS_MAX_USD` of it. Both stages read only files
+the keeper's ``reader.json``; one pass is given at most ``limit.LIBRARY_PASS_LIMIT_USD`` of it. Both stages read only files
 saved within the last ``recent_months`` (default :data:`RECENT_MONTHS`; :func:`recent`): the firm's current
 papers, not its whole history. Once that total is reached,
 or both stages (stock_sample.py) have nothing left to read, ``reader.json`` is marked ``first_fill_done`` and the
@@ -70,6 +70,7 @@ from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
 
+from document_deliverables.coordinator import limit
 from document_deliverables.library.keeper import library_find as F
 from document_deliverables.library.keeper import stock_keeper_state as S
 from document_deliverables.library.keeper import stock_reader_answer as A
@@ -89,8 +90,6 @@ WATCH_EVERY_S = 10
 MAX_TRIES = 3
 #: A file whose kind the seat's image does not take yet is not read again for this long.
 BEHIND_S = 86400
-#: The most one pass may spend of the first fill's cap (a pass stopped under it is charged this, not the cap).
-PASS_MAX_USD = 3.0
 #: How far back the reader looks by default, in months, and the most a workspace may set.
 RECENT_MONTHS = 24
 MONTHS_MAX = 240
@@ -100,8 +99,6 @@ SPEND = Path.home() / "state" / "library-reader-spend.jsonl"
 #: left unread (``unread_seat_error``).
 SEAT_ERROR_TRIES = 6
 BRIEF = Path(__file__).resolve().parent / "stock-brief.md"
-#: A pass with less than this left of the cap is not launched: the fill is done, capped.
-MIN_PASS_USD = 1.0
 #: How long one hourly invocation may run passes back to back (:func:`tick`): a pass begins only while one more,
 #: its pull, model and apply, still ends inside this, so the invocation ends before the next hourly one starts.
 TICK_S = 3300
@@ -506,9 +503,9 @@ def _pass(keeper: Path, workrunner: Path, seat_app: str, repo: Path, seat: Any, 
         return f"STOCKREADER stalled {code}"
     if running():
         return "STOCKREADER skipped others_running"
-    if left(st, cap) < MIN_PASS_USD:
+    if left(st, cap) < limit.LIBRARY_PASS_START_LIMIT_USD:
         return finish(keeper, at, "capped")
-    budget = min(left(st, cap), PASS_MAX_USD)
+    budget = min(left(st, cap), limit.LIBRARY_PASS_LIMIT_USD)
     if launcher is None and (miss := L.missing_flags(L.help_text())):
         return f"STOCKREADER none cli_flags_missing {miss[0]}"
     if seat is None:
@@ -673,7 +670,6 @@ def cli(args: Any, repo: Path) -> int:
 
 
 __all__ = [
-    "PASS_MAX_USD",
     "SWITCH",
     "WALL_S",
     "cacheable",

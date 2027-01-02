@@ -16,9 +16,10 @@ from types import ModuleType, SimpleNamespace
 import pytest
 from records_contract import first_copy
 
-from document_deliverables import coordinator, finish, tool
+from document_deliverables import finish, tool
+from document_deliverables.coordinator import coordinator
 from document_deliverables.library import reading
-from document_deliverables.plumbing import cost, ready_made, thread
+from document_deliverables.plumbing import firm, ready_made, thread
 from document_deliverables.tests.plumbing.fake_seat import MATTER, ROW, FakeSeat
 
 SETTINGS = json.loads((Path(tool.__file__).parent / "settings.json").read_text())
@@ -129,7 +130,7 @@ def test_ready_made_runs_are_given_this_firms_own_settings_and_the_words(
         say("started")
         return False
 
-    monkeypatch.setattr(cost, "settings", lambda repo, app: {"app": app})
+    monkeypatch.setattr(firm, "settings", lambda repo, app: {"app": app})
     assert command(home, "ready") == 0 and "There is no ready-made run" in capsys.readouterr().out
     monkeypatch.setattr(ready_made, "ready", ready)
     assert command(home, "ready", "one", "start", "3-5") == 1 and capsys.readouterr().out == "started\n"
@@ -146,7 +147,7 @@ def test_the_library_is_asked_only_once_the_request_is_laid_out(
         return bool(kind), ["line one", "line two"]
 
     monkeypatch.setattr(reading, "lay", lay)
-    monkeypatch.setattr(tool, "firm", lambda repo, app: {"app": app})
+    monkeypatch.setattr(tool, "library_settings", lambda repo, app: {"app": app})
     assert command(home, "library") == 1 and "Run `thread` first" in capsys.readouterr().out
     command(home, "thread")
     capsys.readouterr()
@@ -159,8 +160,8 @@ def test_the_library_is_asked_only_once_the_request_is_laid_out(
 def test_a_firms_own_settings_are_found_by_its_seat(tmp_path: Path) -> None:
     held = {"workspaces": {"one": {"seat_app": "seat-one", "workrunner": {"x": 1}}, "two": {"seat_app": "seat-two"}}}
     thread.whole(tmp_path / "operator" / "ops-machine" / "workspaces.json", json.dumps(held))
-    assert tool.firm(tmp_path, "seat-one") == {"x": 1}
-    assert tool.firm(tmp_path, "seat-two") == {} == tool.firm(tmp_path, "")
+    assert tool.library_settings(tmp_path, "seat-one") == {"x": 1}
+    assert tool.library_settings(tmp_path, "seat-two") == {} == tool.library_settings(tmp_path, "")
 
 
 def test_a_command_that_breaks_says_what_to_do_and_logs_no_words_of_the_client(

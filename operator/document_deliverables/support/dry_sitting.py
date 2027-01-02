@@ -70,6 +70,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from document_deliverables.coordinator import limit
 from document_deliverables.runs.core import spend, store
 from document_deliverables.support import chron_records
 from document_deliverables.support.work_kind_queues import WORK_KIND_QUEUES
@@ -460,7 +461,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="stub: the batch rounds of these stages (the firm's names, or all) run out of window, so each step "
         "asks their calls directly (the fallback-to-direct path)",
     )  # fmt: skip
-    ap.add_argument("--cap-usd", type=float, default=450.0)
+    ap.add_argument("--cap-usd", type=float, default=limit.REPLAY_LIMIT_USD)
     for flag in ("--matter", "--matter-number", "--client", "--birth-date", "--ask-file", "--chronology-file-id"):
         ap.add_argument(flag, default=None)
     ap.add_argument("--revise", action="store_true")

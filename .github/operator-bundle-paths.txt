@@ -22,6 +22,8 @@ operator/runners/medchron/**
 # operator/runners/tasks/seat_shipped.py prints, and no other, so a fix to the rest builds no
 # bundle for every seat. bin/tests/test_seat_shipped.py fails on a folder with no line.
 operator/document_deliverables/__init__.py
+operator/document_deliverables/coordinator/__init__.py
+operator/document_deliverables/coordinator/limit/**
 operator/document_deliverables/matter_file/__init__.py
 operator/document_deliverables/matter_file/paid/**
 operator/document_deliverables/matter_file/papers/**

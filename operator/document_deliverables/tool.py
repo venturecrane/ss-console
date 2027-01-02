@@ -48,7 +48,7 @@ from document_deliverables.matter_file.papers import hidden
 
 from document_deliverables.library import reading
 from document_deliverables.matter_file import files
-from document_deliverables.plumbing import REQUEST_DIR, SEAT_APP, Seat, cost, later, ready_made, take, thread  # fmt: skip
+from document_deliverables.plumbing import REQUEST_DIR, SEAT_APP, Seat, firm, later, ready_made, take, thread  # fmt: skip
 from document_deliverables.plumbing.thread import Say
 
 #: Each verb, and how many words it takes after the request: the fewest and the most (None: any number).
@@ -58,7 +58,7 @@ VERBS: dict[str, tuple[int, int | None]] = {
     **{"cases": (1, None), "matter": (2, 2), "fetch": (1, None), "read": (2, 2), "save": (3, 3), "ready": (0, None)},
 }
 _say = partial(print, flush=True)  # at once: a command cut short by its shell has still said what it had done
-firm = partial(cost.firm, block="workrunner")  # what the Library's work is given
+library_settings = partial(firm.block, name="workrunner")  # what the Library's work is given
 STOP = {
     "not_here": "This workspace has no open request by that name. Use the one in your instructions, copied exactly.",
     "held_by_person": "A person at SMD has taken this request over. Do nothing more on it: finish by saying so.",
@@ -129,7 +129,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         from document_deliverables.seat.door import open_seat
 
-        own = {"library": firm, "ready": cost.settings}.get(a.what)
+        own = {"library": library_settings, "ready": firm.settings}.get(a.what)
         settings = own(Path(a.repo), a.seat_app) if own else {}
         seat = open_seat(a.seat_app, Path(a.repo), home)
         return 0 if run(a.what, seat, home, a.rest, _say, a.signer, settings) else 1
