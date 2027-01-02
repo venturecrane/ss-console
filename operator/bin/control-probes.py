@@ -68,7 +68,7 @@ HOLD = "HOLD"
 #: Trees a dispatch caller could plausibly live in, for the caller-search
 #: probes. Tests are excluded on purpose: a test calling a circuit breaker is
 #: exactly the evidence that fooled everyone about sticky_stop for two months.
-CALLER_SEARCH_DIRS = ("adapter", "safety_substrate", "workspace_broker", "bin", "connectors")
+CALLER_SEARCH_DIRS = ("adapter", "safety_substrate", "workspace_broker", "core", "bin", "connectors")
 CALLER_SEARCH_EXCLUDE_PARTS = {"tests", "__pycache__", ".pytest_cache", ".ruff_cache"}
 #: The substrate that DEFINES the arm, and this runner itself, are not callers.
 CALLER_SEARCH_EXCLUDE_FILES = {"sticky_stop.py", "control-probes.py"}

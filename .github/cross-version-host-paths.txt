@@ -29,6 +29,8 @@ operator/runners/tasks/tests/conftest.py
 operator/runners/tasks/tests/goldens/host_matrix/**
 operator/runners/tasks/pyproject.toml
 operator/workspace_broker/**
+# What the broker runs that has moved to its component's home (its Record).
+operator/core/recorder/**
 operator/document_deliverables/support/seat_*.py
 operator/document_deliverables/plumbing/seat.py
 operator/contracts/seat-layout.yaml

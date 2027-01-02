@@ -183,9 +183,10 @@ def overlay_venv(tree: Path, at: Path) -> Path:
 
 
 def overlay_env(tree: Path, **extra: str) -> dict[str, str]:
-    """The tree's overlay and records contract ahead of anything installed."""
+    """The tree's overlay and records contract ahead of anything installed, and the tree itself last, for ``core``
+    (the overlay's moved modules import it; the seat installs it beside the overlay)."""
     env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
-    roots = [tree / OVERLAY_DIR, tree / "connectors/_contract"]
+    roots = [tree / OVERLAY_DIR, tree / "connectors/_contract", tree]
     return {**env, "PYTHONPATH": os.pathsep.join(str(r) for r in roots), **extra}
 
 

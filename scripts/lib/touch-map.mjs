@@ -12,10 +12,11 @@
  *
  *   send-path    code that composes, binds or transmits a message a client
  *                receives (the reply plugin, the broker's send verbs and
- *                fences, the mail connector, the send-render contract)
+ *                fences, the mail connector, the send-render contract), and
+ *                the Enforcer and the Recorder, which a send cannot pass without
  *   client-work  code a client's request runs through on a seat or on the
  *                client's ops workspace (the task code, connectors, skills,
- *                the broker, the overlay's plugins and shared modules, the
+ *                the broker, the other Core components, the overlay's plugins and shared modules, the
  *                drafting templates, the packs, and the Document Deliverables
  *                System with the workspace programs that run it).
  *   seat         what a seat is built and booted from (the image templates,
@@ -55,12 +56,15 @@ export const TOUCH_RULES = [
   },
   { cls: 'send-path', re: /^operator\/connectors\/msgraph-mail\// },
   { cls: 'send-path', re: /^operator\/contracts\/send-render\.yaml$/ },
+  // The Enforcer decides whether a message may go; the Recorder writes the row a send is refused without.
+  { cls: 'send-path', re: /^operator\/core\/(enforcer|recorder)\// },
 
   // client-work
   { cls: 'client-work', re: /^operator\/runners\// },
   { cls: 'client-work', re: /^operator\/connectors\// },
   { cls: 'client-work', re: /^operator\/skills\// },
   { cls: 'client-work', re: /^operator\/workspace_broker\// },
+  { cls: 'client-work', re: /^operator\/core\// },
   { cls: 'client-work', re: /^operator\/templates\/drafting\// },
   { cls: 'client-work', re: /^operator\/hermes-smd-overlay\/(plugins|shared)\// },
   // The firm's documents are built from the law pack, and the firm's workspace

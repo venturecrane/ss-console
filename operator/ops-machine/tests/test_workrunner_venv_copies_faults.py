@@ -233,7 +233,7 @@ def test_the_real_trees_projects_are_the_ones_the_venv_check_knows() -> None:
     and not first on a workspace."""
     packages, names = tasks_python.our_projects()
     assert packages == {
-        "adapter", "bin", "document_deliverables", "packs", "rehearsal", "safety_substrate", "tasks", "workspace_broker", "operator_connector_sdk", "records_contract", "reference_connector", "ga4_connector",
+        "adapter", "bin", "core", "document_deliverables", "packs", "rehearsal", "safety_substrate", "tasks", "workspace_broker", "operator_connector_sdk", "records_contract", "reference_connector", "ga4_connector",
         "msgraph_mail_connector", "smokeball_connector", "wordpress_connector", "youtube_public_connector",
     }  # fmt: skip
     assert names == {

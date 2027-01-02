@@ -334,7 +334,7 @@ jobs:
           - part: 3
             suites: >-
               workspace_broker/tests bin/tests templates/drafting/tests packs/law_ca/tests packs/general/tests
-              adapter/tests adapter/evidence/tests safety_substrate/tests rehearsal/tests
+              adapter/tests adapter/evidence/tests safety_substrate/tests rehearsal/tests core/tests
     steps:
       - *checkout
       - *detect
@@ -720,7 +720,7 @@ jobs:
           # reads YAML through ruamel (hermes_yaml.py) and imports psutil from
           # tools/file_tools.py; since v1.0.1 that import chain also loads
           # python-dotenv. Versions are the ones the pinned uv.lock pins.
-          uv pip install --python /tmp/overlayv/bin/python -e "./operator/hermes-smd-overlay[dev]" ./operator/connectors/_contract ruff==0.15.17 \
+          uv pip install --python /tmp/overlayv/bin/python -e "./operator/hermes-smd-overlay[dev]" ./operator/connectors/_contract ./operator/core ruff==0.15.17 \
             ruamel.yaml==0.18.16 psutil==7.2.2 python-dotenv==1.2.4
 
       - name: ruff check + format (overlay)
@@ -858,10 +858,10 @@ jobs:
             "${HERMES_AGENT_SRC}/uv.lock" > /tmp/hermes-lock-overrides.txt
           uv pip install --python /tmp/e2ev/bin/python --overrides /tmp/hermes-lock-overrides.txt \
             -e "${HERMES_AGENT_SRC}[mcp,anthropic]"
-          # The overlay imports records_contract (ADR 0102 amendment 4); the image
-          # installs it beside the overlay, so the harness venv does too.
+          # The overlay imports records_contract (ADR 0102 amendment 4) and core; the image
+          # installs both beside the overlay, so the harness venv does too.
           uv pip install --python /tmp/e2ev/bin/python -e "./operator/hermes-smd-overlay[e2e]" \
-            ./operator/connectors/_contract
+            ./operator/connectors/_contract ./operator/core
 
       - name: Real-dispatch harness (pytest tests_e2e)
         if: steps.changes.outputs.relevant == 'true'

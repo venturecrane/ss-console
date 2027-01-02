@@ -517,24 +517,35 @@ RUN chmod -R a+rX /opt/hermes \
 # the tasks bundle both import it, so neither keeps a copy.
 # Only this venv needs it: the overlay pack Hermes loads (below) is source the
 # gateway imports with THIS interpreter, so `import records_contract` resolves here.
+#
+# The Core System's components (operator/core, the package `core`) go in the same way, for the same reason:
+# a file of the overlay that moved there is imported from both its names. Nothing else in this venv ships a
+# top-level `core`, and the import check below names where ours landed, so a future pin that does fails the build.
 COPY operator/hermes-smd-overlay/ /app/overlay-src/
 COPY operator/connectors/_contract/ /app/records-contract-src/
+COPY operator/core/ /app/core-src/
 RUN uv pip install --no-cache-dir --python /opt/hermes/.venv/bin/python \
       --no-config --require-hashes --no-deps -r /app/requirements/hermes-overlay.txt \
  && uv pip install --no-cache-dir --python /opt/hermes/.venv/bin/python \
       --no-deps /app/records-contract-src \
  && uv pip install --no-cache-dir --python /opt/hermes/.venv/bin/python \
+      --no-deps /app/core-src \
+ && uv pip install --no-cache-dir --python /opt/hermes/.venv/bin/python \
       --no-deps /app/overlay-src \
  && /opt/hermes/.venv/bin/python -c "import records_contract.review_row, records_contract.batches, records_contract.facts" \
  && python3 -I /app/requirements/hermes_pip_check.py \
       /opt/hermes/.venv/bin/python /app/requirements/hermes-security.txt /opt/hermes/uv.lock \
- && rm -rf /app/overlay-src /app/records-contract-src
+ && rm -rf /app/overlay-src /app/records-contract-src /app/core-src
 
 # ---------- Workspace capability broker ----------
 # Google libraries and credentials live in a broker-only venv. The Hermes venv
 # deliberately has neither, so execute_code and terminal cannot recreate an
 # ambient privileged connector path.
 COPY operator/workspace_broker/ /opt/workspace-broker/workspace_broker/
+# The Core System's components the broker runs (core.recorder: its ledger). Source beside it, found by the same
+# PYTHONPATH; only the modules the broker reaches are ever loaded, and
+# bin/tests/test_broker_tree_closure.py holds that each of those finds every import here.
+COPY operator/core/ /opt/workspace-broker/core/
 # The attorney roster's one reader (ADR 0094 amendment 2026-11-07), the SDK's own file and nothing else of the
 # SDK, whose other modules need packages the broker's venv must not have: the broker finds whose a rule is
 # through it (workspace_broker/rule_reach_said.py), under the same import name as everywhere else.
@@ -578,7 +589,7 @@ RUN uv venv /opt/workspace-broker/.venv \
  && uv pip install --no-cache-dir --python /opt/workspace-broker/.venv/bin/python \
       --no-config --no-deps /app/broker-contract-src \
  && /opt/workspace-broker/.venv/bin/python -I -c \
-      "import sys; sys.path.insert(0, '/opt/workspace-broker'); import records_contract.set_names, workspace_broker.drafting_new_ask, workspace_broker.rule_record_stated, workspace_broker.promise_owed, workspace_broker.rule_email, shared.sender_auth, shared.reply_text, operator_connector_sdk.library.roster, operator_connector_sdk.seat_stop" \
+      "import sys; sys.path.insert(0, '/opt/workspace-broker'); import records_contract.set_names, core.recorder.ledger, workspace_broker.audit_ledger, workspace_broker.drafting_new_ask, workspace_broker.rule_record_stated, workspace_broker.promise_owed, workspace_broker.rule_email, shared.sender_auth, shared.reply_text, operator_connector_sdk.library.roster, operator_connector_sdk.seat_stop" \
  && rm -rf /app/broker-contract-src \
  && chmod -R a+rX /opt/workspace-broker \
  && chown -R root:root /opt/workspace-broker
@@ -656,6 +667,18 @@ RUN /opt/hermes/.venv/bin/python3 -c \
       "import shared.outbound_gate, shared.inbound, shared.action_classes; \
 from shared.outbound_gate import evaluate; \
 print('overlay policy core import OK (outbound_gate.evaluate resolved)')"
+
+# And the same for the Core package: it is ours, from this venv, and each old name of the overlay is the module at
+# its new home. `moved` names every one (bin/tests/test_moved_pointers.py holds it to the pointers in the tree). A
+# plugin's file is loaded by its folder and has no importable old name here, so only its home is loaded.
+RUN /opt/hermes/.venv/bin/python3 -c \
+      "import importlib, core; \
+moved = {'shared.audit_status': 'core.recorder.status'}; \
+assert core.__file__.startswith('/opt/hermes/.venv/'), core.__file__; \
+load = importlib.import_module; \
+wrong = [old for old, home in moved.items() if load(home) is not load(home if old.startswith('plugins.') else old)]; \
+assert not wrong, wrong; \
+print('core package import OK (' + core.__file__ + ')')"
 
 # ---------- Layer in SMD's Operator bits ----------
 WORKDIR /app

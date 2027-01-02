@@ -47,6 +47,8 @@ operator/roles/**
 operator/npm/**
 operator/verticals/**
 operator/workspace_broker/**
+# The Core System's components, installed in the Hermes venv and copied beside the broker.
+operator/core/**
 # 2026-12-05: the Document Deliverables System's workspace code (docs/plans/document-deliverables/
 # piece-1-frame.md). Its suites run here; it is on the artifact list, so a change
 # to it alone builds no seat image.

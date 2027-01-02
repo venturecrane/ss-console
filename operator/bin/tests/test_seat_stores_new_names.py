@@ -34,7 +34,7 @@ from records_contract import both_names  # noqa: E402 - the path is set just abo
 from tasks import work_kind_proof, work_kinds  # noqa: E402 - the path is set just above
 from workspace_broker import smd_owed  # noqa: E402 - the path is set just above
 
-SEAT = ("workspace_broker", "runners/tasks/tasks", "hermes-smd-overlay/shared", "hermes-smd-overlay/plugins")
+SEAT = ("workspace_broker", "core", "runners/tasks/tasks", "hermes-smd-overlay/shared", "hermes-smd-overlay/plugins")
 #: A folder or a file of the seat's run directory under the name before.
 PLACE = re.compile(r"(?<![\w-])((demand|drafting|litigation|negotiation|\{\w+\}|X)-jobs|lane-(proofs|holds?))\b")
 SQL = re.compile(r"\b(INSERT INTO|UPDATE|SELECT|DELETE FROM|CREATE (TABLE|INDEX|UNIQUE))\b")
@@ -50,7 +50,7 @@ ELSEWHERE = {
     "runners/tasks/tasks/workspace_take.py": "a hold kept before the move is still found in its task's folder",
 }
 #: Everywhere the seat's Python lives.
-IMAGE = ("workspace_broker", "runners", "hermes-smd-overlay", "connectors", "templates", "adapter", "safety_substrate",
+IMAGE = ("workspace_broker", "core", "runners", "hermes-smd-overlay", "connectors", "templates", "adapter", "safety_substrate",
          "skills")  # fmt: skip
 
 
