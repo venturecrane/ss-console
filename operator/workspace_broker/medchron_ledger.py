@@ -101,11 +101,6 @@ SKILL_NAME = "medical-chronology-maintainer"
 # the document key reads as unauthored and submits nothing, which is the
 # fail-closed answer, and the refusal names the key the firm has to author.
 ALLOWANCE_KEY = "chronology_package_page_allowance_per_month"
-#: What a chronology does past the cycle's page allowance follows the seat's one limits setting
-#: (``task_measures``: top-level ``limits.mode: proceed``): absent, it waits for SMD's approval; set, it
-#: goes on and the pages past the allowance are approved by the setting itself and billed as an
-#: approval SMD records is (tasks.medchron.allowance ``approve-standing``).
-OVERAGE_PROCEED = task_measures.PROCEED
 INCIDENT_SOURCES = frozenset({"matter_layout", "intake_document", "administrator_request", "record_citation"})
 _DOB_RE = re.compile(r"^\d{2}/\d{2}/\d{4}$")
 _DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
@@ -897,7 +892,3 @@ def _stale_before() -> str:
     """The cutoff before which a hold no longer counts as active (``HELD_STALE_AFTER``)."""
     cutoff = datetime.now(UTC) - HELD_STALE_AFTER
     return cutoff.strftime("%Y-%m-%dT%H:%M:%S.") + f"{cutoff.microsecond // 1000:03d}Z"
-
-
-def now_utc() -> datetime:
-    return datetime.now(UTC)

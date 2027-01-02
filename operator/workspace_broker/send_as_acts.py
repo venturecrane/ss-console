@@ -702,10 +702,3 @@ propose_verb = _verb(propose)
 decide_verb = _verb(decide)
 match_reply_verb = _verb(match_reply)
 decide_link_verb = _verb(decide_link)
-
-VERBS: tuple[str, ...] = (
-    "send_as_propose",
-    "send_as_decide",
-    "send_as_match_reply",
-    "send_as_decide_link",
-)

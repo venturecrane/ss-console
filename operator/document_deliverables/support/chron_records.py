@@ -83,9 +83,6 @@ OLD_WORD = (".doc", ".rtf")
 EMAILS = (".msg", ".eml")
 #: The old route's floor for an attached image (tasks/stages/msg.py ``IMAGE_MIN``).
 IMAGE_MIN = 50_000
-#: Fewer letters and digits than this on a page and it is read from its image (the one rule,
-#: document_deliverables.support.page_reading, which also reads a page from its image, its layer kept, when its ink lies outside its text).
-TEXT_FLOOR = PR.TEXT_FLOOR
 #: A page's picture: grayscale JPEG at a resolution that keeps a letter page readable, about 150 to 400 KB.
 RENDER_DPI = "110"
 IMAGE_ESTIMATE = 512 * 1024

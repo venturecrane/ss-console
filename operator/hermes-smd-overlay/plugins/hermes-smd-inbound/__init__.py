@@ -53,15 +53,6 @@ from shared import fenced_reads, inbound
 logger = logging.getLogger(__name__)
 
 
-# The delimiter every inbound-email prompt places between the fields WE
-# rendered and the sender-controlled body (bootstrap/translate.py, both the
-# agentmail and msgraph templates). Everything above it is trusted; everything
-# below is attacker-controlled data. Aliased, not re-spelled: three modules now
-# cut on this line (here, shared.rule_confirm, and the templates that render
-# it), and a second literal is a second thing to forget.
-_UNTRUSTED_DELIMITER = inbound.UNTRUSTED_EMAIL_DELIMITER
-
-
 def _bind_turn(session_id: str, user_message: Any) -> None:
     """Bind this session to the verified sender of the email that opened the turn
     (``inbound.bind_turn``). Never a gate: a raise here leaves the turn with no

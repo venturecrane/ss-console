@@ -1,16 +1,17 @@
 """A firm's discovery paper made into its library file with its standard wording
-kept and its case facts out (``library_setup/frame_make.py``), and a draft that
-uses that wording (``drafting/firm_frame.py``). Every name, number and date is
-made up."""
+kept and its case facts out (``library_setup/frame_make.py``). Every name, number
+and date is made up."""
 
 from __future__ import annotations
 
 import io
 import json
+import re
 import sys
 import zipfile
 from datetime import datetime
 from pathlib import Path
+from types import SimpleNamespace
 
 import docx
 import pytest
@@ -145,8 +146,29 @@ def test_the_firms_standard_wording_is_kept_and_every_case_fact_goes():
     assert all(len(s) <= FM.MAX_FIXED_CHARS for s in made.fixed_strings)
 
 
+_FRAME_LEAD = re.compile(r"^\[\[frame\.(front|closing)\.(\d+)(\.head|\.hole)?\]\]")
+_FRAME_SET_TYPE = re.compile(r"^\[\[frame\.set_type\.([a-z_]+)\]\]\s*$")
+
+
+def _read(blob: bytes) -> SimpleNamespace | None:
+    """The frame a made file carries, by ``firm_frame``'s written format; None when it carries none."""
+    set_type, joined = "", {}
+    for text in (p.text for p in docx.Document(io.BytesIO(blob)).paragraphs):
+        if kind := _FRAME_SET_TYPE.match(text):
+            set_type = kind.group(1)
+        elif m := _FRAME_LEAD.match(text):
+            key = (m.group(1), int(m.group(2)))
+            joined.setdefault(key, ([], m.group(3) or ""))[0].append(text[m.end() :])
+    if not joined:
+        return None
+    blocks = {F.FRONT: [], F.CLOSING: []}
+    for (region, _n), (parts, how) in sorted(joined.items()):
+        blocks[region].append((FM.HOLE if how == ".hole" else "".join(parts).strip(), how == ".head"))
+    return SimpleNamespace(set_type=set_type, blocks=blocks)
+
+
 def test_the_frame_reads_back_as_the_firms_words_with_its_marked_places():
-    frame = F.read(FM.make_frame("discovery_response", _paper(), IDENTITY, BLOCKS).data)
+    frame = _read(FM.make_frame("discovery_response", _paper(), IDENTITY, BLOCKS).data)
     assert frame is not None and frame.set_type == "special_interrogatories"
     front = [t for t, _h in frame.blocks[F.FRONT]]
     assert front[0] == "PRELIMINARY STATEMENT" and frame.blocks[F.FRONT][0][1] is True
@@ -156,7 +178,7 @@ def test_the_frame_reads_back_as_the_firms_words_with_its_marked_places():
     closing = [t for t, _h in frame.blocks[F.CLOSING]]
     assert closing[0] == "DATED: [[v.date]]" and "[[v.signer]]" in closing
     assert any(t.startswith("I, [[v.responding_name]], declare") and "Executed on [[v.date]]" in t for t in closing)
-    assert frame.marks(F.FRONT) == {
+    assert {m for text in front for m in F.VALUE.findall(text)} == {
         "responding_party",
         "propounding_party",
         "set_number",
@@ -171,8 +193,8 @@ def test_a_paragraph_that_names_someone_else_is_dropped_alone_and_its_block_kept
     made = FM.make_frame("discovery_response", _paper(named), IDENTITY, BLOCKS)
     assert made.counts["front_refused"] == 1 and made.counts["kept_front"] == 3
     assert "Quillon" not in _all_text(made.data)
-    frame = F.read(made.data)
-    assert frame.blocks[F.FRONT][1] == (F.HOLE, False) and frame.blocks[F.FRONT][3][0] == MARKED_OBJECTION
+    frame = _read(made.data)
+    assert frame.blocks[F.FRONT][1] == (FM.HOLE, False) and frame.blocks[F.FRONT][3][0] == MARKED_OBJECTION
     made2, answer = ST.made_for("discovery_response", _paper(named), IDENTITY, BLOCKS)
     assert made2 is not None and answer["status"] == "made"
 
@@ -218,26 +240,19 @@ def test_party_names_from_the_caption_and_their_short_forms_become_marked_places
     made = FM.make_frame("discovery_response", _paper(prelim, responding="Plaintiff"), IDENTITY, BLOCKS)
     assert made.counts["front_refused"] == 0 and CLIENT not in _all_text(made.data)
     assert "EXAMPLAR" not in _all_text(made.data) and "WIDGETCO" not in _all_text(made.data)
-    front = [t for t, _h in F.read(made.data).blocks[F.FRONT]]
+    front = [t for t, _h in _read(made.data).blocks[F.FRONT]]
     assert "[[v.responding_name]] reserves the right" in front[1]
     assert "Defendant [[v.propounding_name]]'s definitions" in front[1]
     _clean(made)
 
 
-def test_a_matter_definition_with_a_date_is_a_hole_the_drafts_own_definition_fills():
+def test_a_matter_definition_with_a_date_is_left_as_a_hole_and_a_standard_one_is_kept():
     tailored = '"INCIDENT" means the collision of March 3, 2025 on Example Road.'
     standard = '"DOCUMENT" means a writing as defined in Evidence Code section 250.'
     made = FM.make_frame("discovery_response", _paper(extra_front=(standard, tailored)), IDENTITY, BLOCKS)
     assert made.counts["front_refused"] == 1 and "March 3" not in _all_text(made.data)
-    frame = F.read(made.data)
-    assert frame.blocks[F.FRONT][-1] == (F.HOLE, False)
-    draft = DRAFT.replace(
-        "The model's own opening words.",
-        'The model\'s own opening words.\n\n"INCIDENT" means the fall of June 1, 2025.\n\n"DOCUMENT" means paper.',
-    )
-    out, _notes = F.apply(draft, frame, F.draft_values(draft, "November 24, 2026", "Attorney 1, Esq."))
-    assert '"INCIDENT" means the fall of June 1, 2025.' in out and standard in out
-    assert '"DOCUMENT" means paper.' not in out and "The model's own opening words." not in out
+    front = _read(made.data).blocks[F.FRONT]
+    assert front[-1] == (FM.HOLE, False) and front[-2][0] == standard
     _clean(made)
 
 
@@ -318,45 +333,10 @@ The model's own verification.
 """
 
 
-def _frame():
-    return F.read(FM.make_frame("discovery_response", _paper(), IDENTITY, BLOCKS).data)
-
-
-def test_a_draft_takes_the_firms_opening_and_closing_and_keeps_its_own_answers():
-    values = F.draft_values(DRAFT, "November 24, 2026", "Attorney 1, Esq.")
-    out, notes = F.apply(DRAFT, _frame(), values, "special_interrogatories")
-    assert "The model's own" not in out
-    assert "**PRELIMINARY STATEMENT**" in out and "**GENERAL OBJECTIONS**" in out and OBJECTION in out
-    assert 'Plaintiff JORDAN SAMPLE ("Responding Party") hereby responds' in out
-    assert "Set TWO, propounded by Defendant OTHERCO SAMPLE These responses" in out
-    assert "I, JORDAN SAMPLE, declare" in out and "Executed on November 24, 2026" in out
-    assert "DATED: November 24, 2026" in out and "Attorney 1, Esq." in out
-    assert "State every fact." in out and "The draft's own answer." in out
-    assert "| SET NO.: | TWO |" in out
-    assert "[[" not in out and len(notes) == 2
-
-
-def test_a_block_whose_place_the_draft_cannot_fill_stays_the_drafts():
-    values = F.draft_values(DRAFT, "November 24, 2026", "")
-    out, notes = F.apply(DRAFT, _frame(), values, "special_interrogatories")
-    assert "The model's own signature block." in out and "hereby responds" in out
-    assert any("no signer" in n for n in notes)
-
-
-def test_a_frame_from_one_kind_of_response_serves_another_worded_for_it():
-    values = F.draft_values(DRAFT, "November 24, 2026", "Attorney 1, Esq.")
-    out, notes = F.apply(DRAFT, _frame(), values, "requests_for_production")
-    assert "hereby responds to the Requests for Production, Set TWO" in out
-    assert "objects to each request to the extent" in out and "section 2031.310." in out
-    assert "Interrogator" not in out.split("**SPECIAL INTERROGATORY NO. 1:**")[0].split("SET NO.")[1]
-    assert "special_interrogatories paper, worded for this requests_for_production set" in notes[0]
-
-
 def test_a_styles_file_with_no_frame_reads_as_none():
     from tasks.library_setup.styles_make import make_styles
 
-    assert F.read(make_styles("discovery_response", _paper(), IDENTITY).data) is None
-    assert F.read(None) is None
+    assert _read(make_styles("discovery_response", _paper(), IDENTITY).data) is None
 
 
 def _stocked(digest: str):
@@ -415,7 +395,7 @@ def test_the_root_writers_prefix_is_the_resolvers():
 
 
 def _closing(made) -> list[str]:
-    return [t for t, _h in F.read(made.data).blocks[F.CLOSING]]
+    return [t for t, _h in _read(made.data).blocks[F.CLOSING]]
 
 
 def test_a_closing_of_one_paragraph_joined_by_line_breaks_is_read_line_by_line():
@@ -481,8 +461,8 @@ def test_a_hole_never_cuts_a_kept_sentence():
     run_on = "Responding Party responds to these interrogatories subject to the following,"
     tail = "and notes the Hondata sedan was inspected at Brightwell Clinic."
     made = FM.make_frame("discovery_response", _paper(extra_front=(run_on, tail)), IDENTITY, BLOCKS)
-    front = [t for t, _h in F.read(made.data).blocks[F.FRONT]]
-    assert run_on not in front and front[-1] == F.HOLE and made.counts["front_refused"] == 2
+    front = [t for t, _h in _read(made.data).blocks[F.FRONT]]
+    assert run_on not in front and front[-1] == FM.HOLE and made.counts["front_refused"] == 2
     assert front[1].endswith(PRELIM_END) and front[3] == MARKED_OBJECTION
 
 
@@ -497,7 +477,7 @@ def test_a_preliminary_statement_with_line_breaks_inside_is_kept_whole():
     buf = io.BytesIO()
     d.save(buf)
     made = FM.make_frame("discovery_response", buf.getvalue(), IDENTITY, BLOCKS)
-    front = [t for t, _h in F.read(made.data).blocks[F.FRONT]]
+    front = [t for t, _h in _read(made.data).blocks[F.FRONT]]
     assert front[1].endswith(PRELIM_END) and "These responses are made solely" in front[1]
 
 
@@ -555,23 +535,9 @@ def test_a_party_short_form_never_marks_an_ordinary_word_and_a_run_of_marks_is_a
     paper = _paper(PRELIM.replace(OTHER_SIDE, party), extra_front=(plain_word, garbled), other=party)
     made = FM.make_frame("discovery_response", paper, IDENTITY, BLOCKS)
     assert "COMPANY" not in _all_text(made.data)
-    front = [t for t, _h in F.read(made.data).blocks[F.FRONT]]
-    assert plain_word in front and front[-1] == F.HOLE
+    front = [t for t, _h in _read(made.data).blocks[F.FRONT]]
+    assert plain_word in front and front[-1] == FM.HOLE
     assert made.counts["front_drop_fragment"] == 1 and "WIDGETCO" not in _all_text(made.data)
-
-
-def test_a_numbered_list_with_a_dropped_item_is_numbered_afresh_with_the_drafts_definition_in_it():
-    defs = (
-        '1. "DOCUMENT" means a writing as defined in Evidence Code section 250.',
-        '2. "INCIDENT" means the collision of March 3, 2025.',
-        '3. "PERSON" means a natural person or an entity.',
-    )
-    made = FM.make_frame("discovery_response", _paper(extra_front=defs), IDENTITY, BLOCKS)
-    frame = F.read(made.data)
-    draft = DRAFT.replace("The model's own opening words.", '7. "INCIDENT" means the fall of June 1, 2025.')
-    out, _n = F.apply(draft, frame, F.draft_values(draft, "November 24, 2026", "Attorney 1, Esq."))
-    assert '1. "DOCUMENT" means' in out and '2. "INCIDENT" means the fall' in out and '3. "PERSON" means' in out
-    assert F.renumber(["4. a", "6. b", "x", "9. c"]) == ["4. a", "5. b", "x", "9. c"]
 
 
 def test_a_served_date_line_is_the_identification_blocks_and_an_attorney_line_is_the_signer():
@@ -582,7 +548,7 @@ def test_a_served_date_line_is_the_identification_blocks_and_an_attorney_line_is
     buf = io.BytesIO()
     d.save(buf)
     made = FM.make_frame("discovery_response", buf.getvalue(), IDENTITY, BLOCKS)
-    front = [t for t, _h in F.read(made.data).blocks[F.FRONT]]
+    front = [t for t, _h in _read(made.data).blocks[F.FRONT]]
     assert made.counts["front_refused"] == 0 and front[-1] == "[[v.signer]]"
     assert "October 1" not in _all_text(made.data)
 
@@ -645,109 +611,7 @@ CLAIMANT_DRAFT = DRAFT.replace("Plaintiff JORDAN SAMPLE", "Claimant JORDAN SAMPL
 )
 
 
-def _plaintiffs_frame() -> F.Frame:
-    return F.Frame(
-        "special_interrogatories",
-        {
-            F.FRONT: [("Plaintiff, [[v.responding_name]], responds to Defendant's set.", False)],
-            F.CLOSING: [
-                ("DATED: [[v.date]]", False),
-                ("[[v.signer]]", False),
-                ("Attorneys for Plaintiff", False),
-                ("I, [[v.responding_name]], declare: I am the Plaintiff in this action.", False),
-            ],
-        },
-    )
-
-
 def test_a_claimants_name_reads_without_its_role_word():
     assert F.name_of("Claimant ALPHA EXAMPLE") == "ALPHA EXAMPLE"
     values, _end = F.identification(CLAIMANT_DRAFT.splitlines())
     assert values["responding_name"] == "JORDAN SAMPLE" and values["propounding_name"] == "OTHERCO SAMPLE"
-
-
-def test_a_plaintiffs_frame_on_a_claimants_paper_says_claimant_and_respondent():
-    values = F.draft_values(CLAIMANT_DRAFT, "November 24, 2026", "Attorney 1, Esq.")
-    out, _notes = F.apply(CLAIMANT_DRAFT, _plaintiffs_frame(), values, "special_interrogatories")
-    assert "Attorneys for Claimant" in out and "I am the Claimant in this action" in out
-    assert "Claimant, JORDAN SAMPLE, responds to Respondent's set." in out
-    body = out.split("**SPECIAL INTERROGATORY NO. 1:**")
-    assert "Plaintiff" not in body[0].split("SET NO.")[1] and "Plaintiff" not in body[1]
-
-
-def test_a_plaintiffs_frame_on_a_defendants_paper_trades_the_two_roles():
-    draft = DRAFT.replace("Plaintiff JORDAN SAMPLE", "Defendant JORDAN SAMPLE").replace(
-        "Defendant OTHERCO SAMPLE", "Plaintiff OTHERCO SAMPLE"
-    )
-    values = F.draft_values(draft, "November 24, 2026", "Attorney 1, Esq.")
-    out, _notes = F.apply(draft, _plaintiffs_frame(), values, "special_interrogatories")
-    assert "Defendant, JORDAN SAMPLE, responds to Plaintiff's set." in out
-    assert "Attorneys for Defendant" in out and "I am the Defendant in this action" in out
-
-
-def test_a_frame_whose_roles_are_the_drafts_is_unchanged():
-    frame = _plaintiffs_frame()
-    assert F.swap_roles(frame, F.draft_values(DRAFT, "", "")) == (frame, "")
-    assert F.frame_roles(frame) == {"responding": "PLAINTIFF", "propounding": "DEFENDANT"}
-
-
-# ---- role words a frame keeps (r29, 2026-12-02): a cross-action, a petition, prose ----
-
-
-def _texts(frame):
-    return [t for region in frame.blocks.values() for t, _h in region]
-
-
-CROSS = F.Frame(
-    "special_interrogatories",
-    {
-        F.FRONT: [("Plaintiff and Cross-Defendant, [[v.responding_name]], responds to Defendant and "
-                   "Cross-Complainant's set.", False)],
-        F.CLOSING: [("Attorneys for Plaintiff and Cross-Defendant [[v.responding_name]]", False)],
-    },
-)  # fmt: skip
-
-
-def test_a_cross_actions_frame_on_the_other_sides_paper_is_kept_with_a_note():
-    v = {"responding_party": "Defendant and Cross-Complainant ROE SAMPLE",
-         "propounding_party": "Plaintiff and Cross-Defendant DOE SAMPLE"}  # fmt: skip
-    frame, note = F.swap_roles(CROSS, v)
-    assert frame is CROSS and note == F.ROLES_KEPT
-
-
-def test_a_cross_actions_frame_on_its_own_sides_paper_is_kept_unchanged():
-    v = {"responding_party": "Plaintiff and Cross-Defendant DOE SAMPLE",
-         "propounding_party": "Defendant and Cross-Complainant ROE SAMPLE"}  # fmt: skip
-    frame, _note = F.swap_roles(CROSS, v)
-    assert _texts(frame) == _texts(CROSS)
-
-
-def test_a_lowercase_role_word_in_prose_is_never_traded_and_the_attorney_is_told():
-    fr = F.Frame("x", {F.FRONT: [("Plaintiff, [[v.responding_name]], objects to the plaintiff's employer "
-                                  "records (a defendant's insurer).", False)],
-                       F.CLOSING: [("Attorneys for Plaintiff", False)]})  # fmt: skip
-    out, note = F.swap_roles(
-        fr, {"responding_party": "Defendant ROE SAMPLE", "propounding_party": "Plaintiff DOE SAMPLE"}
-    )
-    assert note == F.ROLES_LOWER and _texts(out) == [
-        "Defendant, [[v.responding_name]], objects to the plaintiff's employer records (a defendant's insurer).",
-        "Attorneys for Defendant",
-    ]
-
-
-def test_a_petitions_frame_on_a_plaintiffs_paper_is_kept_with_a_note():
-    fr = F.Frame("x", {F.FRONT: [("Respondent, [[v.responding_name]], responds to Petitioner's set.", False)],
-                       F.CLOSING: [("Attorneys for Respondent", False)]})  # fmt: skip
-    out, note = F.swap_roles(
-        fr, {"responding_party": "Plaintiff DOE SAMPLE", "propounding_party": "Defendant ROE SAMPLE"}
-    )
-    assert out is fr and note == F.ROLES_KEPT
-
-
-def test_a_traded_frame_with_no_lowercase_role_word_carries_no_note():
-    fr = F.Frame("x", {F.FRONT: [("Plaintiff, [[v.responding_name]], responds to Defendant's set.", False)],
-                       F.CLOSING: [("Attorneys for Plaintiff", False)]})  # fmt: skip
-    out, note = F.swap_roles(
-        fr, {"responding_party": "Defendant ROE SAMPLE", "propounding_party": "Plaintiff DOE SAMPLE"}
-    )
-    assert note == "" and _texts(out)[1] == "Attorneys for Defendant"

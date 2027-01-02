@@ -15,7 +15,6 @@ from typing import Any
 import pytest
 
 from tasks import budget as budget_mod, ledger as ledger_mod, llm
-from tasks.medchron import config as config_mod
 
 IMG = {"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": "AAAA"}}
 TOOL = {"name": "record_verdict", "input_schema": {"type": "object"}}
@@ -32,7 +31,7 @@ def user_blocks(params: dict) -> list:
 
 # ---- request shapes ------------------------------------------------------------
 def test_compose_marks_system_only_and_leaves_the_chunk_alone() -> None:
-    p = llm.build_params(
+    p, _ = llm.build_params_marked(
         "compose",
         model="claude-opus-5",
         max_tokens=128000,
@@ -47,7 +46,7 @@ def test_audit_image_verdict_shape_goes_through_the_doorway() -> None:
     """The shape audit_citations.verify() built by hand against the SDK: images
     first, claim last, forced tool, adaptive thinking, no system."""
     msgs = [{"role": "user", "content": [IMG, IMG, {"type": "text", "text": "claim"}]}]
-    p = llm.build_params(
+    p, _ = llm.build_params_marked(
         "audit",
         model="claude-sonnet-5",
         max_tokens=4000,
@@ -62,7 +61,7 @@ def test_audit_image_verdict_shape_goes_through_the_doorway() -> None:
     assert "system" not in p and p["tools"] == [TOOL] and p["tool_choice"]["name"] == "record_verdict"
     assert p["thinking"] == {"type": "adaptive"} and p["output_config"] == {"effort": "medium"}
     assert not marked(msgs[0]["content"][0])  # caller's messages never mutated
-    p = llm.build_params("audit", model="claude-sonnet-5", max_tokens=4000, messages=msgs, tools=[TOOL])
+    p, _ = llm.build_params_marked("audit", model="claude-sonnet-5", max_tokens=4000, messages=msgs, tools=[TOOL])
     assert not any(marked(b) for b in user_blocks(p))
 
 
@@ -72,7 +71,7 @@ def test_classify_shape_is_a_plain_call_with_a_system_prompt() -> None:
     content = []
     for i in range(12):
         content += [{"type": "text", "text": f"page Ex{i}p1:"}, IMG]
-    p = llm.build_params(
+    p, _ = llm.build_params_marked(
         "classify",
         model="claude-sonnet-5",
         max_tokens=800,
@@ -85,7 +84,7 @@ def test_classify_shape_is_a_plain_call_with_a_system_prompt() -> None:
 
 
 def test_vision_billing_merge_shapes() -> None:
-    p = llm.build_params(
+    p, _ = llm.build_params_marked(
         "vision",
         model="claude-sonnet-5",
         max_tokens=8000,
@@ -93,21 +92,21 @@ def test_vision_billing_merge_shapes() -> None:
         messages=[{"role": "user", "content": [IMG, {"type": "text", "text": "Transcribe this page."}]}],
     )
     assert marked(p["system"][0]) and not any(marked(b) for b in user_blocks(p)) and "output_config" not in p
-    p = llm.build_params(
+    p, _ = llm.build_params_marked(
         "billing",
         model="claude-sonnet-5",
         max_tokens=16000,
         messages=[{"role": "user", "content": [{"type": "text", "text": "Document"}, IMG]}],
     )
     assert not any(marked(b) for b in user_blocks(p)) and "system" not in p
-    p = llm.build_params(
+    p, _ = llm.build_params_marked(
         "merge", model="claude-sonnet-5", max_tokens=32000, system="SYS", messages=[{"role": "user", "content": "text"}]
     )
     assert p["messages"][0]["content"] == "text" and p["output_config"] == {"effort": "low"}
 
 
 def test_user0_on_str_content_and_caching_off() -> None:
-    p = llm.build_params(
+    p, _ = llm.build_params_marked(
         "audit", model="m", max_tokens=100, messages=[{"role": "user", "content": "window"}], cache_blocks=("user:0",)
     )
     assert p["messages"][0]["content"][0]["text"] == "window" and marked(p["messages"][0]["content"][0])
@@ -131,7 +130,7 @@ def test_user0_on_str_content_and_caching_off() -> None:
 def test_thinking_validation() -> None:
     for bad in ({"type": "disabled"}, {"type": "enabled", "budget_tokens": 1}, {"type": "x"}, "adaptive"):
         with pytest.raises(ValueError):
-            llm.build_params("audit", model="m", max_tokens=1, messages=[], thinking=bad)
+            llm.build_params_marked("audit", model="m", max_tokens=1, messages=[], thinking=bad)
 
 
 def test_empty_detection() -> None:
@@ -146,13 +145,6 @@ def test_batch_split_by_bytes_and_count() -> None:
     reqs = [{"custom_id": str(i), "params": {"x": "y" * 100}} for i in range(10)]
     assert [len(b) for b in llm._split_requests(reqs, byte_budget=350)] == [2, 2, 2, 2, 2]
     assert [len(b) for b in llm._split_requests(reqs, count_budget=4)] == [4, 4, 2]
-
-
-def test_model_for_reads_the_authored_tiers(firm_config_path: Path) -> None:
-    cfg = config_mod.load(str(firm_config_path))
-    assert llm.model_for(cfg, "composition") == "claude-opus-5-5"
-    with pytest.raises(llm.DoorwayError):
-        llm.model_for(cfg, "oracle")
 
 
 # ---- a scripted client ----------------------------------------------------------
@@ -403,10 +395,7 @@ def test_a_timed_out_batch_is_reported_not_resubmitted(ledger: ledger_mod.Ledger
     assert rows(ledger) == []
 
 
-def test_audit_is_never_a_batch_job(ledger: ledger_mod.Ledger, tmp_path: Path, firm_config_path: Path) -> None:
-    cfg = config_mod.load(str(firm_config_path))
-    d = llm.Doorway.from_config(cfg, ledger, client=client_for(mk_msg("v")), log=lambda *_: None)
-    assert d.batch_stages == frozenset() and d.caching is True
+def test_audit_is_never_a_batch_job(ledger: ledger_mod.Ledger, tmp_path: Path) -> None:
     d2 = llm.Doorway(ledger, batch_stages=frozenset({"audit"}), client=client_for(), log=lambda *_: None)
     with pytest.raises(llm.DoorwayError, match="never a batch job"):
         d2.batch_call("audit", _items(), lambda *_: None, model="m", max_tokens=1, batch_dir=tmp_path)

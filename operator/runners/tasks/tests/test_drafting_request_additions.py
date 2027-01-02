@@ -7,6 +7,7 @@ Synthetic names only."""
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -58,10 +59,15 @@ def _claimed(work_kind: DraftingWorkKind) -> Path:
     return jd
 
 
+def _marker(work_kind: DraftingWorkKind, key: str) -> Path:
+    """The file the broker leaves for one email (``workspace_broker/drafting_additions.py``)."""
+    return work_kind.queue / f"{ra.MARKER_PREFIX}{TASK}-{key}.json"
+
+
 def _mark(work_kind: DraftingWorkKind, ref: str = "<later-1@firm.example>", words: str = WORDS) -> str:
-    key = ra.key_of(ref)
+    key = hashlib.sha256(ref.encode()).hexdigest()[:32]
     marker = {"task_id": TASK, "key": key, "by": "admin@firm.example", "at": "2026-11-05T17:01:00Z", "words": words}
-    (work_kind.queue / ra.marker_name(TASK, key)).write_text(json.dumps(marker))
+    _marker(work_kind, key).write_text(json.dumps(marker))
     return key
 
 
@@ -74,10 +80,21 @@ def test_a_repeat_after_the_door_closed_still_says_it_was_applied(tmp_path) -> N
     jd = _claimed(work_kind)
     _mark(work_kind)
     ra.take(work_kind)
-    ra.close_door(jd)
+    (jd / ra.DOOR).touch()
     key = _mark(work_kind)
     ra.take(work_kind)
     assert _answer(work_kind, key)["result"] == "applied"
+
+
+def test_words_after_the_door_closed_are_answered_too_late(tmp_path) -> None:
+    work_kind = _work_kind(tmp_path)
+    jd = _claimed(work_kind)
+    was = (jd / "envelope.json").read_bytes()
+    (jd / ra.DOOR).touch()
+    key = _mark(work_kind)
+    ra.take(work_kind)
+    assert _answer(work_kind, key)["result"] == "compose_started"
+    assert json.loads((jd / "envelope.json").read_bytes())["request_text"] == json.loads(was)["request_text"]
 
 
 def test_an_ended_task_is_refused_and_no_stop_lands(tmp_path) -> None:
@@ -118,7 +135,7 @@ def test_a_stopped_task_is_ended(tmp_path) -> None:
 def test_a_task_with_no_files_left_is_ended_and_an_unreadable_marker_is_dropped(tmp_path) -> None:
     work_kind = _work_kind(tmp_path)
     key = _mark(work_kind)
-    (work_kind.queue / ra.marker_name(TASK, "bad")).write_text("{not json")
+    _marker(work_kind, "bad").write_text("{not json")
     ra.take(work_kind)
     assert _answer(work_kind, key)["result"] == "job_ended"
     assert not list(work_kind.queue.glob(f"{ra.MARKER_PREFIX}*"))
@@ -169,7 +186,9 @@ def test_a_narrowed_lock_already_there_is_widened_by_its_owner(tmp_path) -> None
     jd = _claimed(work_kind)
     (jd / ra.LOCK).touch()
     (jd / ra.LOCK).chmod(0o640)
-    ra.close_door(jd)
+    key = _mark(work_kind)
+    ra.take(work_kind)
+    assert _answer(work_kind, key)["result"] == "applied"
     assert (jd / ra.LOCK).stat().st_mode & 0o777 == 0o644
 
 

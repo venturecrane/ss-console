@@ -34,7 +34,6 @@ CHILD_ENV: dict[str, str] = {
     "PYTHONDONTWRITEBYTECODE": "1",
     "PYTHONUTF8": "1",  # UTF-8 everywhere, without depending on which locales the machine has
 }
-CHILD_ENV_NAMES: tuple[str, ...] = tuple(CHILD_ENV)
 
 
 class ChildGone(Exception):

@@ -78,13 +78,11 @@ from adapter.evidence.signing import SIGNING_KEY_ENV, EvidenceSigningError, load
 from bin.lib.console_d1 import ConsoleD1
 from bin.lib.decommission_archiver import EvidencePacketArchiver
 from bin.lib.decommission_console import (
-    CONSOLE_SEAT_TABLES,
     HEALTHCHECKS_API,
     HealthchecksAndFleetStatusCleanup,
     healthchecks_check_name,
 )
 from bin.lib.decommission_inventory import (
-    SHARED_CONFIG_BUCKET,
     ops_sweep_github_names,
     seat_skills_buckets,
     seat_webhook_host,
@@ -153,7 +151,6 @@ def _parse(raw: bytes) -> Any:
 # ---------------------------------------------------------------------------
 
 CLOUDFLARE_API = "https://api.cloudflare.com/client/v4"
-CUSTOMER_CONFIG_BUCKET = SHARED_CONFIG_BUCKET
 #: The retention copy. Never in the delete set, whatever prefix it appears under.
 ARCHIVE_SEGMENT = "decommission-archive/"
 
@@ -692,8 +689,6 @@ __all__ = [
     "ARCHIVE_SEGMENT",
     "AgentMailInboxDeprovisioner",
     "BACKEND_REQUIREMENTS",
-    "CONSOLE_SEAT_TABLES",
-    "CUSTOMER_CONFIG_BUCKET",
     "CloudflareR2NamespaceDeleter",
     "HEALTHCHECKS_API",
     "OPS_SWEEP_REPO",

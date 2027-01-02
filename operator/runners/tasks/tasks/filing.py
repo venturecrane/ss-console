@@ -40,7 +40,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-import re
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -56,12 +55,6 @@ Log = Callable[[str], None]
 #: The new-folder filing's exits (``stages/upload.EXITS`` reads them). Only
 #: EXIT_SHORT is a wait the daemon re-runs (``requeue.UPLOAD_SHORT``).
 EXIT_REFUSED, EXIT_SHORT, EXIT_SEND_UNKNOWN, EXIT_PRE_FLAG = 1, 2, 3, 4
-#: A Word file still carries a mark of ours code cannot scrub (``marked``):
-#: nothing was made or sent. 9, past ``stages/upload``'s own 5 to 8.
-EXIT_MARKED = 9
-#: The highest " (n)" a delivery folder name is numbered to before the filing
-#: stops: past this, something is creating same-name folders in a loop.
-FOLDER_SUFFIX_LIMIT = 20
 
 
 # ---- the filename rule ----------------------------------------------------------------
@@ -92,20 +85,6 @@ def full_name(row: dict[str, Any], fold: bool = False) -> str:
     if fold:
         name, ext = name.strip(), folded_ext(row)
     return name if not ext or name.lower().endswith(ext.lower()) else name + ext
-
-
-_DOUBLED = re.compile(r"(\.[A-Za-z0-9]{2,5})\1$", re.I)
-
-
-def shown(name: str) -> str:
-    """A joined file name as a firm or a model is shown it: a doubled trailing
-    extension read once ("x.pdf.pdf" is shown "x.pdf"). An email attachment's
-    pulled row keeps its extension in its name and again in ``ext``
-    (``stages/msg.py``), so a name and extension joined to KEY a file read
-    "x.pdf.pdf"; the key stays as it is (the coverage gate, the exhibit map and
-    the composer's citations all match on it), and only what is displayed goes
-    through here. ``full_name`` is the same rule applied to a row."""
-    return _DOUBLED.sub(r"\1", name)
 
 
 # ---- no mark of ours in a filed Word file or workbook (records_contract.file_marks) ---------
@@ -144,15 +123,6 @@ def marked(rows: list[dict[str, Any]], log: Log) -> list[str]:
         if left:
             log(f"{file_marks.CODE}: {m['name']}: {file_marks.say(left)}; nothing was filed")
             out.append(str(m["name"]))
-    return out
-
-
-def files_in(seat: Any, matter_id: str, folder_id: str) -> dict[str, int]:
-    """``{full name: size}`` for the live files in one folder."""
-    out: dict[str, int] = {}
-    for f in seat.list_files(matter_id):
-        if str(f.get("folderId") or "") == str(folder_id) and not f.get("deleted"):
-            out[full_name(f)] = int(f.get("size") or 0)
     return out
 
 
@@ -214,10 +184,6 @@ class SendRecord:
         """Every name this record says was sent or started."""
         return set(self.recorded())
 
-    def predates_sent_flag(self) -> bool:
-        files = self.files()
-        return bool(files) and not any("sent" in f for f in files)
-
     def put(self, name: str, sha: str, nbytes: int, *, pending: bool) -> None:
         """One row, written through: an intent before the send, sent after it."""
         files = [f for f in self.files() if str(f.get("name")) != name]
@@ -228,42 +194,6 @@ class SendRecord:
         self.doc["files"] = files
         self.save()
 
-    def write_readback(self, manifest: list[dict[str, Any]], present: dict[str, int]) -> set[str]:
-        """Every manifest row from the read-back; returns the names still
-        pending going in. ``sent`` is carried forward, never recomputed, a
-        pending send stays pending until the folder shows it at size, and a
-        sent or pending row for a name the manifest no longer carries is kept."""
-        up_already, pending = set(self.sent_before()), self.pending()
-
-        def final_row(m: dict[str, Any]) -> dict[str, Any]:
-            confirmed = present.get(m["name"]) == m["bytes"]
-            row: dict[str, Any] = {
-                "name": m["name"],
-                "sha256": m["sha256"],
-                "bytes": m["bytes"],
-                "sent": m["name"] in up_already or (m["name"] in pending and confirmed),
-                "confirmed": confirmed,
-            }
-            if m["name"] in pending and not confirmed:
-                row["pending"] = True
-            return row
-
-        names = {m["name"] for m in manifest}
-        # A row for a name the manifest no longer carries keeps its flags: a
-        # record that forgets a send is a record that can send it twice.
-        kept = [f for f in self.files() if str(f.get("name")) not in names and (f.get("sent") or f.get("pending"))]
-        self.doc["files"] = [final_row(m) for m in manifest] + kept
-        self.save()
-        return pending
-
-    def mark_proven(self, proven: list[dict[str, Any]]) -> None:
-        by_name = {f["name"]: f for f in proven}
-        for row in self.doc.get("files") or []:
-            p = by_name.get(str(row.get("name")))
-            if p:
-                row.update({"file_id": p["file_id"], "sha256": p["sha256"], "proven": True})
-        self.save()
-
     # the update's retirement of the delivered chronology
     def replaced(self, old: dict[str, Any]) -> dict[str, Any]:
         return self.doc.setdefault("replaced", {"file_id": old["id"], "name": old["name"], "deleted": False})
@@ -272,7 +202,7 @@ class SendRecord:
 # ---- the pieces -------------------------------------------------------------------------
 @dataclass
 class Sent:
-    """What one pass of ``send_missing`` did."""
+    """What one pass of sending the files the matter does not hold yet did."""
 
     sent: int = 0
     skipped: int = 0
@@ -306,318 +236,6 @@ def prove_one(
         if attempt + 1 < tries:
             time.sleep(pause)
     return None
-
-
-def _proven_after_raise(
-    seat: Any, matter_id: str, folder_id: str, m: dict[str, Any], exc: Exception, log: Log, scratch: Path, **kw: Any
-) -> bool:
-    """The one rule for a send that raised: that one name read back by hash.
-    Any exception in the read-back counts as not proven."""
-    log(f"{m['name']}: the send raised ({str(exc)[:160]}); reading that one name back by hash")
-    try:
-        row = prove_one(seat, matter_id, folder_id, m["name"], m["sha256"], int(m["bytes"]), scratch, **kw)
-    except Exception as again:  # noqa: BLE001 - a read-back that fails proves nothing; the send holds, never resent
-        log(f"{m['name']}: the read-back after the raised send failed too ({str(again)[:160]})")
-        return False
-    return row is not None
-
-
-def send_missing(
-    seat: Any,
-    matter_id: str,
-    folder_id: str,
-    manifest: list[dict[str, Any]],
-    present: dict[str, int],
-    rec: SendRecord,
-    log: Log,
-    *,
-    scratch: Path,
-    tries: int,
-    pause: float,
-) -> tuple[Sent | None, str]:
-    """Send whatever is not already up. ``(Sent, "ok")``; ``(None, "refused")``
-    when a manifest row's local bytes no longer match its sha; ``(None, "held")``
-    when a send raised and its file is not proven on the matter, or when a name
-    the record says was sent or started now carries other bytes (wave 3: the
-    file was rebuilt after it was sent; never a second copy).
-
-    A name this record says was sent, or whose send started, is NOT sent again:
-    the vendor's list lags, so absence from ``present`` is not evidence the file
-    is missing, and the record is. Each row is written through before the next
-    send starts."""
-    sent_before, pending_before, done = rec.sent_before(), rec.pending(), Sent()
-    recorded = rec.recorded()
-    for m in manifest:
-        data = Path(m["local_path"]).read_bytes()
-        sha = hashlib.sha256(data).hexdigest()
-        if sha != m["sha256"]:
-            log(f"{m['name']}: local bytes changed since the manifest (sha mismatch); refusing")
-            return None, "refused"
-        was = recorded.get(m["name"])
-        if was and (was.get("sha256") != sha or was.get("bytes") != len(data)):
-            # The record says this name went up (or started to) with other
-            # bytes: the file was rebuilt after it was sent. Sending it again
-            # puts a second file of that name on the firm's matter.
-            log(
-                f"{m['name']}: the built file changed after it was sent (the send record holds other bytes), so it "
-                f"is not sent again. Holding for a person to read folder {folder_id}."
-            )
-            return None, "held"
-        if present.get(m["name"]) == len(data):
-            log(f"  present  {m['name']}")
-            continue
-        prior = sent_before.get(m["name"])
-        if prior and prior.get("sha256") == sha and prior.get("bytes") == len(data):
-            done.skipped += 1
-            log(f"  sent earlier, not resending  {m['name']} (read-back will confirm)")
-            continue
-        if m["name"] in pending_before:
-            # An earlier attempt started this send and never learned how it
-            # ended. Re-POSTing would file a second copy, so the read-back
-            # decides by name, and a person decides if it cannot.
-            done.skipped += 1
-            seen = f"yes, {present[m['name']]} bytes" if m["name"] in present else "not yet"
-            log(f"  send started earlier, outcome unknown; not resending  {m['name']} (in the listing: {seen})")
-            continue
-        rec.put(m["name"], sha, len(data), pending=True)
-        try:
-            r = seat.add_file(matter_id, folder_id, m["name"], data)
-        except Exception as exc:  # noqa: BLE001 - the outcome is unknown; the intent row stays and that name is read back by hash, never resent
-            if not _proven_after_raise(seat, matter_id, folder_id, m, exc, log, scratch, tries=tries, pause=pause):
-                log(
-                    f"{m['name']}: the send failed ({str(exc)[:160]}); the file's record may already exist in folder "
-                    f"{folder_id}, so it is not retried. Holding for a person to read the folder."
-                )
-                return None, "held"
-            rec.put(m["name"], sha, len(data), pending=False)
-            done.sent, done.raised = done.sent + 1, done.raised + 1
-            log(f"  sent     {m['name']} ({len(data)} bytes; proven by hash after the send raised)")
-            continue
-        rec.put(m["name"], sha, len(data), pending=False)
-        done.sent += 1
-        log(f"  sent     {m['name']} ({len(data)} bytes; file id {(r or {}).get('fileId') or 'pending'})")
-    return done, "ok"
-
-
-def read_back(
-    seat: Any,
-    matter_id: str,
-    folder_id: str,
-    manifest: list[dict[str, Any]],
-    *,
-    tries: int,
-    pause: float,
-    log: Log | None = None,
-    relist: bool = False,
-) -> tuple[list[str], dict[str, int]]:
-    """``(short names, the last listing)``: the folder listed until every name
-    is at its byte count. ``log`` says each wait; ``relist`` lists once more
-    after the last try to name what is still short."""
-    expected = {m["name"]: m["bytes"] for m in manifest}
-    short, present = list(expected), {}
-    for attempt in range(tries):
-        present = files_in(seat, matter_id, folder_id)
-        short = [n for n, b in expected.items() if present.get(n) != b]
-        if not short:
-            break
-        if attempt + 1 < tries:
-            if log is not None:
-                log(f"read-back: {len(short)} of {len(expected)} not yet at size; waiting")
-            time.sleep(pause)
-    else:
-        if relist:
-            short = [n for n, b in expected.items() if files_in(seat, matter_id, folder_id).get(n) != b]
-    return short, present
-
-
-def prove(
-    seat: Any,
-    matter_id: str,
-    folder_id: str,
-    manifest: list[dict[str, Any]],
-    rec: SendRecord,
-    log: Log,
-    scratch: Path,
-    *,
-    pause: float,
-    tries: int,
-) -> int:
-    """The bytes, not just the sizes: every file downloaded back by its id and
-    its sha256 compared with the manifest's (``readback.confirm_files``). 0
-    proven (rows gain ``file_id`` and ``proven``; no key is removed); 2 a file
-    that cannot be fetched yet; 1 wrong bytes, with a ``readback_mismatch:``
-    line as the LAST line (the daemon pages on that prefix, and
-    ``demand/deliver.py`` reports the last line as the reason)."""
-    expected = [{"name": m["name"], "sha256": m["sha256"], "bytes": m["bytes"]} for m in manifest]
-    try:
-        got = readback.confirm_files(
-            seat, matter_id, folder_id, expected, scratch, tries=tries, pause=pause, log=log, sleep=time.sleep
-        )
-    except readback.ReadbackShort as exc:
-        log(f"read-back by hash could not fetch every file yet: {exc}")
-        return EXIT_SHORT
-    except readback.ReadbackMismatch as exc:
-        log(f"readback_mismatch: {exc.name}: {exc.why} (folder {folder_id}); nothing further is sent")
-        return EXIT_REFUSED
-    rec.mark_proven(got["files"])
-    return 0
-
-
-# ---- composer 1: a new dated folder -------------------------------------------------------
-def _free_name(seat: Any, matter_id: str, base: str, log: Log) -> str | None:
-    """``base``, or the first of "``base`` (2)", "(3)", ... no top-level folder
-    carries. A same-name folder this run did not create is somebody else's: it
-    is never written into and never touched (stop audit row 19, 2026-10-24)."""
-    taken = {str(f.get("name") or "").strip() for f in seat.folder_tree(matter_id) if not f.get("parentId")}
-    for n in range(1, FOLDER_SUFFIX_LIMIT + 1):
-        name = base if n == 1 else f"{base} ({n})"
-        if name not in taken:
-            if n > 1:
-                log(
-                    f"a folder named '{base}' already exists on the matter and this run did not create it; "
-                    f"delivering into a new folder '{name}' instead, and leaving the existing one untouched"
-                )
-            return name
-    log(f"{FOLDER_SUFFIX_LIMIT} folders named '{base}' or '{base} (n)' already exist; refusing to add another")
-    return None
-
-
-def _new_folder(seat: Any, matter_id: str, base: str, rec: SendRecord, log: Log) -> str | None:
-    """The folder this run delivers into, created and recorded BEFORE the first
-    file goes up, so a crash before the last file resumes into it."""
-    folder_name = _free_name(seat, matter_id, base, log)
-    if folder_name is None:
-        return None
-    created = seat.create_folder(matter_id, folder_name)
-    folder_id = str(created.get("id") or created.get("folderId") or "")
-    if not folder_id:
-        folder_id = str((top_folder(seat, matter_id, folder_name) or {}).get("id") or "")
-    if not folder_id:
-        log("create_folder returned no id and the folder is not visible on the matter")
-        return None
-    rec.doc = {"folder": folder_name, "folder_id": folder_id, "files": []}
-    rec.save()
-    log(f"created folder '{folder_name}' (id {folder_id})")
-    return folder_id
-
-
-def _note_unresolved(log: Log, unresolved: list[str], folder_id: str) -> None:
-    if unresolved:
-        log(
-            f"{len(unresolved)} of them were sends whose outcome was never learned "
-            f"({', '.join(unresolved)}); the runner will not resend them. A person reads folder {folder_id}: "
-            f"if a file is missing or at 0 bytes, remove any partial copy there and clear its `pending` row "
-            f"in delivery.json so the next attempt sends it once."
-        )
-
-
-def _predates_sent_flag(rec: SendRecord, folder_id: str, log: Log) -> bool:
-    """ss#2901: a record written once, at the end, for every manifest row
-    cannot say which went up; with a lagging list that filed a second 13-file
-    package on 2026-09-24. A hold a person clears beats a copy they cannot."""
-    if not rec.predates_sent_flag():
-        return False
-    log(
-        f"delivery.json for folder {folder_id} predates the `sent` flag, so it cannot say which of "
-        f"{len(rec.files())} file(s) are already on the matter; holding rather than risking a second copy. Read the "
-        f"folder and, if the package is there, mark the run delivered by hand."
-    )
-    return True
-
-
-def file_into_new_folder(
-    seat_of: Callable[[], Any],
-    matter_id: str,
-    slug_dir: Path,
-    unit: str,
-    log: Log,
-    *,
-    pause: float = readback.READBACK_PAUSE_SECONDS,
-    tries: int = readback.READBACK_TRIES,
-) -> int:
-    """``out/<unit>/upload_manifest.json`` onto the matter in a dated folder of
-    its own; the record is ``runs/<unit>/delivery.json``. Returns 0 proven, or
-    an ``EXIT_*``. ``seat_of`` is called once the manifest is read."""
-    manifest = json.loads((slug_dir / "out" / unit / "upload_manifest.json").read_text(encoding="utf-8"))
-    if not manifest:
-        log("empty upload manifest")
-        return EXIT_REFUSED
-    if marked(manifest, log):
-        return EXIT_MARKED
-    runs = slug_dir / "runs" / unit
-    rec = SendRecord.load(runs / "delivery.json")
-    seat = seat_of()
-    if rec.doc.get("folder_id"):
-        folder_id = str(rec.doc["folder_id"])
-        log(f"resuming into folder {folder_id} ('{manifest[0]['folder']}') created by this run")
-    else:
-        folder_id = _new_folder(seat, matter_id, str(manifest[0]["folder"]), rec, log) or ""
-        if not folder_id:
-            return EXIT_REFUSED
-    if _predates_sent_flag(rec, folder_id, log):
-        return EXIT_PRE_FLAG
-    scratch = runs / "readback"
-    present = files_in(seat, matter_id, folder_id)
-    done, why = send_missing(
-        seat, matter_id, folder_id, manifest, present, rec, log, scratch=scratch, tries=tries, pause=pause
-    )
-    if done is None:
-        return EXIT_SEND_UNKNOWN if why == "held" else EXIT_REFUSED
-    already = len(manifest) - done.sent - done.skipped
-    log(f"{done.sent} file(s) sent, {already} already present, {done.skipped} sent by an earlier attempt")
-    short, present = read_back(seat, matter_id, folder_id, manifest, tries=tries, pause=pause, log=log, relist=True)
-    pending = rec.write_readback(manifest, present)
-    if short:
-        log(f"read-back short after {tries} tries: {', '.join(short)}")
-        _note_unresolved(log, [n for n in short if n in pending], folder_id)
-        return EXIT_SHORT
-    log(f"read-back complete: {len(manifest)} file(s) at the expected byte counts in folder {folder_id}")
-    return prove(seat, matter_id, folder_id, manifest, rec, log, scratch, pause=pause, tries=tries)
-
-
-# ---- composer 2: an existing folder, by id --------------------------------------------------
-@dataclass
-class Filed:
-    """How filing into an existing folder ended: ``ok``, ``refused``, ``held``
-    (a raised send not proven), ``marked`` (a Word file carries a mark of ours,
-    nothing sent), ``short`` (``short`` names it) or ``unproven``
-    (``rc`` is ``prove``'s exit). ``raised`` counts sends that raised and were
-    then proven by hash."""
-
-    status: str
-    short: tuple[str, ...] = ()
-    rc: int = 0
-    raised: int = 0
-
-
-def file_into_folder(
-    seat: Any,
-    matter_id: str,
-    folder_id: str,
-    manifest: list[dict[str, Any]],
-    rec: SendRecord,
-    log: Log,
-    scratch: Path,
-    *,
-    tries: int,
-    pause: float,
-) -> Filed:
-    """The manifest into a folder this run did not create (the delivered
-    chronology's own): sent once, read back at size, proven by hash."""
-    if marked(manifest, log):
-        return Filed("marked")
-    present = files_in(seat, matter_id, folder_id)
-    done, why = send_missing(
-        seat, matter_id, folder_id, manifest, present, rec, log, scratch=scratch, tries=tries, pause=pause
-    )
-    if done is None:
-        return Filed(why)
-    short, _ = read_back(seat, matter_id, folder_id, manifest, tries=tries, pause=pause)
-    rec.write_readback(manifest, files_in(seat, matter_id, folder_id))
-    if short:
-        return Filed("short", tuple(short), raised=done.raised)
-    rc = prove(seat, matter_id, folder_id, manifest, rec, log, scratch, pause=pause, tries=tries)
-    return Filed("ok" if rc == 0 else "unproven", rc=rc, raised=done.raised)
 
 
 # ---- composer 3: a standing folder, one file --------------------------------------------------
@@ -710,30 +328,21 @@ def file_into_standing_folder(
 
 
 __all__ = [
-    "EXIT_MARKED",
     "EXIT_PRE_FLAG",
     "EXIT_REFUSED",
     "EXIT_SEND_UNKNOWN",
     "EXIT_SHORT",
-    "FOLDER_SUFFIX_LIMIT",
-    "Filed",
     "FilingFailed",
     "FilingHeld",
     "SendRecord",
     "Sent",
-    "file_into_folder",
-    "file_into_new_folder",
     "file_into_standing_folder",
     "file_row",
-    "files_in",
     "folded_ext",
     "full_name",
     "marked",
-    "prove",
     "prove_one",
-    "read_back",
     "ready_bytes",
     "ready_file",
-    "send_missing",
     "top_folder",
 ]

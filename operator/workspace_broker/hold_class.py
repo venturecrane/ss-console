@@ -16,10 +16,10 @@ nothing, so on that kind of work the class no longer picks firm wording: it pick
 page (every chronology hold pages SMD, ``already_current`` and
 ``which_chronology`` included, because once the firm stopped hearing about them
 nobody else would have) and the one hold that still wakes the DELIVER turn, for
-work rather than to notify anyone: ``rerouted_to_update`` (``watch.wake_owed``).
+work rather than to notify anyone: ``rerouted_to_update``.
 A record that names another person no longer holds a chronology at all: it is
 left out by rule and disclosed in the delivered package
-(``gates/foreign_identity.withhold_by_rule``).
+(``gates/foreign_identity``).
 
 ``classify`` turns a task's coded reason into two things:
 
@@ -63,10 +63,6 @@ CLASSES = frozenset(
     }
 )
 
-#: Classes whose answer is the firm's. Every other class is ours or an answer.
-FIRM_QUESTION = frozenset(
-    {ANOTHER_PERSON, WHICH_CHRONOLOGY, STAFF_UNRESOLVED, CASE_UNRESOLVED, AWAITING_GO, REQUESTER_UNRESOLVED}
-)
 
 #: Reasons already paged under their own code by ``watch.settle``.
 PROOF_PREFIXES = ("review_held", "readback_mismatch", "readback_unproven", "dry_run_reported")
@@ -172,7 +168,6 @@ __all__ = [
     "AWAITING_GO",
     "CASE_UNRESOLVED",
     "CLASSES",
-    "FIRM_QUESTION",
     "NOTHING_IN_SCOPE",
     "REQUESTER_UNRESOLVED",
     "REROUTED_TO_UPDATE",

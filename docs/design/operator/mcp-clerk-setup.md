@@ -155,8 +155,8 @@ tokens, or build a local Authorization Server.
 - Remove the localhost test redirect URI after controlled testing.
 - Delete the incorrectly named `CLERK_SECRET_KEY` OAuth-client secret from
   Infisical. The MCP Resource Server needs no OAuth client secret.
-- Keep the legacy `https://smd.services/api/mcp` connector removed. It returns
-  410 and is not an alias for customer-zero.
+- Keep the legacy `https://smd.services/api/mcp` connector removed. The endpoint
+  was deleted on 2027-01-01 and answers not found.
 
 ## References
 

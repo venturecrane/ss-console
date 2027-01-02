@@ -8,4 +8,4 @@ Project instructions, operational workflows, and agent process guides for the SM
 
 ## Files
 
-- [assessment-extraction.md](./assessment-extraction.md) - Assessment Extraction process guide using Claude to convert call transcripts into structured data
+- [assessment-extraction.md](./assessment-extraction.md) - archived 2027-01-01: the removed Claude reading of assessment-call transcripts

@@ -270,65 +270,11 @@ def verify_at_boot(
 # ---------------------------------------------------------------------------
 
 
-def _self_check_fixtures() -> tuple[bool, str]:
-    """Boot-time smoke fixtures. Full coverage lives in the tests dir.
-
-    Builds a real temp tree rather than mocking stat: the check's whole subject
-    is what the filesystem says, and a fixture that faked that would prove
-    nothing about the thing being defended.
-    """
-    import tempfile
-
-    ids = _agent_ids()
-    if ids is None:
-        return True, "SKIP: no hermes user on this host — writability is unevaluable"
-
-    with tempfile.TemporaryDirectory(prefix="spec-own-") as tmp:
-        root = Path(tmp) / "specs"
-        (root / "classes" / "staff").mkdir(parents=True)
-        body = root / "classes" / "staff" / "voice.md"
-        body.write_text("spec\n")
-
-        # No chmod on the clean fixture. mkdir/write_text under a 0700 temp dir
-        # already produce a tree nothing named `hermes` can write, which is the
-        # condition being asserted; setting the real 0755/0644 here would only
-        # widen it. The live tree's permissions are entrypoint.sh's to set.
-        ok = verify_spec_dir(str(root))
-        if not ok.passed:
-            return False, f"FAIL: clean tree reported violations: {ok.refusal_message()}"
-
-        # The negative fixture. World-writable is the one agent-writable state
-        # reachable without root, so it is what the smoke check uses to prove
-        # the loop actually refuses rather than merely running.
-        # nosemgrep: python.lang.security.audit.insecure-file-permissions.insecure-file-permissions
-        os.chmod(body, 0o666)
-        bad = verify_spec_dir(str(root))
-        if bad.passed:
-            return False, "FAIL: a world-writable spec body should have been refused"
-        if "world-writable" not in bad.violations[0].reason:
-            return False, f"FAIL: unexpected reason {bad.violations[0].reason!r}"
-
-    return True, "PASS: spec-dir ownership check refuses an agent-writable spec tree (2 of 2)"
-
-
-def run() -> tuple[bool, str]:
-    """Substrate-runner shape — boot-time smoke check.
-
-    The LIVE check is :func:`verify_at_boot`, called from entrypoint.sh against
-    the real env.
-    """
-    try:
-        return _self_check_fixtures()
-    except Exception as e:  # noqa: BLE001 - boot self-check: any raise is a FAIL line for the substrate runner, never a crash at boot
-        return False, f"FAIL: spec-dir ownership self-check raised {type(e).__name__}: {e}"
-
-
 __all__ = [
     "AGENT_USER",
     "SPEC_DIR_ENV",
     "OwnershipResult",
     "OwnershipViolation",
-    "run",
     "verify_at_boot",
     "verify_spec_dir",
 ]

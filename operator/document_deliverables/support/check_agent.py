@@ -509,13 +509,6 @@ def _ask_all(ctx: Ctx, call: Call, wall_s: float, clock: Callable[[], float], ga
     return found, said, skipped
 
 
-def dry(home: Path, result: dict[str, Any], key_text: str = "") -> list[str]:
-    """What :func:`check` would read, as counts (check_dry.py)."""
-    from document_deliverables.support import check_dry
-
-    return check_dry.dry(home, result, key_text)
-
-
 def main(argv: Sequence[str] | None = None) -> int:
     from document_deliverables.support import check_dry
 
@@ -537,7 +530,6 @@ __all__ = [
     "bound",
     "check",
     "choose",
-    "dry",
     "first_costs",
     "key",
     "limit_of",

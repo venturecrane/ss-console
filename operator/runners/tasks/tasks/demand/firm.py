@@ -137,8 +137,9 @@ SCHEMA: dict[str, dict[str, tuple[str, bool]] | None] = {
         # Records-vendor directory lookups for the gap audit's missing
         # providers: about 23 s each, run one at a time, at most this many.
         "vendor_lookup_cap": ("int", True),
-        # Optional, each off when absent (2026-11-06). A page the file holds
-        # more than once is summarized once (repeats.py).
+        # Optional, each off when absent (2026-11-06). Still accepted so a firm
+        # file that carries it stays valid; the seat's demand run that read it
+        # is gone.
         "fold_repeated_pages": ("bool", False),
         # The stages sent through the provider's batch queue: half the price,
         # and each round takes as long as the queue takes (usually under an
@@ -472,7 +473,7 @@ class DemandFirm:
 
     @property
     def figure(self) -> int | None:
-        """The request's demand figure in cents (``terms.demand_figure``);
+        """The request's demand figure in cents;
         None is a policy-limits demand."""
         got = self.data.get("_figure")
         return int(got) if got is not None else None

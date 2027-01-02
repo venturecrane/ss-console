@@ -7,7 +7,6 @@ import {
 import type { D1Database } from '@cloudflare/workers-types'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { getMagicLinkClientUser, recordUserLogin } from '../src/lib/auth/magic-link-users'
 import { listFollowUpEntityNames } from '../src/lib/db/follow-ups'
 
 const migrationsDir = resolve(process.cwd(), 'migrations')
@@ -40,29 +39,6 @@ describe('page reader helpers', () => {
     const names = await listFollowUpEntityNames(db, ORG_ID, ['entity-a', 'entity-b'])
 
     expect(names).toEqual({ 'entity-a': 'A Client' })
-  })
-
-  it('loads magic-link client users and records last login', async () => {
-    await seedEntity(db, ORG_ID, 'entity-a', 'A Client')
-    await db
-      .prepare(
-        `INSERT INTO users (id, org_id, email, name, role, entity_id)
-         VALUES ('user-a', ?, 'client@example.com', 'Client User', 'client', 'entity-a')`
-      )
-      .bind(ORG_ID)
-      .run()
-
-    const user = await getMagicLinkClientUser(db, ORG_ID, 'user-a')
-    if (!user) throw new Error('expected magic-link user row')
-    await recordUserLogin(db, user)
-    const row = await db
-      .prepare('SELECT last_login_at FROM users WHERE id = ?')
-      .bind('user-a')
-      .first<{ last_login_at: string | null }>()
-
-    expect(user?.email).toBe('client@example.com')
-    expect(row?.last_login_at).toBeTruthy()
-    await expect(getMagicLinkClientUser(db, OTHER_ORG_ID, 'user-a')).resolves.toBeNull()
   })
 })
 

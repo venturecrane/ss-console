@@ -26,10 +26,9 @@ from . import drafting_usage_store as store
 from . import drafting_usage_words as words
 from .broker_context import BrokerContext
 from .html_canon import plain_html
-from .mailbox_keeper_classify import strip_quoted
+from .quoted_text import strip_quoted
 from .msgraph_ops import MsGraphOps, MsGraphRefused, MsGraphTransportError
 
-VERBS = ("usage_report", "drafting_usage_read", "drafting_usage_approve")
 #: What became of the email. An approval's are ``drafting_usage``'s own (``approved``, ``nothing_changes``,
 #: ``not_a_yes``).
 ANSWERED, NOT_ADMINISTRATOR, NO_LIMIT = "answered", "not_an_administrator", "no_limit"

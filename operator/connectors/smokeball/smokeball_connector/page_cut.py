@@ -237,12 +237,6 @@ def _child(source: str, first: int, last: int, dest: str) -> int:
     return 0
 
 
-def cut(source: Path, first: int, last: int, dest: Path, *, limit: int | None = None) -> bytes:
-    """Pages ``first``..``last`` (1-based, inclusive) of ``source``, or :class:`CutRefused`.
-    ``limit`` overrides the seat-derived memory cap (tests)."""
-    return restage(source, (first, last), dest, limit=limit)[0]
-
-
 def restage(source: Path, pages: tuple[int, int] | None, dest: Path, *, limit: int | None = None) -> tuple[bytes, int]:
     """(the rewritten PDF, embedded items removed) for ``source`` whole
     (``pages`` None) or a 1-based inclusive range, or :class:`CutRefused`."""

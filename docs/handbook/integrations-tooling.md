@@ -33,8 +33,8 @@ This is the inventory of external services the platform touches and what each is
 |---|---|---|
 | **Cloudflare Workers** | The runtime. One Worker, `ss-web`, serves all three subdomains via Astro SSR (`@astrojs/cloudflare`). | `wrangler.toml` (`name = "ss-web"`), `astro.config.mjs`. |
 | **Cloudflare D1** | The structured database `ss-console-db` - all business data. Bound as `DB`. | `wrangler.toml`, `[[d1_databases]]`. |
-| **Cloudflare R2** | Object storage in three buckets: `STORAGE` (`ss-console-storage`: documents, transcripts, SOWs), `CONSULTANT_PHOTOS` (`smd-consultant-photos`, public consultant images), `CUSTOMER_CONFIG` (`smd-customer-config`: each seat's `customer.yaml`, written by CI on merge, and the client-authored output-class specs, which are the console's only write into that bucket). | `wrangler.toml`, `[[r2_buckets]]`. |
-| **Cloudflare KV** | Session storage (`SESSIONS`) and booking rate-limit plus the public-assessment turn/cost ceiling (`BOOKING_CACHE`). | `wrangler.toml`, `[[kv_namespaces]]`. |
+| **Cloudflare R2** | Object storage in three buckets: `STORAGE` (`ss-console-storage`: documents, SOWs), `CONSULTANT_PHOTOS` (`smd-consultant-photos`, public consultant images), `CUSTOMER_CONFIG` (`smd-customer-config`: each seat's `customer.yaml`, written by CI on merge; the firm's output-class specs, written by the Operator or SMD; and its library. The console reads specs here and never writes them). | `wrangler.toml`, `[[r2_buckets]]`. |
+| **Cloudflare KV** | A cache of the admin session lookup (`SESSIONS`) and the public routes' rate limits (`BOOKING_CACHE`). | `wrangler.toml`, `[[kv_namespaces]]`. |
 | **Cloudflare staging** | A separate staging Worker, `ss-web-staging`, with its own `-staging` D1, R2 and KV, so a staging deploy never touches production data. | `wrangler.toml`, `[env.staging]`. |
 | **Fly.io** | The Operator plane. One Fly app and Machine per seat (`hermes-{slug}`) running Hermes plus the overlay. A seat's own storage is SQLite on its `/opt/data` Fly volume (which also holds its OAuth tokens) plus its R2 skills bucket (`ss-operator-{slug}-skills`); the per-customer D1 and Vectorize bindings ADR 0007 first described were never built. The console also calls the Fly API (`FLY_API_TOKEN`) to set a seat's Google token secret and restart its Machine on connect or re-consent. | ADR 0007 (storage-model note); `src/env.d.ts`. See `/admin/playbook/operator-platform`. |
 | **Fly registry app `hermes-fleet`** | Holds the one built image per fleet release; it runs no Machines. `fleet build` pushes there and `fleet release` rolls the image out to the seats. | `operator/bin/lib/fleet/build.py`. See `/admin/playbook/deployment-release`. |
@@ -44,13 +44,13 @@ This is the inventory of external services the platform touches and what each is
 
 | Service | Used for | Grounded in |
 |---|---|---|
-| **Clerk** | Identity for both the admin portal and the client portal (users, orgs, memberships, invitations, sessions). The production instance binds to the `smd.services` apex with auth subdomains (`clerk.`, `accounts.`, `clkmail.smd.services`). Coexists with the legacy magic-link path during transition. | `@clerk/astro` in `package.json`; `astro.config.mjs`; `src/middleware.ts`. Needs `PUBLIC_CLERK_PUBLISHABLE_KEY` (build) and `CLERK_SECRET_KEY` (runtime). |
+| **Clerk** | Identity for both the admin portal and the client portal (users, orgs, memberships, invitations, sessions). The production instance binds to the `smd.services` apex with auth subdomains (`clerk.`, `accounts.`, `clkmail.smd.services`). | `@clerk/astro` in `package.json`; `astro.config.mjs`; `src/middleware.ts`. Needs `PUBLIC_CLERK_PUBLISHABLE_KEY` (build) and `CLERK_SECRET_KEY` (runtime). |
 
 ## LLM and voice
 
 | Service | Used for | Grounded in |
 |---|---|---|
-| **Anthropic (Claude)** | The LLM behind assessment extraction (`src/lib/claude/*`). The Operator plane also runs on Claude via the per-Machine Anthropic key. | `ANTHROPIC_API_KEY` in `wrangler.toml` secrets; `src/lib/claude/*`, `src/lib/llm/models.ts`. Default to the latest, most capable Claude models. |
+| **Anthropic (Claude)** | Each Operator seat thinks with Claude through its own Anthropic key. The console itself makes no Claude call. | The seat's `customer.yaml` names its model; `src/lib/llm/models.ts` holds the one a new Operator starts with. |
 | **Groq** | Speech-to-text for voice notes on Operator seats, through Hermes' Groq Whisper provider; one shared SMD key across the seats that use it. | `GROQ_API_KEY` in `operator/bin/lib/secret_custody.py`. |
 | **Brave Search** | Web search for a seat that authors a `WebSearch` connector, as the native Hermes provider `native:brave-free` on Brave's free tier; the online-purchase preset enables it. | ADR 0070; `docs/specs/operator/customer-yaml-schema.md`. |
 

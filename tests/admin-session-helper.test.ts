@@ -36,7 +36,7 @@ describe('auth: admin session helper', () => {
       makeLocals({
         userId: 'client-user',
         orgId: 'client-org',
-        role: 'client',
+        role: 'client' as 'admin', // a value the type rules out must still be refused
         email: 'client@example.com',
         expiresAt: '2026-07-08T00:00:00.000Z',
       })

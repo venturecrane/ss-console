@@ -42,43 +42,20 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Mapping
 
-DISCOVERY = ("discovery_set", "discovery_response")
 NOTES_MARK = "=== ATTORNEY NOTES ==="
-NEEDS_ATTORNEY = "=== NEEDS THE ATTORNEY ==="
-SPECIAL_LIMIT = 35
 DECL_LINE = re.compile(r"(?i)declaration for additional discovery|declaration\b.*20(?:30|33)\.050")
-POS_LINE = re.compile(r"(?i)^\s*(#{1,6}\s+|\*\*)?\s*proof of service\b")
 RESERVED = re.compile(
     r"(?i)\b(settlement\s+authority|authority\s+to\s+settle|settlement\s+target|target\s+(?:figure|number|amount)|"
     r"bracket|settlement\s+range)\b"
 )
 FIGURE = re.compile(r"\$\s?\d[\d,]*(?:\.\d+)?(?:\s?(?:k|m|million|thousand))?", re.I)
 MARKER = re.compile(r"\{\{[^{}]*\}\}")
-ATTORNEY_MARKER = "{{ATTORNEY: settlement authority, the target figure, and any bracket}}"
-COMMENT = re.compile(r"<!--.*?-->", re.S)
 PARTY = re.compile(r"(?i)\b{}\s*:\s*\|?\s*`?([^|\n`]+)")
 
 
 def split_notes(md: str) -> tuple[str, str]:
     doc, _, notes = md.partition(NOTES_MARK)
     return doc.rstrip() + "\n", notes.strip()
-
-
-def needs_attorney(md: str) -> str | None:
-    """The compose's own refusal (the request does not name the variant, the
-    responding party, the deponent, or the served set cannot be read): the
-    sentence after the sentinel, or None."""
-    i = md.find(NEEDS_ATTORNEY)
-    if i < 0:
-        return None
-    return (
-        " ".join(MARKER.sub("", md[i + len(NEEDS_ATTORNEY) :]).split())[:400] or "the request is missing what it needs"
-    )
-
-
-def _heading(line: str) -> int:
-    m = re.match(r"^(#{1,6}) ", line)
-    return len(m.group(1)) if m else 0
 
 
 # ---- the section 2030.050 declaration ---------------------------------------------------
@@ -350,316 +327,13 @@ def _admission_decision(
     return d
 
 
-@dataclass
-class PriorOfKind:
-    """Earlier sets of one kind from this propounding party to this responding
-    party, as the file bears them out."""
-
-    served: list[str] = field(default_factory=list)
-    doubtful: list[str] = field(default_factory=list)
-    ignored: list[str] = field(default_factory=list)
-    stated: bool = True  # False: the set's own parties are not stated
-
-
-def prior_of_kind(md: str, kind: str, digest: str, corpus: Mapping[str, str] | None = None) -> PriorOfKind:
-    """What the file shows of earlier sets of ``kind`` (a SET_TITLES key) to
-    this party: the basis for the set number, stated to the attorney as a
-    fact of the record rather than assumed."""
-    doc, _ = split_notes(md)
-    resp, prop = party(doc, "RESPONDING PARTY"), party(doc, "PROPOUNDING PARTY")
-    out = PriorOfKind()
-    if resp is None or prop is None:
-        out.stated = False
-        return out
-    for s in prior_sets(digest):
-        if kind_of(s.kind) != kind or not _same(s.responding, resp) or not _same(s.propounding, prop):
-            continue
-        how, what = proof(s, corpus or {})
-        if how in ("served", "unreadable"):
-            out.served.append(f"{s.title} ({what})")
-        elif how == "doubtful":
-            out.doubtful.append(what)
-        else:
-            out.ignored.append(what)
-    return out
-
-
-def _fill_decl(text: str, d: DeclDecision, doc: str = "", declarant: str | None = None) -> str:
-    """The declaration's code-filled slots: the counts, the two parties as the
-    set's own identification block names them (the set took them from the
-    operative pleading), and the declarant when the firm authored the
-    attorney block. A party the block does not name stays a FILL."""
-    text = COMMENT.sub("", text).strip()
-    if declarant:
-        text = re.sub(r"`?\{\{ATTORNEY: declarant's full name\}\}`?", lambda _m: declarant, text)
-        # The printed name under the signature line (the line above is for the pen).
-        text = re.sub(r"`?\{\{ATTORNEY: signature\}\}`?", lambda _m: declarant, text)
-    for role, slot in (("PROPOUNDING PARTY", "propounding"), ("RESPONDING PARTY", "responding")):
-        who = party(doc, role)
-        if who:
-            text = re.sub(rf"`?\{{\{{FILL: {slot} party, as captioned[^}}]*\}}\}}`?", lambda _m, w=who: w, text)
-    text = re.sub(r"`?\{\{FILL: number of special interrogatories in this set[^}]*\}\}`?", str(d.this_set), text)
-    text = re.sub(r"`?\{\{FILL: number of requests for admission in this set[^}]*\}\}`?", str(d.this_set), text)
-    if d.unreadable:
-        why = "the file shows a prior set served, but its count is not readable: " + "; ".join(d.unreadable)
-        text = re.sub(
-            r"`?\{\{FILL: number of (?:interrogatories previously|those that were not|requests for admission "
-            r"previously)[^}]*\}\}`?",
-            f"{{{{ATTORNEY: {why}}}}}",
-            text,
-        )
-    else:
-        text = re.sub(
-            r"`?\{\{FILL: number of interrogatories previously[^}]*\}\}`?", str(d.prior_special + d.prior_form), text
-        )
-        text = re.sub(r"`?\{\{FILL: number of those that were not[^}]*\}\}`?", str(d.prior_special), text)
-        text = re.sub(
-            r"`?\{\{FILL: number of requests for admission previously[^}]*\}\}`?", str(d.prior_admission), text
-        )
-    return text
-
-
 def sets_kinds(doc: str) -> list[str]:
     from .sets import kinds_in
 
     return kinds_in(doc)
 
 
-_KIND_OF_VARIANT = {
-    "special_interrogatories": ("special", "special interrogatories"),
-    "requests_for_admission": ("admission", "requests for admission"),
-    "requests_for_production": ("production", "requests for production"),
-}
-
-
-def prior_set_notes(doc: str, digest: str, corpus: Mapping[str, str] | None) -> list[str]:
-    """The set number's basis, stated as what the file shows: the earlier sets
-    of this kind from this party to this party that are served, or that the
-    file shows none. Never left for the attorney to infer."""
-    kinds = sets_kinds(doc)
-    if len(kinds) != 1:
-        return []
-    key, words = _KIND_OF_VARIANT[kinds[0]]
-    p = prior_of_kind(doc, key, digest, corpus)
-    resp, prop = party(doc, "RESPONDING PARTY"), party(doc, "PROPOUNDING PARTY")
-    if not p.stated:
-        return [
-            f"set number: the set does not state its propounding and responding party, so earlier {words} could not be matched"
-        ]
-    if p.served:
-        out = [f"Set number: earlier {words} served on {resp}, per the file: " + "; ".join(p.served)]
-    else:
-        out = [f"Set number: no earlier {words} were served on {resp}"]
-    if p.doubtful:
-        out[0] += "; the file also holds an unserved draft: " + "; ".join(p.doubtful)
-    return out
-
-
 # ---- the proof of service: what the record already knows -----------------------------------
-
-_BAR = re.compile(r"(?i)\b(?:bar\s+no\.?|sbn|state\s+bar)\b")
-_FOR_DEFENSE = re.compile(r"(?i)^\W*attorneys?\s+for\s+defendants?\b")
-_CONTACT = re.compile(r"(?i)@|\(\d{3}\)|\bfax\b|\btel(?:ephone)?\b")
-_TITLE = re.compile(r"\*\*([^*\n]*\bSET\b[^*\n]*)\*\*")
-
-
-def opposing_counsel(corpus: Mapping[str, str]) -> tuple[str, str] | None:
-    """(counsel and address, email addresses) as the defense's own papers
-    print their attorney block, when every such paper in the file agrees;
-    None when none does or two disagree (never a guess)."""
-    found: set[tuple[str, str]] = set()
-    for text in corpus.values():
-        lines = text[:FACE_CHARS].splitlines()
-        at = next((i for i, ln in enumerate(lines) if _FOR_DEFENSE.match(ln)), None)
-        if at is None:
-            continue
-        block = []
-        for ln in reversed(lines[:at]):
-            if not ln.strip():
-                if block:
-                    break
-                continue
-            block.insert(0, " ".join(ln.split()))
-        first = next((i for i, ln in enumerate(block) if _BAR.search(ln)), None)
-        if first is None:
-            continue
-        block = block[first:]
-        who = "; ".join(ln.rstrip(" ,") for ln in block if not _CONTACT.search(ln))
-        mail = "; ".join(ln for ln in block if "@" in ln)
-        found.add((who, mail))
-    return found.pop() if len(found) == 1 else None
-
-
-def fill_pos(pos: str, doc: str, corpus: Mapping[str, str], firm_address: list[str]) -> tuple[str, list[str]]:
-    """The proof of service's slots the record fills: the document's own
-    title, the party served (the set's responding party), counsel of record
-    as the defense's papers print it, and the firm's business address from its
-    authored block. What only the person serving knows stays a slot. One
-    sentence for the attorney says what was filled."""
-    filled: list[str] = []
-
-    def put(slot: str, value: str | None, what: str) -> None:
-        nonlocal pos
-        if not value:
-            return
-        new = re.sub(rf"`?\{{\{{FILL: {re.escape(slot)}[^}}]*\}}\}}`?", lambda _m: value, pos)
-        if new != pos:
-            pos = new
-            filled.append(what)
-
-    title = _TITLE.search(doc)
-    put("the exact title of the document served", title.group(1).strip() if title else None, "this set's title")
-    served = party(doc, "RESPONDING PARTY")
-    put("party, as captioned", served, f"the party served ({served})")
-    counsel = opposing_counsel(corpus)
-    if counsel:
-        put("counsel of record, firm, address", counsel[0], "defense counsel as the defense's own papers list them")
-        put("email, if served electronically", counsel[1], "their email")
-    put("firm business address", ", ".join(firm_address) if firm_address else None, "the firm's address")
-    note = "Proof of service: attached"
-    if filled:
-        note += ", filled in with " + ", ".join(filled[:-1]) + (" and " if len(filled) > 1 else "") + filled[-1]
-    note += "; the server completes the date, the method and the server's own details"
-    return pos, [note]
-
-
-def strip_attachments(doc: str) -> tuple[str, bool]:
-    """Remove a model-written declaration or proof of service: from the first
-    title line of either (a heading or a bold-only line) to the end of the
-    document, where the task's own attachments go. The drafter's output ends at
-    the signature block (a set) or the verification (responses)."""
-    lines = doc.splitlines()
-    for i, ln in enumerate(lines):
-        titled = _heading(ln) or ln.strip().startswith("**")
-        if titled and (DECL_LINE.search(ln) or POS_LINE.search(ln)):
-            return "\n".join(lines[:i]).rstrip() + "\n", True
-    return doc, False
-
-
-def _form(firm: Any, key: str) -> str | None:
-    """The firm's authored attachment form, or None when it authored none
-    (``decl_2033_050`` is optional: absent, no admission set carries one)."""
-    try:
-        return firm.attachment(key)
-    except KeyError:
-        return None
-
-
-def _declare(
-    doc: str, firm: Any, digest: str, corpus: Mapping[str, str] | None, declarant: str | None
-) -> tuple[str | None, list[str]]:
-    """(the declaration page a set carries, or None; the notes about it). One
-    decision (``DeclDecision.key``, ``counts.declaration``) for both sections."""
-    from . import counts
-
-    d = decl_decision(doc, digest, corpus)
-    if not d.this_set:
-        return None, []
-    rfa = d.variant == "requests_for_admission"
-    form = _form(firm, d.key) if d.key else None
-    if rfa and form is None and not counts.enabled(getattr(firm, "data", None)):
-        return None, []  # dark: neither the 2033.050 form nor the firm's counts are authored
-    sec, words, notes = d.section, d.words, []
-    page = _fill_decl(form, d, doc, declarant) if form else None
-    if page:
-        why = (
-            f"{d.total} {words} to this party ({d.this_set} in this set, {d.prior} "
-            f"before in served sets: {'; '.join(d.served) or 'the file shows none served'})"
-        )
-        if d.unreadable:
-            why += "; a served prior set's count is not readable, so paragraph 4 is left to the attorney"
-        notes.append(f"section {sec} declaration attached: {why}")
-    elif d.key:
-        notes.append(
-            f"section {sec}: {d.total} {words} to this party ({d.this_set} in this set, {d.prior} in served prior "
-            f"sets); no section {sec} declaration form is on file for the firm, so none is attached"
-        )
-    else:
-        notes.append(
-            f"section {sec}: {d.total} {words} to this party ({d.this_set} in this set, "
-            f"{d.prior} in served prior sets); no declaration, the count does not exceed {SPECIAL_LIMIT}"
-        )
-    notes += [
-        f"Section {sec}: paragraph 4 counts no earlier set; the file holds this draft but no service of it: {x}"
-        for x in d.doubtful
-    ]
-    notes += [
-        f"Section {sec}: {x} is a note about discovery, not a served set, so paragraph 4 does not count it"
-        for x in d.ignored
-    ]
-    return page, notes
-
-
-def decl_problems(where: str, text: str, digest: str, corpus: Mapping[str, str] | None) -> list[tuple[str, str]]:
-    """The review's code check of a filed set's declaration, (check, finding)
-    each a MUST-FIX: a declaration only where ``DeclDecision.key`` names that
-    section, and its paragraph 5 counting the set it is attached to."""
-    if not DECL_LINE.search(text):
-        return []
-    d = decl_decision(text, digest, corpus)
-    has = (
-        "2033.050"
-        if re.search(r"(?i)declaration\b[^\n]{0,80}2033\.050|2033\.050[^\n]{0,80}declaration", text)
-        else "2030.050"
-    )
-    check = f"1 section {has} declaration"
-    out = []
-    if d.section != has:
-        out.append((check, f"{where} carries a section {has} declaration on a set of {d.words}"))
-    elif not d.attach:
-        out.append(
-            (
-                check,
-                f"{where} carries a section {has} declaration, but the proven cumulative count is {d.total} "
-                f"({d.this_set} in this set, {d.prior} in served prior sets), not over 35",
-            )
-        )
-    para5 = re.search(r"(?i)contains\s+a\s+total\s+of\s+(\d+)\s+(?:specially\s+prepared|requests)", text)
-    if para5 and int(para5.group(1)) != d.this_set:
-        out.append((check, f"{where}: the declaration counts {para5.group(1)}; the set has {d.this_set}"))
-    return out
-
-
-def attach(
-    doc: str,
-    cls: str,
-    firm: Any,
-    digest: str,
-    corpus: Mapping[str, str] | None = None,
-    declarant: str | None = None,
-    firm_address: list[str] | None = None,
-    facts: Any = None,
-) -> tuple[str, list[str]]:
-    """The served attachments, appended by the task in the order the firm serves
-    them: the document, then the section 2030.050 declaration (a special
-    interrogatory set over the PROVEN cumulative limit) or the section 2033.050
-    declaration (a set of requests for admission over it, when the firm
-    authored that form), then the proof of
-    service (every discovery set and response). Authoring comments are
-    stripped; every ``{{FILL: ... | at service}}`` slot stays verbatim for the
-    person serving. Appended after the audit and the gate: the firm's fixed
-    text is never audited. ``corpus`` (document texts by name) is what proves a
-    prior set served (``decl_decision``). ``facts`` is the set's recorded
-    counts (``counts.facts``, present only when the firm authored its
-    counts): the notes then carry its "Set sizes" lines."""
-    if cls not in DISCOVERY:
-        return doc, []
-    doc, removed = strip_attachments(doc)
-    notes = ["the firm's own declaration and proof of service forms are used"] if removed else []
-    parts = [doc.rstrip()]
-    if cls == "discovery_set":
-        page, more = _declare(doc, firm, digest, corpus, declarant)
-        parts += [page] if page else []
-        notes += more + prior_set_notes(doc, digest, corpus)
-        if facts is not None:  # the firm's counts are authored (counts.at_gate recorded them)
-            from . import counts
-
-            d = decl_decision(doc, digest, corpus)
-            notes += counts.sizes_note(facts, d.total, d.key, page is not None)
-    pos, filled = fill_pos(COMMENT.sub("", firm.attachment("pos")).strip(), doc, corpus or {}, firm_address or [])
-    parts.append(pos)
-    notes += filled
-    return "\n\n".join(parts) + "\n", notes
 
 
 # ---- reserved judgment ------------------------------------------------------------------
@@ -669,36 +343,9 @@ def _outside_markers(text: str) -> str:
     return MARKER.sub(" ", text)
 
 
-def reserve_judgment(md: str, cls: str) -> tuple[str, list[str]]:
-    if cls != "mediation_brief":
-        return md, []
-    paras, notes = md.split("\n\n"), []
-    for i, p in enumerate(paras):
-        if _heading(p) or not RESERVED.search(_outside_markers(p)):
-            continue
-        figures = FIGURE.findall(_outside_markers(p))
-        if figures:
-            pieces, marks = MARKER.split(p), MARKER.findall(p)
-            pieces = [FIGURE.sub("{{ATTORNEY: figure reserved for the attorney}}", s) for s in pieces]
-            p = "".join(x for pair in zip(pieces, [*marks, ""]) for x in pair)
-            notes.append(f"removed {len(figures)} settlement figure(s) the draft stated; the attorney sets them")
-        if "{{ATTORNEY" not in p:
-            p = p.rstrip() + " " + ATTORNEY_MARKER
-        paras[i] = p
-    md = "\n\n".join(paras)
-    m = re.search(r"(?im)^#\s+.*case value.*$", md)
-    if m:
-        nxt = re.search(r"(?m)^#\s", md[m.end() :])
-        section = md[m.end() : m.end() + nxt.start()] if nxt else md[m.end() :]
-        if "{{ATTORNEY" not in section:
-            md = md[: m.end()] + "\n\n" + ATTORNEY_MARKER + "\n" + md[m.end() :]
-            notes.append("the case-value section's settlement authority, target and bracket marker was restored")
-    return md, notes
-
-
 def render(md: str, cls: str, out: Path, fmt: dict[str, Any], base: bytes | None = None) -> tuple[Path, dict[str, Any]]:
-    """The class's Word file on ``base`` (the firm's accepted styles file, from
-    ``library_pick``) or the starter (None), with the firm's authored house style
+    """The class's Word file on ``base`` (the firm's accepted styles
+    file) or the starter (None), with the firm's authored house style
     (``fmt``, the ``format`` block) as the renderer's override."""
     from smokeball_connector.docx_format import render_document
 

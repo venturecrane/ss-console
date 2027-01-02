@@ -4,8 +4,9 @@
  * "Gone means gone" (CLAUDE.md): a removal is complete only when the artifact
  * is absent from every layer it lived in — and the repo layer is the one a CI
  * guard can hold, which is exactly why it needs one. Runtime layers cannot be
- * guarded here and were probed instead; the probes and their verify IDs are
- * recorded in `operator/migrations/README.md`.
+ * guarded here and were probed on 2026-07-31 (#2091). The folder the migration
+ * sat in, operator/migrations, was deleted whole on 2027-01-01: nothing ever
+ * applied it (ADR 0062).
  *
  * The failure this prevents is not someone re-adding the file on purpose. It is
  * a future agent reading a doc that still describes the table, concluding it
@@ -17,17 +18,15 @@
  * `tests/provision-source-guard.test.ts` does not apply.
  */
 
-import { readFileSync, readdirSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 
 const repoRoot = fileURLToPath(new URL('..', import.meta.url))
 
 describe('0010_voice_corrections is retired', () => {
-  it('the migration is absent from operator/migrations/', () => {
-    const files = readdirSync(new URL('../operator/migrations', import.meta.url))
-    expect(files).not.toContain('0010_voice_corrections.sql')
-    expect(files.filter((f) => f.startsWith('0010'))).toEqual([])
+  it('the per-customer migration set is absent, and nothing may add to it', () => {
+    expect(existsSync(new URL('../operator/migrations', import.meta.url))).toBe(false) // past
   })
 
   it('its test is gone too — a test for a deleted table passes vacuously', () => {

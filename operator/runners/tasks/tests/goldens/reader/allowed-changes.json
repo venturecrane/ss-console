@@ -1,5 +1,5 @@
 {
-  "_why": "This change (2026-12-30, the stored names of a seat move): each entry is a name the seat stores, changed with it: a task's id and its kind in the Record, a folder of tasks, the proofs and holds, a table and its columns. What was sent, filed, charged and answered is as before. Paths (dotted, list indexes as numbers) that may differ from the reader goldens, per cell (lanes/<lane>, pulls/<site>/<scenario>, connector/<mode>, names/<site>). Introduced by wave 5 PR A with nothing allowed: each later wave 5 PR names here exactly the paths its named change (S1-S3, P1, D1, K1) moves. The revision follows a moved or renamed file (2026-12-02, drafting/revise/versions.py): _same_file takes no folder and holds only a deleted file or one whose extension changed, so names/revise_same_file reads True for every shown name of the planned extension (cell.0, cell.1, cell.4). A filed revision read back as the storage service's error document is read again on a fresh link up to three times and then stops coded (drafting/revise/fetch_filed.py), never taken as the file: pulls/revise_download/storage_error_body. 2026-12-09 (chore/retire-casefile-lane, the Captain: removal, not migration): the case file manager lane (casefile) is retired from the job runner, broker, overlay and seat config, so every casefile golden, cell, row and list item goes, and every list that named it is one shorter. 2026-12-12: the seat's chronology run is removed, and with it the readers only it had (the download, .msg, duplicate, email-parent and exhibit-naming stages); their cells and goldens go. 2026-12-14: the seat's negotiation run, the chronology update and the drafting revision are removed with the seat's closed routes, and with them the readers only they had (NegotiationRun._text and _fetch, update_base._pull, ReviseRun._download, and the chronology stages' name joins and versions._same_file); their cells and goldens go. 2026-12-28: the seat's own offer read and its pre-write model check are gone (the readers' lists decide, tasks/negotiation/votes.py), and with them the last name join of this family (names/negotiation_prompt).",
+  "_why": "This change (2027-01-01, code nothing runs): the demand reading, the demand download and the folder read-back (confirm_files) lost their last caller when the Document Deliverables System took the work, so they and their cells go. What was downloaded, read and filed is as before. This change (2026-12-30, the stored names of a seat move): each entry is a name the seat stores, changed with it: a task's id and its kind in the Record, a folder of tasks, the proofs and holds, a table and its columns. What was sent, filed, charged and answered is as before. Paths (dotted, list indexes as numbers) that may differ from the reader goldens, per cell (lanes/<lane>, pulls/<site>/<scenario>, connector/<mode>, names/<site>). Introduced by wave 5 PR A with nothing allowed: each later wave 5 PR names here exactly the paths its named change (S1-S3, P1, D1, K1) moves. The revision follows a moved or renamed file (2026-12-02, drafting/revise/versions.py): _same_file takes no folder and holds only a deleted file or one whose extension changed, so names/revise_same_file reads True for every shown name of the planned extension (cell.0, cell.1, cell.4). A filed revision read back as the storage service's error document is read again on a fresh link up to three times and then stops coded (drafting/revise/fetch_filed.py), never taken as the file: pulls/revise_download/storage_error_body. 2026-12-09 (chore/retire-casefile-lane, the Captain: removal, not migration): the case file manager lane (casefile) is retired from the job runner, broker, overlay and seat config, so every casefile golden, cell, row and list item goes, and every list that named it is one shorter. 2026-12-12: the seat's chronology run is removed, and with it the readers only it had (the download, .msg, duplicate, email-parent and exhibit-naming stages); their cells and goldens go. 2026-12-14: the seat's negotiation run, the chronology update and the drafting revision are removed with the seat's closed routes, and with them the readers only they had (NegotiationRun._text and _fetch, update_base._pull, ReviseRun._download, and the chronology stages' name joins and versions._same_file); their cells and goldens go. 2026-12-28: the seat's own offer read and its pre-write model check are gone (the readers' lists decide, tasks/negotiation/votes.py), and with them the last name join of this family (names/negotiation_prompt).",
   "lanes/litigation": [
     "env_stores.JOBS_DATA_DIR",
     "env_stores.JOBS_LITIGATION_TEXTCACHE_DIR",
@@ -210,76 +210,24 @@
   "pulls/update_base/size_changed": ["<file>"],
   "pulls/update_base/size_mismatch_twice": ["<file>"],
   "pulls/update_base/storage_error_body": ["<file>"],
-  "lanes/demand": [
-    "env_stores.JOBS_DATA_DIR",
-    "env_stores.JOBS_LITIGATION_TEXTCACHE_DIR",
-    "env_stores.JOBS_TEXTCACHE_DIR"
-  ],
+  "lanes/demand": ["<file>"],
   "lanes/negotiation_workspace": [
     "env_stores.JOBS_DATA_DIR",
     "env_stores.JOBS_LITIGATION_TEXTCACHE_DIR",
     "env_stores.JOBS_TEXTCACHE_DIR"
   ],
-  "pulls/demand_pull/byte_duplicate": [
-    "env_stores.JOBS_DATA_DIR",
-    "env_stores.JOBS_LITIGATION_TEXTCACHE_DIR",
-    "env_stores.JOBS_TEXTCACHE_DIR"
-  ],
-  "pulls/demand_pull/clean": [
-    "env_stores.JOBS_DATA_DIR",
-    "env_stores.JOBS_LITIGATION_TEXTCACHE_DIR",
-    "env_stores.JOBS_TEXTCACHE_DIR"
-  ],
-  "pulls/demand_pull/duplicate_chain": [
-    "env_stores.JOBS_DATA_DIR",
-    "env_stores.JOBS_LITIGATION_TEXTCACHE_DIR",
-    "env_stores.JOBS_TEXTCACHE_DIR"
-  ],
-  "pulls/demand_pull/http_403": [
-    "env_stores.JOBS_DATA_DIR",
-    "env_stores.JOBS_LITIGATION_TEXTCACHE_DIR",
-    "env_stores.JOBS_TEXTCACHE_DIR"
-  ],
-  "pulls/demand_pull/http_404": [
-    "env_stores.JOBS_DATA_DIR",
-    "env_stores.JOBS_LITIGATION_TEXTCACHE_DIR",
-    "env_stores.JOBS_TEXTCACHE_DIR"
-  ],
-  "pulls/demand_pull/http_429_then_ok": [
-    "env_stores.JOBS_DATA_DIR",
-    "env_stores.JOBS_LITIGATION_TEXTCACHE_DIR",
-    "env_stores.JOBS_TEXTCACHE_DIR"
-  ],
-  "pulls/demand_pull/mint_fails_once": [
-    "env_stores.JOBS_DATA_DIR",
-    "env_stores.JOBS_LITIGATION_TEXTCACHE_DIR",
-    "env_stores.JOBS_TEXTCACHE_DIR"
-  ],
-  "pulls/demand_pull/mint_fails_twice": [
-    "env_stores.JOBS_DATA_DIR",
-    "env_stores.JOBS_LITIGATION_TEXTCACHE_DIR",
-    "env_stores.JOBS_TEXTCACHE_DIR"
-  ],
-  "pulls/demand_pull/resume": [
-    "env_stores.JOBS_DATA_DIR",
-    "env_stores.JOBS_LITIGATION_TEXTCACHE_DIR",
-    "env_stores.JOBS_TEXTCACHE_DIR"
-  ],
-  "pulls/demand_pull/size_changed": [
-    "env_stores.JOBS_DATA_DIR",
-    "env_stores.JOBS_LITIGATION_TEXTCACHE_DIR",
-    "env_stores.JOBS_TEXTCACHE_DIR"
-  ],
-  "pulls/demand_pull/size_mismatch_twice": [
-    "env_stores.JOBS_DATA_DIR",
-    "env_stores.JOBS_LITIGATION_TEXTCACHE_DIR",
-    "env_stores.JOBS_TEXTCACHE_DIR"
-  ],
-  "pulls/demand_pull/storage_error_body": [
-    "env_stores.JOBS_DATA_DIR",
-    "env_stores.JOBS_LITIGATION_TEXTCACHE_DIR",
-    "env_stores.JOBS_TEXTCACHE_DIR"
-  ],
+  "pulls/demand_pull/byte_duplicate": ["<file>"],
+  "pulls/demand_pull/clean": ["<file>"],
+  "pulls/demand_pull/duplicate_chain": ["<file>"],
+  "pulls/demand_pull/http_403": ["<file>"],
+  "pulls/demand_pull/http_404": ["<file>"],
+  "pulls/demand_pull/http_429_then_ok": ["<file>"],
+  "pulls/demand_pull/mint_fails_once": ["<file>"],
+  "pulls/demand_pull/mint_fails_twice": ["<file>"],
+  "pulls/demand_pull/resume": ["<file>"],
+  "pulls/demand_pull/size_changed": ["<file>"],
+  "pulls/demand_pull/size_mismatch_twice": ["<file>"],
+  "pulls/demand_pull/storage_error_body": ["<file>"],
   "pulls/litigation_fetch/byte_duplicate": [
     "env_stores.JOBS_DATA_DIR",
     "env_stores.JOBS_LITIGATION_TEXTCACHE_DIR",
@@ -340,64 +288,16 @@
     "env_stores.JOBS_LITIGATION_TEXTCACHE_DIR",
     "env_stores.JOBS_TEXTCACHE_DIR"
   ],
-  "pulls/readback/byte_duplicate": [
-    "env_stores.JOBS_DATA_DIR",
-    "env_stores.JOBS_LITIGATION_TEXTCACHE_DIR",
-    "env_stores.JOBS_TEXTCACHE_DIR"
-  ],
-  "pulls/readback/clean": [
-    "env_stores.JOBS_DATA_DIR",
-    "env_stores.JOBS_LITIGATION_TEXTCACHE_DIR",
-    "env_stores.JOBS_TEXTCACHE_DIR"
-  ],
-  "pulls/readback/duplicate_chain": [
-    "env_stores.JOBS_DATA_DIR",
-    "env_stores.JOBS_LITIGATION_TEXTCACHE_DIR",
-    "env_stores.JOBS_TEXTCACHE_DIR"
-  ],
-  "pulls/readback/http_403": [
-    "env_stores.JOBS_DATA_DIR",
-    "env_stores.JOBS_LITIGATION_TEXTCACHE_DIR",
-    "env_stores.JOBS_TEXTCACHE_DIR"
-  ],
-  "pulls/readback/http_404": [
-    "env_stores.JOBS_DATA_DIR",
-    "env_stores.JOBS_LITIGATION_TEXTCACHE_DIR",
-    "env_stores.JOBS_TEXTCACHE_DIR"
-  ],
-  "pulls/readback/http_429_then_ok": [
-    "env_stores.JOBS_DATA_DIR",
-    "env_stores.JOBS_LITIGATION_TEXTCACHE_DIR",
-    "env_stores.JOBS_TEXTCACHE_DIR"
-  ],
-  "pulls/readback/mint_fails_once": [
-    "env_stores.JOBS_DATA_DIR",
-    "env_stores.JOBS_LITIGATION_TEXTCACHE_DIR",
-    "env_stores.JOBS_TEXTCACHE_DIR"
-  ],
-  "pulls/readback/mint_fails_twice": [
-    "env_stores.JOBS_DATA_DIR",
-    "env_stores.JOBS_LITIGATION_TEXTCACHE_DIR",
-    "env_stores.JOBS_TEXTCACHE_DIR"
-  ],
-  "pulls/readback/resume": [
-    "env_stores.JOBS_DATA_DIR",
-    "env_stores.JOBS_LITIGATION_TEXTCACHE_DIR",
-    "env_stores.JOBS_TEXTCACHE_DIR"
-  ],
-  "pulls/readback/size_changed": [
-    "env_stores.JOBS_DATA_DIR",
-    "env_stores.JOBS_LITIGATION_TEXTCACHE_DIR",
-    "env_stores.JOBS_TEXTCACHE_DIR"
-  ],
-  "pulls/readback/size_mismatch_twice": [
-    "env_stores.JOBS_DATA_DIR",
-    "env_stores.JOBS_LITIGATION_TEXTCACHE_DIR",
-    "env_stores.JOBS_TEXTCACHE_DIR"
-  ],
-  "pulls/readback/storage_error_body": [
-    "env_stores.JOBS_DATA_DIR",
-    "env_stores.JOBS_LITIGATION_TEXTCACHE_DIR",
-    "env_stores.JOBS_TEXTCACHE_DIR"
-  ]
+  "pulls/readback/byte_duplicate": ["<file>"],
+  "pulls/readback/clean": ["<file>"],
+  "pulls/readback/duplicate_chain": ["<file>"],
+  "pulls/readback/http_403": ["<file>"],
+  "pulls/readback/http_404": ["<file>"],
+  "pulls/readback/http_429_then_ok": ["<file>"],
+  "pulls/readback/mint_fails_once": ["<file>"],
+  "pulls/readback/mint_fails_twice": ["<file>"],
+  "pulls/readback/resume": ["<file>"],
+  "pulls/readback/size_changed": ["<file>"],
+  "pulls/readback/size_mismatch_twice": ["<file>"],
+  "pulls/readback/storage_error_body": ["<file>"]
 }

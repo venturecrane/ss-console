@@ -9,7 +9,6 @@ from __future__ import annotations
 
 STATES = ("queued", "running", "waiting_client", "waiting_approval", "waiting_help", "finished", "could_not", "stopped")
 TERMINAL = ("finished", "could_not", "stopped")
-WAITING = ("waiting_client", "waiting_approval", "waiting_help")
 REASON_REQUIRED = ("could_not", "stopped")
 
 # The "from" of a task's creation: the only row that inserts rather than updates.

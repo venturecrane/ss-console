@@ -143,7 +143,7 @@ def _past_compose(broker, daemon, queue, task_id) -> Path:
     jd = daemon.task_dir(task_id)
     jd.mkdir(parents=True)
     (queue / f"{task_id}.json").replace(jd / "envelope.json")
-    ra.close_door(jd)
+    (jd / ra.DOOR).touch()
     return jd
 
 

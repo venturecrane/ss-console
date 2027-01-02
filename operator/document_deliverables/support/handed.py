@@ -15,9 +15,7 @@ ever on a voice the seat cannot give. Only a drafting kind (:func:`drafting`) is
 from __future__ import annotations
 
 import json
-import shutil
 import sys
-import tempfile
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -143,19 +141,6 @@ def laid_at(folder: Path) -> dict[str, float]:
     return {str(k): float(v) for k, v in doc.items() if isinstance(v, (int, float))} if isinstance(doc, dict) else {}
 
 
-def held(seat: Seat, kind: str, within: Path | None = None) -> dict[str, Any]:
-    """The library's answer for ``kind`` (its counts), read into a scratch folder made in ``within`` and removed: no
-    route can draft from it. For the readiness reads, which count what the firm's library holds."""
-    scratch = Path(tempfile.mkdtemp(prefix="library-held-", dir=within))
-    try:
-        args = {"kind": kind, "base_dir": str(scratch / "base"), "examples_dir": str(scratch / "examples")}
-        (scratch / "base").mkdir()
-        (scratch / "examples").mkdir()
-        return seat("library", args)
-    finally:
-        shutil.rmtree(scratch, ignore_errors=True)
-
-
 def record(examples_dir: Path) -> dict[str, str] | None:
     """The voice's code for each kind of set it was laid out for (``""`` for a kind with none), or what could not be
     read of it (``not_read``); None when no voice was laid out there."""
@@ -229,7 +214,6 @@ __all__ = [
     "Signer",
     "chosen",
     "drafting",
-    "held",
     "laid_at",
     "lay",
     "main",

@@ -7,12 +7,11 @@ R2 vault paths interpolated into SQL) before reaching the binding. A
 mismatch is a fatal isolation breach and is raised loudly rather than
 silently writing to the wrong tenant's database.
 
-Ported from
-``ss-console/operator/adapter/namespace_assertion.py`` with two
-adaptations for this overlay:
+First ported from a control-plane namespace wrapper (deleted 2027-01-01)
+with two adaptations for this overlay:
 
 * The source target was an async ``Executor`` protocol; ``D1Client`` here
-  is synchronous (``execute`` / ``query`` / ``execute_many``) to match
+  is synchronous (``execute`` / ``query``) to match
   the overlay contract used by other plugin chunks (audit, trust,
   memory mirror).
 * The source emitted ``INVARIANT_VIOLATION`` audit rows on refusal via
@@ -147,7 +146,7 @@ class D1Client:
     The client is constructed once at Machine boot, bound to a single
     ``binding_name`` (the env var that names the D1 file/URL) and a
     single ``customer_slug`` (the expected per-customer namespace).
-    Every ``execute`` / ``query`` / ``execute_many`` call scans the SQL
+    Every ``execute`` / ``query`` call scans the SQL
     for foreign-slug tokens before opening the underlying connection.
 
     The binding is resolved lazily. By default the constructor reads
@@ -198,11 +197,6 @@ class D1Client:
     def customer_slug(self) -> str:
         """Return the customer slug this client is bound to."""
         return self._customer_slug
-
-    @property
-    def binding_name(self) -> str:
-        """Return the env-var binding name."""
-        return self._binding_name
 
     def execute(self, sql: str, *params: Any) -> int:
         """Execute a write statement.
@@ -275,29 +269,6 @@ class D1Client:
                 return []
             cols = [d[0] for d in cur.description]
             return [dict(zip(cols, row, strict=False)) for row in cur.fetchall()]
-
-    def execute_many(self, sql: str, params_list: list[tuple]) -> int:
-        """Bulk write with the same SQL across many parameter tuples.
-
-        Args:
-            sql: Write statement. Scanned once before any execution.
-            params_list: List of parameter tuples, one per row.
-
-        Returns:
-            Total affected row count (summed across the batch).
-
-        Raises:
-            NamespaceAssertionError: If the SQL mentions a slug-shaped
-                token that does not match the bound ``customer_slug``.
-        """
-        self._assert_namespace(sql)
-        if not params_list:
-            return 0
-        with self._lock:
-            conn = self._connect()
-            cur = conn.executemany(sql, params_list)
-            conn.commit()
-        return cur.rowcount
 
     def close(self) -> None:
         """Close the underlying connection if open."""

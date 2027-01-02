@@ -181,13 +181,6 @@ def _body_text(raw: dict[str, Any]) -> str:
     return content.strip()
 
 
-def has_body_content(raw: dict[str, Any]) -> bool:
-    """Whether a raw Graph message carries body content — the poller's signal to
-    fall back to the read path for a delta item that omitted the body."""
-    body = raw.get("body")
-    return isinstance(body, dict) and bool(body.get("content"))
-
-
 def normalize_message(raw: dict[str, Any], *, mailbox: str) -> dict[str, Any]:
     """A raw Graph message → the ``InboundMessage`` DTO dict (spec D2).
 
@@ -724,7 +717,6 @@ __all__ = [
     "MsGraphAuthError",
     "MsGraphClient",
     "build_client_from_env",
-    "has_body_content",
     "html_to_text",
     "normalize_message",
 ]

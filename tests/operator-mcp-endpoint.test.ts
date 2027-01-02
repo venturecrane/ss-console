@@ -26,7 +26,6 @@ import {
 } from '../src/lib/operator/mcp/token-validation'
 import type { McpToolContext } from '../src/lib/operator/mcp/tools'
 import type { RuntimeReadResult } from '../src/lib/operator/runtime-read'
-import { POST as legacyMcpPost } from '../src/pages/api/mcp'
 
 const migrationsDir = resolve(process.cwd(), 'migrations')
 const RESOURCE_URI = 'https://smd.services/api/operator/smd/mcp'
@@ -186,11 +185,6 @@ describe('customer-specific MCP resources', () => {
     expect(buildProtectedResourceMetadata(RESOURCE_URI, [ISSUER], true)).toMatchObject({
       scopes_supported: ['openid', 'profile', 'email', 'user:org:read'],
     })
-  })
-
-  it('retires the shared legacy endpoint', async () => {
-    const response = await legacyMcpPost({} as never)
-    expect(response.status).toBe(410)
   })
 })
 

@@ -24,7 +24,7 @@ from tasks import task_notes, requeue, run_record, spend, verdict as verdict_mod
 from tasks.broker_client import BrokerError
 from tasks.daemon import TERMINAL
 from tasks.medchron.work_kind import MedchronWorkKind
-from tasks.proof import watch as proof_watch
+from tasks.proof import holds, watch as proof_watch
 
 
 def _ledger_fields(outcomes: list[dict[str, Any]]) -> tuple[str, dict[str, Any], str | None]:
@@ -49,6 +49,14 @@ def _ledger_fields(outcomes: list[dict[str, Any]]) -> tuple[str, dict[str, Any],
             "files": [f for o in outcomes for f in (o.get("files") or [])],
         }
     return state, fields, stage
+
+
+def _wake_owed(d: Any, state: str, reason: Any) -> bool:
+    """Whether the scripted ending leaves a wake: every ending but a failed chronology's, and a held one's only
+    when it goes back as an update."""
+    if d.WORK_KIND != "medchron" or state not in ("failed", "held"):
+        return True
+    return state == "held" and holds.classify("medchron", reason)[0] == holds.REROUTED_TO_UPDATE
 
 
 class ScriptedChronologyWorkKind(MedchronWorkKind):
@@ -98,7 +106,7 @@ class ScriptedChronologyWorkKind(MedchronWorkKind):
         self._write_state(task_id, state=state, finished_at=finished, reason=fields.get("reason"))
         if state == "failed" and (self._daemon_state(task_id).get("proof_alerts") or {}) == paged_before:
             task_notes.tell(self, task_id, why=str(fields.get("reason") or "the task ended failed"))
-        if finished is not None and proof_watch.wake_owed(self, state, fields.get("reason")):
+        if finished is not None and _wake_owed(self, state, fields.get("reason")):
             task = self._compose_wake(task_id, state, fields, stage=stage)
             self._write_state(task_id, wake={"pending": True, "attempts": 0, "task": task})
         return state

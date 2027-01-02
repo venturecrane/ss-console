@@ -44,7 +44,6 @@ COURT_RULE = "court_rule"
 FIRM_RULE = "firm_rule"
 FIRM_EDIT = "firm_edit"
 AUTHORED = "authored"
-WINNERS = (COURT_RULE, FIRM_RULE, FIRM_EDIT, AUTHORED)
 #: The ``accepted_by`` of a version code wrote with layout rules in it.
 LAYOUT_RULE = "layout_rule:"
 #: The record's key (``library-resolution.json``), present only for an accepted file.
@@ -83,9 +82,6 @@ class Precedence:
     replaced: list[dict[str, Any]] = field(default_factory=list)
     unplaced: list[dict[str, Any]] = field(default_factory=list)
     into_library: dict[str, Any] | None = None
-
-    def winner(self, prop: str) -> str:
-        return str((self.winners.get(prop) or {}).get("winner") or "")
 
     def to_json(self) -> dict[str, Any]:
         out: dict[str, Any] = {
@@ -217,7 +213,6 @@ __all__ = [
     "FIRM_RULE",
     "LAYOUT_RULE",
     "RECORD_KEY",
-    "WINNERS",
     "Facts",
     "Precedence",
     "apply",

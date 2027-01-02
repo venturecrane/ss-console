@@ -35,7 +35,7 @@ from lxml import etree
 from smokeball_connector.form_docx import paragraph_text, replace_in_paragraph
 
 from . import markers, merge, xmlproof
-from .markers import RPR, SLOT, W
+from .markers import RPR, W
 from .xmlproof import Allow
 
 DOCUMENT = "word/document.xml"
@@ -73,14 +73,6 @@ class Slot:
     kind: str  # para_proto | table_proto | field | region
 
 
-@dataclass(frozen=True)
-class Run:
-    text: str
-    bold: bool = False
-    italic: bool = False
-    marker: bool = False
-
-
 #: One line of content: runs with their emphasis.
 Line = tuple[Any, ...]
 
@@ -95,13 +87,6 @@ class Rows:
     header: bool = False
     total: Any = None
     narrow: bool = False
-
-
-def slot_names(el: Any) -> list[str]:
-    """The para slots an element's own text holds, in order, one text run each: the
-    single-run reader. firmbase reads with ``markers.marked``, which also reads a
-    marker Word split and refuses structure no Word-saved fixture shows."""
-    return [m.group(1) for t in el.iter(f"{W}t") for m in [SLOT.match(t.text or "")] if m]
 
 
 def is_blank(el: Any) -> bool:

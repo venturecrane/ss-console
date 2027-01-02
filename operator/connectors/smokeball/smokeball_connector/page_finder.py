@@ -632,31 +632,6 @@ def _locate(
     return _result(built, what, base)
 
 
-def locate_cached(sha: str, what: str, *, base: Path | None = None, hook: Any = None) -> dict[str, Any]:
-    """:func:`locate` against a file's cached index alone, no PDF needed. It never reads a
-    page (an index that does not cover every page is refused); the match may
-    be asked, through ``hook``, and is cached in the index as ``locate``'s is."""
-    if not str(what or "").strip():
-        raise FinderRefused("say what to look for: the request's own words")
-    index = load_index(sha, base)
-    if not _covered(index):
-        raise FinderRefused("the file's cached index does not cover every page; nothing was read")
-    with _hooked(hook):
-        return _result({"index": index, **_no_facts()}, what, base)
-
-
-def locate_index(sha: str, what: str, *, base: Path | None = None, hook: Any = None) -> dict[str, Any]:
-    """The match against a file's index AS IT STANDS: no page is read, the
-    match may be asked (through ``hook``). For a caller with a
-    reading loop of its own: pages that loop did not reach stay unread in the
-    index (``remainingPages`` in the result) and are never marked unreadable:
-    a page one task did not reach is that task's state, not the file's."""
-    if not str(what or "").strip():
-        raise FinderRefused("say what to look for: the request's own words")
-    with _hooked(hook):
-        return _result({"index": load_index(sha, base), **_no_facts()}, what, base)
-
-
 def _result(built: dict[str, Any], what: str, base: Path | None) -> dict[str, Any]:
     index = built["index"]
     total = int(index.get("page_count") or 0)
@@ -730,8 +705,6 @@ __all__ = [
     "view",
     "load_index",
     "locate",
-    "locate_cached",
-    "locate_index",
     "match",
     "parse_window",
     "probe",

@@ -128,22 +128,6 @@ def test_a_document_with_a_page_still_to_read_stays_in_its_exhibit(tmp_path):
     assert X.build(m.data, tmp_path / "out") == []
 
 
-def test_the_build_switch_runs_the_whole_path(tmp_path):
-    m = K.make(tmp_path, K.main_files())
-    rec = X.run(m.data, K.firm(), K.FACTS)
-    assert rec is not None and rec["hold"] is None
-    assert {b["letter"] for b in rec["built"]} == set(K.WANT)
-    assert (m.data / X.BUILT).is_file() and (m.data / xp.PAGE_MAP).is_file()
-
-
-def test_a_missing_built_file_is_held(tmp_path):
-    m = K.make(tmp_path, K.main_files())
-    rec = X.run(m.data, K.firm(), K.FACTS)
-    assert rec is not None
-    Path(rec["built"][0]["path"]).unlink()
-    assert str(X.check(m.data, rec["built"])).startswith("exhibit_hold")
-
-
 def _saved(tmp_path: Path) -> K.Matter:
     m = K.make(tmp_path / "job", K.main_files())
     (m.data / "manifest.json").write_text("[]")
@@ -195,7 +179,7 @@ def test_the_shared_readers_ask_for_a_shared_image_list_once(tmp_path, monkeypat
     """``get_images`` walks the page's whole image dictionary and
     ``get_image_rects`` decodes an image per call; when every page shares one
     dictionary both were as long as the file. ``record_layers`` and
-    ``vision_pages`` (and so the exhibit read) ask for the shared list once,
+    the exhibit read's picture check ask for the shared list once,
     never ask where each image is, and ask a page where its pictures are drawn
     only when its cover decides, whatever the file's size."""
     calls = _spy(monkeypatch)
@@ -203,7 +187,7 @@ def test_the_shared_readers_ask_for_a_shared_image_list_once(tmp_path, monkeypat
     calls.clear()
     rows = X.read_pages(m.data, K.firm(), K.FACTS)
     assert len(rows) == n
-    assert calls.count("get_images") == 2  # one per open: record_layers, vision_pages
+    assert calls.count("get_images") == 2  # one per open: record_layers, the picture check
     assert "get_image_rects" not in calls and calls.count("get_image_info") <= n
 
 
@@ -222,8 +206,8 @@ def test_reading_time_grows_linearly_with_the_pages(tmp_path):
     assert large < 8 * small + 0.5, (small, large)
 
 
-#: What ``pdf.record_layers`` (image flags, one digit a page) and
-#: ``readable.vision_pages`` answered on these files BEFORE the linear rewrite
+#: What ``pdf.record_layers`` (image flags, one digit a page) and the picture check
+#: (``readable.vision_page``, on the pages ``vision_candidate`` names) answered on these files BEFORE the linear rewrite
 #: (recorded 2026-12-01 from the code at c29b7cb0c). The rewrite must not move one page.
 RECORDED = {
     "mixed": ("0101100101011001", [2, 4, 10, 12]),
@@ -234,18 +218,20 @@ RECORDED = {
 
 @pytest.mark.parametrize("name", sorted(RECORDED))
 def test_the_shared_readers_answer_as_before_page_by_page(tmp_path, name):
+    import pymupdf
     from tasks.matter import pdf
-    from tasks.matter.readable import vision_pages
+    from tasks.matter.readable import vision_candidate, vision_page
 
     blob = {"mixed": lambda: K.pdf(K.mixed_pages(16)), "shared": lambda: K.shared_scan_pdf(12), "cover": K.cover_pdf}
     p = tmp_path / f"{name}.pdf"
     p.write_bytes(blob[name]())
     layers = pdf.record_layers(p)
-    got = (
-        "".join("1" if x["has_image"] else "0" for x in layers),
-        vision_pages(p, [(x["page"], x["text"]) for x in layers]),
-    )
-    assert got == RECORDED[name]
+    flags = "".join("1" if x["has_image"] else "0" for x in layers)
+    with pymupdf.open(str(p)) as doc:
+        images = pdf.PageImages(doc)
+        asked = [x for x in layers if vision_candidate(x["text"])]
+        pictures = [x["page"] for x in asked if vision_page(doc, images, x["page"], x["text"])]
+    assert (flags, pictures) == RECORDED[name]
     assert [x["text"] for x in layers] == K.page_texts(p)
 
 

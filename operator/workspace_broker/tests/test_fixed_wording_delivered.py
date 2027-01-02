@@ -396,8 +396,7 @@ def test_a_held_paper_that_may_not_be_ours_to_answer_is_named_for_review_never_p
 
 
 def test_a_held_set_the_firm_is_not_told_of_says_nothing_in_the_reply() -> None:
-    """The runner marks a held set ``firm: false`` while ``served_holds.TELL_FIRM``
-    is off: the other sets deliver with their lines only (2026-12-02)."""
+    """A held set the firm is not told of is marked ``firm: false``: the other sets deliver with their lines only (2026-12-02)."""
     delivery = {
         "files": [{"role": "draft", "name": "A.docx"}],
         "served_sets": [

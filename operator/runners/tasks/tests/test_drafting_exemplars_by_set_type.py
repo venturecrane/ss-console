@@ -11,7 +11,6 @@ called except the scripted one.
 from __future__ import annotations
 
 import hashlib
-import json
 from pathlib import Path
 from typing import Any
 
@@ -50,13 +49,6 @@ def _inputs(root: Path, cls_entries: dict[str, list[Any]]) -> Path:
     return root
 
 
-def _firm(tmp_path: Path, cls_entries: dict[str, list[Any]]) -> drafting_firm.DraftingFirm:
-    return drafting_firm.load(_inputs(tmp_path / "inputs", cls_entries))
-
-
-# ---- selection --------------------------------------------------------------------------------
-
-
 # ---- the schema -------------------------------------------------------------------------------
 @pytest.mark.parametrize(
     ("cls", "entries", "problem"),
@@ -80,23 +72,9 @@ def test_the_schema_refuses_a_bad_exemplar_entry(cls, entries, problem):
 
 def test_a_mixed_list_loads_and_a_tagged_path_must_be_pinned(tmp_path):
     root = _inputs(tmp_path / "inputs", {RESPONSE: ["r-plain", (f"r-{RFA}", RFA)]})
-    assert drafting_firm.load(root).exemplar_paths(RESPONSE, RFA)[0].name == f"r-{RFA}.md"
+    drafting_firm.load(root)
     y = root / "drafting-firm.yaml"
     data = yaml.safe_load(y.read_text(encoding="utf-8"))
     data["inputs"].pop(f"exemplars/r-{RFA}.md")
     problems = drafting_firm.validate(data)
     assert f"classes.{RESPONSE}.exemplars[1]: exemplars/r-{RFA}.md is not pinned in inputs" in problems
-
-
-# ---- the task ---------------------------------------------------------------------------------
-@pytest.fixture
-def pricing(tmp_path: Path) -> Path:
-    from jobs_testkit import PRICING
-
-    p = tmp_path / "pricing.json"
-    p.write_text(json.dumps(PRICING), encoding="utf-8")
-    return p
-
-
-def _composes(client: Any) -> list[str]:
-    return [json.dumps(c.get("system")) for c in client.calls if "COMPOSE-PROMPT" in json.dumps(c.get("system"))]

@@ -7,7 +7,7 @@ and their names, his chart's colours, widths, margins and alignment, his
 caption, his paper, his numbering) is the same XML afterwards, byte for byte
 in meaning:
 
-* CONTENT: the filed body reads as markdown blocks in order (``prior``: one
+* CONTENT: the filed body reads as markdown blocks in order (one
   block per non-empty paragraph or table). The edited markdown is diffed
   against those blocks; an unchanged block keeps its element untouched, a
   changed one has its runs replaced inside the SAME paragraph (its pPr and
@@ -29,22 +29,16 @@ XML, rsid noise aside; anything else is ``revise_layout_lost``.
 from __future__ import annotations
 
 import copy
-import difflib
-import io
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
 from .. import briefpage, frontpage
-from . import charts, filed as filed_mod, layout as lay, prior, xmlproof
+from . import charts, filed as filed_mod, layout as lay, xmlproof
 from .xmlproof import Allow
 
 _W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
-_HEADING = re.compile(r"^(#{1,6})\s+(.+)$")
-_BULLET = re.compile(r"^\s*-\s+")
-_SEPARATOR = re.compile(r"^\|?\s*:?-{3,}")
-_EMPH = re.compile(r"(\*\*\*[^*]+\*\*\*|\*\*[^*]+\*\*|\*[^*\s][^*]*\*)")
 
 
 @dataclass
@@ -67,10 +61,6 @@ class Edit:
             el = el.getparent()
         return el
 
-    @property
-    def touched(self) -> set[Any]:
-        return set(self.allowed) | self.added
-
     def mark(self, el: Any, may_change: Any) -> None:
         self.allowed.setdefault(self.top(el), []).append(may_change)
 
@@ -79,228 +69,6 @@ def open_filed(path: Path) -> Edit:
     import docx
 
     return Edit(docx.Document(str(path)))
-
-
-# ---- content --------------------------------------------------------------------------
-def blocks(md: str) -> list[str]:
-    """Markdown as the blocks ``prior.docx_to_md`` writes: one per paragraph or
-    table; a block of list lines is one block per item."""
-    out: list[str] = []
-    for b in re.split(r"\n\s*\n", md):
-        b = b.strip()
-        if not b:
-            continue
-        lines = [ln.strip() for ln in b.splitlines() if ln.strip()]
-        if lines[0].startswith("|"):
-            out.append("\n".join(_row(ln) for ln in lines if not _SEPARATOR.match(ln)))
-        elif len(lines) > 1 and all(_BULLET.match(ln) for ln in lines):
-            out += lines
-        elif len(lines) > 1 and _HEADING.match(lines[0]):
-            out += [lines[0], " ".join(lines[1:])]
-        else:
-            out.append(" ".join(lines))
-    return out
-
-
-def _row(line: str) -> str:
-    return "| " + " | ".join(" ".join(c.split()) for c in line.strip().strip("|").split("|")) + " |"
-
-
-def _role(md_block: str) -> str:
-    if md_block.startswith("|"):
-        return "t"
-    m = _HEADING.match(md_block)
-    if m:
-        return f"h{len(m.group(1))}"
-    return "list" if _BULLET.match(md_block) else "p"
-
-
-def filed_blocks(ed: Edit) -> list[tuple[Any, str]]:
-    """(element, markdown block) for every element ``docx_to_md`` reads."""
-    out = []
-    for kind, b in prior._blocks(ed.doc):
-        md = prior.block_md(kind, b)
-        if md is not None:
-            out.append((b._tbl if kind == "t" else b._p, blocks(md)[0]))
-    return out
-
-
-def _segments(text: str) -> list[tuple[str, bool, bool]]:
-    out = []
-    for piece in _EMPH.split(text):
-        if not piece:
-            continue
-        if piece.startswith("***") and piece.endswith("***") and len(piece) > 6:
-            out.append((piece[3:-3], True, True))
-        elif piece.startswith("**") and piece.endswith("**") and len(piece) > 4:
-            out.append((piece[2:-2], True, False))
-        elif piece.startswith("*") and piece.endswith("*") and len(piece) > 2:
-            out.append((piece[1:-1], False, True))
-        else:
-            out.append((piece, False, False))
-    return out
-
-
-def _set_runs(p_el: Any, text: str, heading: bool) -> None:
-    """The paragraph's runs replaced by ``text``: its pPr kept, each new run a
-    copy of its first run's rPr (emphasis set from the markdown on prose; a
-    heading's or a cell's text is plain markdown, so its run keeps its own)."""
-    from docx.oxml import OxmlElement
-
-    runs = p_el.findall(f"{_W}r")
-    template = runs[0].find(f"{_W}rPr") if runs else None
-    for child in list(p_el):
-        if child.tag in (f"{_W}r", f"{_W}hyperlink", f"{_W}ins", f"{_W}del", f"{_W}proofErr"):
-            p_el.remove(child)
-    for t, bold, italic in [(text, False, False)] if heading else _segments(text):
-        r = OxmlElement("w:r")
-        rpr = copy.deepcopy(template) if template is not None else OxmlElement("w:rPr")
-        if not heading:
-            for tag in ("b", "bCs", "i", "iCs"):
-                for old in rpr.findall(f"{_W}{tag}"):
-                    rpr.remove(old)
-            for tag, on in (("b", bold), ("i", italic)):
-                if on:
-                    charts.put(rpr, tag, OxmlElement(f"w:{tag}"), charts.RPR)
-        if len(rpr):
-            r.append(rpr)
-        te = OxmlElement("w:t")
-        te.text = t
-        te.set("{http://www.w3.org/XML/1998/namespace}space", "preserve")
-        r.append(te)
-        p_el.append(r)
-
-
-def _text_of(md_block: str) -> tuple[str, bool]:
-    m = _HEADING.match(md_block)
-    if m:
-        return " ".join(m.group(2).split()), True
-    return _BULLET.sub("", md_block).strip(), False
-
-
-def _set_table(tbl_el: Any, md_block: str) -> None:
-    """The table's cell texts set from the markdown, rows added as copies of
-    the last body row (the header row's look stays the header's)."""
-    from docx.table import Table
-
-    rows = [ln for ln in md_block.splitlines() if not _SEPARATOR.match(ln)]
-    cells = [[c.strip() for c in ln.strip().strip("|").split("|")] for ln in rows]
-    trs = tbl_el.findall(f"{_W}tr")
-    while len(trs) < len(cells):
-        trs[-1].addnext(copy.deepcopy(trs[-1]))
-        trs = tbl_el.findall(f"{_W}tr")
-    for extra in trs[len(cells) :]:
-        tbl_el.remove(extra)
-    t = Table(tbl_el, None)
-    for row, texts in zip(t.rows, cells):
-        for c, text in zip(row.cells, texts):
-            paras = c._tc.findall(f"{_W}p")
-            for extra in paras[1:]:
-                c._tc.remove(extra)
-            _set_runs(paras[0], text, heading=True)
-
-
-def _apply_block(ed: Edit, el: Any, md_block: str, rules: Any) -> None:
-    if el.tag == f"{_W}tbl":
-        _set_table(el, md_block)
-        return
-    text, heading = _text_of(md_block)
-    _set_runs(el, text, heading)
-    if heading:
-        _level(ed, el, len(_HEADING.match(md_block).group(1)), rules)  # type: ignore[union-attr]
-
-
-def _level(ed: Edit, el: Any, level: int, rules: Any) -> None:
-    """A heading paragraph at ``level``: the document's own style for that
-    level when it has one (its name with the level's digit), else an outline
-    level on the paragraph; a new level takes the firm's placement for it."""
-    from docx.oxml import OxmlElement
-    from docx.text.paragraph import Paragraph
-
-    p = Paragraph(el, ed.doc)
-    if lay.heading_level(p) == level:
-        return
-    ed.mark(el, Allow.HEADING_LEVEL)
-    name = p.style.name if p.style is not None else ""
-    want = re.sub(r"\d\s*$", str(level), name) if name[-1:].isdigit() else ""
-    if want and want in [st.name for st in ed.doc.styles]:
-        p.style = ed.doc.styles[want]
-    else:
-        ppr = el.get_or_add_pPr()
-        for old in ppr.findall(f"{_W}outlineLvl"):
-            ppr.remove(old)
-        lvl = OxmlElement("w:outlineLvl")
-        lvl.set(f"{_W}val", str(level - 1))
-        ppr.append(lvl)
-    if rules is not None:
-        from docx.enum.text import WD_ALIGN_PARAGRAPH
-        from docx.shared import Inches
-
-        i = min(level, len(rules.heading_align)) - 1
-        p.alignment = {"center": WD_ALIGN_PARAGRAPH.CENTER, "left": WD_ALIGN_PARAGRAPH.LEFT}[rules.heading_align[i]]
-        p.paragraph_format.left_indent = Inches(rules.heading_indent_in[i])
-        for r in p.runs:
-            r.bold, r.underline = bool(rules.heading_bold[i]), bool(rules.heading_underline[i])
-
-
-def _template(pairs: list[tuple[Any, str]], role: str, near: int) -> Any:
-    """The nearest filed element of ``role`` to position ``near``."""
-    order = sorted(range(len(pairs)), key=lambda i: abs(i - near))
-    for i in order:
-        if _role(pairs[i][1]) == role:
-            return pairs[i][0]
-    for i in order:  # a heading level the brief lacks: its nearest heading
-        if role.startswith("h") and _role(pairs[i][1]).startswith("h"):
-            return pairs[i][0]
-    for i in order:
-        if _role(pairs[i][1]) == "p" or (role == "t" and pairs[i][0].tag == f"{_W}tbl"):
-            return pairs[i][0]
-    raise ValueError(f"no filed element to take a new {role} block's formatting from")
-
-
-def _same_role(a: str, b: str) -> bool:
-    return a == b or (a[0] == "h" and b[0] == "h")
-
-
-def edit_content(ed: Edit, revised_md: str, rules: Any = None) -> None:
-    """The revised markdown made in the filed body, element by element.
-    ``rules`` (the firm's class rules) place a heading at a level the brief
-    had none of."""
-    pairs = filed_blocks(ed)
-    old, new = [md for _el, md in pairs], blocks(revised_md)
-    anchor: Any = None  # the element the next new block goes after
-    sm = difflib.SequenceMatcher(a=old, b=new, autojunk=False)
-    for op, i1, i2, j1, j2 in sm.get_opcodes():
-        if op == "equal":
-            anchor = pairs[i2 - 1][0]
-            continue
-        reused: set[int] = set()
-        for k, j in enumerate(range(j1, j2)):
-            i = i1 + k
-            if i < i2 and _same_role(_role(old[i]), _role(new[j])):
-                el = pairs[i][0]  # the same element, its words replaced
-                reused.add(i)
-                ed.mark(el, Allow.TABLE_TEXT if el.tag == f"{_W}tbl" else Allow.RUNS)
-            else:
-                el = copy.deepcopy(_template(pairs, _role(new[j]), i))
-                _insert(ed, el, anchor, pairs)
-                ed.added.add(el)
-            _apply_block(ed, el, new[j], rules)
-            anchor = el
-        for i in range(i1, i2):  # filed blocks the revision no longer has
-            if i not in reused:
-                gone = pairs[i][0]
-                gone.getparent().remove(gone)
-                ed.removed += 1
-
-
-def _insert(ed: Edit, el: Any, anchor: Any, pairs: list[tuple[Any, str]]) -> None:
-    if anchor is not None:
-        anchor.addnext(el)
-    elif pairs:
-        pairs[0][0].addprevious(el)
-    else:
-        ed.doc.element.body.insert(0, el)
 
 
 # ---- layout ---------------------------------------------------------------------------
@@ -538,33 +306,3 @@ def edit_layout(ed: Edit, layout: dict[str, Any]) -> None:
 def snapshot(ed: Edit) -> dict[Any, str]:
     """Every top-level body element as filed, in order, before any edit."""
     return {el: xmlproof.canon(el).decode("utf-8") for el in ed.doc.element.body}
-
-
-def prove(ed: Edit, before: dict[Any, str], filed_blob: bytes, out_blob: bytes, revised_md: str) -> list[str]:
-    """Where the revised file differs from the filed one beyond the leaves its
-    asks name (``xmlproof``); empty is a proof. The words read back are the
-    revision's own."""
-    out = xmlproof.prove_body(ed, before, filed_blob, out_blob)
-    out += [f"{name} changed, and no ask names it" for name in xmlproof.parts_differ(filed_blob, out_blob)]
-    import docx
-
-    got = blocks(prior.docx_to_md_doc(docx.Document(io.BytesIO(out_blob))))
-    want = blocks(revised_md)
-    if got != want:
-        diff = next(
-            (f"block {i + 1}" for i, (x, y) in enumerate(zip(got, want)) if x != y),
-            f"{len(got)} blocks for {len(want)}",
-        )
-        out.append(f"the revised file does not read as the revision: {diff}")
-    return out
-
-
-def save(ed: Edit, out: Path) -> bytes:
-    buf = io.BytesIO()
-    ed.doc.save(buf)
-    blob = buf.getvalue()
-    out.parent.mkdir(parents=True, exist_ok=True)
-    part = out.with_name(f".{out.name}.tmp")
-    part.write_bytes(blob)
-    part.replace(out)
-    return blob

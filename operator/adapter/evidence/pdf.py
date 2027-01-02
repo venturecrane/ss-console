@@ -36,7 +36,6 @@ from typing import Iterable, List, Optional, Sequence
 PAGE_WIDTH = 612.0  # 8.5in * 72pt
 PAGE_HEIGHT = 792.0  # 11in  * 72pt
 MARGIN_LEFT = 72.0
-MARGIN_RIGHT = 72.0
 MARGIN_TOP = 72.0
 MARGIN_BOTTOM = 72.0
 
@@ -47,7 +46,6 @@ HEADING_FONT_SIZE = 16.0
 LINE_HEIGHT = 14.0
 HEADING_LINE_HEIGHT = 22.0
 PARAGRAPH_GAP = 6.0
-SECTION_GAP = 16.0
 WRAP_WIDTH = 88  # chars before wrap at body size + margins
 
 

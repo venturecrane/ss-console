@@ -49,13 +49,13 @@ The rewrite runs **before** auth enforcement, and the operator-rename redirect (
 Auth is unified on Clerk (2026-05-25). After the rewrite, `enforceAuth` gates by path:
 
 - **Admin** (`/admin`, `/api/admin`): requires a Clerk `userId` and a local users row with `role='admin'`, resolved by `resolveAdminSessionFromClerk` into `locals.session`. A signed-in Clerk user with no admin row is treated as forbidden (403 on API, redirect to `/portal` on a page).
-- **Portal** (`/portal`, `/api/portal`): Clerk is the primary path. Legacy magic-link sessions (set by `/auth/verify`) are accepted as a fallback so in-flight client invitation emails keep working during the Clerk transition.
+- **Portal** (`/portal`, `/api/portal`): Clerk is the only sign-in. An emailed sign-in link from before Clerk (`/auth/verify`) redirects to the sign-in page.
 
 `/admin/playbook/secrets-access` covers the identity and credential side in depth.
 
 ## Per-host cookie boundaries
 
-The legacy magic-link session cookie (`session_token`) carries no `Domain` attribute, so it is host-only: the browser returns it only to the host that set it (`buildSessionCookie` in `src/lib/auth/session.ts`). Clerk's own session cookies are set and scoped by Clerk, not by this code. No code clears a stale cookie on the apex: the only cookie writers in `src/` are the magic-link session (`src/pages/auth/verify.astro`), the anonymous marketing-events session (`src/pages/api/events.ts`), the change-request flash cookie (`src/lib/portal/operator/change-request-flash.ts`, set by `src/pages/api/portal/operator/change-request.ts`), and the first-touch ad-attribution cookie the middleware sets on the marketing host only when a landing URL carries `utm_*`, `gclid` or `fbclid` (`captureAdAttribution` in `src/middleware.ts`, ADR 0066). A second layer sits behind the cookies: state-changing requests on the signed-in surfaces are refused when they come cross-site (`src/lib/security/cross-site.ts`).
+Clerk's own session cookies are set and scoped by Clerk, not by this code. The only cookie writers in `src/` are the anonymous marketing-events session (`src/pages/api/events.ts`), the change-request flash cookie (`src/lib/portal/operator/change-request-flash.ts`, set by `src/pages/api/portal/operator/change-request.ts`), and the first-touch ad-attribution cookie the middleware sets on the marketing host only when a landing URL carries `utm_*`, `gclid` or `fbclid` (`captureAdAttribution` in `src/middleware.ts`, ADR 0066). A second layer sits behind the cookies: state-changing requests on the signed-in surfaces are refused when they come cross-site (`src/lib/security/cross-site.ts`).
 
 ## Backwards-compat 301s
 
@@ -69,7 +69,7 @@ The middleware keeps old URLs working with permanent (301) redirects, so bookmar
 
 ## The base-URL environment variables
 
-Outbound links (magic links, invitation and follow-up emails, invoice notifications, OAuth redirect URIs, signature webhook callbacks) must be built from environment configuration, never from the inbound request's host. Trusting the request host is unsafe: if the edge does not tightly canonicalize Host/Origin, a spoofed Host header can poison a generated link. The helpers live in `src/lib/config/app-url.ts`:
+Outbound links (invitation and follow-up emails, invoice notifications, OAuth redirect URIs, signature webhook callbacks) must be built from environment configuration, never from the inbound request's host. Trusting the request host is unsafe: if the edge does not tightly canonicalize Host/Origin, a spoofed Host header can poison a generated link. The helpers live in `src/lib/config/app-url.ts`:
 
 - **`APP_BASE_URL`** - the canonical marketing origin (for example `https://smd.services`). Used for marketing links and SignWell webhook callbacks. `requireAppBaseUrl` throws if it is unset.
 - **`PORTAL_BASE_URL`** - the portal origin. **Falls back to `APP_BASE_URL`** when unset, since the portal is served by the same Worker under a subdomain rewrite.

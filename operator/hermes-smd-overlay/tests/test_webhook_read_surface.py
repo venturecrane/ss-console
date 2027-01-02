@@ -47,7 +47,6 @@ from shared.webhook_read_surface import (
     WebhookReadSurfaceError,
     assert_read_file_on_webhook,
     expected_tool_report,
-    missing_expected_tools,
     read_webhook_surface_status,
     register_webhook_read_toolset,
     resolve_webhook_tool_names,
@@ -69,6 +68,11 @@ _HERMES_TOOLSETS: dict[str, list[str]] = {
 # The webhook platform's default composite when no platform_toolsets entry
 # exists (hermes_cli/platforms.py:41).
 _WEBHOOK_DEFAULT_TOOLSET = "hermes-webhook"
+
+
+def _missing(config):
+    report = expected_tool_report(config)
+    return sorted(t for t, entry in report.items() if not entry["offered"])
 
 
 @pytest.fixture
@@ -410,7 +414,7 @@ def test_expected_tools_report_carries_both_sides(hermes):
     assert expected_tool_report(config) == {
         t: {"expected": True, "offered": True} for t in WEBHOOK_EXPECTED_TOOLS
     }
-    assert missing_expected_tools(config) == []
+    assert _missing(config) == []
 
 
 def test_expected_tools_missing_when_the_plugin_did_not_register(hermes):
@@ -422,7 +426,7 @@ def test_expected_tools_missing_when_the_plugin_did_not_register(hermes):
     config = _config(webhook=True, fixed=True)
     config["platform_toolsets"]["webhook"] = [*webhook_platform_toolsets(), "initiation"]
     # "initiation" resolves to [] — never registered.
-    assert missing_expected_tools(config) == sorted(WEBHOOK_EXPECTED_TOOLS)
+    assert _missing(config) == sorted(WEBHOOK_EXPECTED_TOOLS)
     assert expected_tool_report(config) == {
         t: {"expected": True, "offered": False} for t in WEBHOOK_EXPECTED_TOOLS
     }
@@ -439,7 +443,7 @@ def test_the_fatal_tier_is_unchanged_by_the_warn_tier(hermes):
 
     read_only = _config(webhook=True, fixed=True)
     assert_read_file_on_webhook(read_only)  # warn tier NOT satisfied, still fine
-    assert missing_expected_tools(read_only) == sorted(WEBHOOK_EXPECTED_TOOLS)
+    assert _missing(read_only) == sorted(WEBHOOK_EXPECTED_TOOLS)
 
     # The warn tier satisfied and the fatal one NOT: the surface offers
     # operator_seat_facts and no read_file. Still fatal, exactly as before.
@@ -448,7 +452,7 @@ def test_the_fatal_tier_is_unchanged_by_the_warn_tier(hermes):
     seat_facts_only["platform_toolsets"] = {
         "webhook": [*WEBHOOK_SAFE_TOOLSETS, "initiation"],
     }
-    assert missing_expected_tools(seat_facts_only) == []
+    assert _missing(seat_facts_only) == []
     with pytest.raises(WebhookReadSurfaceError):
         assert_read_file_on_webhook(seat_facts_only)
 

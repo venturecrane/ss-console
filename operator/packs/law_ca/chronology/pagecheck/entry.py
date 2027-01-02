@@ -60,9 +60,6 @@ class VisitPages:
     reach: dict[Key, set[Key]] = field(default_factory=dict)
 
 
-RESIDUAL = "residual"
-
-
 # ---- one visit's check and repair ----------------------------------------------------------
 @dataclass
 class Result:
@@ -82,4 +79,4 @@ class Result:
     unsent: bool = False
 
 
-__all__ = ["RESIDUAL", "Entry", "Result", "VisitPages"]
+__all__ = ["Entry", "Result", "VisitPages"]

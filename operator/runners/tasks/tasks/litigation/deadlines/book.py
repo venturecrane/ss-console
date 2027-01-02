@@ -22,7 +22,6 @@ from __future__ import annotations
 
 import datetime as dt
 import re
-from collections import Counter
 from pathlib import Path
 from typing import Any
 
@@ -214,23 +213,6 @@ def counts(d: dict[str, Any], r: Rules, rows: Any, tasks: Any, cases: Any, up: A
         "cases_without_date": sum(1 for x in cases if x[7] is None),
         "statute_upcoming": len(up),
         "statute_passed_open": len(past),
-    }
-
-
-def summary(d: dict[str, Any], r: Rules) -> dict[str, Any]:
-    """The kit's printed counts, as data (the parity test compares these)."""
-    lit = [m for m in d["matters"] if r.is_lit(m)]
-    rows, tasks = event_rows(lit, r), task_rows(lit, r)
-    up, past = statute_rows(d["matters"], r)
-    return {
-        "litigation_by_attorney": dict(Counter(r.name(m["resp"]) for m in lit)),
-        "litigation_by_status": dict(Counter(m["status"] for m in lit)),
-        "by_fields": sum(1 for m in lit if m.get("caseNumber") or m.get("filed")),
-        "tabs": {t: len(v) for t, v in rows.items()},
-        "hidden": sum(1 for t in TABS for x in rows[t] if x[7] == "Y"),
-        "overdue_90": sum(1 for x in tasks if x[1] > 90),
-        "statute_within_30": sum(1 for x in up if x[1] <= 30),
-        "statute_with_court_docs": sum(1 for x in up if x[7] > 0),
     }
 
 

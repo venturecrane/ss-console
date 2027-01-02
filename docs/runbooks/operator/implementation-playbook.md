@@ -282,7 +282,7 @@ deep.
 | Provisioning the isolated Operator + smoke tests           | `operator/templates/README.md`, `bin/provision-customer.sh`; ADR 0007, 0010 |
 | Cost limits + breaker                                      | ADR 0062                                                                    |
 | Connectors (ready / build)                                 | ADR 0020, 0053; `operator/connectors/`                                      |
-| Rehearsal setup, grading rubric, run records               | `operator/rehearsal/`, `operator/grading/`; per-client plans in engagements |
+| Rehearsal setup                                            | `operator/rehearsal/`; per-client plans in engagements                      |
 | Change pipeline (rehearsal → staging → seat)               | the client's `IMPLEMENTATION-PLAN.md` (engagements repo)                    |
 | Enable check before widening autonomy                      | `docs/runbooks/operator/enable-gate-checklist.md`                           |
 | Activity mirror / audit record                             | overlay audit ledger                                                        |

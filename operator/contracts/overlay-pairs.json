@@ -3,23 +3,9 @@
     {
       "adapterPath": "operator/adapter/audit_log.py",
       "overlayPath": "plugins/hermes-smd-audit/emit.py",
-      "syncNote": "audit_log.py holds the list of action types the console accepts; emit.py holds the seat's writer and no such list (the seat's is plugins/hermes-smd-audit/schemas.py). A new action type changes audit_log.py alone: the workspace broker writes most straight to the hash-chained ledger, and those stay consoleOnly in audit-action-vocabulary.json. Task names follow work_kinds.py's rule: older JOB names and today's TASK names are both accepted. New metadata keys and counted filing statuses in emit.py need no change here: audit_log.py stores metadata whole and never reads its keys. The writer and its AuditWriteError differ on purpose: only the seat's tallies losses.",
-      "sha256": "88980d2eadf13ac5f451b530b7ea43fbb70bb92f8577cc8963de0286ab26ae01",
-      "overlaySha256": "046db88753ec2a642e55d3cf60373d09401c455802b138a458748aa8d4240860"
-    },
-    {
-      "adapterPath": "operator/adapter/namespace_assertion.py",
-      "overlayPath": "shared/d1_client.py",
-      "syncNote": "The overlay ports only the NamespacedD1Executor analog. _SLUG_PATTERN is canonical in the adapter twin, whose comment names the write-side guards held to it. The overlay's lock and execute_all serve its local sqlite file and have no twin.",
-      "sha256": "1de2c18307b840757d9a469e6eb0e96648c18470cb1e798260d22e403c943738",
-      "overlaySha256": "4f6bb26ca0e8bc9007cabd4ec9a77c82a61fe849ffa83c784a064e77487932aa"
-    },
-    {
-      "adapterPath": "operator/adapter/d1_env.py",
-      "overlayPath": "shared/d1_env.py",
-      "syncNote": "Different return contracts by design (NamespacedD1Executor vs D1Client): control-plane HTTP API vs Machine-local sqlite (#1355). Both read the slug through their tree's seat_config copy.",
-      "sha256": "0c1d9d9a0ba0630b02be094b6108d0e4700728ae8e3af5ec1ca4a5a659d19cb1",
-      "overlaySha256": "cee770e64db10038be9e946c675044b909e30393d43e23cd40ebd8d8c9af46da"
+      "syncNote": "audit_log.py holds the list of action types the console accepts; emit.py holds the seat's writer and no such list (the seat's is plugins/hermes-smd-audit/schemas.py). A new action type changes audit_log.py alone: the workspace broker writes most straight to the hash-chained ledger, and those stay consoleOnly in audit-action-vocabulary.json. Task names follow work_kinds.py's rule: older JOB names and today's TASK names are both accepted. New metadata keys and counted filing statuses in emit.py need no change here: audit_log.py stores metadata whole and never reads its keys. The writer and its AuditWriteError differ on purpose: only the seat's tallies losses. 2027-01-01: each side lost code nothing called (emit.py its ToolCallTimer, audit_log.py its unused writers), one-sided; what both share is unchanged.",
+      "sha256": "0c57b22a42fa5653fb04aed8e64331f2b72e82c408315a63afe36d706c5c6f83",
+      "overlaySha256": "0c74ec9e31c1f789eee69eebe51fbad2a32c1c8b65c96dc0ad9f76db148cc4ab"
     },
     {
       "adapterPath": "operator/roles/couples/persona.md",

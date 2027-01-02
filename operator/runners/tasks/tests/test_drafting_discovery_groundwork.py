@@ -16,7 +16,6 @@ import yaml
 from drafting_testkit import make_inputs
 
 from tasks.drafting import counts, firm as firm_mod
-from tasks.drafting.rulebook import book
 
 BOOK = [
     {
@@ -51,19 +50,11 @@ def _errors(root: Path) -> list[str]:
     return firm_mod.validate(data)
 
 
-def test_a_firm_without_the_new_sections_validates_and_reads_no_book(tmp_path):
-    f = firm_mod.load(str(_inputs(tmp_path)))
-    assert book.stages(f.data) == () and book.load(f) is None and counts.targets(f.data) == {}
-
-
-def test_an_authored_phrase_book_is_validated_pinned_and_loaded(tmp_path):
+def test_an_authored_phrase_book_is_validated_and_pinned(tmp_path):
     section = {"path": "phrase-book.json", "stages": ["revise"]}
     root = _inputs(tmp_path, {"phrase-book.json": json.dumps(BOOK)}, phrase_book=section)
     f = firm_mod.load(str(root))
-    assert book.stages(f.data) == ("revise",)
-    b = book.load(f)
-    assert b is not None and b.text("privacy", item="4").startswith("Responding party objects to Request No. 4")
-    assert b.find("responding party objects to request no. {item} as it  seeks private information.") == "privacy"
+    assert f.data["phrase_book"] == section
 
 
 @pytest.mark.parametrize(
@@ -86,17 +77,10 @@ def test_a_phrase_book_file_not_pinned_is_refused(tmp_path):
     assert "phrase_book.path: unpinned.json is not pinned in inputs" in _errors(root)
 
 
-def test_a_malformed_book_file_does_not_parse():
-    with pytest.raises(book.BookError):
-        book.parse(json.dumps([{**BOOK[0], "kind": "flourish"}]))
-    with pytest.raises(book.BookError):
-        book.parse(json.dumps(BOOK + BOOK))
-
-
 def test_discovery_counts_is_a_closed_shape(tmp_path):
     good = {"special_interrogatories": {"min": 50, "max": 75}, "requests_for_admission": {"max": 50}}
     f = firm_mod.load(str(_inputs(tmp_path, discovery_counts=good)))
-    assert counts.targets(f.data) == {"special_interrogatories": (50, 75), "requests_for_admission": (None, 50)}
+    assert f.data["discovery_counts"] == good
     assert counts.validate({"special_interrogatories": {"min": 80, "max": 75}}) == [
         "discovery_counts.special_interrogatories: min is above max"
     ]
@@ -117,6 +101,5 @@ def test_the_2033_declaration_attachment_is_accepted_when_pinned_and_refused_whe
     assert "attachments.decl_2033_050: decl-2033-050.md is not pinned in inputs" in _errors(bad)
 
 
-def test_the_counts_interfaces_answer_with_nothing_recorded():
-    assert counts.facts(object()) is None
+def test_forty_requests_for_admission_need_their_declaration():
     assert counts.declaration("requests_for_admission", 40) == "decl_2033_050"

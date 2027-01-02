@@ -84,21 +84,22 @@ def test_is_bare_affirmative_rejects_conditional_negation_and_noise():
         assert approval.is_bare_affirmative(msg) is False, msg
 
 
-def test_maybe_capture_requires_telegram_allowlisted_sender_and_pending():
+def test_capture_requires_telegram_allowlisted_sender_and_pending():
     approval = _load_approval()
     # Nothing pending → no-op even for a valid approval.
-    assert approval.maybe_capture_approval("telegram", ALLOWED, "yes send it") is None
+    assert approval.capture_approval("telegram", ALLOWED, "yes send it") is None
 
     PENDING_SEND.capture("mcp_agentmail_send_message", {"to": "x@y.com"}, {"x@y.com"})
     # Wrong platform.
-    assert approval.maybe_capture_approval("slack", ALLOWED, "yes send it") is None
+    assert approval.capture_approval("slack", ALLOWED, "yes send it") is None
     # Non-allowlisted sender.
-    assert approval.maybe_capture_approval("telegram", "999", "yes send it") is None
+    assert approval.capture_approval("telegram", "999", "yes send it") is None
     # Not a bare affirmative.
-    assert approval.maybe_capture_approval("telegram", ALLOWED, "maybe later") is None
+    assert approval.capture_approval("telegram", ALLOWED, "maybe later") is None
     # Valid → marks approved, returns the source.
     assert (
-        approval.maybe_capture_approval("telegram", ALLOWED, "yes send it") == f"telegram:{ALLOWED}"
+        approval.capture_approval("telegram", ALLOWED, "yes send it").approval_source
+        == f"telegram:{ALLOWED}"
     )
     assert PENDING_SEND.peek().approved is True
 
@@ -115,10 +116,10 @@ def test_agent_and_subagent_contexts_cannot_self_approve():
     PENDING_SEND.capture("mcp_agentmail_send_message", {"to": "x@y.com"}, {"x@y.com"})
     # delegate_task children, cron/system turns, agent self-talk — none approve.
     for platform in ["delegate_task", "subagent", "cron", "system", "webhook", "", None]:
-        assert approval.maybe_capture_approval(platform, ALLOWED, "yes send it") is None, platform
+        assert approval.capture_approval(platform, ALLOWED, "yes send it") is None, platform
     # Even on Telegram, an empty / non-allowlisted sender cannot approve.
     for sender in ["", None, "0", "999999"]:
-        assert approval.maybe_capture_approval("telegram", sender, "yes send it") is None, sender
+        assert approval.capture_approval("telegram", sender, "yes send it") is None, sender
     assert PENDING_SEND.peek().approved is False  # still unapproved after all attempts
 
 
@@ -156,7 +157,7 @@ def test_approval_releases_stored_payload_over_drift(monkeypatch):
     )
     # Turn 2: the owner approves over Telegram.
     assert (
-        approval.maybe_capture_approval("telegram", ALLOWED, "Yes, send it")
+        approval.capture_approval("telegram", ALLOWED, "Yes, send it").approval_source
         == f"telegram:{ALLOWED}"
     )
     # Turn 2: the LLM re-invokes with a DRIFTED body to the reviewed recipient.
@@ -193,7 +194,7 @@ def test_an_injected_bcc_is_a_different_send_and_is_withheld(monkeypatch):
         "smd",
         session_id="s1",
     )
-    assert approval.maybe_capture_approval("telegram", ALLOWED, "Yes, send it")
+    assert approval.capture_approval("telegram", ALLOWED, "Yes, send it")
     injected = {
         "to": ["client@example.com"],
         "subject": "Report",
@@ -239,7 +240,7 @@ def test_approval_does_not_release_a_different_recipient(monkeypatch):
         "smd",
         session_id="s1",
     )
-    approval.maybe_capture_approval("telegram", ALLOWED, "yes send it")
+    approval.capture_approval("telegram", ALLOWED, "yes send it")
     # The confused-deputy case: after approving the client send, the agent tries a
     # send to a DIFFERENT recipient. It must be WITHHELD (it never inherits the
     # client's approval) — a new compose supersedes the prior pending, unapproved.
@@ -252,8 +253,8 @@ def test_approval_does_not_release_a_different_recipient(monkeypatch):
     assert result is not None and result["action"] == "block"  # not sent
     # B did not inherit A's approval (single-outstanding-pending superseded it).
     assert (
-        PENDING_SEND.has_approved_match("mcp_agentmail_send_message", {"someone-else@example.com"})
-        is False
+        PENDING_SEND.approved_match("mcp_agentmail_send_message", {"someone-else@example.com"})
+        is None
     )
 
 
@@ -268,7 +269,7 @@ def test_taint_dominates_confirm_approval(monkeypatch):
         "smd",
         session_id="s-clean",
     )
-    approval.maybe_capture_approval("telegram", ALLOWED, "yes send it")
+    approval.capture_approval("telegram", ALLOWED, "yes send it")
     # Re-invoke on a TAINTED session — even with a valid approval, taint refuses
     # the send before the confirm branch, and the approval is NOT consumed.
     SESSION_TAINT.mark("s-tainted", TRUST_CLASS_UNKNOWN_EXTERNAL)

@@ -28,22 +28,9 @@ from document_deliverables.support.seat_task import KIND_OF, PACK_KINDS
 MISS = "miss.json"
 
 
-def named(case: Path) -> str:
-    """The class the case names, as kept in its miss.json, or "" when it keeps none."""
-    try:
-        kind = json.loads((case / MISS).read_text(encoding="utf-8")).get("kind")
-    except (OSError, ValueError, AttributeError):
-        return ""
-    return kind if isinstance(kind, str) else ""
-
-
 def bare(klass: str) -> str:
     """The seat's document class without a revision's mark."""
     return klass.removesuffix(".revise").removeprefix("revise_")
-
-
-def is_revision(klass: str) -> bool:
-    return klass.endswith(".revise") or klass.startswith("revise_")
 
 
 def pack_kind(klass: str) -> str:

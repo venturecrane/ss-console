@@ -287,13 +287,6 @@ def expected_tool_report(config: dict[str, Any]) -> dict[str, dict[str, bool]]:
     return {tool: {"expected": True, "offered": tool in names} for tool in WEBHOOK_EXPECTED_TOOLS}
 
 
-def missing_expected_tools(config: dict[str, Any]) -> list[str]:
-    """Warn-tier tools the resolved surface does not offer. Sorted, possibly empty."""
-    return sorted(
-        tool for tool, entry in expected_tool_report(config).items() if not entry["offered"]
-    )
-
-
 def _surface_status_path(hermes_home: str | None) -> Path:
     home = hermes_home or os.environ.get("HERMES_HOME") or _DEFAULT_HERMES_HOME
     return Path(home) / _SURFACE_STATUS_RELPATH
@@ -355,7 +348,6 @@ __all__ = [
     "WebhookReadSurfaceError",
     "assert_read_file_on_webhook",
     "expected_tool_report",
-    "missing_expected_tools",
     "read_webhook_surface_status",
     "register_webhook_read_toolset",
     "resolve_webhook_tool_names",

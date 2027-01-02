@@ -12,8 +12,8 @@ spec file. That is not caution — it follows from #2084's finding that
 ``read_file`` is READ-class, unfenced, and does not taint. A spec the agent
 could write would be a persistent, untainted, self-authored prompt-injection
 channel surviving restarts, and an agent that could promote its own correction
-into a spec has exactly that one step removed. Promotion is portal-side, by a
-Named Administrator, and the promoted bytes are the ones **they** submit.
+into a spec has exactly that one step removed. Nothing promotes a captured
+correction today: the portal form that did was removed on 2027-01-01.
 
 WHY THE CAPTURE LIVES HERE AND NOT IN THE CONSOLE — A DECISION, NOT A
 WORKAROUND. **Capture belongs where the agent is and cannot escalate; promotion
@@ -23,9 +23,8 @@ promotion" is a filesystem fact rather than a property of a credential the agent
 holds and might leak. Putting capture in the console database instead would mean
 giving the agent a console-write credential — strictly weaker, and reopening the
 tenant-forgery hole ADR 0023 locked-decision #10 closed by stripping exactly such
-a key from the agent env in ``bootstrap.sh``. The promotion half lives in
-``migrations/0102_operator_voice_corrections.sql``, whose header carries the full
-argument. Two stores is the design; collapsing them into one is the regression.
+a key from the agent env in ``bootstrap.sh``. The full argument is in the
+header of ``migrations/0102_operator_voice_corrections.sql``.
 
 WHY VALIDATION LIVES HERE AND NOT IN THE CALLER. The caller is the agent. A
 schema the agent enforces is a schema the agent can decline to enforce, so the
@@ -49,9 +48,8 @@ from typing import Any
 # used to forge a row of any other kind.
 CORRECTION_ACTION_TYPE = "CORRECTION_PROPOSED"
 
-# The only status a captured correction can hold. Promotion is a portal-side
-# act recorded in the console D1; it never writes back here, because this
-# ledger is append-only by construction.
+# The only status a captured correction can hold. Nothing writes a second
+# status back here, because this ledger is append-only by construction.
 PROPOSED_STATUS = "proposed"
 
 # The two spec properties an output class carries (ADR 0083 §2-3). Mirrors

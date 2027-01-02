@@ -43,7 +43,6 @@ from .brief_base import _all_bold, _broken, _caption, _chart_slots, _flags, _pla
 from .brief_base import checked_format as _brief_checked_format
 from .revise import layout as lay
 
-CLS = "memo"
 _NUMERAL_ONLY = re.compile(r"^\s*[IVXLC]+\.\s*$")
 _ROMAN = re.compile(r"^[IVXLC]+\.\s")
 _LETTER = re.compile(r"^([A-Z])\.\s")

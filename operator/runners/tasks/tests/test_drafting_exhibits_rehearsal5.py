@@ -34,10 +34,6 @@ def test_a_locked_file_gets_a_row_for_every_page_each_for_a_person_to_read(tmp_p
     assert [r["page"] for r in rows] == list(range(1, 11))
     assert all(r["unopenable"] and r["needs_read"] and not r["uncounted"] for r in rows)
     assert all(X.decision_of(r) == "needs_read" for r in rows)  # never left out
-    assert X.cannot_read(rows) == (
-        "1 document(s) placed in an exhibit do not open as a PDF or picture (10 page(s) for a person to read): "
-        "Clinic export.pdf"
-    )
 
 
 def test_a_file_whose_page_count_cannot_be_read_holds_and_says_so(tmp_path):
@@ -45,10 +41,6 @@ def test_a_file_whose_page_count_cannot_be_read_holds_and_says_so(tmp_path):
                           K.File("9", "Damaged scan.pdf", "/Medical/Clinic", "medical_records", blob=b"%PDF-1.4 damaged")])  # fmt: skip
     rows = [r for r in X.read_pages(m.data, K.firm(), K.FACTS) if r["id"] == "9"]
     assert len(rows) == 1 and rows[0]["uncounted"] and rows[0]["needs_read"]
-    assert X.cannot_read(rows) == (
-        "1 document(s) placed in an exhibit do not open as a PDF or picture and their page count cannot be read: "
-        "Damaged scan.pdf"
-    )
 
 
 def _scan(title: str, pages: int = 3) -> bytes:
@@ -117,43 +109,6 @@ def _mixed(tmp_path: Any) -> Any:
     doc.save(path)
     doc.close()
     return path
-
-
-def _before(path: Any) -> list[dict[str, Any]]:
-    """The verdicts as the code before this change reached them: the picture
-    check over the whole file in its own open document, then the ink test in
-    another."""
-    from tasks.drafting import exhibit_pages_rules as P
-    from tasks.matter import pdf
-    from tasks.matter.readable import garbled, junk_page, litigation_garbled, vision_pages
-
-    prints, pages = pdf.page_prints(path), pdf.record_layers(path)
-    pictured = set(vision_pages(path, [(p["page"], p["text"]) for p in pages]))
-    for p, fp in zip(pages, prints):
-        t = p["text"].strip()
-        p["usable"] = (
-            bool(t) and p["page"] not in pictured and not (litigation_garbled(t) or garbled(t) or junk_page(t))
-        )
-        p["blank"] = (not t or P.header_only(t)) and p["page"] not in pictured and not p["has_image"]
-        p["print"] = fp
-    unread = [p for p in pages if not p["usable"] and not p["blank"]]
-    for p, ink in zip(unread, X._ink(path, [p["page"] for p in unread])):
-        p["blank"] = p["by_ink"] = ink < X.BLANK_INK
-    return pages
-
-
-def test_one_open_document_for_the_picture_check_and_the_ink_test_changes_no_verdict(tmp_path):
-    """The unchanged-digest test: every page's verdicts, fingerprint and ink
-    call are the same bytes as the two-document way gave them."""
-    import hashlib
-    import json
-
-    path = _mixed(tmp_path)
-    old, new = _before(path), X._layers(path)
-    assert new is not None
-    assert any(r.get("by_ink") for r in new) and any(r.get("by_ink") is False for r in new)
-    digest = [hashlib.sha256(json.dumps(r, sort_keys=True).encode()).hexdigest() for r in (old, new)]
-    assert digest[0] == digest[1], (old, new)
 
 
 def test_the_picture_check_and_the_ink_test_share_one_open_document(tmp_path, monkeypatch):

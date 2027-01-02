@@ -43,16 +43,10 @@ export const VALID_TRANSITIONS: Record<AssessmentStatus, AssessmentStatus[]> = {
   cancelled: [],
 }
 
-export interface CreateAssessmentData {
-  scheduled_at?: string | null
-}
-
 export interface UpdateAssessmentData {
   scheduled_at?: string | null
   completed_at?: string | null
   duration_minutes?: number | null
-  transcript_path?: string | null
-  extraction?: string | null
   live_notes?: string | null
 }
 
@@ -99,33 +93,6 @@ export async function getAssessment(
 }
 
 /**
- * Create a new assessment linked to an entity. Returns the created record.
- */
-export async function createAssessment(
-  db: D1Database,
-  orgId: string,
-  entityId: string,
-  data: CreateAssessmentData
-): Promise<Assessment> {
-  const id = crypto.randomUUID()
-  const now = new Date().toISOString()
-
-  await db
-    .prepare(
-      `INSERT INTO assessments (id, org_id, entity_id, scheduled_at, status, created_at)
-     VALUES (?, ?, ?, ?, 'scheduled', ?)`
-    )
-    .bind(id, orgId, entityId, data.scheduled_at ?? null, now)
-    .run()
-
-  const assessment = await getAssessment(db, orgId, id)
-  if (!assessment) {
-    throw new Error('Failed to retrieve created assessment')
-  }
-  return assessment
-}
-
-/**
  * Update an existing assessment. Returns the updated record.
  */
 export async function updateAssessment(
@@ -155,16 +122,6 @@ export async function updateAssessment(
   if (data.duration_minutes !== undefined) {
     fields.push('duration_minutes = ?')
     params.push(data.duration_minutes)
-  }
-
-  if (data.transcript_path !== undefined) {
-    fields.push('transcript_path = ?')
-    params.push(data.transcript_path)
-  }
-
-  if (data.extraction !== undefined) {
-    fields.push('extraction = ?')
-    params.push(data.extraction)
   }
 
   if (data.live_notes !== undefined) {

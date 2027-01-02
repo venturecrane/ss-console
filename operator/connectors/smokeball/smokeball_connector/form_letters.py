@@ -39,7 +39,6 @@ from __future__ import annotations
 
 import dataclasses
 import hashlib
-import time
 from dataclasses import dataclass
 from datetime import date
 from typing import Any, Callable
@@ -157,12 +156,6 @@ def load_forms(path: str | None = None) -> dict[str, FormSpec]:
 _MAX_EMPLOYER = 200
 
 MARKER = "[Not in the file: {}]"
-
-#: Read-back waits after the upload, in seconds. Since 2026-10-13 every form
-#: files through ``readback.prove_file`` (whose own ``WAITS``/``SLEEP`` run the
-#: poll); these stay exported because the form tests and sr1 import them.
-READBACK_WAITS: tuple[float, ...] = (2, 3, 5, 8)
-SLEEP: Callable[[float], None] = time.sleep
 
 
 def _client() -> Any:
@@ -661,7 +654,6 @@ def register(server: Any) -> None:
 __all__ = [
     "CatalogError",
     "MARKER",
-    "READBACK_WAITS",
     "gather_facts",
     "load_forms",
     "parse_forms",

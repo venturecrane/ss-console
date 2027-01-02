@@ -2,7 +2,6 @@
  * R2 storage helpers for file uploads.
  *
  * Uploaded files are stored under a structured, tenant-scoped key:
- *   {orgId}/assessments/{assessmentId}/transcript/{nameHash}/{filename}
  *   {orgId}/engagements/{engagementId}/docs/{nameHash}/{filename}
  *
  * The `{nameHash}` segment exists because `{filename}` is lossy — see
@@ -41,7 +40,7 @@ function sanitizeFileName(name: string): string {
  * use the key recorded in D1 or the key returned by `list()`, never a
  * recomputed one. No migration, nothing orphaned.
  */
-export async function uploadKeyLeaf(originalName: string): Promise<string> {
+async function uploadKeyLeaf(originalName: string): Promise<string> {
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(originalName))
   const nameHash = Array.from(new Uint8Array(digest).slice(0, 4))
     .map((b) => b.toString(16).padStart(2, '0'))
@@ -96,49 +95,6 @@ export function getOperatorAgreementKey(
   originalName: string
 ): string {
   return `${orgId}/operator/${instanceSlug}/agreements/${documentId}/${sanitizeFileName(originalName)}`
-}
-
-/**
- * Upload a transcript file to R2.
- *
- * @param r2 - The R2 bucket binding (STORAGE)
- * @param orgId - Organization ID for tenant scoping
- * @param assessmentId - Assessment this transcript belongs to
- * @param file - The File object from form data
- * @returns The R2 key where the file was stored
- */
-export async function uploadTranscript(
-  r2: R2Bucket,
-  orgId: string,
-  assessmentId: string,
-  file: File
-): Promise<string> {
-  const key = `${orgId}/assessments/${assessmentId}/transcript/${await uploadKeyLeaf(file.name)}`
-
-  const arrayBuffer = await file.arrayBuffer()
-
-  await r2.put(key, arrayBuffer, {
-    httpMetadata: {
-      contentType: file.type || 'application/octet-stream',
-    },
-    customMetadata: {
-      originalName: file.name,
-      uploadedAt: new Date().toISOString(),
-    },
-  })
-
-  return key
-}
-
-/**
- * Retrieve a transcript object from R2.
- *
- * @param r2 - The R2 bucket binding
- * @param key - The R2 key of the stored transcript
- * @returns The R2Object or null if not found
- */
-export async function getTranscript(r2: R2Bucket, key: string): Promise<R2ObjectBody | null> {
-  return r2.get(key)
 }
 
 // ---------------------------------------------------------------------------

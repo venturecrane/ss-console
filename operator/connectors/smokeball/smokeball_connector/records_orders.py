@@ -320,19 +320,6 @@ def _resolve(
     return None, {"facility": name, "reason": reason, "candidates": best["shortlist"][:MAX_CANDIDATES]}, None
 
 
-def resolve_facility(yc: Any, facility: dict[str, Any]) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
-    """``(location, None)`` when settled, else ``(None, question)``.
-
-    Settled means: exactly one directory match for the name (and ZIP, if given);
-    or the custodian_id she chose IS among the directory's matches for the name;
-    or ``new_custodian`` true, which orders it by name for the vendor to register;
-    or one place the directory lists several times (``facility_pick``).
-    """
-    name, found = _search(yc, facility)
-    location, question, _pick = _resolve(facility, name, found, [])
-    return location, question
-
-
 # ---- prepare (READ) ---------------------------------------------------------
 def _require_request(facilities: Any, order_by_email: Any, language: Any) -> tuple[list[dict[str, Any]], str, str]:
     if not isinstance(facilities, list) or not facilities or len(facilities) > MAX_LOCATIONS:
@@ -488,6 +475,5 @@ __all__ = [
     "find_hipaa",
     "order_ref",
     "prepare",
-    "resolve_facility",
     "service_range",
 ]

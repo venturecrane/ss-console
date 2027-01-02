@@ -563,8 +563,7 @@ def test_the_default_records_the_delivery_with_no_wake(seat):
     assert p["email"].startswith("no email will be sent")
     dbs.apply(work_kind, p)
     assert _row(broker, jid)["state"] == "delivered" and _wakes(work_kind) == []
-    wake = work_kind._daemon_state(jid)["wake"]
-    assert wake["pending"] is False and wake["quiet"] == dbs.QUIET
+    assert work_kind._daemon_state(jid)["wake"]["pending"] is False
 
 
 def test_a_planned_tasks_reply_lines_are_recorded_only_in_the_planners_fixed_words(seat):

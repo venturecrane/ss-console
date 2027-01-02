@@ -12,7 +12,6 @@ from .matter_resolution import _contact_tokens, _name_tokens
 from .printed_money import positive_money
 
 _DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
-_PROV_NAME = re.compile(r"^Providers\[(\d+)\]/Provider/DisplayName$")
 _PROV_KEY = re.compile(r"^Providers\[(\d+)\]/(.+)$")
 _MAX_NAME = 120
 _MAX_ACCOUNT = 60

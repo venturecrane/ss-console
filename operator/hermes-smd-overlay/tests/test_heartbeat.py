@@ -114,19 +114,24 @@ def test_payload_carries_connector_token_age_and_omits_empty():
 
 
 # ---------------------------------------------------------------------------
-# read_audit_timestamps
+# read_audit_facts: the two times
 # ---------------------------------------------------------------------------
 
 
+def _times(db):
+    facts = hb.read_audit_facts(db)
+    return (facts.last_audit_ts, facts.last_skill_ts)
+
+
 def test_audit_timestamps_missing_file_is_empty():
-    assert hb.read_audit_timestamps("/no/such/audit.db") == (None, None)
-    assert hb.read_audit_timestamps(None) == (None, None)
+    assert _times("/no/such/audit.db") == (None, None)
+    assert _times(None) == (None, None)
 
 
 def test_audit_timestamps_empty_table_is_empty(tmp_path):
     db = tmp_path / "audit.db"
     _make_audit_db(str(db), [])
-    assert hb.read_audit_timestamps(str(db)) == (None, None)
+    assert _times(str(db)) == (None, None)
 
 
 def test_audit_timestamps_returns_newest_audit_and_newest_skill(tmp_path):
@@ -141,7 +146,7 @@ def test_audit_timestamps_returns_newest_audit_and_newest_skill(tmp_path):
             ("01C", "2026-07-01T12:00:00+00:00", None),
         ],
     )
-    last_audit, last_skill = hb.read_audit_timestamps(str(db))
+    last_audit, last_skill = _times(str(db))
     assert last_audit == "2026-07-01T12:00:00+00:00"
     assert last_skill == "2026-07-01T10:00:00+00:00"
 
@@ -149,7 +154,7 @@ def test_audit_timestamps_returns_newest_audit_and_newest_skill(tmp_path):
 def test_audit_timestamps_ignores_empty_string_skill(tmp_path):
     db = tmp_path / "audit.db"
     _make_audit_db(str(db), [("01A", "2026-07-01T10:00:00+00:00", "")])
-    _last_audit, last_skill = hb.read_audit_timestamps(str(db))
+    _last_audit, last_skill = _times(str(db))
     assert last_skill is None
 
 
@@ -157,7 +162,7 @@ def test_audit_read_does_not_write(tmp_path):
     # Opening ?mode=ro must reject writes — a heartbeat can never perturb audit.
     db = tmp_path / "audit.db"
     _make_audit_db(str(db), [("01A", "2026-07-01T10:00:00+00:00", None)])
-    hb.read_audit_timestamps(str(db))
+    hb.read_audit_facts(str(db))
     # Reopen read-write and confirm the single row is intact (no side effects).
     conn = sqlite3.connect(str(db))
     assert conn.execute("SELECT COUNT(*) FROM audit_log").fetchone()[0] == 1

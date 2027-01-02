@@ -68,7 +68,7 @@ class Task:
         monkeypatch.setattr(task_notes, "_send_reply", self._reply)
         monkeypatch.setattr(knowledge, "for_email", lambda work, person: f"- kept for {person}'s {work} emails")
         self.id = _waiting(seat)
-        wj.take(self.work_kind, self.id, by=BY)
+        workspace_take.take(self.work_kind, self.id, by=BY, b=wj.BINDING)
         env = self.work_kind.task_dir(self.id) / "envelope.json"
         env.write_text(json.dumps({**json.loads(env.read_text()), "report": self.report}))
         with sqlite3.connect(self.db) as conn:
@@ -516,7 +516,7 @@ def test_a_task_the_workspace_could_not_finish_ends_the_same_cut_or_not(
     seat, tmp_path, monkeypatch, pages, code, cents, days
 ) -> None:
     def end(task: Task) -> None:
-        wj.end(task.work_kind, task.id, by=BY, code=code, cents=cents)
+        workspace_take.end(task.work_kind, task.id, by=BY, code=code, cents=cents, b=wj.BINDING)
 
     task = Task(seat, tmp_path, monkeypatch, "status list")
     with task.steps() as points:

@@ -14,7 +14,7 @@ When the Hermes `skill_manage` tool creates a skill at runtime, the audit plugin
 | -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Writer and boot reconciler | `operator/hermes-smd-overlay/plugins/hermes-smd-audit/skill_capture.py`                                                                                                           |
 | Hook and boot wiring       | `operator/hermes-smd-overlay/plugins/hermes-smd-audit/__init__.py` (`_maybe_capture_skill_body`, registration)                                                                    |
-| Table shape                | `operator/hermes-smd-overlay/plugins/hermes-smd-audit/schemas.py` (`agent_skills_inventory`); column history in `operator/migrations/0009_skill_inventory_r2_capture.sql`         |
+| Table shape                | `operator/hermes-smd-overlay/plugins/hermes-smd-audit/schemas.py` (`agent_skills_inventory`)                                                                                      |
 | Contract                   | `operator/contracts/skill_capture_v1.json`                                                                                                                                        |
 | Bucket and secrets         | `operator/bin/provision-customer.sh` (bucket create, secret staging), `operator/bin/lib/render-fly-toml.sh` and `operator/templates/fly.toml.template` (`R2_SKILL_BODIES_BUCKET`) |
 | Removal                    | `operator/bin/lib/decommission.py`, `decommission_inventory.py`, `decommission_backends.py`                                                                                       |

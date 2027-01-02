@@ -43,23 +43,6 @@ from ..drafting import provenance, set_items, sets
 from ..drafting.set_types import SET_TYPES
 from .hunt_rules import RULES, SIGNATURE_LINES, UNRULED, classify, paragraphs, person
 
-#: Every code :func:`judge` and :func:`plan` count a file under.
-SKIP_CODES = (
-    "not_final",  # its name says it is unfinished: a draft, a redline, a template, a copy
-    "too_large",  # larger than the document system serves
-    "operator_paper",  # the Operator wrote it (the caller's verdict)
-    "unreadable",  # it would not open as a Word file
-    "words_out_of_band",  # its length is outside the kind's band
-    "several_signers",  # more than one of the firm's attorneys signs it, or heads it
-    "no_roster_signer",  # nobody on the firm's roster signs it or heads it
-    "no_matter_attorney",  # an unsigned kind whose matter has no attorney on the roster
-    "set_type_unclear",  # a discovery paper whose set type is not exactly one
-    "same_bytes",  # bytes already planned
-    "in_library",  # the library already holds this file or these bytes
-    "retired",  # the library retired this file or these bytes
-    "at_cap",  # its kind, set type and attorney already have enough examples
-    "over_byte_cap",  # the kind's byte budget is spent
-)
 #: The document system's download refuses more than this (``hunt.MAX_BYTES``).
 MAX_BYTES = 25 * 1024 * 1024
 #: Where a pleading names its attorney of record: the paragraphs above the court's
@@ -110,7 +93,7 @@ class Pick:
 
 @dataclass(frozen=True)
 class Skip:
-    """A file not picked, and why (one of :data:`SKIP_CODES`)."""
+    """A file not picked, and why, as a code."""
 
     code: str
 
@@ -157,12 +140,6 @@ def candidates(kind: str, rows: Iterable[Mapping[str, Any]], counts: dict[str, i
         else:
             out.append(row)
     return sorted(out, key=lambda r: str(r.get("dateModified") or ""), reverse=True)
-
-
-def unmatched(rows: Iterable[Mapping[str, Any]]) -> int:
-    """How many rows no kind's name rule reads: a firm whose naming the rules miss
-    shows here as a gap, never as "it has none"."""
-    return sum(1 for r in rows if not any(classify(k, str(r.get("name") or "")) for k in RULES))
 
 
 def _named(lines: Sequence[str], roster: Sequence[str]) -> list[str]:

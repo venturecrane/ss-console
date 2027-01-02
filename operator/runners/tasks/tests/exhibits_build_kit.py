@@ -134,32 +134,6 @@ def typed_invoice() -> str:
     )
 
 
-def settlement_statement() -> str:
-    return (
-        "SETTLEMENT STATEMENT\n"
-        f"Client: {CLIENT}\n"
-        "Gross recovery, fees, costs and medical liens paid from the settlement.\n"
-    )
-
-
-def client_note(n: int, head: str = f"Patient: {CLIENT}") -> str:
-    """A nurse's continuation page whose subject line names the client
-    (``head``) and that carries no date of birth, record number or heading
-    shared with another page."""
-    return (
-        f"NURSING NOTE {n} CONTINUED\n"
-        f"{head}\n"
-        "Seen walking in the hall and tolerated the exercises.\n"
-        "Ice applied for twenty minutes. Will continue the plan of care.\n"
-    )
-
-
-def other_note(head: str, line: str) -> str:
-    """Another person's continuation page (headed ``head``) naming the client
-    whole on one line (``line``), as a copy recipient, referrer or guardian."""
-    return f"{head}\nNURSING NOTE CONTINUED\n{line}\nSeen for a sore throat. Rest and fluids.\n"
-
-
 def unidentified_statement() -> str:
     """A billing page code cannot tie to anyone: an account number only."""
     return (
@@ -509,7 +483,7 @@ MID_NOTE = "\n".join(["Follow up visit note, the patient reports steady improvem
 
 def cover_pdf() -> bytes:
     """Pages where the share of the page the pictures cover decides
-    ``readable.vision_pages``: a full-page picture, a logo, one picture drawn
+    ``readable.vision_page``: a full-page picture, a logo, one picture drawn
     twice (a quarter in all), overlapping copies summing to a quarter, a
     picture partly off the page, each with ``MID_NOTE`` and twice over (the
     second time with one shared picture)."""
@@ -678,17 +652,10 @@ RESPONSE TO REQUEST FOR PRODUCTION NO. 3:
 
 Responding Party will produce Exhibit D.
 """
-OBJECTIONS = """PLAINTIFF'S RESPONSES TO REQUESTS FOR PRODUCTION, SET TWO
 
-REQUEST FOR PRODUCTION NO. 1:
 
-All social media posts.
-
-RESPONSE TO REQUEST FOR PRODUCTION NO. 1:
-
-Responding Party objects to this request as overbroad and not reasonably limited in time.
-"""
-CLOSE = "\nDATED: December 1, 2026\n\nALPHA EXAMPLE\n"
+#: The whose-page look's answers as a row carries them.
+WHOSE_OF = {"client": "client", "other": "other"}
 
 
 def decided(
@@ -698,25 +665,33 @@ def decided(
     looks: dict[tuple[str, int], str] | None = None,
 ) -> list[dict]:
     """read_pages, the whose-page look's answers as the task applies them
-    (``exhibit_stage._whose``; by default :func:`look`), then decide, through
-    the module's public steps."""
-    from tasks.drafting import exhibit_stage as S, exhibits as X
+    (by default :func:`look`), then decide, through the module's public steps."""
+    from tasks.drafting import exhibits as X
 
     body = firm_body if firm_body is not None else firm()
     rows = X.read_pages(m.data, body, facts if facts is not None else FACTS)
-    S._whose(rows, look(m, rows) if looks is None else looks)
+    said = look(m, rows) if looks is None else looks
+    for r in rows:
+        answer = said.get((str(r["id"]), int(r["page"])))
+        if answer is not None:
+            r["whose"] = WHOSE_OF.get(answer, "unconfirmed")
     return X.decide(m.data, rows, body)
 
 
-def look(m: Matter, rows: list[dict]) -> dict[tuple[str, int], str]:
-    """A faithful stand-in for the whose-page look on every page code sends it
-    (``exhibit_stage._unsure``): "other" where the page names the other person
-    or their record number, else "none"."""
-    from tasks.drafting import exhibit_stage as S
+def unsure(r: dict) -> bool:
+    """Not settled as the client's or another person's, and one code would keep."""
+    from tasks.drafting import exhibits as X
 
+    return r["whose"] == "unconfirmed" and r["kind"] not in X.LEAVE_OUT and not r.get("unbuildable")
+
+
+def look(m: Matter, rows: list[dict]) -> dict[tuple[str, int], str]:
+    """A faithful stand-in for the whose-page look on every page code could not
+    settle and would keep: "other" where the page names the other person or
+    their record number, else "none"."""
     out = {}
     for r in rows:
-        if not r.get("needs_read") and S._unsure(r):
+        if not r.get("needs_read") and unsure(r):
             text = page_texts(m.paths[str(r["id"])])[int(r["page"]) - 1]
             out[(str(r["id"]), int(r["page"]))] = "other" if OTHER in text or OTHER_MRN in text else "none"
     return out

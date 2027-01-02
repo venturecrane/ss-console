@@ -615,13 +615,12 @@ def test_passed_over_counts_each_finding_by_file_code_section_and_table_alone(tm
 def test_where_the_checking_agent_runs_the_code_check_is_skipped(tmp_path: Path, fake: Fake,
                                                                   monkeypatch: pytest.MonkeyPatch) -> None:  # fmt: skip
     """Its structure question (structure_question.py) judges the paper there; elsewhere this check runs as before."""
-    from document_deliverables.support import check_questions, verify_gate
+    from document_deliverables.support import check_questions
 
     home = _home(tmp_path)
     made = home.parent / "Brief.docx"
     made.write_bytes(EXAMPLE)
     fake.diffs = [Diff("section_missing", section="The Lamps", paragraph=4)]
-    monkeypatch.setattr(verify_gate, "verified", lambda *a, **k: ([], [], []))
     monkeypatch.setattr(check_questions, "mode", lambda *a, **k: check_questions.AGENT)
     assert _checked(home, made)[0]["refused"] == [] and not fake.calls
     monkeypatch.setattr(check_questions, "mode", lambda *a, **k: check_questions.READERS)

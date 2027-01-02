@@ -1,36 +1,25 @@
-"""One Anthropic Messages call with no tools: the client two processes share.
+"""One Anthropic Messages call with no tools.
 
-WHO CALLS IT. The sealed web reader (``shared/sealed_reader.py``, in the
-gateway) and the mailbox keeper (``workspace_broker/mailbox_keeper_model.py``,
-in the workspace broker). They run in separate virtualenvs and import nothing
-from one another, so this file is stamped into the broker's tree byte for byte
-by ``operator/bin/gen-skill-shared.py`` (``operator/contracts/skill-shared-
-modules.yaml``, module ``model_call``). Edit this file, never the copy.
+WHO CALLS IT. The sealed web reader (``shared/sealed_reader.py``) and the reply
+reader (``shared/reply_reader.py``), both in the gateway.
 
-WHAT IT OWNS. The request headers, the one POST, the response text, the
-fractional cost of a response and a strict JSON reading of it. The KEY is
-always passed in: the gateway reads it from its own environment, the broker
-from the file the entrypoint materializes for it (``materialize_credential``
-below; ``operator/templates/entrypoint-mailbox-keeper.sh``). Nothing here reads
-a key from the environment except ``materialize_credential``, which runs once,
-as root, at boot.
+WHAT IT OWNS. The request headers, the one POST, the response text and the
+fractional cost of a response. The KEY is always passed in; nothing here reads
+one from the environment.
 
 THE TRANSPORT is a parameter. The sealed reader passes ``safe_fetch``'s own
-(address checks on every hop, one deadline), so its behaviour is unchanged; the
-broker uses ``https_post`` below, which reaches one fixed host and nothing else.
-It follows NO redirect: ``urlopen``'s default handler would follow a 30x to any
-host with the ``x-api-key`` header copied onto the new request, and the
-Messages API never answers a POST with one, so any redirect is refused before a
-byte goes to the new location (``shared/same_origin_redirects.py`` states the
-rule; this fixed-host POST takes its strictest form, no redirect at all).
-
-Stdlib only: the broker venv carries no overlay package.
+(address checks on every hop, one deadline); the reply reader uses
+``https_post`` below, which reaches one fixed host and nothing else. It follows
+NO redirect: ``urlopen``'s default handler would follow a 30x to any host with
+the ``x-api-key`` header copied onto the new request, and the Messages API
+never answers a POST with one, so any redirect is refused before a byte goes to
+the new location (``shared/same_origin_redirects.py`` states the rule; this
+fixed-host POST takes its strictest form, no redirect at all).
 """
 
 from __future__ import annotations
 
 import json
-import os
 import time
 import urllib.error
 import urllib.request
@@ -148,59 +137,11 @@ def usage_cents(response: dict[str, Any], rates: dict[str, Any]) -> float:
     ) / 1_000_000
 
 
-def parse_json_object(text: str) -> dict[str, Any] | None:
-    """The answer as ONE JSON object, or None. Whitespace and a single ```json
-    fence around it are allowed; any other text before or after is not."""
-    body = (text or "").strip()
-    if body.startswith("```"):
-        first, _, rest = body.partition("\n")
-        if first.strip() not in ("```", "```json") or not rest.rstrip().endswith("```"):
-            return None
-        body = rest.rstrip()[:-3].strip()
-    if not (body.startswith("{") and body.endswith("}")):
-        return None
-    try:
-        doc = json.loads(body)
-    except ValueError:
-        return None
-    return doc if isinstance(doc, dict) else None
-
-
 def pricing_table(path: Path | None = None) -> dict[str, Any]:
     """The models table of the pricing file (cents per million tokens)."""
     found = path or Path(__file__).with_name(PRICING_FILE)
     models = json.loads(found.read_text(encoding="utf-8")).get("models")
     return models if isinstance(models, dict) else {}
-
-
-def materialize_credential(path: Path, *, environ: dict[str, str] | None = None) -> bool:
-    """Write the seat's model key and the pricing table to ``path`` (0600).
-
-    Run once at boot, as root, under the gateway's interpreter (where the
-    pricing file is installed). False, and no file, when the key is unset."""
-    key = ((environ if environ is not None else os.environ).get(KEY_ENV) or "").strip()
-    if not key:
-        return False
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(path.name + ".tmp")
-    fd = os.open(str(tmp), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(fd, "w", encoding="utf-8") as handle:
-        json.dump({"key": key, "rates": pricing_table()}, handle)
-    os.replace(tmp, path)
-    return True
-
-
-def load_credential(path: Path) -> tuple[str, dict[str, Any]]:
-    """(key, models rate table) from a materialized file. Raises ModelCallError."""
-    try:
-        doc = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError) as exc:
-        raise ModelCallError(f"no model credential: {type(exc).__name__}") from exc
-    key = doc.get("key") if isinstance(doc, dict) else None
-    rates = doc.get("rates") if isinstance(doc, dict) else None
-    if not isinstance(key, str) or not key or not isinstance(rates, dict):
-        raise ModelCallError("model credential file is malformed")
-    return key, rates
 
 
 __all__ = [
@@ -211,9 +152,6 @@ __all__ = [
     "ModelCallError",
     "call",
     "https_post",
-    "load_credential",
-    "materialize_credential",
-    "parse_json_object",
     "pricing_table",
     "request_headers",
     "response_text",

@@ -260,13 +260,6 @@ def test_normalize_inbound_dispatches_by_source() -> None:
     assert im.normalize_inbound("msgraph", agentmail_payload) is None
 
 
-def test_has_normalizer() -> None:
-    assert im.has_normalizer("agentmail")
-    assert im.has_normalizer("msgraph")
-    assert not im.has_normalizer("smokeball")
-    assert not im.has_normalizer(None)
-
-
 def test_normalizer_never_raises_on_weird_payload() -> None:
     # normalize_inbound wraps the normalizer in try/except: an unexpected shape
     # fails toward None, never a crash into the dispatch path.
@@ -277,7 +270,7 @@ def test_normalizer_never_raises_on_weird_payload() -> None:
 
 def test_accepted_providers_match_registry() -> None:
     # The closed provider vocabulary and the normalizer registry stay in lock-step.
-    assert set(im.NORMALIZERS) == im.ACCEPTED_PROVIDERS
+    assert set(im.NORMALIZERS) == {"agentmail", "msgraph"}
 
 
 # ---------------------------------------------------------------------------

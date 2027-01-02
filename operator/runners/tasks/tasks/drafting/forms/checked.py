@@ -10,11 +10,8 @@ reversed ranges and duplicates are errors, each named in a plain sentence.
 
 from __future__ import annotations
 
-import re
 
 from .catalog import Catalogue, load
-
-_TOKEN = re.compile(r"^(\d{1,3}\.\d{1,2})(?:\s*-\s*(\d{1,3}\.\d{1,2}))?$")
 
 
 class CheckedError(ValueError):
@@ -23,43 +20,6 @@ class CheckedError(ValueError):
     def __init__(self, problems: list[str]) -> None:
         super().__init__("; ".join(problems))
         self.problems = problems
-
-
-def _token(tok: str, cat: Catalogue, problems: list[str]) -> list[str]:
-    m = _TOKEN.match(tok)
-    if not m:
-        problems.append(f"{tok!r} is not an interrogatory number or a range of them (like 6.1-6.7)")
-        return []
-    lo, hi = m.group(1), m.group(2) or m.group(1)
-    unknown = [n for n in (lo, hi) if not cat.has(n)]
-    if unknown:
-        problems.extend(f"{n} is not an interrogatory on {cat.form} [{cat.revision}]" for n in dict.fromkeys(unknown))
-        return []
-    a, b = cat.position(lo), cat.position(hi)
-    if a > b:
-        problems.append(f"the range {lo}-{hi} runs backwards")
-        return []
-    return list(cat.numbers[a : b + 1])
-
-
-def expand(spec: str, cat: Catalogue | None = None) -> list[str]:
-    """``spec`` (comma separated numbers and ranges) as numbers in form order."""
-    cat = cat or load()
-    problems: list[str] = []
-    seen: list[str] = []
-    for tok in (t.strip() for t in spec.replace(";", ",").split(",")):
-        if not tok:
-            continue
-        for n in _token(tok, cat, problems):
-            if n in seen:
-                problems.append(f"{n} is listed more than once")
-            else:
-                seen.append(n)
-    if not seen and not problems:
-        problems.append("the checked list is empty")
-    if problems:
-        raise CheckedError(problems)
-    return sorted(seen, key=cat.position)
 
 
 def validate(checked: list[str] | tuple[str, ...], expected_count: int, cat: Catalogue | None = None) -> list[str]:

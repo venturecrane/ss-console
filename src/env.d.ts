@@ -21,7 +21,7 @@ declare module '*.md?raw' {
  * so callsites get full typing.
  *
  *   D1            — structured data (clients, quotes, engagements, etc.)
- *   R2            — document storage (SOWs, transcripts, handoff docs)
+ *   R2            — document storage (SOWs, handoff docs)
  *   SESSIONS KV   — session storage for auth middleware (custom — separate
  *                   from Astro's built-in session KV, which we don't use)
  *   BOOKING_CACHE — rate-limit buckets for /api/booking/reserve
@@ -102,7 +102,6 @@ declare namespace Cloudflare {
      * src/pages/api/webhooks/resend.ts and issue #587.
      */
     RESEND_WEBHOOK_SECRET?: string
-    ANTHROPIC_API_KEY?: string
     SIGNWELL_API_KEY?: string
     SIGNWELL_WEBHOOK_SECRET?: string
     STRIPE_API_KEY?: string
@@ -267,21 +266,10 @@ declare namespace Cloudflare {
   }
 }
 
-/**
- * Session data attached by auth middleware on authenticated routes.
- */
-interface AuthSession {
-  userId: string
-  orgId: string
-  role: string
-  email: string
-  expiresAt: string
-}
-
 declare namespace App {
   interface Locals {
-    /** Populated by auth middleware on /admin/* and /portal/* routes. Null on public routes. */
-    session: AuthSession | null
+    /** The signed-in admin. Set by the middleware on admin paths, null everywhere else. */
+    session: import('./lib/auth/admin-session-shim').SessionData | null
     /** Cloudflare execution context (waitUntil, passThroughOnException). Provided by adapter v13. */
     cfContext?: ExecutionContext
   }

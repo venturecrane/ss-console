@@ -53,4 +53,4 @@ def test_markdown_markers_on_the_title_are_removed() -> None:
 
 def test_empty_text_gets_the_fixed_subject() -> None:
     assert sd.split_title("") == (sd.FALLBACK_SUBJECT, "")
-    assert sd.subject_for("   \n") == sd.FALLBACK_SUBJECT
+    assert sd.split_title("   \n")[0] == sd.FALLBACK_SUBJECT

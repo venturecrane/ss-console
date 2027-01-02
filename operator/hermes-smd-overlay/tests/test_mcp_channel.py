@@ -4,7 +4,7 @@ Covers the three overlay-side pieces of the synchronous-return spine without a
 Machine:
   * ``shared/mcp_result_store`` — the cross-process result store.
   * ``hermes-smd-mcp-result-sink`` — the agent-side capture hook.
-  * ``webhook_gate`` MCP dispatch + stub auth — the gate-side JSON-RPC surface.
+  * ``webhook_gate`` ``_mcp_turn`` — the gate-side turn endpoint.
 
 The load-bearing test is ``test_sink_write_is_visible_to_store_take``: it proves
 the agent-side write and the gate-side read interoperate over the store, which is
@@ -179,126 +179,6 @@ def test_mcp_turn_timeout_is_504(monkeypatch):
     monkeypatch.setattr(gate, "_drive_agent_turn", lambda *a, **k: None)
     status, body = gate._mcp_turn({"message": "hi", "principal_subject": "u"})
     assert status == 504 and body["error"] == "turn_timeout"
-
-
-def test_dispatch_initialize_advertises_tools():
-    status, body = gate._mcp_dispatch({"jsonrpc": "2.0", "id": 1, "method": "initialize"})
-    assert status == 200
-    assert body["result"]["protocolVersion"] == gate.MCP_PROTOCOL_VERSION
-    assert body["result"]["capabilities"]["tools"] == {"listChanged": False}
-
-
-def test_dispatch_initialized_notification_is_202_no_body():
-    status, body = gate._mcp_dispatch({"jsonrpc": "2.0", "method": "notifications/initialized"})
-    assert status == 202 and body is None
-
-
-def test_dispatch_ping_is_empty_result():
-    status, body = gate._mcp_dispatch({"jsonrpc": "2.0", "id": 2, "method": "ping"})
-    assert status == 200 and body["result"] == {}
-
-
-def test_dispatch_tools_list_is_just_ask_operator():
-    """The channel exposes ONE conversational verb — not a verb menu. Exposing
-    echo/fetch/store would invite the connecting client to route conversation
-    into RPCs (the narrowing this channel exists to remove)."""
-    _, body = gate._mcp_dispatch({"jsonrpc": "2.0", "id": 3, "method": "tools/list"})
-    names = {t["name"] for t in body["result"]["tools"]}
-    assert names == {"ask_operator"}
-
-
-def test_tools_call_ask_operator_drives_a_turn(monkeypatch):
-    captured = {}
-
-    def fake_drive(message, *, principal_subject, thread_id):
-        captured.update(message=message, subject=principal_subject, thread_id=thread_id)
-        return {"answer": "on it"}
-
-    monkeypatch.setattr(gate, "_drive_agent_turn", fake_drive)
-    _, body = gate._mcp_dispatch(
-        {
-            "jsonrpc": "2.0",
-            "id": 9,
-            "method": "tools/call",
-            "params": {
-                "name": "ask_operator",
-                "arguments": {"message": "what's in my Drive?", "thread_id": "t1"},
-            },
-        },
-        principal_subject="user_abc",
-    )
-    assert captured == {"message": "what's in my Drive?", "subject": "user_abc", "thread_id": "t1"}
-    assert body["result"]["content"][0]["text"] == "on it"
-
-
-def test_tools_call_ask_operator_requires_message(monkeypatch):
-    monkeypatch.setattr(gate, "_drive_agent_turn", lambda *a, **k: {"answer": "x"})
-    _, body = gate._mcp_dispatch(
-        {
-            "jsonrpc": "2.0",
-            "id": 11,
-            "method": "tools/call",
-            "params": {"name": "ask_operator", "arguments": {"thread_id": "t1"}},
-        },
-        principal_subject="user_abc",
-    )
-    assert body["error"]["code"] == gate._JSON_RPC_INVALID_PARAMS
-
-
-def test_dispatch_unknown_method_is_method_not_found():
-    _, body = gate._mcp_dispatch({"jsonrpc": "2.0", "id": 4, "method": "bogus"})
-    assert body["error"]["code"] == gate._JSON_RPC_METHOD_NOT_FOUND
-
-
-def test_tools_call_unknown_tool_is_error():
-    _, body = gate._mcp_dispatch(
-        {"jsonrpc": "2.0", "id": 5, "method": "tools/call", "params": {"name": "nope"}}
-    )
-    assert body["error"]["code"] == gate._JSON_RPC_METHOD_NOT_FOUND
-
-
-def test_tools_call_missing_params_is_invalid_params():
-    _, body = gate._mcp_dispatch({"jsonrpc": "2.0", "id": 6, "method": "tools/call"})
-    assert body["error"]["code"] == gate._JSON_RPC_INVALID_PARAMS
-
-
-def test_tools_call_returns_stored_answer(monkeypatch):
-    """tools/call drives a turn and returns the stored answer in-line.
-
-    We stub the forward (no real gateway in a unit test) and pre-seed the store
-    as the result-sink would, proving the gate collects and shapes the MCP
-    result correctly.
-    """
-
-    def fake_drive(message, *, principal_subject, thread_id):
-        return {"answer": "found 3 files"}
-
-    monkeypatch.setattr(gate, "_drive_agent_turn", fake_drive)
-    _, body = gate._mcp_dispatch(
-        {
-            "jsonrpc": "2.0",
-            "id": 7,
-            "method": "tools/call",
-            "params": {"name": "ask_operator", "arguments": {"message": "list my docs"}},
-        },
-        principal_subject="user_abc",
-    )
-    assert body["result"]["content"][0]["text"] == "found 3 files"
-    assert "isError" not in body["result"]
-
-
-def test_tools_call_timeout_returns_iserror(monkeypatch):
-    monkeypatch.setattr(gate, "_drive_agent_turn", lambda *a, **k: None)
-    _, body = gate._mcp_dispatch(
-        {
-            "jsonrpc": "2.0",
-            "id": 8,
-            "method": "tools/call",
-            "params": {"name": "ask_operator", "arguments": {"message": "hi"}},
-        },
-        principal_subject="user_abc",
-    )
-    assert body["result"]["isError"] is True
 
 
 # --- translate.py: mcp route materialization ----------------------------------

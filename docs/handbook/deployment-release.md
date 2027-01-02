@@ -895,6 +895,15 @@ it never halts, and the tick log says which seat waits and for what. A seat on a
 hotfix image counts when its commit descends from base(S), and a seat whose
 heartbeat already reports a newer skills version is never moved back.
 
+**Skill bundles** (not the `jobs` bundle below) put two or more skills under one
+slash command. A seat has one only when its `customer.yaml` declares it under
+`personas[].bundles[]`: a slug, a one-line description, the skills (each one
+switched on for that seat) and, optionally, an instruction that goes before
+every skill in it. The seat writes each one to its profile's `skill-bundles/`
+folder when it boots and removes one that is no longer declared. There is no
+catalog to copy from, and no seat declares one. The fields are in
+`docs/specs/operator/customer-yaml-schema.md`, "Skill bundles".
+
 ### A `jobs` bundle release
 
 The code that runs a seat's own tasks (`/opt/tasks`, with its pricing table) and the Smokeball

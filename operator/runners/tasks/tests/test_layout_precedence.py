@@ -9,28 +9,23 @@ and pages SMD.
 
 Two kinds of test. The order itself is decided by a pure function over
 :class:`layout_precedence.Facts`, so each branch is pinned on Facts built by
-hand. Then whole drafting tasks run on made-up inputs: the firm's accepted
-marked file is the brief the brief-plan tests adopt, the firm's saves are
-constructed (``test_library_edit.word_save`` and :func:`court_gap_save`), the
-rules are compiled by the seat's own compiler and installed the way the spec
-applier installs them. Every name in them is made up.
+hand. Then the rehearsal runs on made-up inputs: the firm's accepted marked
+file is the brief the brief-plan tests adopt, the firm's saves are constructed
+(``test_library_edit.word_save`` and :func:`court_gap_save`), the rules are
+compiled by the seat's own compiler. Every name in them is made up.
 """
 
 from __future__ import annotations
 
-import hashlib
 import io
 import json
-import re
 import zipfile
 from pathlib import Path
 
-import pytest
 
 from tasks.drafting import layout_precedence as LP, layout_props as P
-from test_drafting_brief_base import _task_brief, accepted, tmpl  # noqa: F401 - pytest fixtures used by name
-from test_drafting_firm_rules import LR
-from test_drafting_library_pick import _accept, _env, laid, spec  # noqa: F401 - fixtures used by name
+from test_drafting_brief_base import accepted, tmpl  # noqa: F401 - pytest fixtures used by name
+from test_drafting_firm_rules import compiled
 from test_library_edit import Daemon, _left, daemon, word_save  # noqa: F401 - the daemon fixture, used by name
 
 CLS = "mediation_brief"
@@ -148,22 +143,6 @@ def test_apply_takes_what_the_edit_won_out_of_the_layout_the_check_reads_and_the
     assert LP.apply(fmt, CLS, {"a": 1}, None) == (fmt, {"a": 1})
 
 
-# ---- whole tasks ------------------------------------------------------------------------------
-def _install_rule(spec: Path, text: str, at: str = SAID) -> None:
-    """One confirmed rule, as the seat's spec applier installs it: ``layout.json``,
-    the spec file it is compiled from, both in the manifest beside the ledger."""
-    doc = LR.compile_adjustments([{"id": RULE, "text": text, "at": at}])
-    layout = json.dumps(doc, sort_keys=True).encode()
-    md = f"Body.\n\n## Adjustments\n\n- [rule {RULE}] (instructed by Alpha Example, {at}): {text}\n".encode()
-    for rel, blob in (("classes/work_product/layout.json", layout), ("classes/work_product/format.md", md)):
-        (spec / rel).parent.mkdir(parents=True, exist_ok=True)
-        (spec / rel).write_bytes(blob)
-    manifest = json.loads((spec / "manifest.json").read_text()) if (spec / "manifest.json").exists() else {}
-    manifest["layouts"] = {"classes/work_product/layout.json": {"sha256": hashlib.sha256(layout).hexdigest()}}
-    manifest["specs"] = {"classes/work_product/format.md": {"sha256": hashlib.sha256(md).hexdigest()}}
-    (spec / "manifest.json").write_text(json.dumps(manifest))
-
-
 _BLANK = b'<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="auto"/></w:pPr></w:p>'
 
 
@@ -180,34 +159,6 @@ def court_gap_save(blob: bytes, more: int = 2) -> bytes:
                 data = data[:at] + _BLANK * more + data[at:]
             out.writestr(info, data)
     return buf.getvalue()
-
-
-# ---- a rule applied into the library file ----------------------------------------------------
-
-
-# ---- when a rule was said --------------------------------------------------------------------
-def test_a_rules_date_is_read_only_from_a_spec_file_its_manifest_vouches_for(spec):
-    from tasks.drafting import rule_times
-
-    _install_rule(spec, "Three blank lines before the court name.")
-    assert rule_times.read(spec) == {RULE: SAID}
-    (spec / rule_times.SPEC_REL).write_text("- [rule 0000000a] (instructed by X, 2027-01-01T00:00:00Z): torn\n")
-    assert rule_times.read(spec) is None
-    assert rule_times.read(spec / "nowhere") is None
-
-
-@pytest.mark.parametrize("who", ["instructed by A, applied by B", "instructed by A (of counsel)"])
-def test_a_rules_date_is_read_past_any_name(spec, who):
-    from tasks.drafting import rule_times
-
-    md = f"- [rule {RULE}] ({who}, {SAID}): A rule, with (parens): and more.\n".encode()
-    (spec / rule_times.SPEC_REL).parent.mkdir(parents=True, exist_ok=True)
-    (spec / rule_times.SPEC_REL).write_bytes(md)
-    (spec / "manifest.json").write_text(
-        json.dumps({"specs": {rule_times.SPEC_REL: {"sha256": hashlib.sha256(md).hexdigest()}}})
-    )
-    assert rule_times.read(spec) == {RULE: SAID}
-    assert not re.search(r"[A-Z][a-z]", json.dumps(rule_times.read(spec)).replace(RULE, ""))
 
 
 # ---- the rehearsal on a seat's installed rules -----------------------------------------------
@@ -228,7 +179,7 @@ def _rehearse(tmp_path: Path, tmpl_bytes: bytes, capsys, edited: bytes | None = 
 
     inputs = make_inputs(tmp_path / "inputs")
     _with_base(inputs, tmpl_bytes)
-    doc = LR.compile_adjustments([{"id": RULE, "text": "Three blank lines before the court name.", "at": SAID}])
+    doc = compiled([{"id": RULE, "text": "Three blank lines before the court name.", "at": SAID}])
     files = {"layout.json": json.dumps(doc).encode(), "accepted.docx": tmpl_bytes, "edited.docx": edited or b""}
     for name, blob in files.items():
         (tmp_path / name).write_bytes(blob)

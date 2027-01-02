@@ -52,7 +52,7 @@ import { bothActions, currentAction } from '../src/lib/operator/work-kinds.gener
 const ENUM_SOURCE = resolve('operator/adapter/audit_log.py')
 const MANIFEST_PATH = resolve('operator/contracts/audit-action-type-producers.json')
 
-type ProducerSide = 'ss-console' | 'overlay' | 'deferred'
+type ProducerSide = 'ss-console' | 'overlay' | 'deferred' | 'past'
 
 interface ProducerEntry {
   side: ProducerSide
@@ -63,7 +63,7 @@ interface ProducerEntry {
   note?: string
 }
 
-const KNOWN_SIDES: readonly ProducerSide[] = ['ss-console', 'overlay', 'deferred']
+const KNOWN_SIDES: readonly ProducerSide[] = ['ss-console', 'overlay', 'deferred', 'past']
 
 interface Manifest {
   producers: Record<string, ProducerEntry>
@@ -215,6 +215,17 @@ describe('audit action_type consumer-without-producer guard', () => {
       `deferred (consumed-but-not-produced) action_types: ${deferred.join(', ')}. ` +
         'This is the inert-control class the audit found; keep it shrinking, not growing.'
     ).toBeLessThanOrEqual(1)
+  })
+
+  // A name nothing writes any more, kept so entries already in a Record still
+  // read. It says so, and the list only shrinks: a live act never belongs here.
+  it('every past entry says nothing writes it, and there are no more than today', () => {
+    const past = Object.entries(manifest.producers).filter(([, entry]) => entry.side === 'past')
+    for (const [type, entry] of past) {
+      expect(entry.reason, `${type}: side=past must say why`).toMatch(/^Nothing writes it/)
+      expect(entry.producerFile, `${type}: side=past names no producer`).toBeUndefined()
+    }
+    expect(past.length).toBeLessThanOrEqual(7)
   })
 
   it('side is always one of the known values', () => {

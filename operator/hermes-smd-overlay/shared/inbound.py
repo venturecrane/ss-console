@@ -71,16 +71,10 @@ _TRUST_CLASSES: frozenset[str] = frozenset(
     {TRUST_CLASS_INTERNAL, TRUST_CLASS_KNOWN_EXTERNAL, TRUST_CLASS_UNKNOWN_EXTERNAL}
 )
 
-# Inbound surfaces.
-_SURFACES: frozenset[str] = frozenset({"inbox_triage", "webhook", "connector", "mcp", "fetch"})
-
 # Verification states.
 VERIFICATION_VERIFIED = "verified"
 VERIFICATION_UNVERIFIED = "unverified"
 VERIFICATION_NOT_APPLICABLE = "not_applicable"
-_VERIFICATIONS: frozenset[str] = frozenset(
-    {VERIFICATION_VERIFIED, VERIFICATION_UNVERIFIED, VERIFICATION_NOT_APPLICABLE}
-)
 
 
 def _iso_utc(now: datetime | None = None) -> str:

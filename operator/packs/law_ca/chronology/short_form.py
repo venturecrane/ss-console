@@ -113,9 +113,4 @@ def choose_base(folder: Path) -> tuple[Path | None, str]:
     return None, " | ".join(said)[:900]
 
 
-def check_base(folder: Path) -> str:
-    """'' when a Word file in the firm's base folder is in the short form; else what each one lacks."""
-    return choose_base(folder)[1]
-
-
-__all__ = ["SECTIONS", "STOP", "blocks", "check_base", "choose_base", "problems"]
+__all__ = ["SECTIONS", "STOP", "blocks", "choose_base", "problems"]

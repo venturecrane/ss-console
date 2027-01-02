@@ -37,9 +37,7 @@ conversation; a reply with no anchor is refused outright.
 
 THIS MODULE IS PURE. It reads customer.yaml and decides; it never touches a
 mailbox. Reading the anchor is ``participant_lookup``'s task, handed in as a
-callable, so the decision can be replayed offline over a seat's history
-(operator/bin/participant-fence-replay.py) with exactly the code that enforces
-it. A lookup that cannot complete raises :class:`FenceRefused` with
+callable. A lookup that cannot complete raises :class:`FenceRefused` with
 ``FENCE_UNVERIFIABLE``: "could not look" is a refusal, never a transport error
 and never a pass.
 """

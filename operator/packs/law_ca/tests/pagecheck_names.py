@@ -16,7 +16,6 @@ from packs.law_ca.chronology.pagecheck import check as CHK, entry as ENT, readin
 R = SimpleNamespace(
     cites_of=NUM.cites_of,
     clinical_negations=RUL.clinical_negations,
-    coverage=RUL.coverage,
     fabrication=RUL.fabrication,
     key_pool=RD.key_pool,
     negated_in=partial(NEG.negated_in, page=True),
@@ -29,15 +28,12 @@ N = SimpleNamespace(CODE=NEG.CODE, negated_text=partial(NEG.negated_text, page=T
                     spans=partial(NEG.spans, page=True))  # fmt: skip
 V = SimpleNamespace(
     DEFAULT_HOLD=CHK.DEFAULT_HOLD,
-    RESIDUAL=ENT.RESIDUAL,
     Entry=ENT.Entry,
     Result=ENT.Result,
     VisitPages=ENT.VisitPages,
     apply_repair=CHK.apply_repair,
     check=CHK.check,
-    coverage=RUL.coverage,
     fabrication=RUL.fabrication,
     held=CHK.held,
-    same_date=REQ.same_date,
 )
 request_pages = REQ.request_pages

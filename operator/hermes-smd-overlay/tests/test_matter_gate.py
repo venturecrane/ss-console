@@ -430,7 +430,7 @@ def test_capture_binds_contact_to_matters_across_two_reads() -> None:
         SID, {"matters_for_contact": "c9", "value": [{"id": M_A}, {"id": M_B}]}
     )
     m = matter_binding.membership_for(SID)
-    assert m.matters_for(CLIENT_A) == {M_A, M_B}
+    assert CLIENT_A in m.parties(M_A) and CLIENT_A in m.parties(M_B)
     # Open by nature — it can prove membership, never non-membership.
     assert not m.is_closed(M_A)
 

@@ -30,6 +30,7 @@ from litigation_testkit import LIBRARY, M1, LitSeat, ScriptedLit, good_result, m
 from workspace_broker.tests import test_litigation_verbs as lv
 from test_litigation_workspace import KEY, _record, seat, _waiting  # noqa: F401 - pytest finds the imported fixture by name
 
+from tasks import workspace_take
 from tasks import paid as _paid  # noqa: F401 - the package, so its session module is importable below
 from tasks import budget
 from tasks import seat as seat_mod
@@ -55,7 +56,7 @@ class _SeatOps:
         task, by = args.get("task", ""), "workrunner"
         try:
             if op == "litigation_take":
-                return {**wj.take(self.work_kind, task, by=by), "ok": True}
+                return {**workspace_take.take(self.work_kind, task, by=by, b=wj.BINDING), "ok": True}
             if op == "litigation_inputs":
                 return inputs_known(wj.inputs(self.work_kind, task, by=by, with_state=bool(args.get("with_state"))))
             if op == "litigation_allowance":

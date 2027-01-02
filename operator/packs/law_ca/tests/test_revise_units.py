@@ -39,11 +39,10 @@ def test_responses_read_as_caption_items_signature_index_and_notes() -> None:
     assert [u.id for u in doc.quoted("saw the light turn red")] == ["item:2"]
 
 
-def test_a_brief_reads_as_headed_sections_and_a_section_is_found_by_its_words() -> None:
+def test_a_brief_reads_as_headed_sections() -> None:
     doc = units.read(docs.brief())
     assert doc.shape == "sections"
     assert [u.label for u in doc.sections()] == ["INTRODUCTION", "STATEMENT OF FACTS", "DAMAGES", "CONCLUSION"]
-    assert [u.label for u in doc.sections_named("please tighten the statement of facts")] == ["STATEMENT OF FACTS"]
     assert doc.unit("signature").parts["whole"] == "Respectfully submitted,\n/s/ Jane Roe"  # type: ignore[union-attr]
 
 

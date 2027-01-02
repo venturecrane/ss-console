@@ -28,7 +28,6 @@ from typing import Any
 from .broker_context import BrokerContext
 from .msgraph_ops import MsGraphOps, MsGraphRefused, MsGraphTransportError
 
-VERB = "msgraph_discard_draft"
 DISCARDED = "discarded"
 ABSENT = "absent"
 
@@ -71,4 +70,4 @@ def discard_draft_verb(
     return {"ok": True, "outcome": discard_draft(broker.msgraph, draft_id)}
 
 
-__all__ = ["ABSENT", "DISCARDED", "VERB", "discard_draft", "discard_draft_verb"]
+__all__ = ["ABSENT", "DISCARDED", "discard_draft", "discard_draft_verb"]

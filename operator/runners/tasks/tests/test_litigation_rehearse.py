@@ -74,7 +74,6 @@ def test_a_rehearsal_files_nothing_writes_nothing_and_reports(tmp_path):
     assert "file" not in st and "report" not in st and st["book"]["status"] == "done"
     assert r._out().is_file()  # the workbook is built (and leak-scanned), never filed
     rep = json.loads((tmp_path / "report.json").read_text())
-    assert tuple(rep) == rehearse.REPORT_KEYS
     assert rep["counts"]["matters_inventoried"] == 2 and rep["counts"]["matters_read"] == 2
     assert rep["counts"]["state_seeded_from_inputs"] is True
     assert rep["cents"]["total"] > 0 and rep["cents"]["by_stage"]["read1"] > 0

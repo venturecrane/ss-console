@@ -85,9 +85,6 @@ AUDIT_TYPE = {
 #: The note on a demand that waits, ``submitted`` with its ``task_for_workspace: <key>`` reason
 #: (``tasks.work_kind_proof``): never a second DEMAND_TASK_SUBMITTED, which the firm would read as a second start.
 WORK_KIND_HELD_AUDIT_TYPE = "DEMAND_TASK_KIND_HELD"
-#: Written by nothing since 2026-12-31: the firm's workspace is handed the whole request, so it takes no demand off
-#: the seat, and the seat has no run of its own for a person to resume. They stay named so past Record entries read.
-RETIRED_AUDIT_TYPES = ("DEMAND_TASK_RELEASED", "DEMAND_TASK_PROGRESS", "DEMAND_TASK_RESUME_REQUESTED")
 _ALLOWED_NEXT = {
     "submitted": {"running", "held", "failed"},
     "running": {"held", "delivered", "failed"},
@@ -432,7 +429,6 @@ __all__ = [
     "AUDIT_TYPE",
     "DELIVERABLES",
     "PROJECTION",
-    "RETIRED_AUDIT_TYPES",
     "SKILL_NAME",
     "STATES",
     "TERMINAL",

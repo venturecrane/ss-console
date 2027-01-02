@@ -280,7 +280,7 @@ def find_callers(ctx: ProbeContext, symbol: str) -> list[str]:
     """Every non-test, non-defining file under the searched tree that CALLS `symbol`.
 
     Parsed, not grepped. The first grep version of this reported
-    safety_substrate/refusal.py as a caller of record_refusal on the strength of
+    the refusal emitter (since deleted) as a caller of record_refusal on the strength of
     a docstring sentence about it, which is precisely the false green a probe
     suite must not manufacture: a control declared live because prose mentions
     it. An ast walk sees calls and nothing else.

@@ -204,11 +204,4 @@ def cut_records(
     return Records(found, residual, {at: "\n".join(lines) for at, lines in text.items()}, copies)
 
 
-def visits(
-    pages: Iterable[Mapping[str, Any]], labels: Mapping[str, Mapping[str, Any]], born: str | None, **firm: Any
-) -> list[Visit]:
-    """The client's visits, then its undated runs (the module's inputs and output)."""
-    return cut_records(pages, labels, born, **firm).visits
-
-
-__all__ = ["Part", "Records", "Span", "Visit", "cut_records", "visits"]
+__all__ = ["Part", "Records", "Span", "Visit", "cut_records"]

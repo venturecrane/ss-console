@@ -10,7 +10,6 @@ On a space-mode seat (customer.yaml authors ``people:``) every routine names a
 ``shared.space.resolve_space`` maps that chat back to the space (resolution
 step 1). ``person:<id>`` delivers to ``telegram:<telegram_id>`` (a person's DM
 chat id is their user id); ``shared`` to ``telegram:<spaces.shared_telegram_chat>``.
-The chat comes from ``SpaceConfig.chat_for_space``, the resolver's own map.
 
 **The authored channel decides first.** ``people[].channel`` (email by default)
 says how each person prefers to be reached. A person's routine goes to their DM

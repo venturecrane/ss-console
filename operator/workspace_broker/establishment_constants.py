@@ -23,10 +23,6 @@ import re
 ESTABLISHMENT_SUBMITTED_ACTION_TYPE = "ESTABLISHMENT_SUBMITTED"
 ESTABLISHMENT_RESULT_ACTION_TYPE = "ESTABLISHMENT_RESULT"
 RULE_PROPOSED_ACTION_TYPE = "RULE_PROPOSED"
-# RULE_DECLINED is written by nothing now (a rule waits for nobody to refuse it)
-# and stays named so past Record entries read; establish_lapse_notified writes
-# RULE_LAPSED, for an act nobody answered.
-RULE_DECLINED_ACTION_TYPE = "RULE_DECLINED"
 RULE_LAPSED_ACTION_TYPE = "RULE_LAPSED"
 # ss-console#2536. The same propose-read-back-confirm channel, carrying a TOOL
 # CALL instead of a sentence. One pinned type per verb, exactly as above:
@@ -55,10 +51,6 @@ OPS_REQUEST_LAPSED_ACTION_TYPE = "OPS_REQUEST_LAPSED"
 # because that type means "SMD answered and the requester is told by the seat",
 # and this row means the opposite half of that sentence.
 OPS_REQUEST_CLOSED_BY_SMD_ACTION_TYPE = "OPS_REQUEST_CLOSED_BY_SMD"
-# 2026-11-20 (the rules-by-hand stopgap). Root ends a stated RULE with no
-# letter to anyone. Nothing writes it since no rule waits to be ended; the name
-# stays for the rows a seat already holds.
-RULE_CLOSED_BY_SMD_ACTION_TYPE = "RULE_CLOSED_BY_SMD"
 
 # The two spec properties an output class carries (ADR 0083 §2-3). Mirrors
 # SPEC_PROPERTIES in corrections.py and src/lib/operator/output-class-specs.ts.
@@ -193,12 +185,6 @@ NOTIFY_CLAIM_STALE_SECONDS = 120.0
 MAX_RULE_TEXT_BYTES = 2000
 
 # --- proposed ACTS (ss-console#2536) ---------------------------------------
-
-# The row kinds this table holds. ``rule`` is a sentence about how the firm's
-# work reads; ``tool_call`` is one act the Operator is asking to perform. The
-# default is ``rule`` so a table written before this change reads back as what
-# it holds.
-PROPOSAL_KINDS: frozenset[str] = frozenset({"rule", "tool_call", "ops_request"})
 
 #: The kind an operations request carries, named once so the three refusals that
 #: key on it (submit, decline, consume) cannot drift apart by a typo.

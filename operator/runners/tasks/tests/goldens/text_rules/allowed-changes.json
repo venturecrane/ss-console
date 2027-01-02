@@ -1,8 +1,8 @@
 {
-  "_why": "Dotted paths (<checker>.<input index>.out...) that may differ from the captured text-rule goldens, per target module, plus the sample deliverable. Captured on origin/main 4413e23e9 before wave 2 gives the text rules one home. Every list is empty: any different answer fails. An intended change adds its path here, in the PR that makes it. 2026-12-12: tasks.stages.extract (the seat's old chronology extraction) is removed with that run, so its checkers and golden go. 2026-12-14: tasks.stages.review (the seat's old chronology review) and jobs.wording (the old chronology prompts' wording) are removed with the seat's closed routes, so their checkers, their goldens and their sample-deliverable answers go. 2026-12-30: two example amounts in the stored inputs are replaced by invented ones of the same length; the same checkers give the same answers with the new amounts in them. 2026-12-31: tasks.demand.review (the seat's old review of a demand letter, which nothing runs) is removed, so its checkers, its golden and its sample-deliverable answers go. 2026-12-31: five functions of tasks.proof.checks that nothing calls (money, money_not_in, dates_not_in, fmt_cents, extraction_vocabulary) are removed, so their captured calls and their sample-deliverable answers go.",
-  "tasks.demand.gapaudit": [],
+  "_why": "Dotted paths (<checker>.<input index>.out...) that may differ from the captured text-rule goldens, per target module, plus the sample deliverable. Captured on origin/main 4413e23e9 before wave 2 gives the text rules one home. Every list is empty: any different answer fails. An intended change adds its path here, in the PR that makes it. 2026-12-12: tasks.stages.extract (the seat's old chronology extraction) is removed with that run, so its checkers and golden go. 2026-12-14: tasks.stages.review (the seat's old chronology review) and jobs.wording (the old chronology prompts' wording) are removed with the seat's closed routes, so their checkers, their goldens and their sample-deliverable answers go. 2026-12-30: two example amounts in the stored inputs are replaced by invented ones of the same length; the same checkers give the same answers with the new amounts in them. 2026-12-31: tasks.demand.review (the seat's old review of a demand letter, which nothing runs) is removed, so its checkers, its golden and its sample-deliverable answers go. 2026-12-31: five functions of tasks.proof.checks that nothing calls (money, money_not_in, dates_not_in, fmt_cents, extraction_vocabulary) are removed, so their captured calls and their sample-deliverable answers go. 2027-01-01 (code nothing runs): gapaudit.firm_words, proof.checks.future, proof.review.complete and parse, and drafting.citations.apply and policy_for are removed with the last callers they had, so their captured calls and their sample-deliverable answers go. Every other checker answers as before.",
+  "tasks.demand.gapaudit": ["<file>"],
   "tasks.demand.review": ["<file>"],
-  "tasks.drafting.citations": [],
+  "tasks.drafting.citations": ["apply", "policy_for"],
   "tasks.litigation.extract": [],
   "tasks.negotiation.text": [],
   "tasks.proof.checks": [
@@ -24,9 +24,10 @@
     "extraction_vocabulary",
     "fmt_cents",
     "money",
-    "money_not_in"
+    "money_not_in",
+    "future"
   ],
-  "tasks.proof.review": [],
+  "tasks.proof.review": ["<file>"],
   "tasks.stages.extract": ["<file>"],
   "tasks.stages.review": ["<file>"],
   "jobs.wording": ["<file>"],
@@ -68,6 +69,13 @@
     "tasks.proof.checks.fmt_cents",
     "tasks.proof.checks.money(garbled)",
     "tasks.proof.checks.money(letter)",
-    "tasks.proof.checks.money_not_in(letter, sources)"
+    "tasks.proof.checks.money_not_in(letter, sources)",
+    "tasks.demand.gapaudit.firm_words(garbled)",
+    "tasks.demand.gapaudit.firm_words(letter)",
+    "tasks.drafting.citations.apply(letter)",
+    "tasks.proof.checks.future(dates(letter))",
+    "tasks.proof.review.complete(garbled)",
+    "tasks.proof.review.complete(letter)",
+    "tasks.proof.review.parse(review)"
   ]
 }

@@ -167,10 +167,6 @@ def _record_proven(d: Any, task_id: str, outcomes: list[Any]) -> bool:
     return True
 
 
-#: The delivered proof, recorded again by a kind of work whose first record failed.
-record_proven = _record_proven
-
-
 def _carried_alerts(d: Any, task_id: str, outcomes: list[Any]) -> None:
     """A delivered outcome may still carry codes its kind of work raised on the way
     (``proof.alerts``: e.g. SMD released a review hold, so the task filed with
@@ -251,29 +247,6 @@ def _requester(d: Any, task_id: str) -> str:
     return str(env.get("requested_by") or env.get("requester") or "")
 
 
-def wake_owed(d: Any, state: str, reason: Any) -> bool:
-    """Whether a task that ended in ``state`` gets a DELIVER wake.
-
-    The chronology kind of work (the Captain, 2026-10-24): the firm hears from the
-    Operator about a chronology ONLY when it is delivered. A held chronology
-    gets no wake, so no turn exists that could word a hold to the firm; SMD is
-    paged at ``settle``. The one held chronology that still wakes is
-    ``rerouted_to_update``, for WORK: the turn resubmits the refused RUN as the
-    UPDATE and sends nothing (the broker refuses a held chronology its reply),
-    and ``check_reroutes`` pages when no UPDATE was queued. A FAILED
-    chronology gets no wake either (2026-11-06): its turn could only read the
-    failure and send nothing, and SMD is paged in code instead
-    (``task_notes.tell``, one ``job_stopped``). Every other kind of work, and every
-    other ending, is unchanged."""
-    if d.WORK_KIND != "medchron":
-        return True
-    if state == "failed":
-        return False
-    if state != "held":
-        return True
-    return holds.classify("medchron", reason)[0] == holds.REROUTED_TO_UPDATE
-
-
 def held_reply_refused(d: Any) -> bool:
     """Whether the broker refuses every reply on a held task of this kind of work: its
     kind is in ``work_kinds.SILENT_STOP_TASK_KINDS``, the list the broker's
@@ -286,7 +259,7 @@ def arm_reply_watch(d: Any, task_id: str) -> None:
     """After a DELIVER wake is consumed: watch for the requester's reply when
     one is owed (the task ended delivered or held, and it has a requester; a
     negotiation notice is always owed its one email). A held chronology is owed
-    no reply (``wake_owed``): its only watch is the reroute's. A held task of a
+    no reply: its only watch is the reroute's. A held task of a
     silent kind is owed none either (``held_reply_refused``): the broker
     refuses that reply, so a watch could only page ``reply_unproven`` falsely."""
     st = d._daemon_state(task_id)
@@ -502,5 +475,4 @@ __all__ = [
     "in_proof_run",
     "settle",
     "wake_lost",
-    "wake_owed",
 ]

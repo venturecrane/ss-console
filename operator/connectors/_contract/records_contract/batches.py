@@ -1,7 +1,7 @@
 """How staged matter files split into replies (ADR 0102).
 
 Lifted from ``operator/hermes-smd-overlay/shared/matter_file_reply.py``
-(``_batches``, ``continuation_text`` and the refusals ``on_stage_result`` and
+(``_batches`` and the refusals ``on_stage_result`` and
 ``prepare`` make on the count). Operates on plain file rows, the shape
 ``StagedFile.as_row()`` writes and a review row's ``batches`` hold:
 ``{file_id, name, sha256, size, handle, pages, page_count}``. Only ``size``
@@ -51,18 +51,11 @@ def batches(files: list[dict[str, Any]]) -> list[list[dict[str, Any]]]:
     return out
 
 
-def continuation_text(index: int, total: int, batch: list[dict[str, Any]]) -> str:
-    """The code-fixed words of a further reply carrying the rest of the files."""
-    names = ", ".join(str(f.get("name")) for f in batch)
-    return f"Part {index} of {total} of the files you asked for, attached: {names}."
-
-
 __all__ = [
     "MAX_BYTES_PER_REPLY",
     "MAX_FILES_PER_REPLY",
     "MAX_REPLIES",
     "BatchesRefused",
     "batches",
-    "continuation_text",
     "split",
 ]

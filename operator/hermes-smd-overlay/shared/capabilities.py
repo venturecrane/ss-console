@@ -91,10 +91,6 @@ def authored_work_kinds(doc: dict[str, Any] | None) -> list[str]:
     return [work_kind for work_kind, skill in WORK_KINDS.items() if skill in skills]
 
 
-def authors_work_kind(doc: dict[str, Any] | None, work_kind: str) -> bool:
-    return work_kind in authored_work_kinds(doc)
-
-
 def authors_connector(doc: dict[str, Any] | None, name: str) -> bool:
     """True iff an enabled connector binds one of ``name``'s backends."""
     backends = CONNECTOR_BACKENDS.get(name)

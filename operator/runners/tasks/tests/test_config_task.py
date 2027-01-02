@@ -84,7 +84,7 @@ def test_every_pre_incident_policy_loads(tmp_path: Path, policy: str) -> None:
     p = tmp_path / "f.yaml"
     p.write_text(yaml.safe_dump(data), encoding="utf-8")
     cfg = config_mod.load(str(p))
-    assert cfg.itemize_all_pre_incident is (policy == "itemize_all")
+    assert cfg.get("chronology", "pre_incident_history") == policy
 
 
 def test_an_unknown_pre_incident_policy_is_refused(tmp_path: Path) -> None:

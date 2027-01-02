@@ -38,8 +38,7 @@ def _bullet(adj: dict, zone: ZoneInfo | None) -> str:
     recorded, on every rule), when (the firm's own date when the seat has a
     zone, else the stored UTC time, as before), and the set types it is limited
     to, or that it is for no document, so a chat turn never reads a scoped rule
-    as unscoped. The date stays last: the task runner reads it there
-    (``drafting/rule_times.py``)."""
+    as unscoped. The date stays last."""
     learned = wording_rules_store.learned(adj)
     who = f"instructed by {adj['instructed_by']}"
     applied_by = adj.get("applied_by")

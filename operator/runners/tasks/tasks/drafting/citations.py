@@ -33,7 +33,6 @@ there, which fails the task (``format_check``: ours, never a repair).
 from __future__ import annotations
 
 import re
-from collections import Counter
 from dataclasses import dataclass
 from typing import Any, Mapping
 
@@ -128,11 +127,6 @@ class Policy:
 
     def permits(self, kind: str, quoted: bool) -> bool:
         return kind in self.allow or (quoted and kind + QUOTE in self.allow)
-
-
-def policy_for(firm_data: Mapping[str, Any], cls: str) -> Policy | None:
-    pol = ((firm_data.get(KEY) or {}).get(cls)) or None
-    return Policy(frozenset(pol.get("allow") or [])) if pol else None
 
 
 def _norm(s: str) -> str:
@@ -240,37 +234,6 @@ def _scan(text: str, policy: Policy, corpus: Corpus):
             else:
                 dropped.append(kind + (" (unquoted)" if kind in ("deposition", "discovery") and not quoted else ""))
         yield m, kept, dropped
-
-
-def apply(md: str, policy: Policy | None, texts: Mapping[str, str]) -> tuple[str, list[str]]:
-    """The markdown with every cite the policy forbids removed, and a note per kind dropped."""
-    if policy is None:
-        return md, []
-    corpus = Corpus(texts)
-    out, last, counts = [], 0, Counter()
-    for m, kept, dropped in _scan(md, policy, corpus):
-        if not dropped:
-            continue
-        counts.update(dropped)
-        out.append(md[last : m.start])
-        if kept:
-            out.append(" (" + "; ".join(kept) + ")")
-        last = m.end
-    out.append(md[last:])
-    notes = [
-        f"citation policy: {n} cite(s) to {kind} removed (the firm's standing instruction); the sentences stay"
-        for kind, n in sorted(counts.items())
-    ]
-    return "".join(out), notes
-
-
-def for_class(
-    md: str, firm_data: Mapping[str, Any], cls: str, texts: Mapping[str, str]
-) -> tuple[str, list[str], Policy | None]:
-    """``apply`` under the class's authored policy: (markdown, notes, the policy for ``check``)."""
-    policy = policy_for(firm_data, cls)
-    md, notes = apply(md, policy, texts)
-    return md, notes, policy
 
 
 def check(text: str, policy: Policy | None, texts: Mapping[str, str]) -> list[str]:

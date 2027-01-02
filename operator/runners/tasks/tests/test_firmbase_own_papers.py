@@ -41,10 +41,6 @@ def _judge(kind, blob, name="Mediation Brief.docx", responsible=None, ours=False
     return O.judge(kind, _row(name=name), blob, ROSTER, responsible, ours)
 
 
-def test_every_skip_code_is_declared_once():
-    assert len(set(O.SKIP_CODES)) == len(O.SKIP_CODES)
-
-
 def test_signature_names_the_attorney():
     blob = _docx(tail=_sig("Dana Whitlow"))
     pick = _judge("mediation_brief", blob)
@@ -288,11 +284,6 @@ def test_a_chronology_by_its_name(name):
 )
 def test_what_also_says_chronology_is_something_else(name):
     assert not H.classify("medical_chronology", name)
-
-
-def test_unmatched_counts_rows_no_rule_reads():
-    rows = [_row(name="Mediation Brief.docx"), _row(name="Settlement Statement Final.docx"), _row(name="Notes.docx")]
-    assert O.unmatched(rows) == 2
 
 
 def test_chronology_takes_the_matters_attorney():

@@ -23,7 +23,6 @@ entry stands as code checked it.
 from __future__ import annotations
 
 import re
-from collections import Counter
 from dataclasses import replace
 from typing import Any, Hashable, Mapping
 
@@ -39,9 +38,7 @@ from packs.law_ca.chronology.pagecheck.rules import fabrication, items_of, misse
 #: for the paid repair. Under the fact list the coverage rule asked back what the list leaves out on purpose,
 #: and 9 of 10 sampled negation flags were false, so by default only a wrong citation or number, or an entry
 #: over its ceiling, asks.
-HOLD_CLASSES = ("citation", "number", "repeats", "negation", "finding", "coverage")
 DEFAULT_HOLD = ("citation", "number", "repeats")
-REPAIR_CLASSES = ("citation", "number", "negation", "finding", "coverage", "length")
 DEFAULT_REPAIR_ON = ("citation", "number", "length")
 
 
@@ -93,13 +90,6 @@ def check(
 def held(r: Result, hold: tuple[str, ...], max_misses: int) -> bool:
     """A problem of a held class left after the repair; every other class is reported."""
     return any(p["kind"] in hold for p in r.problems) or ("coverage" in hold and len(r.missed) > max_misses)
-
-
-def by_class(results: list[Result], hold: tuple[str, ...], keep: bool) -> dict[str, int]:
-    """Problems left after the repair by class: the held classes (`keep`) or the reported ones."""
-    n = Counter(p["kind"] for r in results for p in r.problems)
-    n["coverage"] = sum(len(r.missed) for r in results)
-    return {k: c for k, c in sorted(n.items()) if c and (k in hold) == keep}
 
 
 def apply_repair(
@@ -237,5 +227,5 @@ def run_visit(
     return after
 
 
-__all__ = ["DEFAULT_HOLD", "DEFAULT_REPAIR_ON", "HOLD_CLASSES", "REPAIR_CLASSES", "RequestTooLarge",
-           "apply_repair", "by_class", "check", "held", "keeps", "run_visit"]  # fmt: skip
+__all__ = ["DEFAULT_HOLD", "DEFAULT_REPAIR_ON", "RequestTooLarge",
+           "apply_repair", "check", "held", "keeps", "run_visit"]  # fmt: skip

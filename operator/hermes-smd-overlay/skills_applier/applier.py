@@ -78,7 +78,6 @@ RETIRED_FILE = "retired.txt"
 REFUSED_FILE = "REFUSED.json"
 
 _DIR_MODE = 0o755
-_CHUNK = 1024 * 1024
 
 
 class SkillsApplyError(RuntimeError):

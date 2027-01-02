@@ -219,8 +219,6 @@ INDEX_SQL = "CREATE UNIQUE INDEX IF NOT EXISTS smd_owed_handover_email ON smd_ow
 _STAMP = "%Y-%m-%dT%H:%M:%S."
 _REASON_HEAD = re.compile(r"^[a-z0-9_.-]+")
 
-VERBS: tuple[str, ...] = ("handed_sweep",)
-
 
 def ensure(conn: sqlite3.Connection) -> None:
     """The three columns and the one-row-per-email index, on a table made before them."""

@@ -30,6 +30,7 @@ import pytest
 
 import test_deliver_by_smd as base
 
+from tasks import workspace_take
 from tasks.broker_client import BrokerError
 from tasks.medchron import deliver_by_smd as dbs
 from tasks.medchron import work_kind as kind_mod
@@ -521,7 +522,7 @@ def _take(life: Any, jid: str) -> None:
     """The workspace takes the queued task (``workspace_task take``)."""
     from tasks.medchron import workspace_task
 
-    workspace_task.take(life.work_kind, jid, by=dbs.DOCUMENT_DELIVERABLES)
+    workspace_take.take(life.work_kind, jid, by=dbs.DOCUMENT_DELIVERABLES, b=workspace_task.BINDING)
 
 
 def _rows(life: Any) -> list[dict[str, Any]]:

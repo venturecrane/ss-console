@@ -93,8 +93,8 @@ import {
   parseFleetRelease,
   parseObservability,
   parseStickyStop,
-  type HeartbeatBody,
 } from '../../../lib/operator/heartbeat-parsers'
+import type { HeartbeatBody } from '../../../lib/operator/heartbeat-fields.generated'
 
 export const POST: APIRoute = async ({ request }) => {
   const auth = await verifyMachineRequest(request, env.DB)

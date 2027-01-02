@@ -2,7 +2,7 @@
 
 **Status:** current, checked against the code 2026-12-15.
 
-**Spec for issue #800.** This spec first designed one Cloudflare D1 database per customer, `hermes-{slug}-d1`, with eleven tables. That database was never provisioned: nothing creates it, nothing applies `operator/migrations/` to it, and no seat binds one (`operator/migrations/README.md`, verified 2026-07-31, #2091). A seat keeps its state in SQLite files on its own Fly volume ([ADR 0062](../../adr/0062-operator-cost-plane.md) Context; [the data model page](../../handbook/data-model.md)). The cost tables moved to the console D1 (`migrations/0083_central_cost_telemetry.sql`, ADR 0062; see [cost-telemetry-events.md](cost-telemetry-events.md)).
+**Spec for issue #800.** This spec first designed one Cloudflare D1 database per customer, `hermes-{slug}-d1`, with eleven tables. That database was never provisioned: nothing created it, nothing applied its schema files, and no seat bound one (verified 2026-07-31, #2091). Those files, `operator/migrations/`, were deleted on 2027-01-01. A seat keeps its state in SQLite files on its own Fly volume ([ADR 0062](../../adr/0062-operator-cost-plane.md) Context; [the data model page](../../handbook/data-model.md)). The cost tables moved to the console D1 (`migrations/0083_central_cost_telemetry.sql`, ADR 0062; see [cost-telemetry-events.md](cost-telemetry-events.md)).
 
 Code still calls the seat's SQLite "D1" in places (`shared/d1_client.py`, `SMD_D1_AUDIT_BINDING`). It is a local file.
 
@@ -41,6 +41,6 @@ CREATE TABLE IF NOT EXISTS audit_log (
 
 ## The rest of the original design
 
-Tables 2 to 11 of the first design (`memory_rules`, `person_mappings`, `skill_state`, `draft_queue`, `cost_telemetry`, `captain_time_events`, `invariant_boot_checks`, `voice_samples`, `recipient_cohorts`, `sent_folder_state`, `escalation_events`) exist only as SQL in `operator/migrations/0001_per_customer_schema.sql` and later files, which nothing applies. Do not design against them. Where a seat needs that kind of state today, it keeps its own SQLite file on the volume under the code that owns it (for example `shared/sticky_stop.py` and `shared/gate_inbound_cap.py`).
+Tables 2 to 11 of the first design (`memory_rules`, `person_mappings`, `skill_state`, `draft_queue`, `cost_telemetry`, `captain_time_events`, `invariant_boot_checks`, `voice_samples`, `recipient_cohorts`, `sent_folder_state`, `escalation_events`) were only ever SQL files that nothing applied, deleted on 2027-01-01. Do not design against them. Where a seat needs that kind of state today, it keeps its own SQLite file on the volume under the code that owns it (for example `shared/sticky_stop.py` and `shared/gate_inbound_cap.py`).
 
 The binding-layer isolation check, the `PRAGMA user_version` migration check, the 50 ms write batching and the tests this page once named (`tests/operator/d1-*.test.ts`) were never built. Isolation between clients is one Machine and one volume per seat (ADR 0007), not a database binding.

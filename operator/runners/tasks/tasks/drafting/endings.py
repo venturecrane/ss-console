@@ -17,11 +17,6 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from .outcome import REASON_CODES
-
-OWNERS = ("smd", "firm")
-ENDS = ("held", "failed", "delivered")
-
 
 @dataclass(frozen=True)
 class Ending:
@@ -143,7 +138,7 @@ ENDINGS: dict[str, Ending] = {
     "rule_unchecked_grid": Ending("smd", ("delivered",), False, "none"),
     # A response naming an exhibit that is not delivered is never filed (exhibit_index.missing).
     "exhibit_missing": _f(),
-    # The responses filed, the exhibits held (exhibit_stage.py): SMD finishes them, the reply names only what
+    # The responses filed, the exhibits held: SMD finishes them, the reply names only what
     # was filed, and the firm is told nothing new without the Captain's wording (review r32, 2026-12-02).
     "exhibit_hold": Ending("smd", ("delivered",), False, "none"),
     # A change the request asks that no standard change writes: the rest filed, this one SMD's.
@@ -168,38 +163,3 @@ ENDINGS: dict[str, Ending] = {
     # Our mark in a file the code made: a re-run makes the same file, so not resumable until the code is fixed.
     "internal_mark_in_file": _f(False),
 }
-
-
-def ending(code: str) -> Ending:
-    return ENDINGS[code]
-
-
-#: Delivered endings that put no line in the attorney notes. WHY (review r32,
-#: 2026-12-02): a held exhibit set is SMD's to finish, and the firm hears no new
-#: sentence without the Captain's wording; every other delivered ending needs one.
-#: A firm rule left is named by the firm-rules stage's own per-rule line
-#: (``rulebook/left_notes``), never by a table line (rule keeper R1, review F6).
-SILENT_DELIVERED = frozenset(
-    {
-        "exhibit_hold",
-        "rule_left",
-        "rule_unmet_conflict",
-        "rule_unmet_recheck",
-        "rule_unchecked_read",
-        "rule_unchecked_grid",
-    }
-)
-
-
-def problems() -> list[str]:
-    """Why the table does not cover ``outcome.REASON_CODES`` exactly, or a row is malformed."""
-    out = [f"{c}: no ending" for c in REASON_CODES if c not in ENDINGS]
-    out += [f"{c}: not a reason code" for c in ENDINGS if c not in REASON_CODES]
-    for c, e in ENDINGS.items():
-        if e.owner not in OWNERS or not e.ends or not set(e.ends) <= set(ENDS):
-            out.append(f"{c}: owner or ends outside {OWNERS} / {ENDS}")
-        if e.message not in FIRM_MESSAGES:
-            out.append(f"{c}: message key {e.message!r} not in FIRM_MESSAGES")
-        if "delivered" in e.ends and not FIRM_MESSAGES.get(e.message) and c not in SILENT_DELIVERED:
-            out.append(f"{c}: a delivered ending needs a notes line")
-    return out

@@ -2,8 +2,7 @@
 
 The served form interrogatories are computer-made PDFs whose text layer does
 NOT carry the checkbox marks (measured 2026-11-20), so the boxes are read from
-rendered page images. This module is the $0 cross-check beside the two model
-readers (``reader.py``): on an unscanned print of the SAME revision, every
+rendered page images. It costs nothing: on an unscanned print of the SAME revision, every
 box sits where the official PDF puts it (``catalog.Box``), so the share of
 dark pixels inside it says whether it is marked.
 
@@ -62,10 +61,6 @@ class PixelRead:
 
     def checked(self, threshold: float = FILLED_MIN) -> frozenset[str]:
         return frozenset(k for k, v in self.ratios.items() if v >= threshold)
-
-    @property
-    def registered(self) -> frozenset[str]:
-        return frozenset(self.ratios)
 
 
 def geometry(cat: Catalogue | None = None) -> dict[str, Box]:

@@ -1,10 +1,8 @@
 /**
- * Admin session shim — Clerk identity → legacy SessionData shape.
+ * Admin session shim — Clerk identity → SessionData shape.
  *
- * Sibling modules (all three say "session"; only this one is the live
- * admin path): `admin-session.ts` is the requireAdminSession guard that
- * reads the locals.session this shim populates; `session.ts` is the
- * legacy magic-link D1 + KV store, now a portal-only fallback.
+ * Sibling module: `admin-session.ts` is the requireAdminSession guard that
+ * reads the locals.session this shim populates.
  *
  * Background. Admin auth used to be custom PBKDF2 + a D1 `sessions` table.
  * 73 call sites across src/ read `locals.session.{userId, orgId, role, email}`
@@ -26,7 +24,14 @@
  * but `role !== 'admin'` — same redirect path, prevents privilege confusion.
  */
 
-import type { SessionData } from './session'
+/** What `locals.session` carries on admin paths. */
+export interface SessionData {
+  userId: string
+  orgId: string
+  role: 'admin'
+  email: string
+  expiresAt: string
+}
 
 const ADMIN_SESSION_CACHE_TTL_SECONDS = 120
 
@@ -64,7 +69,7 @@ function parseCachedAdminSession(cached: string): SessionData | null {
 }
 
 /**
- * Resolve a Clerk user_id to the legacy SessionData shape, gated to
+ * Resolve a Clerk user_id to the SessionData shape, gated to
  * `role === 'admin'`. Reads from KV first; falls back to D1; repopulates KV.
  */
 export async function resolveAdminSessionFromClerk(
@@ -96,9 +101,8 @@ export async function resolveAdminSessionFromClerk(
   if (!row) return null
   if (row.role !== 'admin') return null
 
-  // expiresAt is part of the SessionData contract for legacy session.ts
-  // consumers (renewSession), but the shim is stateless — Clerk owns
-  // expiration. Synthesize a forward-dated value matching the cache TTL
+  // expiresAt is part of the SessionData shape, but the shim is stateless:
+  // Clerk owns expiration. Synthesize a forward-dated value matching the cache TTL
   // so any consumer that inspects it sees a "valid" window.
   const expiresAt = new Date(Date.now() + ADMIN_SESSION_CACHE_TTL_SECONDS * 1000).toISOString()
 

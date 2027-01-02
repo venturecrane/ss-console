@@ -72,6 +72,10 @@ describe('legacy redirects: retired paths', () => {
     expect(post('https://portal.smd.services/auth/portal-login')?.location).toBe(
       'https://portal.smd.services/auth/sign-in'
     )
+    // An emailed sign-in link sent before that path was removed still lands somewhere useful.
+    expect(post('https://portal.smd.services/auth/verify?token=old')?.location).toBe(
+      'https://portal.smd.services/auth/sign-in?token=old'
+    )
     expect(post('https://smd.services/auth/sign-in')).toBeNull()
   })
 

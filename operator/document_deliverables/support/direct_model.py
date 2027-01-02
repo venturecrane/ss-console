@@ -3,7 +3,7 @@
 WHY (the Captain, 2026-12-11: "yes, chronology first, then drafting"). The chronology kind ran every single-file
 step as a fresh agent session (``Ctx.work``): one measured task ran 1,817 sessions, each loading the agent program's
 own context before it read a page. A step that reads one file and needs no tool is one model call with its brief
-as a cached system prompt, as the seat's chronology makes it (runners/tasks/tasks/stages/saved_answers.py ``ask``).
+as a cached system prompt, as the seat's chronology made it.
 
 ONE CALL PATH. The request is shaped, cached, retried, recorded and batched by the task runner's doorway
 (runners/tasks/tasks/llm.py ``Doorway``): the same code the seat's chronology runs, never a second copy. Only its

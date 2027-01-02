@@ -33,7 +33,6 @@ STDLIB ONLY, deliberately: the kind's parity test loads this file by path.
 
 from __future__ import annotations
 
-import hashlib
 import json
 import re
 from typing import Any
@@ -516,23 +515,6 @@ def compile_rule(text: str, at: str = "", doc_classes: list[str] | None = None) 
     return {"doc_classes": doc_classes, "compiled": compiled, "prose": prose}
 
 
-def compile_adjustments(adjustments: Any) -> dict[str, Any]:
-    """The ``layout.json`` document for one class's adjustments, oldest first."""
-    rules: list[dict[str, Any]] = []
-    for adj in adjustments or ():
-        if not isinstance(adj, dict):
-            continue
-        rule_id, text = str(adj.get("id") or ""), str(adj.get("text") or "")
-        rules.append(
-            {
-                "rule_id": rule_id,
-                "text_sha256": hashlib.sha256(text.encode("utf-8")).hexdigest(),
-                **compile_rule(text, str(adj.get("at") or "")),
-            }
-        )
-    return {"schema_version": SCHEMA_VERSION, "rules": rules}
-
-
 def layout_rel_path(output_class: str) -> str:
     return f"classes/{output_class}/{LAYOUT_NAME}"
 
@@ -550,7 +532,6 @@ __all__ = [
     "RELATIVE_FROM",
     "RELATIVE_STEP",
     "clauses",
-    "compile_adjustments",
     "compile_rule",
     "layout_rel_path",
     "normalize",

@@ -36,15 +36,6 @@ from typing import Any, Callable
 
 from . import depos, discdetails, discsets, gates, respdue
 
-#: Every source tag a printed date carries.
-TAGS = (
-    depos.TAG_CALENDAR,
-    discdetails.SCREEN,
-    respdue.TAG_PAPERS,
-    respdue.TAG_COMPUTED,
-    respdue.TAG_FILE_NAME,
-    depos.TAG_SAVED,
-)
 DEFENDANT_FIELDS = ("filed", "sent_for_service", "served", "answered")
 
 

@@ -140,7 +140,6 @@ _DISQUALIFIERS: tuple[tuple[str, str], ...] = (
 )
 
 _PROPER_NOUN = re.compile(r"(?<![.!?]\s)(?<!\A)\b[A-Z][a-z]{2,}\b")
-_SENTENCE_SPLIT = re.compile(r"(?<=[.!?])\s+")
 
 #: Emphasis and heading markers, stripped BEFORE the proper-noun test.
 #:
@@ -242,16 +241,6 @@ def candidates(corpus: dict[str, str]) -> tuple[list[Candidate], list[tuple[str,
 
     found.sort(key=lambda c: (c.category, -c.doc_count, -c.tokens))
     return found, dropped
-
-
-def approved_strings(path: Path | None) -> list[str]:
-    """Load the HUMAN-approved fixed strings. Never written by this module."""
-    if not path or not path.exists():
-        return []
-    data = json.loads(path.read_text())
-    if isinstance(data, dict):
-        data = data.get("approved") or []
-    return [str(s) for s in data if str(s).strip()]
 
 
 def main(argv: Sequence[str] | None = None) -> int:

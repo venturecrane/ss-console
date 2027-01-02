@@ -49,9 +49,3 @@ def test_rows_ride_through_unchanged_and_empty_is_empty() -> None:
     files = _files(1, 2)
     assert b.batches(files) == [files]
     assert b.batches([]) == []
-
-
-def test_continuation_text() -> None:
-    assert (
-        b.continuation_text(2, 3, _files(1, 1)) == "Part 2 of 3 of the files you asked for, attached: f0.pdf, f1.pdf."
-    )

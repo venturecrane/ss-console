@@ -9,7 +9,7 @@ GUARD 1, THROUGH THE RESOLVER. Read from the source with ``ast``:
 
 * every producing path the kind registry (``operator/contracts/document-kinds.yaml``)
   names has a caller here, and each caller calls its path's adapter;
-* ``resolve`` is imported by exactly the three adapters and nothing else;
+* ``resolve`` is imported by exactly the adapters and nothing else;
 * from each function that writes a document's Word bytes (the renderers named in
   :data:`ENTRY_POINTS`), every chain of callers is walked upward through the
   whole connector and task runner, and must end at a caller, pass only through
@@ -53,26 +53,16 @@ TASKS = "runners/tasks/tasks"
 #: Each producing path's adapter: the one function in it that calls ``resolve``.
 ADAPTERS = {
     "chat_tool": (f"{CONNECTOR}/library_pick.py", "chat_base"),
-    "drafting_task": (f"{TASKS}/drafting/library_pick.py", "pick_base"),
 }
-#: A function that asks an adapter on its callers' behalf and adds to its answer
-#: (the drafting task's ``ranked`` asks ``pick_base`` and decides the order of
-#: layout precedence in the file). A caller of it asks the adapter through it.
-WRAPPERS = {(f"{TASKS}/drafting/library_pick.py", "pick_base"): [(f"{TASKS}/drafting/library_pick.py", "ranked")]}
 #: Where each path makes its documents: the functions that ask the adapter.
 CALLERS = {
     "chat_tool": [(f"{CONNECTOR}/server.py", "_render_with_format")],
-    # The seat's drafting run that made drafting_job documents (finish.py, placing.py) went 2026-12-14;
-    # the firm frame's gate still reads the file the resolver chose.
-    "drafting_task": [(f"{TASKS}/drafting/firm_frame.py", "at_gate")],
 }
 #: The functions that write a document's Word bytes.
 ENTRY_POINTS = {
     (f"{CONNECTOR}/docx_format.py", "render_document"),
     (f"{CONNECTOR}/render.py", "render_markdown_to_docx"),
     (f"{TASKS}/drafting/brief_base.py", "render_into"),
-    (f"{TASKS}/demand/house.py", "render"),
-    (f"{TASKS}/demand/house_numbered.py", "render"),
 }
 #: Between a caller and a renderer: each carries the resolver's answer in the
 #: parameter named, so it renders on what its caller was given.
@@ -108,7 +98,6 @@ WORD_WRITERS = {
         "firm forms: render_firm_form_letter and its siblings open the firm's own form from the "
         "library by its authored name and refuse when it is missing; their file is the form itself"
     ),
-    f"{TASKS}/demand/house.py": "the demand writer (ENTRY_POINTS)",
     f"{TASKS}/drafting/brief_base.py": "the firm-base plan: fills the base the resolver chose",
     f"{TASKS}/drafting/memo_base.py": "the firm-base plan for a memo: fills the base the resolver chose",
     f"{TASKS}/drafting/memo_charts.py": (
@@ -119,7 +108,6 @@ WORD_WRITERS = {
     f"{TASKS}/drafting/frontpage.py": "edits the rendered file in place (front-page spacing)",
     f"{TASKS}/drafting/briefpage.py": "edits the rendered file in place (brief page rules)",
     f"{TASKS}/drafting/response_page.py": "edits the rendered file in place (a response's page on plain paper)",
-    f"{TASKS}/drafting/revise/inplace.py": "a revision, edited in the filed document itself",
     f"{TASKS}/firmbase/adopt.py": "makes a firm base from a firm document (setup, a later piece); files nothing",
     f"{TASKS}/library_setup/make.py": (
         "makes the firm's library file from a document the administrator chose (drops its custom XML); "
@@ -276,6 +264,11 @@ OUTSIDE = {
         "LIBRARY_SCRIPT (tested in document_deliverables/support/tests), and its write step makes the document in "
         "that base"
     ),
+    "drafting_task": (
+        "a drafting request is handed to the firm's workspace at intake, whose agents read its kind's library "
+        "slot through the same library call; the seat's drafting run went on 2026-12-14 and its adapter, which "
+        "nothing called after it, on 2027-01-01"
+    ),
     "demand_task": (
         "a demand request is handed to the firm's workspace at intake, whose agents read its variant's library "
         "slot through the seat's library call (operator/document_deliverables/plumbing/library.py, tested in document_deliverables/tests); the "
@@ -305,15 +298,10 @@ def test_each_caller_asks_its_paths_adapter(graph):
         for caller in CALLERS[path]:
             if caller[1] == "_build_deliverables":
                 continue  # renders on what _select_format asked; the chain test below checks the hop
-            for w in WRAPPERS.get((adapter_file, adapter), ()):
-                assert (adapter_file, adapter) in {k for k, v in callers.items() if w in v}, (
-                    f"{w} no longer asks {adapter}"
-                )
-            via = {c for w in WRAPPERS.get((adapter_file, adapter), ()) for c in callers.get(w, set())}
-            assert caller in asked | via, f"{caller} makes {path} documents and does not call {adapter}"
+            assert caller in asked, f"{caller} makes {path} documents and does not call {adapter}"
 
 
-def test_only_the_three_adapters_import_the_resolver():
+def test_only_the_adapters_import_the_resolver():
     importers = []
     for dotted, path in _files().items():
         tree = ast.parse(path.read_text("utf-8"))
@@ -359,7 +347,7 @@ def _ends(graph, start: tuple[str, str], seen: set) -> list[tuple[str, str]]:
         if c in THROUGH:
             assert THROUGH[c] in params.get(c, []), f"{c} passes on the answer but has no {THROUGH[c]!r} parameter"
             out += _ends(graph, c, seen)
-        elif c in ENTRY_POINTS or c[0].endswith(("docx_format.py", "house.py", "house_numbered.py")):
+        elif c in ENTRY_POINTS or c[0].endswith("docx_format.py"):
             out += _ends(graph, c, seen)  # inside a renderer: its own callers decide
         else:
             out.append(c)
@@ -473,46 +461,15 @@ def _chat(monkeypatch, tmp_path) -> tuple[bytes | None, dict]:
     return seen[0], record
 
 
-def _drafting(monkeypatch, tmp_path) -> tuple[bytes | None, dict]:
-    from smokeball_connector import docx_format
-
-    from drafting_testkit import own_file_bytes
-
-    from tasks.drafting import library_pick, render
-
-    # The firm's own styles file pinned: a drafted document is never laid out on SMD's starter.
-    pin = tmp_path / "own-memo.docx"
-    pin.write_bytes(own_file_bytes())
-    run = SimpleNamespace(
-        cls="memo",
-        data=tmp_path / "data",
-        seat=None,
-        firm=SimpleNamespace(firm_base=lambda _c: None, styles_base=lambda _c: (pin, {"name": ""})),
-    )
-    run.data.mkdir()
-    made_in = library_pick.pick_base(run)
-    seen: list[bytes | None] = []
-    real = docx_format.render_document
-    monkeypatch.setattr(
-        docx_format, "render_document", lambda md, c, b, *a, **k: seen.append(b) or real(md, c, b, *a, **k)
-    )
-    from drafting_testkit import firm_data
-
-    render.render("# I. Heading\n\nBody.", "memo", tmp_path / "out.docx", firm_data()["format"], made_in.styles)
-    return seen[0], lt.record(run.data)
-
-
-@pytest.mark.parametrize("caller", [_chat, _drafting], ids=["chat_tool", "drafting_task"])
+@pytest.mark.parametrize("caller", [_chat], ids=["chat_tool"])
 @pytest.mark.parametrize("accepted", [False, True], ids=["none_accepted", "resolved"])
 def test_a_caller_starts_from_what_the_resolver_returned(caller, accepted, spec, tmp_path, monkeypatch):
     if accepted:
-        from tasks.drafting import library_pick as drafting
         from smokeball_connector import library_pick as chat
 
         lib = MemoryLibrary()
         lt.install(spec, lt.entry(lib, "acc-1", "memo", _styles_file("ACCEPTED"), contract=STYLES))
         monkeypatch.setattr(chat, "open_store", lambda *_a: lib)
-        monkeypatch.setattr(drafting, "open_store", lambda *_a: lib)
     opened, record = caller(monkeypatch, tmp_path)
     assert record["resolution"]["status"] == ("resolved" if accepted else "none_accepted")
     assert started_from(opened, record) == []

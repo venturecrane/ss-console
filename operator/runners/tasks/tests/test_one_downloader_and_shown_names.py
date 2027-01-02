@@ -1,6 +1,6 @@
-"""Wave 5 PR P: one downloader for every kind of work, and displayed names never doubled.
+"""One downloader for every kind of work.
 
-Three things this file holds:
+Two things this file holds:
 
 * **The mint policies are declared, not merged.** The chronology retries once
   after five seconds and puts the second failure's reason on every row; the
@@ -10,10 +10,6 @@ Three things this file holds:
   pull already did, and still refuses the storage service's error document.
   FALSIFIER: drop ``refuse_error_body`` in ``fetch_one`` and the NoSuchKey body
   is returned as the file.
-* **One display rule** (D1). A file shown to a firm (a hold line, Records
-  Reviewed, the build log) is shown de-doubled (``x.pdf`` emailed, keyed
-  ``x.pdf.pdf``, reads ``x.pdf``), and the rule agrees with ``full_name`` on
-  every pulled row.
 """
 
 from __future__ import annotations
@@ -23,11 +19,8 @@ from typing import Any
 
 import pytest
 
-from tasks import filing
 from tasks.matter import pull as matter_pull
 
-EMAILED = {"id": "n-emailed", "name": "x.pdf", "ext": ".pdf"}
-FILED = {"id": "n-filed", "name": "x", "ext": ".pdf"}
 NOSUCHKEY = b'<?xml version="1.0" encoding="UTF-8"?>\n<Error><Code>NoSuchKey</Code></Error>'
 
 
@@ -82,23 +75,3 @@ def test_a_file_edited_since_listing_is_taken_and_an_error_body_is_not(tmp_path:
         matter_pull.fetch_one(seat, "u", tmp_path / "b.pdf", 40, refuse_error_body=True)
     # Litigation keeps the body: it records the file as missing in Smokeball.
     assert matter_pull.fetch_one(_Seat(NOSUCHKEY), "u", tmp_path / "c.pdf", 40)[1]["size_changed"]
-
-
-@pytest.mark.parametrize(
-    ("joined", "shown"),
-    [
-        ("x.pdf.pdf", "x.pdf"),
-        ("Scan.PDF.PDF", "Scan.PDF"),
-        ("x.PDF.pdf", "x.PDF"),
-        ("x.pdf", "x.pdf"),
-        ("notes.txt.pdf", "notes.txt.pdf"),
-        ("README", "README"),
-    ],
-)
-def test_one_display_rule(joined: str, shown: str) -> None:
-    assert filing.shown(joined) == shown
-
-
-def test_the_display_rule_agrees_with_full_name_on_every_pulled_row() -> None:
-    for row in (EMAILED, FILED, {"name": "Scan.PDF", "ext": ".PDF"}, {"name": "x.PDF", "ext": ".pdf"}):
-        assert filing.shown(f"{row['name']}{row['ext']}") == filing.full_name(row)

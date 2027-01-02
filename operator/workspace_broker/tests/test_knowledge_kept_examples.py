@@ -191,12 +191,6 @@ def test_example_3_one_attorneys_correction_of_anothers_draft_is_the_others(desk
     assert desk.shown(AVERY) == [kept] and desk.shown(BLAKE) == []
 
 
-def test_the_delivery_record_answers_whose_draft_a_file_was(desk) -> None:
-    assert handed_return.attorney_of(desk.db, DRAFT) == AVERY
-    assert handed_return.attorney_of(desk.db, BLAKES) == BLAKE
-    assert handed_return.attorney_of(desk.db, "F-999") is None
-
-
 def test_a_correction_of_a_file_we_never_delivered_is_nobodys_and_never_everyones(desk) -> None:
     gid = desk.mail(ATTORNEY, CAPTION_SAID)
     out = desk.hold(gid, CAPTION, CAPTION_SAID, evidence=[{"kind": "said", "file": "F-999"}])

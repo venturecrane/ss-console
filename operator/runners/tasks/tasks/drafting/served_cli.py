@@ -89,7 +89,7 @@ def template() -> dict[str, Any]:
 
 def _line(s: ServedSet) -> str:
     who = "the Operator drafts it" if s.drafted_by == OPERATOR else "SMD drafts it"
-    if s.held:  # a paper the finder held for SMD: its own reason (``served_holds``)
+    if s.held:  # a paper the finder held for SMD: its own reason
         return f"{s.label}: held for SMD. {s.held}"
     if s.request_count is None:
         return f"{s.label}: held, no read counted its checked boxes, {who}"

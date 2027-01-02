@@ -38,7 +38,6 @@ ALL_CHANNELS = _core.ALL_CHANNELS
 CHANNELS = _core.CHANNELS
 Finding = _core.Finding
 _I = _core._I
-_FIRM_REF = _core._FIRM_REF
 _NAME = _core._NAME
 _f = _core._f
 _each = _core._each
@@ -48,8 +47,6 @@ _norm = _core._norm
 _loose_pattern = _core._loose_pattern
 _digits = _core._digits
 _paragraphs = _core._paragraphs
-_sentences = _core._sentences
-_plain = _core._plain
 
 
 # ---------------------------------------------------------------------------
@@ -206,7 +203,6 @@ _NEGATIVE = re.compile(
     r"denied (?:the|your|our|her|his|their))\b",
     _I,
 )
-_NAMED_ENTITY = re.compile(r"(?<![.!?]\s)(?<!^)\b[A-Z][a-zA-Z&]+(?:\s+[A-Z][a-zA-Z&]+)*")
 
 
 def r25_r26(item: Any) -> list:

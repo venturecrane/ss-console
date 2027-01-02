@@ -104,8 +104,6 @@ _SURFACES: dict[str, tuple[tuple[str, ...], int | None, bool]] = {
     EXTERNAL_REPLY: (_IDS_AND_STAMPS, None, True),
 }
 
-SURFACES: frozenset[str] = frozenset(_SURFACES)
-
 #: Rules that write an audit row and proceed, never refuse, until the pilot's
 #: false-positive rate for each has been read.
 REPORT_ONLY_RULES: frozenset[str] = frozenset({"max_lines"})
@@ -751,7 +749,6 @@ __all__ = [
     "MEMO_MACHINE_LINES",
     "REPORT_ONLY_RULES",
     "STAFF_SEND",
-    "SURFACES",
     "RefusalCounter",
     "Violation",
     "check",

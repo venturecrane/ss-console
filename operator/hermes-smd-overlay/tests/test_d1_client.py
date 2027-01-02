@@ -1,12 +1,5 @@
 """Tests for ``shared.d1_client``.
 
-Ported from
-``ss-console/operator/adapter/tests/test_namespace_assertion.py`` and
-``test_namespace_adoption.py``. Adapted to the overlay's synchronous
-``D1Client`` API and trimmed to the SQL-namespace surface that lives
-in this client (the R2 + Vectorize wrappers in the source moved to the
-audit/memory plugins and are tested there).
-
 Covers:
 
 * Slug validation at construction.
@@ -14,8 +7,7 @@ Covers:
   tokens).
 * SQL refusal for foreign Vectorize-index names and foreign R2 vault
   paths interpolated into SQL.
-* ``execute`` returns rowcount, ``query`` returns dicts, ``execute_many``
-  handles bulk writes.
+* ``execute`` returns rowcount, ``query`` returns dicts.
 * Env-bound construction via ``shared.d1_env.d1_client_from_env``.
 """
 
@@ -140,26 +132,6 @@ def test_execute_returns_rowcount(client):
     assert rows == [{"id": "row-1", "actor": "agent"}]
 
 
-def test_execute_many_handles_bulk_writes(client):
-    rowcount = client.execute_many(
-        "INSERT INTO audit_log (id, actor, kind) VALUES (?, ?, ?)",
-        [
-            ("row-1", "agent", "test"),
-            ("row-2", "agent", "test"),
-            ("row-3", "agent", "test"),
-        ],
-    )
-    # sqlite reports the final batch's rowcount; the important check is
-    # that all three rows landed.
-    assert rowcount in (1, 3)
-    rows = client.query("SELECT COUNT(*) AS n FROM audit_log")
-    assert rows == [{"n": 3}]
-
-
-def test_execute_many_empty_list_is_noop(client):
-    assert client.execute_many("INSERT INTO audit_log VALUES (?, ?, ?)", []) == 0
-
-
 def test_query_mentioning_bound_slug_passes_through(client):
     # The query embeds the bound slug's Vectorize index name. The wrapper
     # should NOT refuse it.
@@ -205,16 +177,6 @@ def test_execute_refuses_foreign_corrections_index(client):
 def test_query_refuses_foreign_corrections_index(client):
     with pytest.raises(NamespaceAssertionError):
         client.query("SELECT * FROM memory_index WHERE key = 'hermes-other-corrections'")
-
-
-def test_execute_many_refuses_foreign_index_before_any_write(client):
-    with pytest.raises(NamespaceAssertionError):
-        client.execute_many(
-            "INSERT INTO memory_index (key, slug) VALUES ('hermes-other-vault', ?)",
-            [("a",), ("b",)],
-        )
-    rows = client.query("SELECT COUNT(*) AS n FROM memory_index")
-    assert rows == [{"n": 0}]
 
 
 # ---------------------------------------------------------------------------

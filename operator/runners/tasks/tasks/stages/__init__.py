@@ -1,2 +1,1 @@
-"""In-process stages. Each module exposes `run(sr: StageRun) -> int` (or a
-named pair, as msg.py does); dag.py binds them by name."""
+"""What the kinds of work share for reading pages: the pictures, the request and its reply."""

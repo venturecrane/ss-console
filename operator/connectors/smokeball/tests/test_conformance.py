@@ -121,11 +121,6 @@ def test_the_in_turn_records_tools_are_not_on_the_mcp_surface() -> None:
     names = {t.name for t in server.tool_surface()}
     assert not (names & REMOVED_TOOLS)
     assert not (set(_manifest().tool_classes) & REMOVED_TOOLS)
-    # They stay importable: the papers a reply carries are prepared by ``prepare_local``.
-    from smokeball_connector import matter_files, page_finder_tools
-
-    assert callable(matter_files.stage) and callable(matter_files.prepare_local)
-    assert callable(matter_files.find_files) and callable(page_finder_tools.find_pages)
 
 
 def test_conformance_every_tool_classified() -> None:

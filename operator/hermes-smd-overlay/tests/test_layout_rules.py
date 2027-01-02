@@ -225,12 +225,8 @@ def test_a_relative_rule_older_than_relative_compile_was_carried_by_hand():
     """Before relative compile existed SMD answered "more space" in the firm's
     config, and a step on top of that would add it twice."""
     text = "Leave extra space between the court name and the caption."
-    old = lr.compile_adjustments(
-        [{"id": "0000000a", "text": text, "at": "2026-11-05T00:05:29.747Z"}]
-    )
-    new = lr.compile_adjustments([{"id": "0000000b", "text": text, "at": lr.RELATIVE_FROM}])
-    assert old["rules"][0]["compiled"][0]["carried"] is True
-    assert new["rules"][0]["compiled"][0]["carried"] is False
+    assert lr.compile_rule(text, "2026-11-05T00:05:29.747Z")["compiled"][0]["carried"] is True
+    assert lr.compile_rule(text, lr.RELATIVE_FROM)["compiled"][0]["carried"] is False
     assert lr.compile_rule(text)["compiled"][0]["carried"] is False
 
 

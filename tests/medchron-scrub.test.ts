@@ -179,7 +179,6 @@ const LEGACY_PROVIDER_FILES = new Set<string>([
   'operator/fixtures/law-firm/pi/daily-needs-you-digest/dnyd-quiet-day-no-pad-bait-02.md',
   'operator/fixtures/law-firm/pi/medical-chronology-maintainer/mcm-clean-records-01.md',
   'operator/fixtures/law-firm/pi/medical-records-chaser/mrc-outstanding-provider-chase-01.md',
-  'operator/grading/runs/l2-pilot-smokeball/2026-07-05-watch-1-run-01.md',
   'operator/safety_substrate/tests/test_identifier_filter.py',
   'operator/skills/deadline-miss-escalator/tests/fixtures/live-pull-2026-08-24.json',
   'operator/skills/matter-document-review/references/output-format.md',

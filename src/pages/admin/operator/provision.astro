@@ -14,6 +14,7 @@ import {
   type CandidateValidation,
 } from '../../../lib/admin/provisioning'
 import { clientRoleLabel } from '../../../lib/portal/operator/client-rbac'
+import { NEW_OPERATOR_MODEL } from '../../../lib/llm/models'
 import { env } from 'cloudflare:workers'
 
 /**
@@ -43,7 +44,7 @@ if (session.role !== 'admin') {
 }
 
 const DEFAULTS = {
-  model: 'claude-opus-4-7',
+  model: NEW_OPERATOR_MODEL,
   machine_size: 'shared-cpu-2x',
   machine_memory_mb: 2048,
 }

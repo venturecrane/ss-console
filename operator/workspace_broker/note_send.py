@@ -65,7 +65,6 @@ from .msgraph_ops import MsGraphRefused, MsGraphTransportError
 from .note_ledger import NEW_MESSAGE_REF_PREFIX, NoteExists, text_digest
 from .recipient_policy import normalize_address, sender_key
 
-VERBS: tuple[str, ...] = ("note_send",)
 KIND = "note_task"
 WHY_MAX = 300
 #: Who asked for the note: the workspace's question
@@ -294,4 +293,4 @@ def for_send(broker: BrokerContext, p: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
-__all__ = ["ORIGIN", "VERBS", "for_send", "send_verb"]
+__all__ = ["ORIGIN", "for_send", "send_verb"]

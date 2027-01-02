@@ -34,7 +34,6 @@ from typing import Any, Callable
 
 from . import request_size
 from .batch_files import batch_files as _batch_files, next_index as _next_index, split_requests as _split_requests
-from .firm_levers import FirmLevers
 from .deadline import NETWORK_RETRY_S, STALL_S, RetryClock, bounded_call, deadline_for, retrying_call
 from .ledger import Ledger, count_pages
 from .limits import LimitHold
@@ -57,15 +56,6 @@ EFFORT_DEFAULTS = {"audit": "medium", "repair": "medium", "merge": "low", "conde
 NEVER_BATCHED = {"audit"}  # the audit is the gate; it is never a batch job
 
 _CACHE_MARK = {"type": "ephemeral"}
-
-
-def model_for(cfg: FirmLevers, tier: str) -> str:
-    """The model for a tier (transcription, mechanical, composition, audit,
-    judgment), from the firm config's authored table."""
-    tiers = cfg.get("models", "tiers") or {}
-    if tier not in tiers:
-        raise DoorwayError(f"models.tiers has no row for {tier!r}")
-    return str(tiers[tier])
 
 
 # ---- request shape -----------------------------------------------------------
@@ -163,10 +153,6 @@ def build_params_marked(
     if tool_choice is not None:
         params["tool_choice"] = tool_choice
     return params, markers
-
-
-def build_params(stage: str, **kw: Any) -> dict[str, Any]:
-    return build_params_marked(stage, **kw)[0]
 
 
 # ---- results -----------------------------------------------------------------
@@ -304,28 +290,6 @@ class Doorway:
     #: tokens or None; None here counts through the client (request_size.py).
     #: Injectable so a rehearsal or a test measures without sending.
     count_tokens: Callable[[dict[str, Any]], int | None] | None = None
-
-    @classmethod
-    def from_config(
-        cls,
-        cfg: FirmLevers,
-        ledger: Ledger,
-        *,
-        client: Any = None,
-        log: Callable[[str], None] = print,
-        before_request: Callable[[str], None] | None = None,
-        before_batch: Callable[[str, int, int], None] | None = None,
-    ) -> "Doorway":
-        return cls(
-            ledger=ledger,
-            caching=bool(cfg.get("levers", "cache", True)),
-            batch_stages=frozenset(cfg.batch_stages) - NEVER_BATCHED,
-            retry_budget_s=max(NETWORK_RETRY_S, float(cfg.get("levers", "network_retry_s", NETWORK_RETRY_S))),
-            client=client,
-            log=log,
-            before_request=before_request,
-            before_batch=before_batch,
-        )
 
     def _client(self, timeout: float | None) -> Any:
         if self.client is None:

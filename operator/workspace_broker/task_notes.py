@@ -41,7 +41,6 @@ from .msgraph_ops import MsGraphRefused, MsGraphTransportError
 
 logger = logging.getLogger(__name__)
 
-VERBS: tuple[str, ...] = ("task_note_send",)
 REASON_MAX = 300
 
 
@@ -128,4 +127,4 @@ def _send(
     return "sent", ""
 
 
-__all__ = ["VERBS", "send_verb"]
+__all__ = ["send_verb"]

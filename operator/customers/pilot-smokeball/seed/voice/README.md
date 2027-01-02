@@ -56,4 +56,3 @@ writing.
 authored through the portal** — not the retired `voice/samples/` prefix, which
 belonged to the sample-transform mechanism ADR 0083 removed. Seeding there today
 primes nothing, because the spec loader resolves from the root-owned manifest.
-See `operator/grading/drafting-rehearsal.md` setup step 2.

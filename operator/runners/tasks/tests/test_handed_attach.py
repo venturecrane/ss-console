@@ -293,6 +293,12 @@ def test_a_blip_of_the_firms_system_is_later_and_leaves_the_row_open(tmp_path) -
     assert set(seat.acts()) == {"handed_row"}
 
 
+def _spooled(intake, spool, data: bytes) -> str:
+    """A paper whole in the broker's spool, put there by its own verb."""
+    last = {"offset": 0, "final": True, "sha256": hashlib.sha256(data).hexdigest()}
+    return intake.put(spool, {"chunk_b64": base64.b64encode(data).decode(), **last})["handle"]
+
+
 @pytest.mark.parametrize("fails_at", [1, 2, 3], ids=["the first", "the second", "the second, half in"])
 def test_a_later_paper_not_taken_leaves_the_brokers_spool_as_it_was(tmp_path, monkeypatch, fails_at) -> None:
     """The broker's own spool and delivery verb. FALSIFIER: return without the failing call and the papers spooled
@@ -324,7 +330,7 @@ def test_a_later_paper_not_taken_leaves_the_brokers_spool_as_it_was(tmp_path, mo
             return handed_settle.or_discard(payload["attach"], deliver)
         return Seat.request(seat, payload)
 
-    kept = attachment_intake.write_spooled(b"another reply's paper", "x", base=spool)["handle"]
+    kept = _spooled(attachment_intake, spool, b"another reply's paper")
     before = sorted(p.name for p in spool.iterdir())
     path = tmp_path / "ask.json"
     asks = [seat.paper(1, "A", pdf(1)), seat.paper(2, "B", pdf(9))]

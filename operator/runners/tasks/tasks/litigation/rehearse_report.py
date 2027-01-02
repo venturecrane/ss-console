@@ -23,19 +23,6 @@ REHEARSAL_STAGES = STAGES[: STAGES.index("file")]
 WEEKDAYS_PER_MONTH = 21.7
 PROJECTION_DAYS = 5
 OCR_LOG = "ocr-needed.jsonl"
-REPORT_KEYS = (
-    "rehearsal",
-    "stages",
-    "peak_rss",
-    "cents",
-    "counts",
-    "gates",
-    "parity",
-    "book",
-    "projection",
-    "matters",
-    "status_derivation",
-)
 
 
 def _reads(p: dict[str, Any]) -> bool:

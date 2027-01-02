@@ -50,10 +50,6 @@ its own party even inside the District's value.
 SMD may name the parties by hand in the task directory's ``parties.json``
 (``{"parties": [...]}``); each must be a candidate.
 
-``bind`` then writes the unit's party into its identification block, its title
-and its definition of YOU / YOUR by code, so a set to one party never carries
-another's name where the party served is stated.
-
 Rehearsal at $0 (reads job.json, data/caption.json and data/facts.json; spends
 nothing, writes nothing): ``python -m tasks.drafting.parties <task_dir>``.
 """
@@ -68,7 +64,6 @@ from pathlib import Path
 from typing import Any
 
 from . import caption as caption_mod, person_name, sets
-from .outcome import DraftingFailed
 from .party_words import Undecided, _entity, _ENTITY, _noise, _tokens, _words_all, entities  # the caption's words
 
 OVERRIDE = "parties.json"
@@ -135,12 +130,6 @@ def _within(inner: list[str], outer: list[str]) -> tuple[int, int] | None:
         if k == len(inner) and extra <= _EXTRA:
             return i, j
     return None
-
-
-def same(a: str, b: str) -> bool:
-    """One party in two spellings: one's words inside the other's (``_within``)."""
-    x, y = _words(a), _words(b)
-    return bool(x and y) and (_within(x, y) is not None or _within(y, x) is not None)
 
 
 # ---- the caption's candidates ------------------------------------------------------------
@@ -480,7 +469,7 @@ def _scope(request: str, cands: list[Candidate]) -> list[Candidate] | None:
 @dataclass(frozen=True)
 class Resolved:
     planned: list[str]  # the parties units are planned for ([]: no parties, today's plan)
-    known: list[str]  # every party the request and caption name (what ``bind`` swaps away)
+    known: list[str]  # every party the request and caption name
 
 
 def resolve(request: str, values: list[str], ours_defend: bool = False, record: tuple[str, ...] = ()) -> Resolved:
@@ -565,12 +554,6 @@ def _task(data: Path, task_dir: Path, request: str) -> Resolved:
     return res
 
 
-def served_on(data: Path, task_dir: Path, request: str) -> list[str]:
-    """The parties a task's request serves its sets on (``override``, else
-    ``resolve``), from its data directory; ``PartyUnknown`` stops it."""
-    return _task(data, task_dir, request).planned
-
-
 def unit_title(p: dict[str, Any]) -> str:
     """A planned unit's label, with its party when it has one."""
     return f"{p['label']} to {p['party']}" if p.get("party") else p["label"]
@@ -593,105 +576,6 @@ def plan_units(found: list[Any], who: list[str], keyed: bool = False) -> list[di
 
 
 # ---- the unit's party, written into the set by code -----------------------------------
-
-_RESP = re.compile(
-    r"(?im)^(\|?[ \t]*\**[ \t]*RESPONDING PARTY(?:[ \t]*/[ \t]*PARTIES)?[ \t]*:?[ \t]*\**[ \t]*\|?[ \t]*)([^|\n]*?)([ \t]*\|?[ \t]*)$"
-)
-_TITLE = re.compile(r"(?i)\b(?:interrogator(?:y|ies)|admissions?|production)\b.*\bto\b|\bto\b.*\bset\b")
-PARTY_TERMS = frozenset({"YOU", "YOUR", "RESPONDING PARTY", "DEFENDANT"})
-
-
-def _spellings(name: str) -> list[str]:
-    """``name`` as the caption prints it, and for a surname-first person also
-    given name first, with and without a middle name."""
-    got = _surname_first(name)
-    return [name] if got is None else person_name.spellings(name, *got)
-
-
-def _swap(text: str, other: str, party: str) -> str:
-    """``text`` with each spelling of ``other`` replaced by ``party``: the
-    caption's spelling by the party's, a given-first one by the party's
-    given-first spelling when it has one."""
-    mine = _spellings(party)
-    for k, spelling in enumerate(_spellings(other)):
-        to = mine[1] if k and len(mine) > 1 else party
-
-        def sub(m: re.Match[str], to: str = to) -> str:
-            return to.upper() if m.group(0).isupper() else to
-
-        text = re.sub(re.escape(spelling), sub, text, flags=re.I)
-    return text
-
-
-def _names(text: str, party: str) -> bool:
-    words = f" {' '.join(_words(text))} "
-    return any(f" {' '.join(_words(s))} " in words for s in _spellings(party))
-
-
-def bind(doc: str, party: str, theirs: list[str]) -> tuple[str, list[str], list[str]]:
-    """``doc`` with ``party`` as its responding party, in its title and in its
-    definition of YOU / YOUR. Returns (doc, notes, problems): a problem is a
-    definition of YOU that still names no party of this set."""
-    notes: list[str] = []
-    others = [o for o in theirs if not same(o, party)]
-    m = _RESP.search(doc)
-    if m and not _names(m.group(2), party):
-        value = m.group(2)
-        swapped = value
-        for o in others:
-            swapped = _swap(swapped, o, party)
-        new = swapped if _names(swapped, party) else party.upper() if value.isupper() or not value else party
-        doc = doc[: m.start(2)] + new + doc[m.end(2) :]
-        notes.append(f"the responding party is {party}, as the request serves this set")
-    head_end = sets._defs_start(doc)
-    head_end = head_end if head_end >= 0 else len(doc)
-    out = []
-    for ln in doc[:head_end].splitlines(keepends=True):
-        if _TITLE.search(ln) and not _names(ln, party):
-            new = ln
-            for o in others:
-                new = _swap(new, o, party)
-            if new != ln:
-                notes.append(f"the title names {party}")
-            ln = new
-        out.append(ln)
-    doc = "".join(out) + doc[head_end:]
-    problems: list[str] = []
-    defs = sets.definition_texts(doc)
-    for term in sorted((t for t in defs if t in PARTY_TERMS), key=lambda t: -defs[t][0]):
-        a, b, text = defs[term]
-        new = text
-        for o in others:
-            new = _swap(new, o, party)
-        if new != text:
-            doc = doc[:a] + new + doc[b:]
-            notes.append(f'"{term}" defined as {party}, the party this set is served on')
-        if term in ("YOU", "YOUR") and not _names(new, party) and any(_names(new, o) for o in others):
-            problems.append(f'"{term}" is defined as another party, not {party}')
-    return doc, notes, problems
-
-
-def bound(doc: str, party: str | None, label: str, data: Path, task_dir: Path, request: str) -> tuple[str, list[str]]:
-    """``bind`` for a unit served on ``party`` (none: unchanged), against every
-    party the request and caption name; a definition of YOU still naming
-    another party fails the task (``party_mismatch``)."""
-    if not party:
-        return doc, []
-    doc, notes, problems = bind(doc, party, _task(data, task_dir, request).known)
-    if problems:
-        raise DraftingFailed(f"party_mismatch: {label}: " + "; ".join(problems))
-    return doc, notes
-
-
-def drop_party_terms(front: str) -> str:
-    """Another set's front matter without its party's own definitions."""
-    keep = []
-    for para in re.split(r"\n\s*\n", front):
-        m = re.match(r"\s*\d+\.\s+[\"“]([A-Z][A-Z ]*[A-Z])[\"”]", para)
-        if m and " ".join(m.group(1).split()) in PARTY_TERMS:
-            continue
-        keep.append(para)
-    return "\n\n".join(keep)
 
 
 def main(argv: list[str] | None = None) -> int:

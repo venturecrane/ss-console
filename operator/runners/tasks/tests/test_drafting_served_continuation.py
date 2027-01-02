@@ -20,7 +20,6 @@ from dataclasses import asdict
 import pytest
 from tasks.drafting import served, served_cli
 from tasks.drafting.outcome import DraftingFailed
-from tasks.drafting.paper import target as rs
 from test_drafting_served import (  # noqa: F401 - pricing is a pytest fixture, used by name
     _Broker,
     _cli_task,
@@ -28,7 +27,7 @@ from test_drafting_served import (  # noqa: F401 - pricing is a pytest fixture, 
     _write_served,
     pricing,
 )
-from test_drafting_served_find import CLIENT
+from served_set_kit import CLIENT
 
 JID = "01DRAFTJ0B000000000000000A"
 
@@ -142,26 +141,3 @@ def test_an_old_plan_without_the_field_loads_as_first_1(tmp_path):
     (data / served.PLAN).write_text(json.dumps({"sets": [old]}))
     s = served.frozen(data, tmp_path)[0]
     assert s.first_number == 1 and s.numbers == [1, 2, 3]
-
-
-# ---- the consumers: review, amended, revise ---------------------------------------------------
-
-
-def _responses(numbers: list[int]) -> str:
-    return "\n\n".join(
-        f"SPECIAL INTERROGATORY NO. {n}:\nExample request {n}.\n\nRESPONSE TO SPECIAL INTERROGATORY NO. {n}:\n"
-        "Responding party responds as follows."
-        for n in numbers
-    )
-
-
-def test_a_revision_pins_a_continued_set_only_from_its_served_record():
-    doc = rs.read(_responses(list(range(26, 51))), "special_interrogatories")
-    assert rs.numbered_as_served(doc, list(range(26, 51))) == []  # the served record says 26 to 50
-    # no served record: a filed document must number from 1 (2 to 25 could be Set One missing No. 1)
-    assert rs.numbered_as_served(doc, None) == [
-        f"the responses number {', '.join(map(str, range(26, 51)))}, not 1 to 25 in order"
-    ]
-    two_on = rs.read(_responses(list(range(2, 26))), "special_interrogatories")
-    assert rs.numbered_as_served(two_on, None) != []
-    assert rs.numbered_as_served(rs.read(_responses(list(range(1, 25))), "special_interrogatories"), None) == []

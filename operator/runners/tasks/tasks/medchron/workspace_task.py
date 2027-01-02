@@ -47,9 +47,6 @@ from ..hand_delivery import Refused
 from ..workspace_take import ALREADY, DONE, PARTWAY, PREFIX, REFUSED, STATE, Already
 from . import allowance
 
-TAKEN = wt.TAKEN
-HOLD_NAME = wt.HOLD_NAME
-DEBIT_NOW = wt.DEBIT_NOW
 #: The wait for SMD's approval of pages past the allowance (``allowance.WORKSPACE_WAITING``).
 WAITING = allowance.WORKSPACE_WAITING
 #: The daemon fields a release keeps: what SMD decided and what was spent.
@@ -66,22 +63,6 @@ BINDING = wt.Binding(
     env=(daemon_mod.SOCKET_ENV, seat_config.SLUG_VAR, daemon_mod.RUN_DIR_ENV),
 )
 MARKER = BINDING.marker()
-
-
-def take(d: Any, task_id: str, *, by: str) -> dict[str, Any]:
-    return wt.take(d, task_id, by=by, b=BINDING)
-
-
-def progress(d: Any, task_id: str, *, by: str, marker: str, cents: int | None = None) -> dict[str, Any]:
-    return wt.progress(d, task_id, by=by, marker=marker, b=BINDING, cents=cents)
-
-
-def release(d: Any, task_id: str, *, by: str) -> dict[str, Any]:
-    return wt.release(d, task_id, by=by, b=BINDING)
-
-
-def end(d: Any, task_id: str, *, by: str, code: str, cents: int | None = None) -> dict[str, Any]:
-    return wt.end(d, task_id, by=by, code=code, b=BINDING, cents=cents)
 
 
 def hold_allowance(d: Any, task_id: str, *, by: str, pages: int, left: int, over: int) -> dict[str, Any]:
@@ -146,12 +127,8 @@ __all__ = [
     "STATE",
     "WAITING",
     "approved",
-    "end",
     "hold_allowance",
     "main",
-    "progress",
-    "release",
-    "take",
 ]
 
 

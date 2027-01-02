@@ -16,11 +16,12 @@ import pytest
 import yaml
 from lxml import etree
 
-from drafting_testkit import SECTIONS, firm_data
+from drafting_testkit import firm_data
 from tasks import firmbase
 from tasks.drafting import brief_base, firm, format_check, pleading, render
-from tasks.drafting.outcome import REASON, DraftingFailed
-from tasks.firmbase.base import DOCUMENT, SLOT, W, _column_widths, package, slot_names
+from tasks.drafting.outcome import DraftingFailed
+from tasks.firmbase import markers, proof, xmlproof
+from tasks.firmbase.base import DOCUMENT, W, _column_widths, package
 from tasks.drafting.revise.layout import paper_of
 
 CLS = "mediation_brief"
@@ -148,16 +149,10 @@ def _words(blob: bytes) -> str:
     return " ".join(t.text or "" for t in _doc(blob).iter(f"{W}t"))
 
 
-def _edit(blob: bytes, change) -> bytes:
-    root = _doc(blob)
-    change(root)
-    return package(blob, root)
-
-
 # ---- adoption ---------------------------------------------------------------------------
 def test_the_base_holds_no_words_of_the_brief(tmpl):
     for t in _doc(tmpl.bytes).iter(f"{W}t"):
-        assert SLOT.match(t.text or "") or re.fullmatch(r"\{\{[a-z.]+\}\}", t.text or ""), "a word survived"
+        assert markers.SLOT.match(t.text or "") or re.fullmatch(r"\{\{[a-z.]+\}\}", t.text or ""), "a word survived"
     assert {"body.h1", "body.h2", "body.h3", "body.p", "body.provider", "body.chart2", "body", "cap.0", "cap.1"} <= set(
         tmpl.slots
     )
@@ -229,7 +224,12 @@ def test_a_brief_with_no_heading_style_reads_its_roles_from_their_formatting(acc
 # ---- the render ----------------------------------------------------------------------
 def test_the_same_words_on_the_base_are_the_accepted_layout(accepted, tmpl):
     out = _fill(tmpl, MD)
-    assert firmbase.layout_diff(accepted, out) == []
+    assert [
+        n for n in xmlproof.parts_differ(accepted, out) if not n.startswith("docProps/") and n != "_rels/.rels"
+    ] == []
+    was, now = xmlproof.body_of(accepted), xmlproof.body_of(out)
+    assert len(was) == len(now)
+    assert [xmlproof.leaves(proof._normal(x), proof._normal(y)) for x, y in zip(was, now)] == [[] for _ in was]
     a, b = docx.Document(io.BytesIO(accepted)), docx.Document(io.BytesIO(out))
     assert [p.text for p in a.paragraphs] == [p.text for p in b.paragraphs]
     assert [[c.text for r in t.rows for c in r.cells] for t in a.tables] == [
@@ -283,7 +283,7 @@ def test_a_wider_chart_keeps_the_width(accepted, tmpl):
     d = docx.Document(io.BytesIO(_fill(tmpl, OTHER)))
     wide = next(t for t in d.tables if t.rows[0].cells[0].text == "Provider")
     grid = [int(c.get(f"{W}w")) for c in wide._tbl.find(f"{W}tblGrid")]
-    chart = next(t for t in _doc(tmpl.bytes).iter(f"{W}tbl") if "body.chart2" in slot_names(t))
+    chart = next(t for t in _doc(tmpl.bytes).iter(f"{W}tbl") if "body.chart2" in markers.marked(t))
     assert sum(grid) == sum(int(c.get(f"{W}w")) for c in chart.find(f"{W}tblGrid")) and len(grid) == 5
 
 
@@ -311,9 +311,8 @@ def test_a_total_row_takes_the_total_and_the_header_its_own(tmpl):
     ],
 )
 def test_what_the_base_cannot_place_stops_the_task(tmpl, md, why):
-    with pytest.raises(DraftingFailed, match=f"firm_base_unfit: .*{why}") as e:
+    with pytest.raises(DraftingFailed, match=f"firm_base_unfit: .*{why}"):
         brief_base.fill(tmpl, md)
-    assert REASON.match(str(e.value))
 
 
 def test_a_refused_file_is_never_written(tmp_path, tmpl, monkeypatch):
@@ -321,9 +320,8 @@ def test_a_refused_file_is_never_written(tmp_path, tmpl, monkeypatch):
         return b"x", firmbase.Proof(parts_differ=["forced"])
 
     monkeypatch.setattr(brief_base, "fill", lost)
-    with pytest.raises(DraftingFailed, match="firm_base_lost: forced") as e:
+    with pytest.raises(DraftingFailed, match="firm_base_lost: forced"):
         brief_base.render_into(MD, tmp_path / "out.docx", tmpl, "pleading")
-    assert REASON.match(str(e.value))
     assert not (tmp_path / "out.docx").exists()
 
 
@@ -398,9 +396,3 @@ def _valid(data: dict) -> dict:
 
 def test_a_firm_with_no_base_renders_as_before(tmp_path):
     assert firm.DraftingFirm(tmp_path, firm_data()).firm_base(CLS) is None
-
-
-def _task_brief() -> str:
-    """The sections the format check requires, in a brief the gate passes."""
-    body = "\n\n".join(f"# {s}\n\nBody text (ER record 1-15-26, p. 1)." for s in SECTIONS)
-    return FRONT + body + "\n\n{{ATTORNEY: settlement authority}}" + SIGNATURE

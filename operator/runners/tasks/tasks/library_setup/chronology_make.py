@@ -51,8 +51,6 @@ from . import frame_facts as K, make as make_mod
 from .fonts import drop_embedded_fonts
 from .make import Unusable
 
-#: The document kind this base is for (``operator/contracts/document-kinds.yaml``).
-KIND = "medical_chronology"
 STYLES_PART = "word/styles.xml"
 _HEAD_FOOT = re.compile(r"^word/(header|footer)\d*\.xml$")
 _HEADING_NAME = re.compile(r"(?i)^(title|subtitle|heading\s*\d|toc\s*heading)$")
@@ -393,7 +391,6 @@ def make_chronology_base(blob: bytes, identity: Iterable[str]) -> ChronologyMade
 __all__ = [
     "CHRONOLOGY_WORDS",
     "COUNTS",
-    "KIND",
     "SHORT_FORM_SECTIONS",
     "ChronologyMade",
     "Judge",

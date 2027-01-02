@@ -15,7 +15,7 @@ How to see, investigate and clear a stop: [sticky-stop-clear.md](../../runbooks/
 | State file                               | `/opt/data/smd/sticky_stop.db`, table `sticky_stop_state`, one row per `(customer, persona)` (override: `SMD_STICKY_STOP_DB_PATH`) |
 | Control status and probes                | `operator/contracts/runtime-controls.yaml`, the `sticky_stop_*` and `operator_pause` rows                                          |
 
-`operator/migrations/0004_sticky_stop_state.sql` is the older schema file; the table the seat uses is created by `cost_breaker.py`.
+The table is created by `cost_breaker.py`.
 
 ## What sets the stop
 

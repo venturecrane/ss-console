@@ -47,15 +47,15 @@ jobs:
         run: |
           set -euo pipefail
           # ADR files are exempt — they describe the historical state.
-          # Active paths: src/, tests/, operator/skills/, operator/bundles/,
+          # Active paths: src/, tests/, operator/skills/,
           # operator/fixtures/ (sans the moved law-firm/pi/ subtree which
           # no longer exists), docs/specs/, docs/runbooks/, docs/pm/.
           # Only directories that exist are scanned; a missing directory is
           # not a finding.
           paths=()
           for p in src tests scripts \
-              operator/skills operator/bundles operator/fixtures \
-              operator/grading operator/templates operator/customers \
+              operator/skills operator/fixtures \
+              operator/templates operator/customers \
               operator/adapter operator/bin operator/tests operator/verticals \
               docs/specs docs/runbooks docs/pm; do
             [ -d "$p" ] && paths+=("$p")

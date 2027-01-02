@@ -110,19 +110,8 @@ def hold_to_records(
     return kept, fixed, alias, dropped
 
 
-def mapped_text(text: str, alias: dict[str, str]) -> str:
-    """A visit's text with each FILE citation of a mapped name naming its listed file."""
-
-    def swap(m: re.Match[str]) -> str:
-        name = file_name(m.group(1))
-        return m.group(0).replace(m.group(1), alias[name], 1) if name in alias else m.group(0)
-
-    return FILE_CITE.sub(swap, text)
-
-
 def mapped_parts(parts: EP.Parts, alias: dict[str, str]) -> EP.Parts:
-    """A visit's parts with each citation's page of a mapped name on its listed file (``mapped_text`` for the
-    parts the steps hand each other)."""
+    """A visit's parts with each citation's page of a mapped name on its listed file."""
     if not alias:
         return parts
 
@@ -147,6 +136,5 @@ __all__ = [
     "name_key",
     "aliases",
     "hold_to_records",
-    "mapped_text",
     "resolve",
 ]

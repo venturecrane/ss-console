@@ -41,8 +41,6 @@ from pathlib import Path
 #: Where the copies sit inside the spec store, and their suffix.
 COPIES_REL = "library/files"
 SUFFIX = ".docx"
-#: The manifest key the applier records the copies under.
-MANIFEST_FILES_KEY = "library_files"
 
 PRESENT = "present"
 NOT_INSTALLED = "not_installed"
@@ -98,7 +96,6 @@ def read_copy(directory: str | Path, sha256: str) -> CopyRead:
 __all__ = [
     "CANNOT_LOOK",
     "COPIES_REL",
-    "MANIFEST_FILES_KEY",
     "MISMATCH",
     "NOT_INSTALLED",
     "PRESENT",

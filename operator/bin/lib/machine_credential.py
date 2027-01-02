@@ -1,7 +1,7 @@
 """Mint or rotate a seat's per-tenant Machine credential (migration 0114).
 
 The console verifies a Machine's writes (`POST /api/internal/heartbeat`,
-`/operator-request-card`, `/sentry-probe`) against `machine_credentials.key_hash` =
+`/operator-request-card`) against `machine_credentials.key_hash` =
 HMAC-SHA256(salt, plaintext), one row per seat, so a seat's key is only ever
 valid for its own slug. Before this (ADR 0023 Wave 1) every seat held one
 shared key and the tenant was a header any seat could set.
@@ -94,13 +94,6 @@ def upsert_sql(slug: str, digest: str, salt_hex: str, prev_ttl_hours: int) -> st
         "      salt            = excluded.salt,\n"
         "      rotated_at      = datetime('now');\n"
     )
-
-
-def count_sql(slug: str) -> str:
-    """The row-count probe the caller runs after the upsert (0 = not projected)."""
-    if not SLUG_RE.match(slug):
-        raise ValueError(f"invalid slug {slug!r}")
-    return f"SELECT COUNT(*) AS n FROM machine_credentials WHERE customer_slug = '{slug}';"  # noqa: S608 - SLUG_RE admits only [a-z0-9-], so no quote or comment can reach the literal
 
 
 def main(argv: list[str] | None = None) -> int:

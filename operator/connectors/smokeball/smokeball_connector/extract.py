@@ -37,8 +37,7 @@ by one, vision only where the caller allows it, up to the page bound) and marked
 
 ``extract_text`` (the original) keeps its exact signature and behaviour and
 NEVER reaches the network. It has callers outside this connector — the voice
-corpus builders (``operator/bin/voice-fetch-corpus.py``,
-``voice-survey-corpus.py``) and the pilot L2 driver — and a corpus builder that
+corpus builder (``operator/bin/voice-fetch-corpus.py``) and the pilot L2 driver — and a corpus builder that
 silently started billing model calls per document would be a nasty surprise.
 """
 
@@ -81,21 +80,6 @@ METHOD_XLSX_OPERATOR = "xlsx_operator"
 #: An Outlook email saved in the matter (``msg_read``): its head, its body, and
 #: each attachment's text under its name, attachments read with no model call.
 METHOD_MSG = "msg"
-
-METHODS = frozenset(
-    {
-        METHOD_PYPDF,
-        METHOD_DOCX,
-        METHOD_PLAIN,
-        METHOD_VISION,
-        METHOD_VISION_CACHED,
-        METHOD_NONE_SCANNED,
-        METHOD_MIXED,
-        METHOD_XLSX,
-        METHOD_XLSX_OPERATOR,
-        METHOD_MSG,
-    }
-)
 
 #: The roads whose text is the document's own, mechanically read, and so may
 #: stand as the firm's record in a drafting check.

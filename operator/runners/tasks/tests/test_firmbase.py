@@ -3,9 +3,9 @@ marked by hand, so nothing here knows what a mediation brief is."""
 
 from __future__ import annotations
 
-import hashlib
 import io
 import zipfile
+from dataclasses import dataclass
 
 import docx
 import pytest
@@ -14,9 +14,18 @@ from lxml import etree
 
 from tasks import firmbase
 from tasks.firmbase import FirmBase, FirmBaseLost, FirmBaseUnfit, Rows, Source
-from tasks.firmbase.base import DOCUMENT, W, Run, package
+from tasks.firmbase.base import DOCUMENT, W, package
 
 SOURCE = Source("m-1", "f-1", "A firm form.docx", "0" * 64)
+
+
+@dataclass(frozen=True)
+class Run:
+    """One run of words as a writer hands it to a slot."""
+
+    text: str
+    bold: bool = False
+    italic: bool = False
 
 
 def _file(core_creator: str = "A Person") -> bytes:
@@ -236,17 +245,6 @@ def test_a_changed_part_is_refused(base):
     assert any("footer" in x for x in firmbase.prove(base, buf.getvalue()).parts_differ)
 
 
-def test_the_layout_diff_sees_layout_and_not_words(base):
-    f = firmbase.open(base)
-    _complete(f)
-    a = f.save()[0]
-    root = etree.fromstring(zipfile.ZipFile(io.BytesIO(a)).read(DOCUMENT))
-    _para_with(root, "More").find(f"{W}r/{W}t").text = "Other words"
-    assert firmbase.layout_diff(a, package(a, root)) == []
-    _proto_layout(root)
-    assert firmbase.layout_diff(a, package(a, root)) != []
-
-
 # ---- adoption ---------------------------------------------------------------------------
 @pytest.mark.parametrize("who", ["SMD Operator", "python-docx", "the smd operator"])
 def test_a_file_the_operator_authored_is_named(who):
@@ -255,34 +253,6 @@ def test_a_file_the_operator_authored_is_named(who):
 
 def test_a_persons_file_is_not_the_operators():
     assert not firmbase.operator_authored(_file("A Person"))
-
-
-def _candidate(creator: str, saved_at: str, version: str = "", accepted: str = "", other_bytes: bool = False):
-    blob = _file(creator)
-    sha = "0" * 64 if other_bytes else hashlib.sha256(blob).hexdigest()
-    return firmbase.Candidate(Source("m", "f", saved_at, sha, version, accepted), blob, saved_at)
-
-
-FIRM_OLD, FIRM_NEW = _candidate("A Person", "2026-09-01"), _candidate("A Person", "2026-10-01")
-OURS = _candidate("SMD Operator", "2026-11-04")
-OURS_ACCEPTED_OLD = _candidate("SMD Operator", "2026-08-01", "v1", "his written yes")
-OURS_ACCEPTED_NEW = _candidate("SMD Operator", "2026-11-03", "v2", "his Word save")
-ACCEPTED_OTHER_BYTES = _candidate("SMD Operator", "2026-11-05", "v3", "his Word save", other_bytes=True)
-
-
-@pytest.mark.parametrize(
-    ("candidates", "want"),
-    [
-        ([FIRM_NEW, OURS_ACCEPTED_OLD], OURS_ACCEPTED_OLD),  # an accepted save outranks a newer firm file
-        ([OURS_ACCEPTED_OLD, OURS_ACCEPTED_NEW, FIRM_NEW], OURS_ACCEPTED_NEW),  # the most recent accepted
-        ([FIRM_OLD, FIRM_NEW, OURS], FIRM_NEW),  # no accepted save: the firm's, never the newer render
-        ([OURS, ACCEPTED_OTHER_BYTES, FIRM_OLD], FIRM_OLD),  # a record for other bytes accepts nothing
-        ([OURS, ACCEPTED_OTHER_BYTES], None),  # nothing usable: no base
-        ([], None),
-    ],
-)
-def test_the_base_is_the_most_recent_accepted_save_else_the_firms_file(candidates, want):
-    assert firmbase.choose(candidates) == want
 
 
 def test_cleaning_clears_what_names_a_matter_or_a_person():

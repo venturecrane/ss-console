@@ -11,7 +11,7 @@ watcher). $0, read-only against Smokeball.
 * The cursor is a per-matter manifest ``{file_id: dateModified}``, stored under
   ``$TASKS_DATA_DIR/arrivals/<kind>/manifest/<matter_id>.json``. It is
   namespaced by kind of work: one kind's commit never moves another's.
-* ``arrivals`` returns, per matter, the file rows that are new or whose
+* ``new_since`` returns the matter's file rows that are new or whose
   ``dateModified`` moved since that kind's cursor, filtered by the kind's own
   predicate. A matter with no cursor returns every file passing the predicate:
   a kind of work seeds its cursor (``commit`` with the current listing) before its
@@ -303,27 +303,6 @@ def new_since(files: list[dict[str, Any]], prior: dict[str, str] | None) -> list
     if prior is None:
         return live
     return [f for f in live if prior.get(str(f["id"])) != stamp(f)]
-
-
-def arrivals(
-    seat: Any,
-    work_kind: str,
-    matters: Iterable[dict[str, Any] | str],
-    select: Callable[[dict[str, Any]], bool] | None = None,
-    data: str | Path | None = None,
-    listings: dict[str, list[dict[str, Any]]] | None = None,
-) -> dict[str, list[dict[str, Any]]]:
-    """``{matter_id: [new or modified rows passing select]}``, matters with
-    none omitted. ``listings`` (matter id -> file rows) reuses a listing the
-    caller already holds instead of listing again."""
-    out: dict[str, list[dict[str, Any]]] = {}
-    for m in matters:
-        mid = str(m["id"] if isinstance(m, dict) else m)
-        files = listings[mid] if listings is not None and mid in listings else list_files(seat, mid)
-        rows = [f for f in new_since(files, cursor(work_kind, mid, data)) if select is None or select(f)]
-        if rows:
-            out[mid] = rows
-    return out
 
 
 def commit(work_kind: str, matter_id: str, files: list[dict[str, Any]], data: str | Path | None = None) -> None:

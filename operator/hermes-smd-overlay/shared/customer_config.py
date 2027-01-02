@@ -673,30 +673,6 @@ class CustomerConfig:
                 return entry["replies_to"]
         return None
 
-    def external_send_as_staff_ceiling(self, persona_slug: object) -> str | None:
-        """The AUTHORED ``entitlements.exposure.external_send_as_staff`` value
-        for ``persona_slug``, or ``None`` when unauthored (= refused).
-
-        Returned raw and unjudged: the only value with defined behavior is
-        ``confirm``, and the trust gate treats anything else, including
-        ``autonomous``, as refused. No runtime override is layered here; the
-        gate's own exposure resolution does that and can only narrow.
-        """
-        if not isinstance(persona_slug, str) or not persona_slug:
-            return None
-        try:
-            personas = self.personas
-        except CustomerConfigError:
-            return None
-        for persona in personas:
-            if not isinstance(persona, dict) or persona.get("slug") != persona_slug:
-                continue
-            entitlements = persona.get("entitlements")
-            exposure = entitlements.get("exposure") if isinstance(entitlements, dict) else None
-            value = exposure.get("external_send_as_staff") if isinstance(exposure, dict) else None
-            return value if isinstance(value, str) and value else None
-        return None
-
     def authored_person_name(self, address: object) -> str | None:
         """The firm's OWN authored name for ``address``, or ``None`` (ss#2152).
 

@@ -25,16 +25,15 @@ from types import SimpleNamespace
 import docx
 import pytest
 
-from operator_connector_sdk.library import MARKED, STYLES, MemoryLibrary
+from operator_connector_sdk.library import MARKED, STYLES
 from tasks import library_edit as E
 from tasks.library_edit import check as C, handoff as H
-from test_drafting_brief_base import _task_brief, accepted, tmpl  # noqa: F401 - pytest fixtures used by name
-from test_drafting_library_pick import _accept, _env, laid, spec  # noqa: F401 - fixtures used by name
+from test_drafting_brief_base import accepted, tmpl  # noqa: F401 - pytest fixtures used by name
 from test_library_setup_accept import firm_brief  # noqa: F401 - the fixture, used by name
 
 CLS = "mediation_brief"
 SAVER = "Example Saver"
-_W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+FONT = "Example Serif"
 _R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
 TEMPLATE_REL = (
     '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
@@ -203,12 +202,6 @@ def test_a_prototypes_file_is_not_checkable_here():
     assert C.problems("demand_letter", "prototypes", b"", b"") == ["contract_not_checkable"]
 
 
-# ---- the drafting task: the second draft has the change -------------------------------------
-
-
-FONT = "Example Serif"
-
-
 # ---- the root daemon, after the child ---------------------------------------------------------
 
 
@@ -240,19 +233,31 @@ def daemon(tmp_path, monkeypatch):
     return d
 
 
-def _left_by_child(d: Daemon, tmpl_bytes: bytes, saved: bytes | None) -> None:
-    """What a child leaves after considering the firm's save (``E.leave``)."""
-    from operator_connector_sdk.library import Resolution, UsedFile
-    from operator_connector_sdk.library.resolver import FIRM_FILE, NewerVersion
-
-    lib = MemoryLibrary()
-    lib.add("acc-1", "t", CLS, tmpl_bytes)
-    if saved is not None:
-        lib.save("acc-1", saved)
-    sha = hashlib.sha256(tmpl_bytes).hexdigest()
-    used = UsedFile("acc-1", "acc-1-v1", sha, MARKED, FIRM_FILE, "admin@firm.example", "2026-11-01T00:00:00Z")
-    res = Resolution("resolved", CLS, file=used, newer=NewerVersion("acc-1-v1", "acc-1-v2"), data=tmpl_bytes)
-    E.leave(d.task_dir("j1") / "data", res, E.consider(res, lib, CLS))
+def _left_by_child(d: Daemon, tmpl_bytes: bytes, saved: bytes) -> None:
+    """What a task's data folder holds about the firm's save: its acceptance and bytes, or the refusal's code."""
+    kept = C.clean(saved)
+    codes = C.problems(CLS, MARKED, tmpl_bytes, kept)
+    folder = d.task_dir("j1") / "data"
+    folder.mkdir(parents=True, exist_ok=True)
+    note = {"status": "refused" if codes else "used", "code": ",".join(codes), "version": "acc-1-v2"}
+    acceptance = None
+    if not codes:
+        was = hashlib.sha256(tmpl_bytes).hexdigest()
+        acceptance = {
+            "kind": CLS,
+            "attorney": None,
+            "file_id": "acc-1",
+            "version": "acc-1-v2",
+            "contract": MARKED,
+            "accepted_by": "firm_made",
+            "accepted_at": "2026-11-06T00:00:00Z",
+            "sha256": hashlib.sha256(kept).hexdigest(),
+            "fixed_strings": sorted(C.fixed_of(tmpl_bytes)),
+            "replaces": {"file_id": "acc-1", "version": "acc-1-v1", "sha256": was},
+            "chart_source": None,
+        }
+        (folder / E.EDIT_DOCX).write_bytes(kept)
+    (folder / E.EDIT_JSON).write_text(json.dumps({"note": note, "acceptance": acceptance}), "utf-8")
 
 
 def test_a_used_save_is_handed_to_the_root_writer_and_nothing_pages(daemon, tmpl):

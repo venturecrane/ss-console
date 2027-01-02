@@ -16,9 +16,8 @@ import pytest
 from smokeball_connector import page_finder as pf
 from smokeball_connector import page_finder_match as pm
 from smokeball_connector import page_finder_prompts as prompts
-from smokeball_connector import page_finder_tools as pft
 
-from .test_matter_files import MATTER, FakeClient, _pdf
+from .test_matter_files import MATTER
 from .test_page_finder import (  # noqa: F401 - fixtures and helpers shared with the finder's suite
     TRUTH,
     VISIT,
@@ -26,8 +25,6 @@ from .test_page_finder import (  # noqa: F401 - fixtures and helpers shared with
     _page,
     _refusing,
     _set,
-    _spool,
-    _staff_seat,
     _work,
     model,
 )
@@ -123,17 +120,6 @@ def test_not_established_is_lowercase_and_the_models_sentence_stays_inside(
     (xray,) = pf.locate(_set(tmp_path, 8), "x", _work(tmp_path))["items"]
     assert xray["reason"].startswith("not established: ") and "NOT" not in xray["reason"]
     assert xray["_modelReason"] == "There is no x-ray."
-
-
-def test_the_tool_never_returns_the_models_internal_sentence(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    fake = _refusing(monkeypatch, tmp_path, {3})
-    fake.items = [{"asked": "the x-ray", "found": False, "sections": [], "reason": "There is no x-ray."}]
-    _staff_seat(tmp_path, monkeypatch)
-    c = FakeClient()
-    fid = c.add(1, "Clinic records", _pdf(8))
-    out = pft.find_pages(c, MATTER, fid, "the x-ray")
-    assert out["schemaVersion"] == 2 and "There is no x-ray" not in json.dumps(out)
-    assert "do not retype pages or counts" in out["nextStep"]
 
 
 # ---- unread pages never extend a section by themselves ---------------------

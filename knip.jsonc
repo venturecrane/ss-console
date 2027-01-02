@@ -68,16 +68,9 @@
         ".claude/hooks/*.mjs!",
         ".claude/hooks/lib/*.mjs!",
 
-        // Node-side operator tooling. `cli.ts` is the runtime door; `index.ts`
-        // is the documented public surface of each module (see the file header
-        // in src/lib/operator/customer-yaml/index.ts). Knip does not report
-        // unused exports in entry files, which is the correct treatment for a
-        // published surface whose consumers live outside this repo.
-        "operator/*/cli.ts!",
-        "operator/*/index.ts!",
-
-        // Same reasoning: the customer.yaml module's two public doors. Their
-        // re-export blocks are the contract other repos import against (ADR
+        // The customer.yaml module's two public doors. Knip does not report
+        // unused exports in entry files, which is right for a published surface:
+        // their re-export blocks are the contract other repos import against (ADR
         // 0012 §5 names the configs-repo CI as a consumer).
         "src/lib/operator/customer-yaml/index.ts!",
         "src/lib/operator/customer-yaml/validator.ts!",
@@ -106,7 +99,6 @@
         "scripts/**/*.{ts,mjs}!",
         // Dev-only: no `!`. In production mode a test is not an importer.
         "tests/**/*.ts",
-        "operator/*/**/*.ts!",
         "public/js/*.js!",
         ".claude/hooks/**/*.mjs!",
       ],

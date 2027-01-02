@@ -64,7 +64,7 @@ DRAFTING: dict[str, str] = {
     "served_filed": '{set}: filed as "{document}".',
     "served_ours": "{set}: being prepared by us.",
     # A held paper that may not be a set served on our client: named with
-    # the runner's reason (served_holds.REVIEW), and no promise to draft.
+    # the runner's reason, and no promise to draft.
     "served_review": "We are reviewing {paper} before any response: {reason}",
     # The runner's served.prior_line (endings.FIRM_MESSAGES "prior_draft_routed"), word for word.
     "served_prior": (

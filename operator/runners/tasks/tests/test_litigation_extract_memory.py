@@ -21,6 +21,7 @@ from pathlib import Path
 import pymupdf
 
 from tasks.litigation import extract
+from tasks.matter import pdf as matter_pdf
 
 # A scanned page whose image DECODES big (2400 x 3000 RGB is about 21 MB) but
 # deflates to almost nothing on disk, so the fixture is small and fast while
@@ -109,7 +110,7 @@ def test_no_pdf_is_open_while_vision_reads(tmp_path, monkeypatch):
 
     def ocr(png: bytes) -> str:
         assert len(closed) == len(opened), "a PDF was still open during a vision call"
-        assert not extract._MUPDF.locked(), "the MuPDF lock was held across a vision call"
+        assert not matter_pdf.MUPDF.locked(), "the MuPDF lock was held across a vision call"
         return "page text " * 10
 
     assert extract.extract_file(src, ".pdf", tmp_path / "s.txt", ocr)["ok"]

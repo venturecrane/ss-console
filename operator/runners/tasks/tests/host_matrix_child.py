@@ -92,19 +92,9 @@ def _state(ending: str) -> str:
 # -- the verdicts, by each kind's real verdict class ---------------------------------
 
 
-def _verdict_class(module: str) -> Any:
-    """The kind's own verdict class, from a fixed table."""
-    if module == "drafting":
-        from tasks.drafting.outcome import Verdict
-    elif module == "litigation":
-        from tasks.litigation.outcome import Verdict
-    else:
-        raise ValueError(module)
-    return Verdict
+def _one_object(**delivered: Any) -> Any:
+    from tasks.litigation.outcome import Verdict
 
-
-def _one_object(module: str, **delivered: Any) -> Any:
-    Verdict = _verdict_class(module)
     s = _state(ENDING)
     if s == "delivered":
         files = [{"name": "Out.xlsx", "size": 900, "role": "report", "sha256": "b" * 64}]
@@ -146,7 +136,7 @@ def _patch(sub: str) -> None:
     if sub == "litigate":
         from tasks.litigation import run
 
-        run.LitigationRun = run_class("litigation", lambda jd: _one_object("litigation", matters_total=9))
+        run.LitigationRun = run_class("litigation", lambda jd: _one_object(matters_total=9))
     elif sub == "library-setup":
         from tasks.library_setup import task as setup_task
 

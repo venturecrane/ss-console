@@ -46,7 +46,7 @@ while True:
 @pytest.fixture(autouse=True)
 def _disarm():
     yield
-    stop_request.arm(None)
+    stop_request.arm_smd(None)
 
 
 def _spin(work_kind: Any, tmp_path: Path) -> None:
@@ -176,7 +176,6 @@ def test_the_doorway_ignores_a_machine_stop(tmp_path):
     """A Machine stop keeps its own checkpoints (stage boundaries): a seat
     restart drains a task as it did before, it is not cut mid-stage."""
     d, c = _doorway(tmp_path, [])
-    stop_request.arm(tmp_path)
     (tmp_path / stop_request.NAME).write_text("1")
     d.call("audit", model="m", max_tokens=1, messages=[{"role": "user", "content": "x"}])
     assert len(c.messages.calls) == 1

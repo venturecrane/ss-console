@@ -2,7 +2,7 @@
 
 Pure, deterministic, no I/O. The one copy (its adapter twin, which no seat ran,
 was removed 2026-11-10; the spoof vectors that held it now hold this file, at
-``operator/adapter/tests/test_recipient_classifier.py``). Both the proactive send gate
+``tests/test_recipient_classifier.py``). Both the proactive send gate
 (`hermes-smd-trust`) and the reactive reply gate (`hermes-smd-reply`) classify
 recipients through this one function, so the two paths agree by construction.
 
@@ -75,10 +75,8 @@ OUTSIDE before any match. The vocabulary is closed BY DESIGN: there is no
 :data:`RecipientClass.OUTSIDE`, governed by the outside ``external_send`` ceiling,
 exactly as before. The classifier NEVER guesses: an address that matches entries
 in more than one class resolves to OUTSIDE (the validators make this unreachable,
-but the classifier does not depend on them). The 3-class functions
-(:func:`classify_recipient`, :func:`classify_recipients`) are unchanged — the
-reactive reply gate consumes them; only the proactive send gate reaches for the
-typed variant.
+but the classifier does not depend on them). Every gate classifies through
+:func:`classify_recipients_typed`.
 """
 
 from __future__ import annotations
@@ -87,30 +85,6 @@ import enum
 import re
 import unicodedata
 from collections.abc import Iterable, Sequence
-
-# Action-class strings the send router selects. These MUST equal the
-# ``ActionClass`` ``.value`` strings in ``shared/action_classes.py``, the
-# vocabulary the gateway's trust rule (hermes-smd-trust enforce.py) reads. A rostered/internal send resolves to ``external_send_internal``
-# (its own authored, fail-closed exposure ceiling); anyone else to ``external_send``
-# (the outside ceiling, unchanged).
-ACTION_CLASS_EXTERNAL_SEND_INTERNAL = "external_send_internal"
-ACTION_CLASS_EXTERNAL_SEND = "external_send"
-# A send to a firm's own rostered CLIENT / RECORDS VENDOR resolves to its own
-# authored, fail-closed ceiling (graduatable to autonomous independently of the
-# outside class). These MUST equal the ``ActionClass`` ``.value`` strings on both
-# enforcement sides.
-ACTION_CLASS_EXTERNAL_SEND_CLIENT = "external_send_client"
-ACTION_CLASS_EXTERNAL_SEND_VENDOR = "external_send_vendor"
-
-
-class UnclassifiedRecipientError(Exception):
-    """Raised when a send's recipient cannot be classified (UNKNOWN).
-
-    This is the fail-closed hard error that replaced the old silent
-    "draft on anything unresolved" default — the default that *was* the
-    "nothing ever sends" bug in reverse. A caller that catches this MUST refuse
-    or surface loudly; it must never downgrade it to a draft.
-    """
 
 
 class RecipientClass(str, enum.Enum):
@@ -132,17 +106,6 @@ class RecipientClass(str, enum.Enum):
     VENDOR = "records_vendor"
     OUTSIDE = "outside"
     UNKNOWN = "unknown"
-
-
-# Restrictiveness ordering for aggregating a multi-recipient send: the send as a
-# whole is only as trusted as its least-trusted recipient. UNKNOWN dominates
-# (one unresolved recipient makes the whole send a hard error); OUTSIDE beats
-# INTERNAL (one outside recipient makes the whole send outside-governed).
-_RESTRICTIVENESS: dict[RecipientClass, int] = {
-    RecipientClass.INTERNAL: 0,
-    RecipientClass.OUTSIDE: 1,
-    RecipientClass.UNKNOWN: 2,
-}
 
 
 # Characters that disqualify a roster entry or an address outright (ss#2284).
@@ -230,63 +193,6 @@ def _canonicalize_roster_entry(entry: str) -> str | None:
     return _canonicalize_address(s)
 
 
-def classify_recipient(
-    recipient: str,
-    roster: Iterable[str],
-    *,
-    from_tainted: bool = False,
-) -> RecipientClass:
-    """Classify a single outbound ``recipient`` against a human-authored ``roster``.
-
-    * ``from_tainted=True`` → OUTSIDE unconditionally (tainted provenance can
-      never promote a recipient to internal), before any roster match.
-    * Unresolvable recipient → UNKNOWN (caller fails closed with a hard error).
-    * Exact address match, or exact domain match for an ``@domain`` roster entry
-      → INTERNAL. Otherwise OUTSIDE.
-    """
-    canon = _canonicalize_address(recipient)
-    if canon is None:
-        return RecipientClass.UNKNOWN
-    if from_tainted:
-        return RecipientClass.OUTSIDE
-    _, _, canon_domain = canon.partition("@")
-    for entry in roster:
-        centry = _canonicalize_roster_entry(entry)
-        if centry is None:
-            continue
-        if centry.startswith("@"):
-            if canon_domain == centry[1:]:
-                return RecipientClass.INTERNAL
-        elif canon == centry:
-            return RecipientClass.INTERNAL
-    return RecipientClass.OUTSIDE
-
-
-def classify_recipients(
-    recipients: Sequence[str],
-    roster: Iterable[str],
-    *,
-    from_tainted: bool = False,
-) -> RecipientClass:
-    """Aggregate class for a send to one or more recipients (most-restrictive wins).
-
-    An empty recipient list is UNKNOWN (a send with no resolvable recipient is a
-    hard error, not an autonomous send). Otherwise the send is governed by its
-    least-trusted recipient: any UNKNOWN → UNKNOWN (hard error); else any
-    OUTSIDE → OUTSIDE; else INTERNAL. Materialise the roster once so a one-shot
-    iterable is not exhausted across recipients.
-    """
-    materialized = list(roster)
-    if not recipients:
-        return RecipientClass.UNKNOWN
-    worst = RecipientClass.INTERNAL
-    for r in recipients:
-        cls = classify_recipient(r, materialized, from_tainted=from_tainted)
-        if _RESTRICTIVENESS[cls] > _RESTRICTIVENESS[worst]:
-            worst = cls
-    return worst
-
-
 # Closed vocabulary of the typed outbound-roster class strings → the recipient
 # class they resolve to. Anything not in this map is ignored (never guessed).
 #
@@ -307,7 +213,7 @@ _TYPED_ROSTER_CLASSES: dict[str, RecipientClass] = {
 def _roster_entry_matches(entry: str, canon: str, canon_domain: str) -> bool:
     """True iff a roster ENTRY matches a canonical recipient.
 
-    Same strict semantics as :func:`classify_recipient`: an ``@domain`` entry
+    An ``@domain`` entry
     matches on exact domain equality; a ``local@domain`` entry matches on exact
     address equality. A malformed entry canonicalizes to ``None`` and never
     matches, so a junk roster line can never widen into an accidental match.
@@ -443,27 +349,3 @@ def classify_recipients_typed(
         return RecipientClass.VENDOR
     # CLIENT + VENDOR heterogeneous mix — fail toward the outside ceiling (draft).
     return RecipientClass.OUTSIDE
-
-
-def send_action_class(recipient_class: RecipientClass) -> str:
-    """Map a resolved recipient class to the send action-class string.
-
-    INTERNAL → ``external_send_internal``; CLIENT → ``external_send_client``;
-    VENDOR → ``external_send_vendor``; OUTSIDE → ``external_send``. UNKNOWN is a
-    **hard error** (:class:`UnclassifiedRecipientError`), never a silent draft —
-    a send whose recipient we cannot resolve does not fall through to a permissive
-    OR a lenient default; it stops loudly. This is the structural guarantee that
-    the "unclassified → draft" regression cannot silently return.
-    """
-    if recipient_class is RecipientClass.INTERNAL:
-        return ACTION_CLASS_EXTERNAL_SEND_INTERNAL
-    if recipient_class is RecipientClass.CLIENT:
-        return ACTION_CLASS_EXTERNAL_SEND_CLIENT
-    if recipient_class is RecipientClass.VENDOR:
-        return ACTION_CLASS_EXTERNAL_SEND_VENDOR
-    if recipient_class is RecipientClass.OUTSIDE:
-        return ACTION_CLASS_EXTERNAL_SEND
-    raise UnclassifiedRecipientError(
-        "recipient could not be classified (UNKNOWN); refuse and surface — "
-        "never route an unresolved-recipient send to a draft or a send"
-    )

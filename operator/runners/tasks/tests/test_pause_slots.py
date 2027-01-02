@@ -160,13 +160,13 @@ def test_a_litigation_run_the_seat_queues_waits_the_same_way(litigation_seat, tm
     ticks(work_kind)
     assert offered(tmp_path, rows(), "litigation_status") == [] and pages == []
     with pytest.raises(workspace_take.Paused):
-        litigation_task.take(work_kind, task, by="workrunner")
+        workspace_take.take(work_kind, task, by="workrunner", b=litigation_task.BINDING)
     assert broker.litigation._db.read(task)["state"] == "queued"
 
     stop(work_kind, "OK")
     ticks(work_kind)
     assert offered(tmp_path, rows(), "litigation_status") == [task] and pages == [task]
-    litigation_task.take(work_kind, task, by="workrunner")
+    workspace_take.take(work_kind, task, by="workrunner", b=litigation_task.BINDING)
     assert broker.litigation._db.read(task)["state"] == "running"
     ticks(work_kind)
     assert pages == [task]

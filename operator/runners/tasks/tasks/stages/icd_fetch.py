@@ -1,14 +1,9 @@
-"""`icd_tables`: vendor the CMS ICD code tables once per LAPTOP install into
-`<install_root>/controls/icd/`, with a VERSION.json of source URLs and sha256s.
-$0 (a download). The driver skips this stage when VERSION.json exists.
+"""Vendor the CMS ICD code tables into a directory, with a VERSION.json of source
+URLs and sha256s. $0 (a download).
 
-On a seat this stage never fetches: install_root is the entrypoint's
-root-owned, read-only controls tree, pre-seeded from the firm's vault, and
-the tables arrive there because provision-customer.sh runs `vendor()` below
-on the console (`operator/bin/lib/medchron-vendor-icd.sh`) and stages the
-result under `medchron-controls/icd/`. A seat whose tree lacks VERSION.json
-fails this stage loudly (PermissionError on the fetch), which boot smoke
-catches first (`medchron-icd-tables-present`).
+``provision-customer.sh`` runs :func:`vendor` on the console
+(``operator/bin/lib/medchron-vendor-icd.sh``) and stages the result under
+``medchron-controls/icd/``; a seat never fetches.
 
 The zip names carry the fiscal year; a new year means editing the two URLs
 here and rerunning. The fetch is injectable so the unzip and version record
@@ -25,8 +20,7 @@ import zipfile
 from pathlib import Path
 from typing import Callable
 
-from ..medchron.icd_tables import ICD9_FILE, ICD10_FILE, VERSION_FILE, icd_dir
-from .base import StageRun
+from ..medchron.icd_tables import ICD9_FILE, ICD10_FILE, VERSION_FILE
 
 ICD10_URL = "https://www.cms.gov/files/zip/april-1-2026-code-descriptions-tabular-order.zip"
 ICD10_LABEL = "ICD-10-CM FY2026, April 1 2026 update"
@@ -84,17 +78,3 @@ def vendor(dest: Path, fetch: Fetch = _http_fetch) -> dict:
     }
     (dest / VERSION_FILE).write_text(json.dumps(version, indent=1), encoding="utf-8")
     return version
-
-
-def run(sr: StageRun) -> int:
-    dest = icd_dir(sr.task.install_root)
-    if (dest / VERSION_FILE).is_file():
-        sr.log(f"ICD tables present in {dest}")
-        return 0
-    try:
-        v = vendor(dest)
-    except Exception as exc:  # noqa: BLE001 - a failed fetch is a failed stage with its reason
-        sr.log(f"ICD fetch failed: {str(exc)[:200]}")
-        return 1
-    sr.log(f"vendored {v['icd10cm']['label']} and {v['icd9cm']['label']} into {dest}")
-    return 0

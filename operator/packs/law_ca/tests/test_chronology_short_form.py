@@ -102,17 +102,6 @@ def test_a_short_form_base_goes_on_to_read(tmp_path: Path) -> None:
     assert step == "library" and isinstance(outcome, Done)
 
 
-def test_a_folder_with_one_good_base_among_others_passes_and_an_empty_one_stops(tmp_path: Path) -> None:
-    (tmp_path / "old.docx").write_bytes(LANDSCAPE)
-    (tmp_path / "new.docx").write_bytes(cs.SHORT_FORM_BASE)
-    assert short_form.check_base(tmp_path) == ""
-    empty = tmp_path / "none"
-    empty.mkdir()
-    assert short_form.check_base(empty) == "the firm's base folder holds no Word file"
-    (empty / "broken.docx").write_bytes(b"not a zip")
-    assert "cannot be read as a Word file" in short_form.check_base(empty)
-
-
 def _renamed(docx: bytes, old: bytes, new: bytes) -> bytes:
     """The Word file with one heading's words changed: an older base in another form."""
     import io

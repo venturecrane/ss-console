@@ -136,10 +136,6 @@ def caught(planted: list[int], findings: list[dict[str, Any]]) -> list[int]:
     return [n for n in planted if n in flagged]
 
 
-def rate(caught_n: int, planted_n: int) -> float | None:
-    return caught_n / planted_n if planted_n else None
-
-
 def record(home: Path, question: str, caught_n: int, planted_n: int, false_flags: int = 0, sentences: int = 0,
            read: bool = True, reason: str = "", unplanted: int = 0, unread: int = 0) -> dict[str, Any] | None:  # fmt: skip
     """One line of ``worker-runs/check-rate.jsonl``, and the note; nothing when no planted copy was read this run."""
@@ -157,4 +153,4 @@ def record(home: Path, question: str, caught_n: int, planted_n: int, false_flags
     return {"code": NOTE, "at": [caught_n, planted_n, false_flags, sentences], **({"unread": unread} if unread else {})}
 
 
-__all__ = ["EACH", "NOTE", "RATE", "SECTIONS", "caught", "plant_units", "plantable", "rate", "record"]
+__all__ = ["EACH", "NOTE", "RATE", "SECTIONS", "caught", "plant_units", "plantable", "record"]

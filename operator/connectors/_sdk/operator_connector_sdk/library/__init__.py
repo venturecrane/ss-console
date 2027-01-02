@@ -52,7 +52,6 @@ from .resolver import (
     Signer,
     UsedFile,
     resolve,
-    resolve_entry,
 )
 from .store import (
     FiledVersion,
@@ -114,7 +113,6 @@ __all__ = [
     "read_copy",
     "read_installed",
     "resolve",
-    "resolve_entry",
     "slot_name",
     "slot_problems",
     "validate_ledger",

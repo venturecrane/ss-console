@@ -4,7 +4,7 @@ ADR 0083 made the document library the one home of a firm's format. The demand
 kind of work (09-28) and the drafting kind of work (10-07) were then built with their own pinned
 copies, and from 10-07 A&P's briefs and discovery sets ignored the library: no
 test said that a kind's renderer call must go through the library resolver
-(``drafting/library_pick``). This test says it.
+(the library resolver). This test says it.
 
 It walks every module under ``tasks/`` and finds each call to a firm-format
 renderer (``FIRM_RENDERERS``). Each call site must be named in ``SITES`` with how
@@ -104,7 +104,7 @@ def test_every_firm_renderer_call_is_registered() -> None:
     unregistered = sorted(_render_sites() - SITES.keys())
     assert not unregistered, (
         "a job renders a firm document without saying where its base comes from; "
-        f"resolve it through drafting/library_pick and register it in SITES: {unregistered}"
+        f"resolve it through the library resolver and register it in SITES: {unregistered}"
     )
 
 

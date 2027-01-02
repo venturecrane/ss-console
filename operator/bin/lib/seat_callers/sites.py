@@ -193,9 +193,6 @@ def _document_readers(doc: dict[str, Any]) -> None:
 
 
 OVERRIDES: dict[str, dict[str, Any]] = {
-    "operator/adapter/d1_env.py::namespaced_executor_from_env": {
-        "env": lambda c: {"CF_ACCOUNT_ID": "synthetic", "AIE_D1_DATABASE_ID": "synthetic", "CF_API_TOKEN": "synthetic"},
-    },
     # A builder is handed the loader its callers pass; the two callers below are rows of their own.
     "operator/adapter/evidence/packet.py::EvidencePacketBuilder._parse_yaml": {
         "init": lambda c, m: {"reader": None, "audit_writer": None, "yaml_loader": yaml.safe_load},

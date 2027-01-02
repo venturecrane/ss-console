@@ -52,11 +52,8 @@ def _cards(tmp: Path) -> dict[str, Path]:
 
 
 def _loaders() -> dict[str, Callable[[Path], Any]]:
-    from tasks.drafting import evidence_cost
-
     return {
         "budget.Pricing.load": budget_mod.Pricing.load,
-        "drafting.evidence_cost.load_pricing": evidence_cost.load_pricing,
     }
 
 
@@ -153,7 +150,7 @@ def model_facts(tmp: Path) -> dict[str, Any]:
                 )
     facts: dict[str, Any] = {}
     for mid in ids:
-        f: dict[str, Any] = {"output_max (demand.gapaudit.output_max, fallback None)": gapaudit.output_max(mid, None)}  # type: ignore[arg-type]
+        f: dict[str, Any] = {"output_max (demand.gapaudit.output_max, fallback None)": gapaudit.OUTPUT_MAX.get(mid)}
         price: dict[str, Any] = {}
         for key, p in loaded.items():
             if isinstance(p, str):

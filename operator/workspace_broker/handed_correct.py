@@ -22,7 +22,6 @@ from . import handed, handed_settle
 from .audit_ledger import _iso_utc
 from .broker_context import BrokerContext
 
-VERBS: tuple[str, ...] = ("handed_correct",)
 AUDIT_TYPE = "DELIVERY_CORRECTED"
 
 
@@ -126,4 +125,4 @@ def verb(broker: BrokerContext, _action: str, request: dict[str, Any], _pid: int
     return _answer(lambda: correct(db, _append(broker), owed, files))
 
 
-__all__ = ["AUDIT_TYPE", "VERBS", "correct", "look", "recorded_at", "verb"]
+__all__ = ["AUDIT_TYPE", "correct", "look", "recorded_at", "verb"]

@@ -1503,7 +1503,6 @@ def _relay_transmit_or_hold(
 # The reply is out (step 9's send record): in ``relay_sent``. The names stay
 # here, where the transmit step and the tests reach them.
 _relay_sent = relay_sent.sent
-_relay_audit_sent = relay_sent.audit_sent
 #: A fault after the send: wrapped by name in the decision corpus (tables.RELAY).
 _sent_trace_incomplete = relay_sent.trace_incomplete
 

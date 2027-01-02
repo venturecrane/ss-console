@@ -15,8 +15,7 @@
  * together; that would break the atomic engagement+invoice+service creation.
  *
  * READ-MIGRATION STATUS (ADR 0046):
- * - Consulting services have a real forward writer (SOW finalize + the manual
- *   `createEngagement` path), so the consulting spine is authoritative and
+ * - Consulting services have a real forward writer (SOW finalize), so the consulting spine is authoritative and
  *   self-validating via `findSpineDrift` below.
  * - Operator: `setOperatorSeatCommercials` is the forward writer for the
  *   COMMERCIAL record (the service: `recurring_price`, rail, label) — NOT the

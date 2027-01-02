@@ -467,7 +467,6 @@ def test_build_form_refuses_a_value_it_cannot_find_exactly_once() -> None:
 def record(monkeypatch: pytest.MonkeyPatch, signers: Path) -> _Record:
     r = _Record()
     monkeypatch.setattr(fl, "_client", lambda: r)
-    monkeypatch.setattr(fl, "SLEEP", lambda _s: None)
     return r
 
 

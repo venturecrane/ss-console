@@ -26,6 +26,7 @@ from workspace_broker.server import Broker
 from workspace_broker.tests import test_litigation_verbs as lv
 
 from litigation_testkit import make_inputs
+from tasks import workspace_take
 from tasks.hand_delivery import Refused
 from tasks.work_kind_proof import HOLD_PREFIX
 from tasks.litigation import workspace_task as wj
@@ -126,17 +127,17 @@ def _verdict(tmp_path: Path, **v) -> str:
 def test_a_waiting_list_is_taken_noted_released_and_taken_again(seat) -> None:
     broker, work_kind, db = seat
     jid = _waiting(seat)
-    wj.take(work_kind, jid, by="workrunner")
+    workspace_take.take(work_kind, jid, by="workrunner", b=wj.BINDING)
     row = broker.litigation._db.read(jid)
     assert row["state"] == "running" and row["reason"] == f"workrunner: taken by the firm's workspace ({KEY})"
     assert (work_kind.queue / f"{jid}.json").is_file()  # the envelope still read where the waiting task's was
     wj.progress(work_kind, jid, by="workrunner", marker="running_2")
-    wj.release(work_kind, jid, by="workrunner")
+    workspace_take.release(work_kind, jid, by="workrunner", b=wj.BINDING)
     assert broker.litigation._db.read(jid)["state"] == "queued"
     assert _types(db)[1:] == [
         "LITIGATION_TASK_KIND_HELD", "LITIGATION_TASK_RUNNING", "LITIGATION_TASK_PROGRESS", "LITIGATION_TASK_RELEASED"
     ]  # fmt: skip
-    wj.take(work_kind, jid, by="workrunner")
+    workspace_take.take(work_kind, jid, by="workrunner", b=wj.BINDING)
     assert broker.litigation._db.read(jid)["state"] == "running"
 
 
@@ -145,7 +146,7 @@ def test_the_inputs_are_the_seats_own_task_file_the_firms_settings_and_the_state
     jid = _waiting(seat)
     with pytest.raises(Refused):
         wj.inputs(work_kind, jid, by="workrunner")  # read only for the workspace's own take
-    wj.take(work_kind, jid, by="workrunner")
+    workspace_take.take(work_kind, jid, by="workrunner", b=wj.BINDING)
     got = wj.inputs(work_kind, jid, by="workrunner")
     assert got["job"] == work_kind.task_doc(jid)  # one stamp for both routes
     assert got["job"]["slug"] == "example" and got["job"]["kind"] == "litigation"
@@ -157,7 +158,7 @@ def test_the_inputs_are_the_seats_own_task_file_the_firms_settings_and_the_state
 def test_the_delivery_hands_the_verdict_to_the_work_kinds_own_report_once(seat, tmp_path) -> None:
     broker, work_kind, db = seat
     jid = _waiting(seat)
-    wj.take(work_kind, jid, by="workrunner")
+    workspace_take.take(work_kind, jid, by="workrunner", b=wj.BINDING)
     files = [{"role": "workbook", "name": "Litigation status (Operator 0000AA).xlsx", "size": 2048, "sha256": "a" * 64}]
     v = _verdict(tmp_path, verdict="delivered", stage="report", cents=321, matters_total=3, matters_reread=1,
                  flags_new=0, folder_id="folder-9", files=files,
@@ -179,7 +180,7 @@ def test_the_delivery_hands_the_verdict_to_the_work_kinds_own_report_once(seat, 
 def test_a_held_verdict_is_recorded_held_with_its_stage_as_the_seats_route_held_it(seat, tmp_path) -> None:
     broker, work_kind, _db = seat
     jid = _waiting(seat)
-    wj.take(work_kind, jid, by="workrunner")
+    workspace_take.take(work_kind, jid, by="workrunner", b=wj.BINDING)
     v = _verdict(tmp_path, verdict="held", stage="gates", cents=90, reason="gates_held: an invented rule")
     assert wj.deliver(work_kind, jid, v, by="workrunner")["state"] == "held"
     row = broker.litigation._db.read(jid)
@@ -196,7 +197,7 @@ def test_a_list_the_old_route_runs_is_never_taken_read_or_delivered_by_the_works
     _record(broker, jid, "running", {})
     (jd / "daemon.json").write_text(json.dumps({"claimed": True, "state": "running", "attempts": 1}))
     with pytest.raises(Refused):
-        wj.take(work_kind, jid, by="workrunner")
+        workspace_take.take(work_kind, jid, by="workrunner", b=wj.BINDING)
     with pytest.raises(Refused):
         wj.inputs(work_kind, jid, by="workrunner")
     with pytest.raises(Refused):
@@ -207,7 +208,7 @@ def test_a_list_the_old_route_runs_is_never_taken_read_or_delivered_by_the_works
 def test_a_verdict_with_no_ending_is_refused(seat, tmp_path) -> None:
     _broker, work_kind, _db = seat
     jid = _waiting(seat)
-    wj.take(work_kind, jid, by="workrunner")
+    workspace_take.take(work_kind, jid, by="workrunner", b=wj.BINDING)
     with pytest.raises(Refused):
         wj.deliver(work_kind, jid, _verdict(tmp_path, verdict="maybe"), by="workrunner")
 
@@ -232,7 +233,7 @@ def test_a_list_held_after_the_take_leaves_no_queue_copy_and_the_seat_never_runs
     (every kind proven here, the conftest default), so a proven kind would run and file it a second time."""
     broker, work_kind, _db = seat
     jid = _waiting(seat)
-    wj.take(work_kind, jid, by="workrunner")
+    workspace_take.take(work_kind, jid, by="workrunner", b=wj.BINDING)
     _held_by(how, work_kind, jid, tmp_path, monkeypatch)
     reason = broker.litigation._db.read(jid)["reason"]
     assert not (work_kind.queue / f"{jid}.json").exists()
@@ -241,14 +242,14 @@ def test_a_list_held_after_the_take_leaves_no_queue_copy_and_the_seat_never_runs
     assert st["state"] == "held" and not st.get("claimed")
     assert broker.litigation._db.read(jid)["reason"] == reason  # the held reason stands
     with pytest.raises(Refused):
-        wj.take(work_kind, jid, by="workrunner")  # nor is it offered to the workspace again
+        workspace_take.take(work_kind, jid, by="workrunner", b=wj.BINDING)  # nor is it offered to the workspace again
 
 
 def test_a_held_list_whose_queue_copy_survived_is_set_aside_by_the_claim(seat, tmp_path, monkeypatch) -> None:
     """The claim's own rule, whatever left the copy (a Machine stopped between the hold and its set-aside)."""
     broker, work_kind, _db = seat
     jid = _waiting(seat)
-    wj.take(work_kind, jid, by="workrunner")
+    workspace_take.take(work_kind, jid, by="workrunner", b=wj.BINDING)
     copy = (work_kind.queue / f"{jid}.json").read_bytes()
     _held_by("gates", work_kind, jid, tmp_path, monkeypatch)
     (work_kind.queue / f"{jid}.json").write_bytes(copy)
@@ -299,7 +300,7 @@ def test_a_handed_requests_build_notes_its_cost_with_no_take_and_reads_its_input
 def test_counts_are_a_handed_requests_only(seat) -> None:
     _broker, work_kind, _db = seat
     jid = _waiting(seat)
-    wj.take(work_kind, jid, by="workrunner")
+    workspace_take.take(work_kind, jid, by="workrunner", b=wj.BINDING)
     with pytest.raises(Refused, match="handed request"):
         wj.progress(work_kind, jid, by="workrunner", marker="built", counts={"matters_total": 1})
     with pytest.raises(ValueError):

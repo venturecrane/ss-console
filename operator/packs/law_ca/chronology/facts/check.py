@@ -243,9 +243,6 @@ def _swapped(row: Row, text: str, rows: Iterable[Row]) -> bool:
     return False
 
 
-VERDICTS = ("stated", "absent", "polarity", "number", "loose")
-
-
 def verdict(row: Row, paragraphs: list[str], rows: Iterable[Row] = ()) -> str:
     """How `paragraphs` (an entry's paragraph texts) carry `row`, `rows` being the entry's rows:
     ``stated`` (one sentence, ``stated``, or one paragraph, ``in_paragraph``); ``absent`` (no
@@ -319,7 +316,6 @@ def ceiling(rows: Iterable[Row], words_per_row: float = WORDS_PER_ROW) -> int:
 
 
 __all__ = [
-    "VERDICTS",
     "ceiling",
     "in_paragraph",
     "loose_in",

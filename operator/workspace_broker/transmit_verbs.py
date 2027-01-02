@@ -31,8 +31,6 @@ from .msgraph_ops import collect_recipients as collect_msgraph_recipients
 from .participant_fence import FenceRefused
 from .send_intent import CONFIRM_FLAG, record_confirm, record_intent
 
-VERBS: tuple[str, ...] = ("agentmail_send", "agentmail_reply", "msgraph_send", "msgraph_reply")
-
 #: What a transmit ops verb may contribute to its own audit row, by name.
 #: A closed list rather than "copy the result": the result is a vendor-shaped
 #: dict, and a wholesale copy would let a future field land in the ledger

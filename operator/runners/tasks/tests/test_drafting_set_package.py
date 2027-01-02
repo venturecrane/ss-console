@@ -27,7 +27,7 @@ for the attorney. The falsifiers:
 from __future__ import annotations
 
 import pytest
-from tasks.drafting import endings, parties
+from tasks.drafting import parties
 from test_drafting_review import Client, pricing  # noqa: F401 - pytest finds the fixture by this import
 
 from bin.lib import work_health_drafting as triage
@@ -89,11 +89,6 @@ def test_a_to_x_only_line_takes_a_short_reference():
 
 
 # ---- 5. the notes line, 6. the ending and SMD's triage line ------------------------------------
-
-
-def test_request_incomplete_is_smds_and_relays_nothing_to_the_firm():
-    e = endings.ending("request_incomplete")
-    assert (e.owner, e.message) == ("smd", "none") and endings.FIRM_MESSAGES[e.message] == ""
 
 
 def test_smds_triage_line_for_request_incomplete_never_says_to_tell_the_requester():

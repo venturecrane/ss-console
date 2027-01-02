@@ -301,21 +301,6 @@ skills:
       the send is the woken turn's, not a pre_run dispatch, so the body-hash
       stamps do not apply; the cross-run invariants (one recipient) do.
 
-  # ---- smd-office cron rows ----
-  mailbox-keeper:
-    render: compositional
-    note: >-
-      The once-a-day list to the authored digest_recipient. The broker renders
-      it in code (mailbox_keeper_digest.py render) and sends it through the
-      audited transmit with skill_name mailbox-keeper. With classify set, a
-      model reads each remaining thread broker-side (mailbox_keeper_model.py,
-      no tools) and the list carries that model's validated, figure-checked
-      "what" and "recommend" lines per decision; the sections, their order and
-      every other line are code. Declared compositional because there is no
-      turn and no pre_run dispatch, so no EMITTED_WAKE body stamp exists for a
-      hash to be checked against, and because part of the body is a model's
-      words. The cross-run invariants (one recipient) apply.
-
   # ---- smd-guide cron rows ----
   rep-desk:
     render: templated

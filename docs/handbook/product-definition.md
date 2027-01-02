@@ -49,7 +49,7 @@ It is a new system only when the work needs different components. A new kind of 
 
 Every Operator has it, and every request goes through it. It lives in the seat workspace and has one agent, the Operator Agent.
 
-1. **Operator Agent:** the agent that reads requests, thinks, talks with people and does the smaller tasks. It hands the bigger ones to the Coordinator and delivers what comes back.
+1. **Operator Agent:** the agent that reads requests, thinks, talks with people and does the smaller tasks. It hands the bigger ones to the Coordinator. The Document Deliverables System’s code saves the checked document once and sends the one checked reply. The Operator Agent doesn’t write it again.
 2. **Gatekeeper:** checks that each incoming message is genuine and who sent it.
 3. **Scheduler:** starts the routines on time.
 4. **Knowledge Base:** holds and keeps up to date the handbook, the standards and the memory.
@@ -177,3 +177,10 @@ Onboarding is the six questions, asked before it starts:
 | Hosted agent, or a self-serve version | The Operator |
 | The roles | The Document Deliverables System, or the component by name |
 | Persona | The Operator; a second identity is a second Operator |
+| Principal | Administrator |
+| Lane | Kind of work |
+| Work runner | Document Deliverables System |
+| Handover | Handed to the Document Deliverables System |
+| Finisher | Coordinator |
+| Monitor, for the agent | Supervisor |
+| Trust ceiling, tier | Permissions, level |

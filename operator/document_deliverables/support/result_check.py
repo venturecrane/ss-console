@@ -115,7 +115,6 @@ CHECK_JSON, PREPARED, READY, CHECKED = "check.json", "prepared", "READY", "check
 DEMAND_WORK_KIND, CHRONOLOGY_WORK_KIND = "demand", "medchron"
 UNFIXABLE = frozenset({"check_unavailable", "check_crashed"})
 FORMS = frozenset({"new_document", "revision", "answer"})
-FORMAT_DIFFERS = result_format.FORMAT_DIFFERS
 #: Only where the document's own name gives none: each kind's document title.
 WORK_KIND_TITLES = {DEMAND_WORK_KIND: "Demand Letter", CHRONOLOGY_WORK_KIND: "Medical Chronology"}
 #: The lists of result.json the check reads each entry of against its file: (key, kind, the field holding the
@@ -236,9 +235,6 @@ def prepared(home: Path) -> Prepared | None:
         return Prepared(folder)
     except (OSError, ValueError):
         return None
-
-
-# -- what is cited: claims, bills ------------------------------------------------------------------
 
 
 # -- the files, named and resolved by code ---------------------------------------------------------------

@@ -32,13 +32,6 @@ from shared.workspace_broker import BrokerError, send_outcome_unknown
 logger = logging.getLogger(__name__)
 
 
-# AgentMail REST API (NOT the MCP gateway — that uses x-api-key; the REST API
-# at api.agentmail.to authenticates with a Bearer token). Verified via Context7
-# /agentmail-to/agentmail-node + agentmail-skills, 2026-06-11.
-AGENTMAIL_API_BASE = "https://api.agentmail.to/v0"
-_SEND_TIMEOUT_S = 10.0
-
-
 # Rate-limit defaults. A colleague sends a message and gets one reply; these
 # bound a runaway/abusive loop without constraining the happy path. Per-sender is
 # the tight bound (one address cannot be replied to more than _PER_SENDER_MAX
@@ -693,7 +686,6 @@ def authored_digests(*, text: str, html: str) -> dict[str, str]:
 
 
 __all__ = [
-    "AGENTMAIL_API_BASE",
     "DecidedOnce",
     "GateResult",
     "PromiseUnrecorded",

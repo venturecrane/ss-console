@@ -102,8 +102,7 @@ esac
 # (`^[a-z0-9-]+$`, in the CI publisher/syncer) was the one that wrote to R2 and
 # D1. A slug like `acme-` or a single character therefore provisioned,
 # published, and projected, then died at boot inside
-# operator/adapter/namespace_assertion.py as what that file calls "a
-# bootstrap-time invariant failure". Every site now enforces the same shape:
+# operator/hermes-smd-overlay/shared/d1_client.py. Every site now enforces the same shape:
 # lowercase alphanumerics + dashes, 2-40 chars, no leading or trailing dash.
 # Keep these in step — tests/customer-slug-pattern.test.ts runs one candidate
 # table through all of them and fails the moment two disagree.

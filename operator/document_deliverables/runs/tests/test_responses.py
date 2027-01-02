@@ -45,7 +45,7 @@ def test_the_words() -> None:
     assert not any(c.isdigit() for c in responses.question_text(decl, responses.COST_QUESTION))
     with pytest.raises(responses.UnknownQuestion):
         responses.question_text(decl, "favourite_colour")
-    assert Said("got_it").response in responses.RESPONSES
+    assert Said("got_it").response == "got_it"
 
 
 def test_a_scheduled_task_is_told_nothing(rt: Runtime) -> None:

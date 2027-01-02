@@ -88,7 +88,6 @@ _ENDINGS = {
     "handed_nothing_asked": "nothing_asked",
 }
 _COVERED = "handed_covered:"
-TAKER_WORKSPACE = "workspace"
 TAKER_SMD = "smd"
 
 _ROWS_SQL = (

@@ -125,7 +125,6 @@ _SOCKET_ENV = "SMD_WORKSPACE_BROKER_SOCKET"
 _LEDGER_PATH_ENV = "SMD_ESCALATION_LEDGER_PATH"
 _TIMEOUT_SECONDS = 10
 
-STRING = {"type": "string"}
 NULLABLE_STRING = {"type": ["string", "null"]}
 
 # ---------------------------------------------------------------------------

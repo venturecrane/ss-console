@@ -513,7 +513,7 @@ controls:
       refusal arrives as status=blocked / error_type=plugin_block; no probe
       observes it firing on a seat, so not `enforced`. Worth keeping from the
       2026-08-17 entry: the first version of the candidate probe reported a caller
-      in safety_substrate/refusal.py and was wrong — it had grepped a docstring
+      in safety_substrate/refusal.py (since deleted) and was wrong — it had grepped a docstring
       sentence. Owner SMDurgan, tracked at ADR-0050:B3.
     note: >-
       record_refusal() refusal-cascade ladder. Fed from post_tool_call in

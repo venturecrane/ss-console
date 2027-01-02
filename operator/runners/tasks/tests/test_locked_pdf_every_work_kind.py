@@ -12,19 +12,15 @@ Every test here failed on main before this change (recorded in the PR).
 
 from __future__ import annotations
 
-import json
 from email.message import EmailMessage
 from pathlib import Path
-from types import SimpleNamespace
 
 import pytest
 
 from tasks import unopened
-from tasks.demand import preflight
 from tasks.litigation import extract as lit
 from tasks.negotiation import text as neg
-from tasks.stages import vision as V
-from jobs_testkit import make_locked_pdf, make_pdf
+from jobs_testkit import make_locked_pdf
 
 
 def _eml_with(attachment: bytes) -> bytes:
@@ -52,7 +48,6 @@ def test_the_shared_check_tells_a_locked_file_from_one_locked_only_against_editi
     data = owner_only.tobytes(encryption=pymupdf.PDF_ENCRYPT_AES_256, owner_pw="owner-only", user_pw="")
     with pymupdf.open(stream=data, filetype="pdf") as doc:
         assert not unopened.locked(doc)
-    assert unopened.is_password(unopened.Locked())
 
 
 # ---- litigation status task ----------------------------------------------------------------
@@ -91,30 +86,4 @@ def test_negotiation_a_locked_attachment_leaves_the_offer_email_readable(tmp_pat
 
 
 # ---- demand letter ------------------------------------------------------------------------
-def test_demand_a_locked_file_is_unreadable_for_the_password_reason(tmp_path: Path) -> None:
-    p = tmp_path / "bill.pdf"
-    p.write_bytes(make_locked_pdf(["STATEMENT OF CHARGES"]))
-    row = {"id": "d1", "name": "bill", "ext": ".pdf", "path": str(p)}
-    (tmp_path / "text").mkdir()
-    rec = preflight.extract_one(row, tmp_path / "text")
-    assert rec["unextractable"] == unopened.REASON
-    assert rec["transcribe"] == [] and "text_path" not in rec
-    # The same file unlocked reads normally (the check is not over-broad).
-    p.write_bytes(make_pdf(["STATEMENT OF CHARGES for services rendered on 01/02/2026 at the clinic"]))
-    assert "unextractable" not in preflight.extract_one(row, tmp_path / "text")
-
-
 # ---- chronology vision pass ---------------------------------------------------------------
-def test_vision_a_locked_file_in_the_queue_is_a_results_row_not_a_crash(tmp_path: Path) -> None:
-    """Extract records a locked file as the password error before it can be
-    queued, so this guards the render the stage did outside its open guard."""
-    pdf = tmp_path / "scan.pdf"
-    pdf.write_bytes(make_locked_pdf(2))
-    queue = [{"id": "X", "name": "scan.pdf"}]
-    log = tmp_path / "ocr_results.jsonl"
-    sr = SimpleNamespace(slug_dir=tmp_path, log=lambda _m: None)
-    files, pending = V._gather(sr, queue, {"X": str(pdf)}, log)  # type: ignore[arg-type]
-    assert files == {} and pending == []
-    assert [json.loads(x) for x in log.read_text().splitlines()] == [
-        {"id": "X", "name": "scan.pdf", "error": unopened.REASON}
-    ]

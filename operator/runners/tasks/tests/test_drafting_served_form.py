@@ -24,7 +24,7 @@ from dataclasses import asdict
 import pytest
 
 from tasks.drafting import asked, outcome, served, served_cli
-from tasks.drafting.forms import answers, catalog, render_body
+from tasks.drafting.forms import catalog
 
 CHECKED = ["1.1", "2.1", "2.2", "6.4", "17.1"]
 
@@ -169,52 +169,28 @@ def test_the_cli_template_and_summary_name_a_form_sets_keys(tmp_path):
 
 # ---- 1. the answer check's form half ---------------------------------------------------------------
 
-POLICY = render_body.policy_from_mapping(
-    {"sentences": {"none": "Test: no.", "no_information": "Test: not known.", "not_applicable": "Test: n/a."}}
-)
-CITE = {"file": "f1.pdf", "page": 2, "excerpt": "an invented excerpt"}
-
-
-def _body(numbers: list[str]) -> str:
-    raw = []
-    for n in numbers:
-        if n == "6.4":
-            items = [{"name": f"Provider {i}", "parts": {k: {"text": f"v{i}{k}", "cites": [CITE]} for k in "abcd"}}
-                     for i in (1, 2)]  # fmt: skip
-            raw.append({"number": n, "kind": "answered", "items": items})
-        else:
-            raw.append({"number": n, "kind": "no_information"})
-    ans = answers.parse_section({"answers": raw}, numbers)
-    return render_body.to_plain(render_body.render(numbers, ans, POLICY))
-
 
 def _found(text: str) -> list[str]:
     cat = catalog.load(catalog.DISC_001, catalog.CURRENT)
     return [f"{f.number}: {f.detail}" for f in asked.form_structure(text, list(CHECKED), cat)]
 
 
-def test_a_clean_code_rendered_form_body_has_no_finding():
-    unit = {"set_type": "form_interrogatories", "count": len(CHECKED), "checked": list(CHECKED)}
-    assert _found(_body(CHECKED)) == [] and asked.gaps(_body(CHECKED), unit) == asked.Gaps((), ())
+def _body(response: dict[str, list[str]]) -> str:
+    """Every checked number restated as printed, with its response lines."""
+    cat = catalog.load(catalog.DISC_001, catalog.CURRENT)
+    out: list[str] = []
+    for n in CHECKED:
+        it = cat.get(n)
+        out += [f"FORM INTERROGATORY NO. {n}:", it.stem, *(f"({k}) {t}" for k, t in it.subparts)]
+        out += [f"RESPONSE TO FORM INTERROGATORY NO. {n}:", *response.get(n, ["No."])]
+    return "\n\n".join(out)
 
 
-@pytest.mark.parametrize(
-    "mutate, said",
-    [
-        (lambda t: t, "6.5: appears but was not checked"),  # a body with 6.5 answered for a list without it
-        (lambda t: t.replace("State the date and place of your birth.", "State your birth date."),
-         "2.2: the restated text is not the official text"),
-        (lambda t: t.replace("(c) v2c\n", ""), "6.4: item 'Provider 2' does not carry ['a', 'b', 'c', 'd']"),
-        (lambda t: t.replace("(b) v1b\n(c) v1c", "(b) v1b (c) v1c"), "6.4: a subpart label inside a line"),
-    ],
-)  # fmt: skip
-def test_an_unchecked_number_reworded_text_or_a_missing_subpart_is_found(mutate, said):
-    numbers = [*CHECKED[:4], "6.5", "17.1"] if "6.5" in said else CHECKED
-    found = _found(mutate(_body(numbers)))
-    assert any(said in f for f in found), found
-
-
-def test_the_same_count_of_the_wrong_numbers_is_found():
-    """FALSIFIER: five dotted numbers, one not checked, passed a count-only check."""
-    unit = {"set_type": "form_interrogatories", "count": 5, "checked": list(CHECKED)}
-    assert asked.gaps(_body(["1.1", "2.1", "2.2", "6.4", "8.1"]), unit) == asked.Gaps(("17.1",), ("8.1",))
+def test_a_finished_form_response_is_held_to_the_forms_numbers_text_and_subparts():
+    letters = catalog.load(catalog.DISC_001, catalog.CURRENT).get("6.4").letters
+    whole = ["Example Clinic", *(f"({k}) An answer." for k in letters)]
+    assert _found(_body({"6.4": whole})) == []
+    [short] = _found(_body({"6.4": whole[:-1]}))
+    assert short.startswith("6.4: item 'Example Clinic' does not carry")
+    assert "2.1: checked but not answered" in _found(_body({}).split("FORM INTERROGATORY NO. 2.1:")[0])
+    assert any("official text" in f for f in _found(_body({}).replace("State", "Tell", 1)))

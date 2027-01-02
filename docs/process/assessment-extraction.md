@@ -1,5 +1,7 @@
 # Assessment Extraction — Process Guide
 
+> **Archived 2027-01-01.** The extraction prompt, its schema and the portal endpoints this guide uses were removed; no page ever reached them. Kept as a record.
+
 **Deliverable #34 | Decision #17 — Assessment Call Capture**
 
 This document describes how to use the Claude extraction prompt to turn a MacWhisper speaker-separated transcript into structured assessment data.

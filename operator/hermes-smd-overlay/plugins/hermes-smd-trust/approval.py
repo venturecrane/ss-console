@@ -140,12 +140,3 @@ def capture_approval(
         source,
     )
     return rec
-
-
-def maybe_capture_approval(
-    platform: str | None, sender_id: str | None, user_message: str | None
-) -> str | None:
-    """:func:`capture_approval`, returning the approval source
-    (``"telegram:<id>"``) when it approved a send, else ``None``."""
-    rec = capture_approval(platform, sender_id, user_message)
-    return rec.approval_source if rec is not None else None

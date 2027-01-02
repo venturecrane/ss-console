@@ -152,10 +152,6 @@ class Catalogue:
         except ValueError:
             raise CatalogueError(f"{number} is not an interrogatory on {self.form} [{self.revision}]") from None
 
-    def section_of(self, number: str) -> Section:
-        sec = self.get(number).section
-        return next(s for s in self.sections if s.number == sec)
-
 
 def _box(raw: Mapping[str, Any]) -> Box:
     return Box(int(raw["page"]), tuple(float(v) for v in raw["rect"]), tuple(float(v) for v in raw["widget"]))  # type: ignore[arg-type]
@@ -233,11 +229,6 @@ def from_data(data: Mapping[str, Any]) -> Catalogue:
             tuple(tuple(float(v) for v in r) for r in page) for page in data["source"].get("page_band_lines") or ()
         ),
     )
-
-
-def revisions(form: str = DISC_001) -> tuple[str, ...]:
-    """Every catalogued revision of ``form``, newest first as listed, read-only ones included."""
-    return tuple(_FILES.get(form, {}))
 
 
 def fillable(cat: Catalogue) -> bool:

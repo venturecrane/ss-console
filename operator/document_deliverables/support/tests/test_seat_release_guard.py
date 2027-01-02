@@ -233,8 +233,7 @@ def test_the_litigation_childs_filing_refused_mid_send_waits_and_files_once(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     """The litigation kind's task runner, a child of the workspace, files through its own seat
-    (tasks/workspace_seat.py): a refusal during send_missing is waited out at that call, the file sent once and
-    the send not held for a person."""
+    (tasks/workspace_seat.py): a refusal during the one send is waited out at that call and the file sent once."""
     from tasks import filing
     from tasks.workspace_seat import WorkspaceSeat
 
@@ -242,17 +241,10 @@ def test_the_litigation_childs_filing_refused_mid_send_waits_and_files_once(
     monkeypatch.setenv(seat_bound.CALL_ENV, seat_bound.WORKSPACE_MARK)
     probe = tmp_path / "seat-probe.sh"
     probe.write_text("#!/bin/sh\n")
-    local = tmp_path / "list.xlsx"
-    local.write_bytes(b"a made-up list")
-    import hashlib
-
-    row = {"name": "list.xlsx", "local_path": str(local), "sha256": hashlib.sha256(local.read_bytes()).hexdigest()}
-    row["bytes"] = local.stat().st_size
-    sent, how = filing.send_missing(
-        WorkspaceSeat("example", probe=str(probe)), "M", "F1", [row], {}, filing.SendRecord(tmp_path / "d.json"),
-        lambda _line: None, scratch=tmp_path / "s", tries=1, pause=0.0,
-    )  # fmt: skip
-    assert how == "ok" and sent is not None and sent.sent == 1
+    rec = filing.SendRecord.load(tmp_path / "d.json")
+    seat = WorkspaceSeat("example", probe=str(probe))
+    filing._send_once(seat, "M", "F1", "list.xlsx", b"a made-up list", rec, lambda _line: None)
+    assert rec.doc["sent"] is True and rec.doc["pending"] is False
     assert fake.ran.count("add") == 1 and fake.refused == 2
 
 

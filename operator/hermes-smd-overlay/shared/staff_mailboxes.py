@@ -26,7 +26,6 @@ from shared.staff_mailbox_rule import (
 __all__ = [
     "CONFIG_BLOCK",
     "StaffMailboxRefused",
-    "authored",
     "authorize",
     "load",
     "normalize_address",
@@ -47,15 +46,6 @@ def load(config: CustomerConfig | None = None) -> StaffMailboxes:
     except (CustomerConfigError, OSError) as exc:
         return StaffMailboxes(error=f"the seat's customer.yaml could not be read: {exc}")
     return from_customer_yaml(data)
-
-
-def authored(config: CustomerConfig | None = None) -> tuple[str, ...]:
-    """The authored addresses, normalized. Raises when the config cannot be
-    read or either block is malformed."""
-    rules = load(config)
-    if rules.error:
-        raise StaffMailboxRefused(rules.error)
-    return rules.mailboxes
 
 
 def authorize(mailbox: Any, *, own_mailbox: str, config: CustomerConfig | None = None) -> str:

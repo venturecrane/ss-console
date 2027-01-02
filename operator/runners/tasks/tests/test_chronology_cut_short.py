@@ -55,7 +55,7 @@ class Task:
         if update:
             env = {**env, "update": {"into": "delivered_chronology", "chronology_file_id": "file-new"}}
         self.id = life.run.broker.medchron._db.submit(env, remaining=40)
-        workspace_task.take(self.work_kind, self.id, by=BY)
+        workspace_take.take(self.work_kind, self.id, by=BY, b=workspace_task.BINDING)
         self.n = n
 
     def confirm(self) -> None:
@@ -179,7 +179,7 @@ def test_a_confirm_beside_the_seats_look_asks_for_one_reply(life, monkeypatch, a
 def test_one_ended_since_it_was_planned_is_not_recorded_delivered(life, monkeypatch, ago):
     task = Task(life, monkeypatch, 450, ONE, False)
     planned = dbs.plan(task.work_kind, task.id, ONE, update=False, notify=True, by=BY)
-    workspace_task.end(task.work_kind, task.id, by=BY, code="agent_no_result")
+    workspace_take.end(task.work_kind, task.id, by=BY, code="agent_no_result", b=workspace_task.BINDING)
     with pytest.raises(BrokerError, match="since this was planned"):
         dbs.apply(task.work_kind, planned)
     assert task.row()["state"] == "failed" and task.state()["reason"] == "agent_no_result"

@@ -8,11 +8,6 @@
  * `meetings` table (which was backfilled from `assessments` preserving IDs
  * in migration 0025), so the assessment_id from an old URL resolves to the
  * matching meeting row.
- *
- * The old completion endpoint at `POST /api/admin/assessments/[id]/complete`
- * is intentionally left functional during the monitoring window — it is
- * the pre-decoupling behavior (completes + drafts quote + transitions stage).
- * New admin UI routes all flow through the meeting page.
  */
 
 import { getAssessmentRedirectTarget } from '../../../lib/admin/assessment-redirect'

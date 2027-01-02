@@ -176,12 +176,6 @@ def tops(ctx: Ctx, st: vs.Statement, near: Sequence[tuple[str, int]] = ()) -> se
     return {(name, n) for sc, _k, name, n in got if got and sc >= got[0][0] - 1e-9}
 
 
-def seeds(ctx: Ctx, st: vs.Statement, own: Sequence[tuple[str, int]], near: Sequence[tuple[str, int]]
-          ) -> list[tuple[str, int]]:  # fmt: skip
-    """The pages code hands a sentence before round one, found by its words (module doc)."""
-    return why(ctx, st, own, near)[0]
-
-
 def hits(ctx: Ctx, words: str, sentence: str) -> list[tuple[int, str, int, str]]:
     """A words ask's hits, as facts_asks ``search`` lists them: (words printed, file, page, text)."""
     from document_deliverables.support import facts_question as fq
@@ -190,4 +184,4 @@ def hits(ctx: Ctx, words: str, sentence: str) -> list[tuple[int, str, int, str]]
     return [(k, name, n, texts[name][n - 1]) for name, n, k in rank(ctx, words, before=sentence)]
 
 
-__all__ = ["COMMON_SHARE", "SEEDED", "distinctive", "hits", "rank", "scored", "seeds", "strong", "tops", "why"]
+__all__ = ["COMMON_SHARE", "SEEDED", "distinctive", "hits", "rank", "scored", "strong", "tops", "why"]

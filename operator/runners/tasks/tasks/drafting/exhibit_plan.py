@@ -60,7 +60,7 @@ _MATCH_KEYS = ("categories", "folders", "names")
 #: it is written inside the response, as before.
 ALONE = "index_alone"
 #: ``response_scope.exhibits.job_cap_usd``: the cost cap of a task that builds
-#: exhibits (exhibit_stage.price), in place of ``budget.per_job_cap_usd``; the
+#: exhibits, in place of ``budget.per_job_cap_usd``; the
 #: responses' own spend counts inside it. Absent: the ordinary per-task cap.
 #: WHY (Captain, 2026-12-02): the readings of a scanned production run past the
 #: firm's per-task cap, and only a task that builds exhibits may spend more.
@@ -88,9 +88,6 @@ class Never:
 class Table:
     exhibits: tuple[Exhibit, ...]
     never: tuple[Never, ...] = ()
-
-    def by_letter(self) -> dict[str, Exhibit]:
-        return {e.letter: e for e in self.exhibits}
 
 
 # ---- the firm input -----------------------------------------------------------------
@@ -170,15 +167,6 @@ def validate(body: object, categories: tuple[str, ...], where: str = f"response_
 
 def _pats(raw: dict[str, Any], k: str) -> tuple[re.Pattern[str], ...]:
     return tuple(re.compile(p, re.I) for p in raw.get(k) or ())
-
-
-def index_alone(firm_data: dict[str, Any] | None) -> bool:
-    """Whether the firm asked for the Index of Exhibits as its own document."""
-    from .response_scope import KEY as SCOPE
-
-    scope = (firm_data or {}).get(SCOPE)
-    body = scope.get(KEY) if isinstance(scope, dict) else None
-    return isinstance(body, dict) and body.get(ALONE) is True
 
 
 def task_cap(firm_data: dict[str, Any] | None) -> float | None:
@@ -314,8 +302,3 @@ def load(data: Path, pages: bool = True) -> dict[str, Any] | None:
     rec["walled"] = int(rec.get("walled") or 0) + len(rec["left_out"]) - len(left)
     rec["left_out"] = left
     return rec
-
-
-def letter_of(rec: dict[str, Any]) -> dict[str, str]:
-    """File id -> its exhibit's letter, for the inventory column."""
-    return {str(f["id"]): e["letter"] for e in rec["exhibits"] for f in e["files"]}

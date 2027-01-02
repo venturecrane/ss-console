@@ -325,10 +325,6 @@ def _load(customer_path: Path) -> tuple[dict[str, Any], dict[str, Any]]:
     return data, scope
 
 
-def _scope(customer_path: Path) -> dict[str, Any]:
-    return _load(customer_path)[1]
-
-
 def authored_policy(customer_path: Path) -> RecipientPolicy:
     """Derive the seat's counterparty surface from its own authored config.
 

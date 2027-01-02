@@ -251,11 +251,6 @@ const CITED_TREE_POLICY: readonly TreePolicy[] = [
       'expected output would be grading itself.',
   },
   {
-    prefix: 'operator/grading/',
-    role: 'authoring-canon',
-    reason: 'Rubrics and archived grading runs. Repo-side evaluation artifacts, never seat input.',
-  },
-  {
     prefix: 'operator/workspace_broker/',
     role: 'authoring-canon',
     reason:

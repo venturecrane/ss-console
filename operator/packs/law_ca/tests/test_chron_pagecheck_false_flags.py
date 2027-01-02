@@ -119,8 +119,6 @@ def test_a_code_description_is_known_by_its_phrase_or_its_coded_letter() -> None
     assert flags("Seen for the initial encounter.", "Neck strain without fracture, initial encounter.") == []
     assert flags("He had chills.", "Temp T98.6F, no chills.") == [("finding", "chill")], "a temperature is no code"
     assert N.CODE.search("S62.101A") and N.CODE.search("ICD-10 M54.5") and not N.CODE.search("T98.6F")
-    page = "Diagnosis: concussion without loss of consciousness, initial encounter."
-    assert not [x for x in R.coverage("Concussion.", [page]) if x.startswith("negated")], "coverage skips it too"
 
 
 def test_a_printed_instruction_is_no_finding() -> None:

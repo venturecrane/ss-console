@@ -63,7 +63,6 @@ class WorkspaceOperations:
             "workspace_gmail_create_draft": self.gmail_create_draft,
             "workspace_gmail_modify": self.gmail_modify,
             "workspace_gmail_archive": self.gmail_archive,
-            "workspace_gmail_trash_thread": self.gmail_trash_thread,
             "workspace_calendar_list": self.calendar_list,
             "workspace_calendar_get": self.calendar_get,
             "workspace_calendar_create_draft": self.calendar_create_draft,
@@ -89,11 +88,12 @@ class WorkspaceOperations:
         # KeyError on a missing key — listing is a first-class use of this tool,
         # not only term searches.
         #
-        # PAGING (2026-11-13, the mailbox keeper). A payload that carries a
-        # `page_token` key (``""`` for the first page) gets the page as an
-        # object, ``{"messages", "next_page_token"}``, so a caller can read
-        # every page and can tell the last page (no token) from a page. Without
-        # the key the answer is the bare list it has always been.
+        # PAGING. The agent's `workspace_gmail_search` tool offers `page_token`
+        # and promises `next_page_token`. A payload that carries the key (``""``
+        # for the first page) gets the page as an object, ``{"messages",
+        # "next_page_token"}``, so a caller can read every page and can tell the
+        # last page (no token) from a page. Without the key the answer is the
+        # bare list it has always been.
         params: dict[str, Any] = {
             "userId": "me",
             "q": str(payload.get("query") or ""),
@@ -109,76 +109,6 @@ class WorkspaceOperations:
         if "page_token" not in payload:
             return messages
         return {"messages": messages, "next_page_token": str(response.get("nextPageToken") or "")}
-
-    def gmail_get_thread(self, payload: dict[str, Any]) -> Any:
-        """One whole thread, every message in full. Not in ``_handlers``: the
-        mailbox keeper (``mailbox_keeper_verbs``) reads it broker-side, and no
-        tool hands a whole thread's bodies to a turn."""
-        return (
-            self._service("gmail", "v1", str(payload.get("mailbox") or ""))
-            .users()
-            .threads()
-            .get(userId="me", id=str(payload["thread_id"]), format="full")
-            .execute()
-        )
-
-    def gmail_trash_thread(self, payload: dict[str, Any]) -> Any:
-        """Move one whole thread to Trash (``threads.trash``).
-
-        The whole thread in one call, so a failure cannot leave half a
-        conversation in the inbox, and Gmail keeps it in Trash for 30 days, so
-        it is recoverable. The mailbox passes the authored subject check in
-        ``google_auth.credentials`` like every other operation here."""
-        thread_id = str(payload.get("thread_id") or "").strip()
-        if not thread_id:
-            raise ValueError("gmail_trash_thread requires a thread_id")
-        result = (
-            self._service("gmail", "v1", str(payload.get("mailbox") or ""))
-            .users()
-            .threads()
-            .trash(userId="me", id=thread_id)
-            .execute()
-        )
-        messages = result.get("messages") if isinstance(result, dict) else None
-        return {"thread_id": thread_id, "trashed": True, "messages": len(messages or [])}
-
-    def gmail_label_ensure(self, payload: dict[str, Any]) -> str:
-        """The id of the user label ``name``, created when absent (labels.list,
-        then labels.create). Not in ``_handlers``: the mailbox keeper files
-        threads broker-side. Raises on any failure, so no caller files a thread
-        under a label that could not be found or made."""
-        name = str(payload.get("name") or "").strip()
-        if not name:
-            raise ValueError("gmail_label_ensure requires a name")
-        labels = self._service("gmail", "v1", str(payload.get("mailbox") or "")).users().labels()
-        listed = labels.list(userId="me").execute()
-        for label in (listed or {}).get("labels") or []:
-            if isinstance(label, dict) and str(label.get("name") or "").lower() == name.lower() and label.get("id"):
-                return str(label["id"])
-        body = {"name": name, "labelListVisibility": "labelShow", "messageListVisibility": "show"}
-        created = labels.create(userId="me", body=body).execute()
-        found = (created or {}).get("id")
-        if not found:
-            raise RuntimeError("gmail_label_ensure: Gmail returned no label id")
-        return str(found)
-
-    def gmail_modify_thread(self, payload: dict[str, Any]) -> Any:
-        """Add and remove labels on a whole thread (``threads.modify``). Not in
-        ``_handlers``: the mailbox keeper files threads broker-side."""
-        thread_id = str(payload.get("thread_id") or "").strip()
-        if not thread_id:
-            raise ValueError("gmail_modify_thread requires a thread_id")
-        body = {
-            "addLabelIds": [str(x) for x in payload.get("add_label_ids") or []],
-            "removeLabelIds": [str(x) for x in payload.get("remove_label_ids") or []],
-        }
-        return (
-            self._service("gmail", "v1", str(payload.get("mailbox") or ""))
-            .users()
-            .threads()
-            .modify(userId="me", id=thread_id, body=body)
-            .execute()
-        )
 
     def gmail_get(self, payload: dict[str, Any]) -> Any:
         return (
@@ -198,12 +128,6 @@ class WorkspaceOperations:
         if from_addr:
             message["From"] = from_addr
         message["Subject"] = str(payload["subject"])
-        # Threading headers (2026-11-16, the mailbox keeper's reply drafts): a
-        # draft that names the message it answers lands in that conversation in
-        # the recipient's client too, not only in this mailbox's thread.
-        for header, key in (("In-Reply-To", "in_reply_to"), ("References", "references")):
-            if payload.get(key):
-                message[header] = str(payload[key])
         message.set_content(str(payload["body"]))
         raw = base64.urlsafe_b64encode(message.as_bytes()).decode("ascii").rstrip("=")
         body: dict[str, Any] = {"message": {"raw": raw}}

@@ -9,10 +9,6 @@ here: folding two different rules into one changes what a kind of work finds, an
 each such change is its own reviewed step (2.2b).
 ``tests/goldens/text_rules`` pins every checker's answers.
 
-The chronology's text
-    :data:`ENTRY_START`, :data:`DATE_HEAD`, :data:`EXHIBIT_CITE` and its
-    two variants, :data:`EXHIBIT_PAGE_MENTION`, :data:`US_DATE`.
-
 The system's own words
     :data:`SENTINEL_LINE`, a ``=== HEADING ===`` line a model was told to write
     and a deliverable must never carry.
@@ -38,26 +34,6 @@ from typing import Callable
 
 from .matter import policy as _policy
 from .matter import word as _word
-
-# ---- the chronology's text ----------------------------------------------------
-#: Where a chronology entry starts: a line that opens with MM/DD/YYYY, alone or
-#: before a parenthesis (``03/14/2024`` or ``03/14/2024 (as written)``). Used to
-#: split a chronology into its entries.
-ENTRY_START = re.compile(r"(?m)^(?=\d{2}/\d{2}/\d{4}\s*(?:\(|$))")
-#: The date an entry opens with, as (month, day, year).
-DATE_HEAD = re.compile(r"^(\d{2})/(\d{2})/(\d{4})")
-#: A chronology citation as the pipeline writes it: ``(Exhibit 3 - p. 4, 6-7)``,
-#: with the exhibit number and the pages as groups.
-EXHIBIT_CITE = re.compile(r"\(Exhibit (\d+)(?: - p\. ([0-9,\s\-]+))?\)")
-#: The same citation, matched without groups.
-EXHIBIT_CITE_PLAIN = re.compile(r"\(Exhibit \d+(?: - p\. [0-9,\s\-]+)?\)")
-#: The same citation read leniently (spacing, and a ``machine transcription``
-#: note), as a delivered chronology may carry it.
-EXHIBIT_CITE_LENIENT = re.compile(r"\(Exhibit (\d+)\s*(?:-\s*p\.\s*([0-9,\s\-]+?))?\s*(?:,\s*machine transcription)?\)")
-#: An exhibit a reviewer names in prose (``Exhibit 4, p. 2``, ``exhibit 4 page 2``).
-EXHIBIT_PAGE_MENTION = re.compile(r"(?i)\bExhibit\s+(\d+)(?:\s*[,-]?\s*p(?:age|p)?\.?\s*(\d+))?")
-#: A whole MM/DD/YYYY date anywhere in a line.
-US_DATE = re.compile(r"\b(\d{2}/\d{2}/\d{4})\b")
 
 # ---- the system's own words --------------------------------------------------
 #: A ``=== NEEDS THE ATTORNEY ===`` style heading line.
@@ -136,19 +112,12 @@ def doc_text(path: Path) -> str:
 
 
 __all__ = [
-    "DATE_HEAD",
-    "ENTRY_START",
-    "EXHIBIT_CITE",
-    "EXHIBIT_CITE_LENIENT",
-    "EXHIBIT_CITE_PLAIN",
-    "EXHIBIT_PAGE_MENTION",
     "OCR_PROMPT",
     "OURS",
     "PAGE_MARK",
     "PASSWORD",
     "SCAN_FLOOR",
     "SENTINEL_LINE",
-    "US_DATE",
     "ExtractFailure",
     "Ocr",
     "doc_text",

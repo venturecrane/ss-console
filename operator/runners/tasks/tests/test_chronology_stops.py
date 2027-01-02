@@ -7,8 +7,7 @@ THE RULES, each with the mutation that breaks it:
 1. A failed chronology that ``settle`` did not page raises ONE ``task_stopped``
    alert, gets no DELIVER wake, and the daemon asks the broker to send nothing.
    Mutation: drop the ``task_notes.tell`` call in ``MedchronWorkKind._report`` and
-   nothing pages; drop the ``failed`` branch of ``watch.wake_owed`` and a wake
-   is written.
+   nothing pages.
 2. A failure ``settle`` already paged (a delivery without its proof) is not
    paged twice. Mutation: drop the ``paged_before`` comparison.
 3. A held chronology pages under its hold's own code only.

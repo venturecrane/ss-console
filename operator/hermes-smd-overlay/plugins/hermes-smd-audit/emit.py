@@ -3,7 +3,7 @@
 Ported from ss-console/operator/adapter/audit_log.py (AuditLogWriter,
 SHA-256 digesting, ULID generation, ISO-8601 timestamps, action_type
 validation) and from ss-console/operator/adapter/audit_emit_points.py
-(ToolCallTimer, build_per_tool_metadata, scope-aware metadata extraction).
+(build_per_tool_metadata, scope-aware metadata extraction).
 
 The tool-classification helpers (``BannedToolError``, ``ToolClassification``,
 ``classify_tool``) live in ``shared.action_classes`` so the audit and trust
@@ -25,7 +25,7 @@ Substrate invariants preserved across the port:
   * Payload bytes are never persisted — only the SHA-256 digest lands in
     the row. Caller writes the bytes elsewhere (R2) when required.
   * metadata serialization is deterministic (``sort_keys=True``, no
-    whitespace) so the integrity check can compare across stores.
+    whitespace) so the same row always hashes the same.
   * Every audit row carries a ULID id and an ISO-8601 UTC timestamp with
     millisecond precision and a trailing ``Z`` suffix.
   * Audit failures raise ``AuditWriteError`` from the writer. The hook
@@ -36,7 +36,6 @@ Substrate invariants preserved across the port:
 import hashlib
 import logging
 import re
-import time
 from typing import Any
 
 from shared import check_stalled, object_identity, search_egress, submit_codes
@@ -134,13 +133,8 @@ class AuditLogWriter:
     def ensure_schema(self) -> None:
         """Idempotently create the audit_log table + indexes if absent.
 
-        The Machine's bootstrap does not apply the ss-console per-customer
-        migrations, so the table this writer targets may not exist — without
-        this, the first write hits "no such table" and audit_log is never
-        created (ss-console#1285). ``CREATE ... IF NOT EXISTS`` is safe whether
-        or not a future bootstrap migration step lands. Runs against the raw
-        D1Client (the immutability D1Executor blocks UPDATE/DELETE/DROP, not
-        CREATE). Called once at plugin register.
+        Nothing else creates the table this writer targets: without this, the
+        first write hits "no such table" (ss-console#1285). Called once at plugin register.
         """
         self._client.execute(_CREATE_TABLE_SQL)
         for index_sql in _CREATE_INDEX_SQL:
@@ -222,42 +216,6 @@ class AuditLogWriter:
 # ``BannedToolError``) is imported from ``shared.action_classes`` above and
 # re-exported via ``__all__``.
 # ---------------------------------------------------------------------------
-
-
-class ToolCallTimer:
-    """Monotonic per-tool-call latency timer. Millisecond precision.
-
-    Single-shot: ``start()`` and ``stop()`` may each be called exactly once.
-    Misuse raises ``RuntimeError`` so double-reports are caught early.
-    """
-
-    __slots__ = ("_started_perf", "_duration_ms")
-
-    def __init__(self) -> None:
-        self._started_perf: float | None = None
-        self._duration_ms: float | None = None
-
-    def start(self) -> "ToolCallTimer":
-        """Begin timing. Returns self so callers can chain."""
-        if self._started_perf is not None:
-            raise RuntimeError("ToolCallTimer.start called twice on the same timer")
-        self._started_perf = time.perf_counter()
-        return self
-
-    def stop(self) -> float:
-        """Finish timing and return elapsed milliseconds."""
-        if self._started_perf is None:
-            raise RuntimeError("ToolCallTimer.stop called before start")
-        if self._duration_ms is not None:
-            raise RuntimeError("ToolCallTimer.stop called twice")
-        elapsed = (time.perf_counter() - self._started_perf) * 1000.0
-        self._duration_ms = elapsed
-        return elapsed
-
-    @property
-    def duration_ms(self) -> float | None:
-        """Read the last-measured duration. ``None`` if ``stop()`` has not run."""
-        return self._duration_ms
 
 
 def extract_scope_metadata(arguments: dict | None) -> dict[str, str]:
@@ -1231,7 +1189,6 @@ __all__ = [
     "AuditWriteError",
     "BannedToolError",
     "SKILL_MANAGE_TOOL_NAME",
-    "ToolCallTimer",
     "ToolClassification",
     "build_per_tool_metadata",
     "classify_tool",

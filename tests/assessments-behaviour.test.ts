@@ -23,13 +23,13 @@ import {
 import { resolve } from 'path'
 import type { D1Database } from '@cloudflare/workers-types'
 import {
-  createAssessment,
   getAssessment,
   listAssessments,
   updateAssessment,
   updateAssessmentStatus,
   VALID_TRANSITIONS,
 } from '../src/lib/db/assessments'
+import { scheduledAssessment } from './_stubs/behavioural'
 
 installWorkerdPolyfills()
 
@@ -73,27 +73,9 @@ describe('assessments data layer against real D1', () => {
     await seed(db)
   })
 
-  describe('createAssessment / getAssessment', () => {
-    it('creates a scheduled assessment for the entity and reads it back', async () => {
-      const created = await createAssessment(db, ORG_A, ENT_A1, {
-        scheduled_at: '2026-10-01T15:00:00Z',
-      })
-      expect(created.org_id).toBe(ORG_A)
-      expect(created.entity_id).toBe(ENT_A1)
-      expect(created.status).toBe('scheduled')
-      expect(created.scheduled_at).toBe('2026-10-01T15:00:00Z')
-      expect(created.completed_at).toBeNull()
-      expect(created.id).toMatch(/^[0-9a-f-]{36}$/)
-      expect(await getAssessment(db, ORG_A, created.id)).toEqual(created)
-    })
-
-    it('a missing scheduled_at is stored as NULL, not the string "undefined"', async () => {
-      const created = await createAssessment(db, ORG_A, ENT_A1, {})
-      expect(created.scheduled_at).toBeNull()
-    })
-
+  describe('getAssessment', () => {
     it('org isolation: another org cannot read the assessment by id', async () => {
-      const created = await createAssessment(db, ORG_A, ENT_A1, {})
+      const created = await scheduledAssessment(db, ORG_A, ENT_A1, {})
       expect(await getAssessment(db, ORG_B, created.id)).toBeNull()
     })
 
@@ -104,9 +86,9 @@ describe('assessments data layer against real D1', () => {
 
   describe('listAssessments', () => {
     it("lists only the org's assessments, newest first", async () => {
-      const older = await createAssessment(db, ORG_A, ENT_A1, {})
-      const newer = await createAssessment(db, ORG_A, ENT_A2, {})
-      const foreign = await createAssessment(db, ORG_B, ENT_B1, {})
+      const older = await scheduledAssessment(db, ORG_A, ENT_A1, {})
+      const newer = await scheduledAssessment(db, ORG_A, ENT_A2, {})
+      const foreign = await scheduledAssessment(db, ORG_B, ENT_B1, {})
       await stamp(db, older.id, '2026-01-01T00:00:00.000Z')
       await stamp(db, newer.id, '2026-02-01T00:00:00.000Z')
 
@@ -116,55 +98,53 @@ describe('assessments data layer against real D1', () => {
     })
 
     it('filters by entity inside the org', async () => {
-      const a1 = await createAssessment(db, ORG_A, ENT_A1, {})
-      await createAssessment(db, ORG_A, ENT_A2, {})
+      const a1 = await scheduledAssessment(db, ORG_A, ENT_A1, {})
+      await scheduledAssessment(db, ORG_A, ENT_A2, {})
       const rows = await listAssessments(db, ORG_A, ENT_A1)
       expect(rows.map((r) => r.id)).toEqual([a1.id])
     })
 
     it('org isolation: an entity filter cannot reach across orgs', async () => {
-      await createAssessment(db, ORG_B, ENT_B1, {})
+      await scheduledAssessment(db, ORG_B, ENT_B1, {})
       expect(await listAssessments(db, ORG_A, ENT_B1)).toEqual([])
     })
   })
 
   describe('updateAssessment', () => {
     it('updates only the fields given and returns the fresh row', async () => {
-      const created = await createAssessment(db, ORG_A, ENT_A1, {
+      const created = await scheduledAssessment(db, ORG_A, ENT_A1, {
         scheduled_at: '2026-10-01T15:00:00Z',
       })
       const updated = await updateAssessment(db, ORG_A, created.id, {
         duration_minutes: 45,
         live_notes: 'owner wants the intake queue fixed first',
-        transcript_path: `org-a/${created.id}/transcript.txt`,
       })
       expect(updated).toMatchObject({
         id: created.id,
         duration_minutes: 45,
         live_notes: 'owner wants the intake queue fixed first',
-        transcript_path: `org-a/${created.id}/transcript.txt`,
         scheduled_at: '2026-10-01T15:00:00Z',
         status: 'scheduled',
       })
     })
 
     it('an explicit null clears a field; an omitted field is left alone', async () => {
-      const created = await createAssessment(db, ORG_A, ENT_A1, {
+      const created = await scheduledAssessment(db, ORG_A, ENT_A1, {
         scheduled_at: '2026-10-01T15:00:00Z',
       })
-      await updateAssessment(db, ORG_A, created.id, { extraction: '{"problems":[]}' })
+      await updateAssessment(db, ORG_A, created.id, { live_notes: 'kept' })
       const cleared = await updateAssessment(db, ORG_A, created.id, { scheduled_at: null })
       expect(cleared?.scheduled_at).toBeNull()
-      expect(cleared?.extraction).toBe('{"problems":[]}')
+      expect(cleared?.live_notes).toBe('kept')
     })
 
     it('no fields returns the existing row unchanged', async () => {
-      const created = await createAssessment(db, ORG_A, ENT_A1, {})
+      const created = await scheduledAssessment(db, ORG_A, ENT_A1, {})
       expect(await updateAssessment(db, ORG_A, created.id, {})).toEqual(created)
     })
 
     it('org isolation: a write scoped to the wrong org changes nothing and returns null', async () => {
-      const created = await createAssessment(db, ORG_A, ENT_A1, {})
+      const created = await scheduledAssessment(db, ORG_A, ENT_A1, {})
       const result = await updateAssessment(db, ORG_B, created.id, { live_notes: 'forged' })
       expect(result).toBeNull()
       expect((await getAssessment(db, ORG_A, created.id))?.live_notes).toBeNull()
@@ -173,7 +153,7 @@ describe('assessments data layer against real D1', () => {
 
   describe('updateAssessmentStatus', () => {
     it('scheduled to completed stamps completed_at once', async () => {
-      const created = await createAssessment(db, ORG_A, ENT_A1, {})
+      const created = await scheduledAssessment(db, ORG_A, ENT_A1, {})
       const before = Date.now()
       const done = await updateAssessmentStatus(db, ORG_A, created.id, 'completed')
       expect(done?.status).toBe('completed')
@@ -183,7 +163,7 @@ describe('assessments data layer against real D1', () => {
     })
 
     it('an already-set completed_at is not overwritten on completion', async () => {
-      const created = await createAssessment(db, ORG_A, ENT_A1, {})
+      const created = await scheduledAssessment(db, ORG_A, ENT_A1, {})
       await updateAssessment(db, ORG_A, created.id, { completed_at: '2026-09-01T10:00:00Z' })
       const done = await updateAssessmentStatus(db, ORG_A, created.id, 'completed')
       expect(done?.completed_at).toBe('2026-09-01T10:00:00Z')
@@ -192,7 +172,7 @@ describe('assessments data layer against real D1', () => {
     it('every transition in VALID_TRANSITIONS is accepted by the database CHECK', async () => {
       for (const [from, targets] of Object.entries(VALID_TRANSITIONS)) {
         for (const to of targets) {
-          const created = await createAssessment(db, ORG_A, ENT_A1, {})
+          const created = await scheduledAssessment(db, ORG_A, ENT_A1, {})
           await db
             .prepare('UPDATE assessments SET status = ? WHERE id = ?')
             .bind(from, created.id)
@@ -204,7 +184,7 @@ describe('assessments data layer against real D1', () => {
     })
 
     it('an invalid transition throws and leaves the row alone', async () => {
-      const created = await createAssessment(db, ORG_A, ENT_A1, {})
+      const created = await scheduledAssessment(db, ORG_A, ENT_A1, {})
       await expect(updateAssessmentStatus(db, ORG_A, created.id, 'converted')).rejects.toThrow(
         /Invalid status transition: scheduled -> converted/
       )
@@ -213,7 +193,7 @@ describe('assessments data layer against real D1', () => {
 
     it('terminal states refuse every move', async () => {
       for (const terminal of ['disqualified', 'converted', 'cancelled'] as const) {
-        const created = await createAssessment(db, ORG_A, ENT_A1, {})
+        const created = await scheduledAssessment(db, ORG_A, ENT_A1, {})
         await db
           .prepare('UPDATE assessments SET status = ? WHERE id = ?')
           .bind(terminal, created.id)
@@ -225,7 +205,7 @@ describe('assessments data layer against real D1', () => {
     })
 
     it('org isolation: a status change scoped to the wrong org changes nothing and returns null', async () => {
-      const created = await createAssessment(db, ORG_A, ENT_A1, {})
+      const created = await scheduledAssessment(db, ORG_A, ENT_A1, {})
       expect(await updateAssessmentStatus(db, ORG_B, created.id, 'cancelled')).toBeNull()
       expect((await getAssessment(db, ORG_A, created.id))?.status).toBe('scheduled')
     })

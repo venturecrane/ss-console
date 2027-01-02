@@ -79,9 +79,6 @@ from .establishment_validation import (
 )
 from .rule_record_words import RecordRefused
 
-VERB_RETIRE = "rule_retire_by_smd"
-VERB_PROBE = "rule_retire_probe"
-VERBS: tuple[str, ...] = (VERB_RETIRE, VERB_PROBE)
 #: The spool scope the root intake installs (``establish_intake/retire.py`` SCOPE).
 SCOPE = "firm_retire"
 RULE_RETIRED_BY_SMD_ACTION_TYPE = "RULE_RETIRED_BY_SMD"
@@ -382,7 +379,6 @@ def probe_verb(
 __all__ = [
     "RULE_RETIRED_BY_SMD_ACTION_TYPE",
     "SCOPE",
-    "VERBS",
     "WATCH_MAX_AGE_S",
     "check",
     "narrower",

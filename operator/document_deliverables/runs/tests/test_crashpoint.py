@@ -69,7 +69,6 @@ def test_arm_counts_from_the_moment_it_is_armed(monkeypatch: pytest.MonkeyPatch)
     crashpoint.arm("effect_sent", 7, 2)
     crashpoint.hit("effect_sent", 7)  # the first since arming: no kill
     crashpoint.hit("effect_sent", 8)  # another task's point never counts toward task 7's
-    crashpoint.reset()
     monkeypatch.delenv(crashpoint.ENV)
 
 

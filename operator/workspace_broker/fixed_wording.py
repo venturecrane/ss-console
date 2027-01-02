@@ -156,12 +156,6 @@ class FixedWordingRefused(BindingRefused):
     quotes the text to send; the overlay hands it to the model."""
 
 
-#: The name the overlay's error mapping knew until 2026-11-04. The broker's
-#: error code is the class name (``request_errors``), now ``FixedWordingRefused``;
-#: the overlay maps both, and this alias keeps old imports working.
-HeldWordingRefused = FixedWordingRefused
-
-
 def _report(work_kind: str, row: dict[str, Any]) -> str:
     report = str(row.get("report") or "status")
     return report if report in ("status", "deadlines", "reassign") else "status"
@@ -358,7 +352,6 @@ __all__ = [
     "STAFF_WHY",
     "WORDING",
     "FixedWordingRefused",
-    "HeldWordingRefused",
     "allowed",
     "check",
     "delivered_templates",

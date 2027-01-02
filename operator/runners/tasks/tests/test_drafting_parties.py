@@ -19,9 +19,7 @@ import json
 
 import pytest
 
-from drafting_testkit import CAPTION, seat_with
-from tasks.drafting import parties, render, sets
-from test_drafting_review import Client, docs_with_note, one_set
+from tasks.drafting import parties, sets
 
 RFA, RFP, SROG = "Requests for Admission", "Requests for Production", "Special Interrogatories"
 DISTRICT, CITY = "EXAMPLETOWN UNIFIED SCHOOL DISTRICT", "CITY OF EXAMPLETOWN"
@@ -140,84 +138,6 @@ def test_the_rehearsal_prints_six_units_for_the_real_shape(tmp_path, capsys):
     assert "units (6):" in out and f"set-6: Special Interrogatories to {CITY}" in out
 
 
-# ---- the party written into the set ------------------------------------------------------
-
-
-def _to(label: str, party: str) -> str:
-    return one_set(label).replace("DELTA EXAMPLE", party)
-
-
-def test_the_unit_party_is_written_into_its_identification_block_title_and_you():
-    doc = _to(RFA, CITY).split("=== ATTORNEY")[0]
-    out, notes, problems = parties.bind(doc, DISTRICT, [DISTRICT, CITY])
-    assert render.party(out, "RESPONDING PARTY") == DISTRICT
-    assert f"TO DEFENDANT {DISTRICT}, SET ONE" in out
-    assert sets.definition_texts(out)["YOU"][2] == f'"YOU" means {DISTRICT}.'
-    assert notes and problems == []
-    again, none, _ = parties.bind(out, DISTRICT, [DISTRICT, CITY])
-    assert again == out and none == []
-
-
-def test_a_responding_party_parties_line_gets_the_unit_party():
-    # Some served sets print one label for both, "RESPONDING PARTY/PARTIES:" (2026-11-30).
-    doc = _to(RFA, CITY).split("=== ATTORNEY")[0]
-    doc = doc.replace(f"| RESPONDING PARTY: | {CITY} |", "| RESPONDING PARTY/PARTIES: | |")
-    assert "| RESPONDING PARTY/PARTIES: | |" in doc
-    out, _notes, _problems = parties.bind(doc, DISTRICT, [DISTRICT, CITY])
-    assert any(ln.startswith("| RESPONDING PARTY/PARTIES: |") and DISTRICT in ln for ln in out.splitlines())
-
-
-def test_a_definition_of_you_still_naming_another_party_is_a_problem():
-    # Markup inside the name: the swap cannot reach it, the check still reads it.
-    doc = _to(RFA, DISTRICT).replace(f'"YOU" means {DISTRICT}.', '"YOU" means **CITY** OF EXAMPLETOWN.')
-    _out, _notes, problems = parties.bind(doc, DISTRICT, [DISTRICT, CITY])
-    assert problems == ['"YOU" is defined as another party, not ' + DISTRICT]
-
-
-def test_a_set_to_another_party_keeps_its_own_you_when_aligned():
-    canon = _to(RFA, CITY).split("=== ATTORNEY")[0]
-    later = _to(SROG, DISTRICT).split("=== ATTORNEY")[0]
-    out, _ = sets.align(later, canon, "x", keep=parties.PARTY_TERMS)
-    assert sets.definition_texts(out)["YOU"][2] == f'"YOU" means {DISTRICT}.'
-    assert "YOU" not in parties.drop_party_terms(sets.front_matter(canon))
-
-
-# ---- end to end -------------------------------------------------------------------------
-
-
-class PartyClient(Client):
-    """Composes keyed by (set label, party) as the task's instruction names them."""
-
-    def __init__(self, *a, by_party: dict[tuple[str, str], str], **kw):
-        super().__init__(*a, **kw)
-        self.by_party = by_party
-
-    def _answer(self, params):
-        system = json.dumps(params.get("system"))
-        if "COMPOSE-PROMPT" in system and "REPAIR-PROMPT" not in system:
-            user = json.dumps(params.get("messages"))
-            for (label, party), text in self.by_party.items():
-                if f"draft ONLY the {label} set to {party}," in user:
-                    return text
-        return super()._answer(params)
-
-
-def _seat_and_caption():
-    cap = {**CAPTION, "defendants": VALUES}  # as the 11-05 complaint's caption reads
-    record = {
-        "case_number": "CV-0001",
-        "court": "Superior Court",
-        "county": "Exampletown",
-        "parties": [
-            {"side": "client", "name": "Gamma Example"},
-            {"side": "other", "name": "City of Exampletown"},
-            {"side": "other", "name": "Exampletown Unified School District"},
-        ],
-        "attorney_email": "",
-    }
-    return json.dumps(cap), seat_with(docs_with_note(), record=record)
-
-
 # ---- a request spelling with an extra word (rehearsal 4) -----------------------------------
 
 N_DISTRICT, N_CITY = "NORTHFIELD JOINT UNION SCHOOL DISTRICT", "CITY OF NORTHFIELD"
@@ -231,8 +151,6 @@ N_SCOPED = N_TWO + "\n\nSMD: Northfield Joint Union High School District only."
 
 def test_a_request_spelling_with_an_extra_word_names_the_caption_party():
     assert parties.resolve(N_TWO, N_VALUES).planned == [N_DISTRICT, N_CITY]
-    assert parties.same("Northfield Joint Union School District", "Northfield Joint Union High School District")
-    assert not parties.same("Northfield School District", "Northfield Joint Union High School District")
 
 
 def test_the_scope_line_in_the_requests_spelling_narrows_to_that_party():
@@ -379,20 +297,6 @@ def test_the_surname_first_reading_is_only_for_a_comma_between_two_person_pieces
     assert parties._surname_first("ORSON; QUILLFEATHER") is None  # a semicolon divides parties
 
 
-def test_bind_swaps_and_checks_a_person_written_given_first():
-    doc = (
-        "RESPONDING PARTY: Defendant ORSON QUILLFEATHER\n\n"
-        "SPECIAL INTERROGATORIES TO DEFENDANT ORSON QUILLFEATHER, SET ONE\n\n"
-    )
-    out, notes, problems = parties.bind(doc, "MARROWDALE, PETRA", PEOPLE_PLANNED)
-    assert "PETRA MARROWDALE" in out and "QUILLFEATHER" not in out
-    assert notes and problems == []
-    # the party's own given-first spelling already names it: nothing is changed
-    same, none, _ = parties.bind(out, "MARROWDALE, PETRA", PEOPLE_PLANNED)
-    assert same == out and none == []
-    assert parties._names("YOU means Orson Quillfeather.", "QUILLFEATHER, ORSON")
-
-
 # ---- the matter record decides a caption code cannot split (2026-11-24) -------------------------
 #: The record's other-side contacts, spelled as the firm's contacts are (case differs from the caption's).
 RECORD_TWO = ("Exampletown Unified School District", "City of Exampletown")
@@ -430,19 +334,6 @@ def test_a_piece_no_record_party_covers_still_stops(record):
         parties.resolve("Draft RFAs set one to all defendants.", [V1], record=record)
     with pytest.raises(parties.PartyUnknown, match="names none"):
         parties.resolve("Draft RFAs set one to the defendant.", [V1], record=record)
-
-
-def test_the_task_reads_the_record_parties_from_its_caption_file(tmp_path):
-    value = f"{DISTRICT}, {CITY}, and DOES 1 - 100"
-    data = tmp_path / "data"
-    data.mkdir()
-    cap = {
-        "fields": {"plaintiffs": [{"value": "ALPHA EXAMPLE"}], "defendants": [{"value": value}]},
-        "parties": [{"side": "client", "name": "Alpha Example"}, *({"side": "other", "name": n} for n in RECORD_TWO)],
-    }
-    (data / "caption.json").write_text(json.dumps(cap), encoding="utf-8")
-    (data / "facts.json").write_text(json.dumps({"client_names": ["Alpha Example"]}), encoding="utf-8")
-    assert parties.served_on(data, tmp_path, "Draft RFAs set one to all defendants.") == [DISTRICT, CITY]
 
 
 # ---- review, 2026-12-03: a defendant named "A ..." / "An ..." is a party, never a description ----

@@ -163,17 +163,6 @@ describe('advanced settings: no success state for a write that did not happen', 
     expect(page).not.toMatch(/applied:\s*\{\s*text:\s*'Settings saved\./)
     expect(page).toContain('Change request recorded.')
   })
-
-  it('only the output-shape writer reports a save, and it writes first', () => {
-    const writer = readFileSync(
-      join(REPO_ROOT, 'src/pages/api/portal/operator/settings/output-class-specs.ts'),
-      'utf8'
-    )
-    const writeIndex = writer.indexOf('writeSpecDocument(')
-    const savedIndex = writer.indexOf(`'spec_saved'`)
-    expect(writeIndex).toBeGreaterThan(-1)
-    expect(savedIndex).toBeGreaterThan(writeIndex)
-  })
 })
 
 describe('advanced settings: a portal round trip keeps device_senders', () => {

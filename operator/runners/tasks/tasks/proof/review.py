@@ -29,14 +29,12 @@ THE HOLD IS RESUMABLE TWO WAYS, never a dead end:
 from __future__ import annotations
 
 import json
-import re
 import time
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import Any, Callable, Iterable
+from typing import Any
 
 MUST, SHOULD, NOTE = "MUST-FIX", "SHOULD-FIX", "NOTE"
-GRADES = (MUST, SHOULD, NOTE)
 RECORD = "review.json"
 #: The paid review's own findings, kept from its call until the review is
 #: saved, so a stage that stops in between (a page look that failed) settles
@@ -47,31 +45,6 @@ PAID = "review-paid.json"
 # The output budget of one review call: thinking at effort "high" plus the
 # findings table plus the VERDICT line all come out of it. 16,000 ran out on a
 # 422-entry update (138,138 in / 16,000 out, twice, no verdict, 2026-10-14).
-REVIEW_MAX_TOKENS = 64_000
-# The largest budget a review escalates to: the documented streamed output
-# maximum of every model a firm tiers for review (``demand.gapaudit.OUTPUT_MAX``).
-REVIEW_MAX_TOKENS_CEILING = 128_000
-_ROW = re.compile(r"^\s*\|\s*(MUST-FIX|SHOULD-FIX|NOTE)\s*\|(.*)\|\s*$", re.I)
-_VERDICT = re.compile(r"(?im)^\s*VERDICT:\s*(\d+)\s*MUST-FIX\b")
-_CHECK_NO = re.compile(r"^\s*(\d{1,2})\b")
-
-
-class ReviewIncomplete(RuntimeError):
-    """The model review did not finish (twice). An unreviewed document is
-    never filed. ``retry``: the call returned without a verdict for a reason a
-    later call can clear (no VERDICT line, a pause, an empty stop), as opposed
-    to a refusal, a truncation at the ceiling, or a caller's own defect; the
-    chronology kind of work exits infrastructure on it (stages/review.py)."""
-
-    def __init__(self, msg: str, *, retry: bool = False) -> None:
-        super().__init__(msg)
-        self.retry = retry
-
-
-class ReviewTruncated(ReviewIncomplete):
-    """The review ran out of output at the largest budget before its VERDICT.
-    The same request would stop the same way, so it is never sent again: a
-    caller that can split its material reviews it in smaller parts."""
 
 
 @dataclass
@@ -85,84 +58,6 @@ class Finding:
 
 def code(grade: str, check: str, finding: str, cite: str = "") -> Finding:
     return Finding(grade, check, finding, cite, "code")
-
-
-def parse(text: str, hold_checks: Iterable[int]) -> list[Finding]:
-    """The model's table rows, graded under the closed-list rule."""
-    holds = set(hold_checks)
-    out: list[Finding] = []
-    for ln in text.splitlines():
-        m = _ROW.match(ln)
-        if not m:
-            continue
-        cells = [c.strip() for c in m.group(2).split("|")]
-        cells += [""] * (3 - len(cells))
-        grade = m.group(1).upper()
-        check = cells[0]
-        finding = " | ".join(cells[1:-1]) if len(cells) > 3 else cells[1]
-        cite = cells[-1]
-        n = _CHECK_NO.match(check)
-        if grade == MUST and (not cite or n is None or int(n.group(1)) not in holds):
-            grade = SHOULD
-        out.append(Finding(grade, check, finding, cite, "model"))
-    return out
-
-
-def complete(text: str) -> bool:
-    return bool(_VERDICT.search(text))
-
-
-def _next_budget(max_tokens: int, stop: str) -> int | None:
-    """The budget for the retry, or None when there is to be none. A stop at
-    ``max_tokens`` retries only with MORE output (an identical request would
-    stop identically); any other unfinished stop retries once as it was."""
-    if stop != "max_tokens":
-        return max_tokens
-    bigger = min(max_tokens * 2, REVIEW_MAX_TOKENS_CEILING)
-    return bigger if bigger > max_tokens else None
-
-
-def run_model(
-    doorway: Any,
-    model: str,
-    system: str,
-    user: str,
-    key: str,
-    hold_checks: Iterable[int],
-    *,
-    max_tokens: int = REVIEW_MAX_TOKENS,
-    stage: str = "review",
-) -> list[Finding]:
-    """One adversarial review call, retried once when it does not finish:
-    with a larger output budget when it stopped at ``max_tokens``, never the
-    identical request. Raises ``ReviewTruncated`` when the output ran out at
-    the ceiling (the caller may split), ``ReviewIncomplete`` otherwise. The
-    stage name is ``review`` so the task's ledger prices it apart."""
-    holds = tuple(hold_checks)
-    budget: int | None = max_tokens
-    stop = ""
-    for attempt in (1, 2):
-        if budget is None:
-            break
-        r = doorway.call(
-            stage,
-            model=model,
-            system=system,
-            messages=[{"role": "user", "content": user}],
-            max_tokens=budget,
-            stream=True,
-            effort="high",
-            custom_id=f"{stage}-{key}-{attempt}",
-        )
-        stop = str(r.stop_reason or "")
-        if stop != "max_tokens" and complete(r.text):
-            return parse(r.text, holds)
-        budget = _next_budget(budget, stop)
-    if stop == "max_tokens":
-        raise ReviewTruncated(
-            "the pre-delivery review ran out of output before its verdict at the largest output budget"
-        )
-    raise ReviewIncomplete(f"the pre-delivery review did not complete (stop {stop or 'none'})", retry=stop != "refusal")
 
 
 def save(data: Path, findings: list[Finding], *, model: str = "", work_kind: str = "") -> dict[str, Any]:
@@ -229,21 +124,6 @@ def held_reason(rec: dict[str, Any]) -> str:
     ]
 
 
-def notes_section(rec: dict[str, Any] | None, heading: str = "Independent review before delivery") -> list[str]:
-    """Findings for the attorney notes: SHOULD-FIX and NOTE always, and the
-    MUST-FIX ones too when SMD released past them (the attorney must see what
-    the review said before signing)."""
-    if not rec:
-        return []
-    keep = (SHOULD, NOTE, MUST) if rec.get("released") else (SHOULD, NOTE)
-    rows = [f for f in rec["findings"] if f["grade"] in keep]
-    if not rows:
-        return []
-    return ["", f"## {heading}", ""] + [
-        f"- {f['grade']}: {f['finding']}" + (f" ({f['cite']})" if f.get("cite") else "") for f in rows
-    ]
-
-
 RELEASE_MARKER = "release-review.json"
 # SMD's ``redo_review``, left in the task dir by ``resume.start_run``: the next
 # attempt forgets the recorded review and reviews afresh (paid once more).
@@ -287,14 +167,7 @@ def gate(data: Path, task_dir: Path, *, consume_redo: bool = True) -> tuple[str,
     return status(rec), rec
 
 
-def stage_cents(by_stage: Callable[[], dict[str, float]] | dict[str, float]) -> int:
-    """The review's spend in cents from a ``Budget.by_stage()`` table."""
-    table = by_stage() if callable(by_stage) else by_stage
-    return int(round(sum(v for k, v in table.items() if str(k).startswith("review")) * 100))
-
-
 __all__ = [
-    "GRADES",
     "MUST",
     "NOTE",
     "RECORD",
@@ -304,18 +177,11 @@ __all__ = [
     "gate",
     "release_requested",
     "Finding",
-    "ReviewIncomplete",
-    "ReviewTruncated",
     "code",
-    "complete",
     "forget",
     "held_reason",
     "load",
-    "notes_section",
-    "parse",
     "release",
-    "run_model",
     "save",
-    "stage_cents",
     "status",
 ]

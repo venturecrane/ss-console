@@ -97,8 +97,6 @@ from document_deliverables.support.sitting_end import read_ending
 PAID_ROUTE = True
 
 KIND = "medical_chronology"
-#: The library ledger's kind for a chronology's base and examples, and the rules' reach.
-LIBRARY_KIND = "medical_chronology"
 ENVELOPE = "envelope.json"
 
 

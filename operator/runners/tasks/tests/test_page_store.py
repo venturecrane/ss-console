@@ -5,6 +5,7 @@ tmp dir (``TASKS_TEXTCACHE_DIR`` set by a fixture, never ``/opt/data``)."""
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import os
 import time
@@ -14,7 +15,6 @@ import pytest
 
 from tasks import textcache
 from tasks.matter import paid, policy, store as store_mod
-from reader_fixtures import FIXTURES
 from test_litigation_textcache import CountingSeat, _docs, _ocr_calls, _scan_text, _through_extract
 
 SHA, SHA2 = "a" * 64, "b" * 64
@@ -71,7 +71,14 @@ def test_any_reading_serves_a_finished_page_whichever_work_kind_read_it_and_clai
     kind's finished reading of the page is its text; a failure, another page or another file is none."""
     s = store_mod.from_env("litigation", log=lambda m: None)
     s.put(SHA, 1, _mv(), "PAGE ONE", M1, stop_reason=END)
-    s.put(SHA, 2, paid.method(policy.DRAFTING, "claude-sonnet-5").version, "PAGE TWO", M1, stop_reason=END)
+    s.put(
+        SHA,
+        2,
+        paid.method(dataclasses.replace(policy.LITIGATION, prompt="another kind's words"), "claude-sonnet-5").version,
+        "PAGE TWO",
+        M1,
+        stop_reason=END,
+    )
     reader = store_mod.PageStore(store_dir, work_kind="drafting", read_only=True, log=lambda m: None)
     assert reader.any_reading(SHA, 1) == "PAGE ONE" and reader.any_reading(SHA, 2) == "PAGE TWO"
     assert reader.any_reading(SHA, 3) is None and reader.any_reading(SHA2, 1) is None
@@ -250,64 +257,3 @@ def test_the_litigation_store_is_off_without_the_seat_switch(tmp_path: Path) -> 
     assert _ocr_calls(ca) == 2 and extract_mod.EXTRACT_VERSION == 1
     assert not (tmp_path / "text-store-home" / "litigation" / "textcache" / "pages").exists()
     assert store_mod.read_record(a.task.task_dir) == {"store": "off", "hits": 0, "misses": 2, "repeats": 0}
-
-
-def _demand(data: Path, model_client, matter: str) -> list[str]:
-    from tasks.demand import preflight, transcribe
-    from tasks.ledger import Ledger
-    from tasks.llm import Doorway
-
-    (data / "text").mkdir(parents=True, exist_ok=True)
-    pdf = data / "scan.pdf"
-    pdf.write_bytes(SCAN2)
-    row = {"id": "f1", "name": "Scan.pdf", "folder": "/MEDICAL", "kind": "document", "ext": ".pdf", "path": str(pdf)}
-    preflight.write_extracted(data, [preflight.extract_one(row, data / "text")])
-    doorway = Doorway(ledger=Ledger(data / "usage-ledger.jsonl"), client=model_client, log=lambda m: None)
-    transcribe.run(data, doorway, "claude-sonnet-5", lambda m: None, 1, matter_id=matter, record_to=data / "ps.json")
-    return [(data / "text" / "f1.txt").read_text()]
-
-
-SCAN2 = FIXTURES["scan2"].data  # two scanned pages, each an image
-
-
-def test_demand_pays_once_for_a_page_the_chronology_method_read(tmp_path: Path, store_dir: Path) -> None:
-    import reader_kit as rk
-
-    m1, m2 = rk.Model(), rk.Model()
-    a = _demand(tmp_path / "a", m1, M1)
-    b = _demand(tmp_path / "b", m2, M2)
-    assert len(m1.calls) == 2 and m2.calls == [] and a == b
-    assert json.loads((tmp_path / "b" / "ps.json").read_text())["hits"] == 2
-
-
-class _Batch:
-    """The doorway's batch queue answering every page with one stop reason (a
-    refusal's text is the model's prose)."""
-
-    batch_stages = ("vision",)
-
-    def __init__(self, stop: str) -> None:
-        self.stop = stop
-
-    def batch_call(self, stage, items, landed, **kw):
-        from types import SimpleNamespace
-
-        for item in items:
-            landed(item, SimpleNamespace(text="I can't help with transcribing this.", stop_reason=self.stop), None)
-        return SimpleNamespace(timed_out=[])
-
-
-@pytest.mark.parametrize("stop, stored", [("refusal", 0), ("max_tokens", 0), ("end_turn", 2)])
-def test_a_batch_reading_is_stored_only_when_it_finished(
-    tmp_path: Path, store_dir: Path, stop: str, stored: int
-) -> None:
-    from tasks.demand import preflight, transcribe
-
-    data = tmp_path / "d"
-    (data / "text").mkdir(parents=True)
-    pdf = data / "scan.pdf"
-    pdf.write_bytes(SCAN2)
-    row = {"id": "f1", "name": "Scan.pdf", "folder": "/MEDICAL", "kind": "document", "ext": ".pdf", "path": str(pdf)}
-    preflight.write_extracted(data, [preflight.extract_one(row, data / "text")])
-    transcribe.run(data, _Batch(stop), "claude-sonnet-5", lambda m: None, 1, matter_id=M1)
-    assert len(store_mod.page_files(store_dir)) == stored

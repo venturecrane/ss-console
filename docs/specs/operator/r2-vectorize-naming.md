@@ -15,7 +15,7 @@ The one list is `operator/bin/lib/decommission_inventory.py`, built as the inver
 | Audit archive         | `smd-audit-archive`, keys under `audit/<slug>/`                                                                | the object-locked audit export, the retention copy. Decommission never deletes it ([audit-retention.md](audit-retention.md)).                                                                                                                                                                            |
 | The seat's Fly volume | `/opt/data` on the Machine of app `hermes-<slug>`                                                              | everything the running seat keeps: the audit ledger (`SMD_D1_AUDIT_BINDING`), agent state (`SMD_D1_AGENT_STATE_BINDING`), OAuth tokens (ADR 0010), profile homes and task state. The volume is the client boundary (ADR 0007).                                                                           |
 
-There is no per-seat Vectorize index. The `memory.vectorize_index` value in `customer.yaml` (`hermes-<slug>-vault`) is still required and checked against the slug, and no runtime reads it. `operator/adapter/namespace_assertion.py` still carries a Vectorize client that accepts only those two index names; nothing creates the indexes.
+There is no per-seat Vectorize index. The `memory.vectorize_index` value in `customer.yaml` (`hermes-<slug>-vault`) is still required and checked against the slug, and no runtime reads it. Nothing creates the index, and the unused Vectorize client was deleted on 2027-01-01.
 
 ## Invariant #7 boot check
 

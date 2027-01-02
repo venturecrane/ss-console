@@ -33,7 +33,6 @@ import fcntl
 import json
 import os
 import re
-import shutil
 import time
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -43,23 +42,6 @@ from typing import Any
 REAL, DRY = "library-keeper", "library-keeper-dry"
 #: The switch, in a workspace's ``workrunner`` entry of ops-machine/workspaces.json.
 SWITCH = "stock_keeper"
-#: Every code a pass ends with (``pass.json`` ``code``, ``STOCKRUN``'s second field).
-CODES = (
-    "ok",  # the pass completed
-    "running",  # a pass is under way, to resume on the next run
-    "not_run",  # the switch is on and no run has written its state yet
-    "off",  # the switch is off
-    "roster_unreadable",  # the roster could not be read: never "nobody"
-    "ledger_unreadable",  # the library's ledger could not be read
-    "examples_not_enforced",  # the seat does not accept examples yet (its switch is off)
-    "owner_shared",  # the Operator's file owner could not be told apart; the write record and the marks decide
-    "owner_mixed",  # the files the Operator created have more than one owner; the record and the marks decide
-    "library_unreadable",  # the Document Library is authored and its folder could not be found: nothing stocked
-    "submit_defect",  # the library refused the keeper's request by its shape (a defect in our code), not a paper
-    "no_record",  # no write record on the seat yet: files it could have told apart were judged by owner alone
-    "seat_unreachable",  # a seat call needed to go on failed this run
-    "seat_older",  # the seat's code does not answer the keeper's calls yet
-)
 _TOKEN = re.compile(r"^[a-z0-9_.]{1,80}$")
 _FILE_ID = re.compile(r"^[0-9A-Za-z_.:-]{1,80}$")
 
@@ -212,14 +194,7 @@ def probe(workrunner: Path, matter: str) -> list[str]:
     return found
 
 
-def remove_all(workrunner: Path) -> None:
-    """Decommission: both folders gone."""
-    for root in (home(workrunner), home(workrunner, dry=True)):
-        shutil.rmtree(root, ignore_errors=True)
-
-
 __all__ = [
-    "CODES",
     "DRY",
     "REAL",
     "SWITCH",
@@ -229,7 +204,6 @@ __all__ = [
     "probe",
     "purge",
     "read_json",
-    "remove_all",
     "switched_on",
     "write_json",
 ]

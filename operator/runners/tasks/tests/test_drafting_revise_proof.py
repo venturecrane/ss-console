@@ -16,20 +16,9 @@ from __future__ import annotations
 import io
 import zipfile
 
-from docx.oxml import parse_xml
-from tasks.drafting.revise import inplace, prior
 from lxml import etree
 from test_drafting_revise import BRIEF
-from test_drafting_revise_layout import (  # noqa: F401 - firm_styled and fmt are pytest fixtures, used by name
-    FULL,
-    V7_KEYS,
-    _format_key,
-    _render,
-    firm_styled,
-    fmt,
-)
-
-W_NS = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
+from test_drafting_revise_layout import _render, fmt  # noqa: F401 - fmt is a pytest fixture, used by name
 
 
 def _reordered(blob: bytes) -> bytes:
@@ -68,25 +57,3 @@ def test_n7_a_content_type_really_lost_is_still_a_difference(tmp_path, fmt) -> N
             z.writestr(n, data)
     assert xmlproof.parts_differ(blob, _reordered(blob)) == []
     assert xmlproof.parts_differ(blob, out.getvalue()) == ["[Content_Types].xml"]
-
-
-# ---- N9 ------------------------------------------------------------------------------
-
-
-def test_n9_a_content_edit_may_change_a_paragraphs_runs_and_not_its_format(tmp_path, fmt) -> None:
-    from tasks.drafting.revise import xmlproof
-
-    path = firm_styled(_render(BRIEF, tmp_path / "filed.docx", fmt))
-    ed = inplace.open_filed(path)
-    before = inplace.snapshot(ed)
-    md = prior.docx_to_md(path).replace("recognize the strength of her case", "value her case fairly")
-    inplace.edit_content(ed, md)
-    clean = inplace.save(ed, tmp_path / "clean.docx")
-    assert inplace.prove(ed, before, path.read_bytes(), clean, md) == []
-    touched = next(iter(ed.touched))
-    ppr = touched.get_or_add_pPr()
-    ppr.append(parse_xml(f'<w:jc {W_NS} w:val="center"/>'))
-    bad = inplace.save(ed, tmp_path / "bad.docx")
-    found = inplace.prove(ed, before, path.read_bytes(), bad, md)
-    assert any("pPr" in f for f in found), found
-    assert xmlproof.leaves(parse_xml(f"<w:p {W_NS}/>"), parse_xml(f"<w:p {W_NS}/>")) == []

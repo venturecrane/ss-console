@@ -15,6 +15,8 @@ import {
 } from '@venturecrane/crane-test-harness'
 import { resolve } from 'path'
 import type { D1Database } from '@cloudflare/workers-types'
+import { getAssessment, type Assessment } from '../../src/lib/db/assessments'
+import { getEngagement, type Engagement } from '../../src/lib/db/engagements'
 import { env as testEnv } from 'cloudflare:workers'
 
 installWorkerdPolyfills()
@@ -73,6 +75,67 @@ export async function seedQuote(
     )
     .bind(args.id, args.orgId, args.entityId, `assessment-${args.id}`, args.status ?? 'accepted')
     .run()
+}
+
+/** A scheduled assessment, as the booking path leaves one, read back. */
+export async function scheduledAssessment(
+  db: D1Database,
+  orgId: string,
+  entityId: string,
+  data: { scheduled_at?: string } = {}
+): Promise<Assessment> {
+  const id = crypto.randomUUID()
+  await db
+    .prepare(
+      `INSERT INTO assessments (id, org_id, entity_id, scheduled_at, status, created_at)
+       VALUES (?, ?, ?, ?, 'scheduled', ?)`
+    )
+    .bind(id, orgId, entityId, data.scheduled_at ?? null, new Date().toISOString())
+    .run()
+  const row = await getAssessment(db, orgId, id)
+  if (!row) throw new Error('seeded assessment did not read back')
+  return row
+}
+
+/** A scheduled engagement with its service parent, as SOW signature leaves one, read back. */
+export async function scheduledEngagement(
+  db: D1Database,
+  orgId: string,
+  data: Pick<Engagement, 'entity_id' | 'quote_id'> & Partial<Engagement>
+): Promise<Engagement> {
+  const id = crypto.randomUUID()
+  const serviceId = `svc_${crypto.randomUUID()}`
+  const now = new Date().toISOString()
+  await db.batch([
+    db
+      .prepare(
+        `INSERT INTO services (id, org_id, entity_id, quote_id, type, cadence, status, started_at, created_at, updated_at)
+         VALUES (?, ?, ?, ?, 'consulting', 'one_time', 'active', ?, ?, ?)`
+      )
+      .bind(serviceId, orgId, data.entity_id, data.quote_id, now, now, now),
+    db
+      .prepare(
+        `INSERT INTO engagements (id, org_id, entity_id, quote_id, service_id, scope_summary, start_date, estimated_end, status, estimated_hours, originating_signal_id, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'scheduled', ?, ?, ?, ?)`
+      )
+      .bind(
+        id,
+        orgId,
+        data.entity_id,
+        data.quote_id,
+        serviceId,
+        data.scope_summary ?? null,
+        data.start_date ?? null,
+        data.estimated_end ?? null,
+        data.estimated_hours ?? null,
+        data.originating_signal_id ?? null,
+        now,
+        now
+      ),
+  ])
+  const row = await getEngagement(db, orgId, id)
+  if (!row) throw new Error('seeded engagement did not read back')
+  return row
 }
 
 /** An engagement row (FK-complete: its quote and assessment are seeded too). */

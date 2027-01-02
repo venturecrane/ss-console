@@ -128,8 +128,6 @@ def test_purge_and_probe_cover_both_folders(tmp_path: Path) -> None:
     assert S.probe(tmp_path, "M-9") == []
     assert S.read_json(S.home(tmp_path) / "listed.json", {}) == {"M-8": 1}
     assert S.probe(tmp_path, "M-8")
-    S.remove_all(tmp_path)
-    assert not S.home(tmp_path).exists() and not S.home(tmp_path, True).exists()
 
 
 def test_a_second_run_does_not_take_the_lock(tmp_path: Path) -> None:

@@ -272,4 +272,3 @@ def test_in_paragraph_and_loose_in() -> None:
     assert FC.loose_in(NECK, para) and not FC.in_paragraph(NECK, para)
     assert not FC.loose_in(Row("x", "exam", "Left neck pain 8/10", False), para), "side word missing"
     assert not FC.loose_in(Row("x", "exam", "Neck pain 8/10", False, site="shoulder"), para), "site missing"
-    assert set(FC.VERDICTS) == {"stated", "absent", "polarity", "number", "loose"}

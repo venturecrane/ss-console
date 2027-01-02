@@ -177,12 +177,6 @@ def test_a_generic_negated_object_is_no_coverage_item():
 
 
 # ---- class 2: coverage wording -------------------------------------------------------
-def test_coverage_matches_on_the_objects_clinical_words():
-    page = "Patient denies use of tobacco products."
-    assert V.coverage(f"She denies tobacco products. {cite(3)}", [page]) == []
-    assert V.coverage(f"She denies alcohol. {cite(3)}", [page]) == ["negated tobacco"]
-
-
 def test_a_dangling_cue_carries_into_the_next_entry_sentence():
     assert R.negated_in(("headache",), "The patient denied the following:\nHeadache and neck pain.")
 

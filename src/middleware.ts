@@ -4,8 +4,7 @@ import type { APIContext, MiddlewareNext } from 'astro'
 import { clerkMiddleware } from '@clerk/astro/server'
 import { resolveAdminSessionFromClerk } from './lib/auth/admin-session-shim'
 import { unauthenticatedRedirectLocation } from './lib/auth/auth-redirect'
-import { parseSessionToken, validateSession, renewSession } from './lib/auth/session'
-import { captureError, withSentryRequestHandler } from './lib/observability/sentry'
+import { withSentryRequestHandler } from './lib/observability/sentry'
 import { applySecurityHeaders } from './lib/security/response-headers'
 import { classifyCrossSite } from './lib/security/cross-site'
 import {
@@ -39,15 +38,11 @@ import { env } from 'cloudflare:workers'
  *     locals.auth() and locals.currentUser() for downstream handlers.
  *   - On admin paths, resolveAdminSessionFromClerk maps the Clerk user_id
  *     to the local users row (role='admin' gated) and synthesizes the
- *     legacy SessionData shape into locals.session so the 73 existing
+ *     SessionData shape into locals.session so the 73 existing
  *     call sites (entity queries, OAuth CSRF, email display, etc.) keep
  *     working without per-site refactor. See admin-session-shim.ts.
- *   - On portal paths, Clerk is the primary path. Legacy magic-link
- *     sessions (created by /auth/verify via createSession) are still
- *     accepted as a fallback so client onboarding via invitation email
- *     keeps working. New client onboarding will migrate to Clerk
- *     invitations in a follow-up; the legacy path remains active until
- *     all in-flight invitations have expired.
+ *   - On portal paths, Clerk is the only path. Sign-in by emailed link, and
+ *     the session cookie it set, were removed 2027-01-01.
  */
 
 type NextFn = MiddlewareNext
@@ -63,45 +58,6 @@ async function resolveAdminSession(context: APIContext, pathname: string): Promi
   if (sessionData) {
     context.locals.session = sessionData
   }
-}
-
-/**
- * Resolve legacy magic-link sessions for client portal access. Returns
- * the session token if validated (so callers can renew + extend the
- * cookie sliding-window). Clerk is the primary auth path for portal;
- * this fallback exists only to keep in-flight invitation links working
- * during the Clerk transition.
- */
-async function resolveLegacyPortalSession(
-  context: APIContext,
-  pathname: string
-): Promise<string | null> {
-  const isPortalRoute = pathname.startsWith('/portal') || pathname.startsWith('/api/portal')
-  if (!isPortalRoute) return null
-
-  const cookieHeader = context.request.headers.get('cookie')
-  const token = parseSessionToken(cookieHeader)
-  if (!token) return null
-
-  const sessionData = await validateSession(env.DB, env.SESSIONS, token)
-  if (sessionData && sessionData.role === 'client') {
-    context.locals.session = sessionData
-    // Sliding-window renewal, off the response path: a KV/D1 write failure
-    // here must not fail an otherwise-authenticated request. The session stays
-    // valid off its existing expiry; the next request retries the renewal.
-    //
-    // Two things the 2026-09-09 review found on the old one-liner and this
-    // fixes. The promise is handed to `waitUntil`, because Workers cancels
-    // pending work when the response returns, so a bare fire-and-forget may
-    // never run. And the failure is reported, not swallowed: a renewal that
-    // fails every time is the kind of quiet degrade captureError exists for.
-    const renewal = renewSession(env.DB, env.SESSIONS, token, sessionData).catch((err: unknown) =>
-      captureError(err, 'middleware.renew-session')
-    )
-    context.locals.cfContext?.waitUntil(renewal)
-    return token
-  }
-  return null
 }
 
 function handleSubdomainRewrite(
@@ -152,19 +108,13 @@ function enforceAdminAuth(context: APIContext, isAdminApiRoute: boolean): Respon
 }
 
 function enforcePortalAuth(context: APIContext, isPortalApiRoute: boolean): Response | null {
-  // Clerk is the primary portal auth path. clerkMiddleware (composed
+  // Clerk is the only portal auth path. clerkMiddleware (composed
   // before ssMiddleware via sequence()) populates locals.auth() with
   // the current request's Clerk session state. The bridge from Clerk
   // identity to local user/entity runs lazily in getPortalClient()
   // per-route.
-  //
-  // Legacy magic-link sessions (set by /auth/verify, populated into
-  // locals.session by resolveLegacyPortalSession) are accepted as a
-  // fallback so in-flight invitation emails continue to work during
-  // the Clerk transition.
   const auth = context.locals.auth()
   if (auth.userId) return null
-  if (context.locals.session?.role === 'client') return null
 
   // A Clerk invitation link carries `__clerk_ticket`; the bounce must carry it
   // to the sign-up/sign-in page or the invitee cannot accept (auth-redirect.ts).
@@ -235,7 +185,6 @@ async function handleRequest(context: APIContext, next: NextFn): Promise<Respons
 
   context.locals.session = null
   await resolveAdminSession(context, pathname)
-  await resolveLegacyPortalSession(context, pathname)
 
   const authDenial = enforceAuth(context, pathname)
   if (authDenial) return authDenial

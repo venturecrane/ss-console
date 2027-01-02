@@ -53,49 +53,6 @@ def test_a_files_kind_is_read_from_the_file(name, kind):
     assert citations.kind_of(name, CORPUS.get(name, "")) == kind
 
 
-def test_forbidden_cites_are_dropped_and_the_sentences_stay():
-    md = (
-        'He said "I never saw the light change at all." (Example Dep. 12:12-13). '
-        "He had neck pain (FILE: Northfield Physical Therapy Records.pdf, p. 1). "
-        "The demand asked for limits (FILE: Demand Letter to Insurer 01-10-26.pdf, p. 1). "
-        "The CHP report places fault on defendant (FILE: CHP Traffic Collision Report 555.pdf, p. 1). "
-        'Defendant admits "the vehicle was owned by Delta Example" (FILE: Defendant\'s Responses to Form Interrogatories.pdf, p. 1). '
-        "Defendant owned the car (FILE: Defendant's Responses to Form Interrogatories.pdf, p. 1). "
-        "Gamma testified he did not stop (Example Dep. 12:12-13). "
-        "See Howell v. Hamilton Meats & Provisions, Inc. (2011) 52 Cal.4th 541."
-    )
-    out, notes = citations.apply(md, POL, CORPUS)
-    assert "(Example Dep. 12:12-13). He had neck pain." in out  # quoted testimony keeps its cite
-    for gone in ("Northfield", "Demand Letter", "CHP Traffic"):
-        assert gone not in out
-    assert "The CHP report places fault on defendant." in out  # mentioned, not cited
-    assert "Delta Example\" (FILE: Defendant's Responses" in out  # quoted discovery keeps its cite
-    assert "Defendant owned the car." in out  # unquoted discovery loses it
-    assert "did not stop." in out and "did not stop (Example" not in out  # unquoted testimony loses it
-    assert "52 Cal.4th 541" in out  # legal authority untouched
-    assert citations.check(out, POL, CORPUS) == []
-    assert any("medical" in n for n in notes) and any("demand" in n for n in notes)
-
-
-def test_a_mixed_cite_keeps_its_allowed_part():
-    md = '"I never saw the light change at all." (Example Dep. 12:13; FILE: Demand Letter to Insurer 01-10-26.pdf, p. 1).'
-    out, _ = citations.apply(md, POL, CORPUS)
-    assert out.endswith('at all." (Example Dep. 12:13).')
-
-
-def test_a_file_name_with_its_own_parentheses_is_still_one_cite():
-    name = "Exhibit 4 - Shriners Children's (Medical Records).pdf"
-    md = f"She was admitted (FILE: {name}, p. 3; Example Dep. 12:13). Next."
-    out, _ = citations.apply(md, POL, {**CORPUS, name: "Admission note."})
-    assert out == "She was admitted. Next."  # the medical part forbidden, the unquoted testimony too
-
-
-def test_a_quote_not_in_the_cited_file_is_not_a_quotation_of_it():
-    md = '"words nobody ever said in this case" (FILE: Defendant\'s Responses to Form Interrogatories.pdf, p. 1).'
-    out, _ = citations.apply(md, POL, CORPUS)
-    assert "FILE:" not in out
-
-
 def test_the_render_check_fails_on_a_forbidden_cite_left_in(tmp_path):
     md = COURT + "\n\n".join(f"# {s}\n\nBody text." for s in SECTIONS)
     md = md.replace("Body text.", "Pain (FILE: Northfield Physical Therapy Records.pdf, p. 1).", 1)

@@ -77,7 +77,6 @@ def test_an_unmatched_requester_holds_as_the_firms_question_and_pages_nothing():
     reason = str(exc.value)
     assert reason.startswith("requester_unresolved: ")
     assert holds.classify("litigation", reason) == (holds.REQUESTER_UNRESOLVED, None)
-    assert holds.REQUESTER_UNRESOLVED in holds.FIRM_QUESTION
 
 
 # ---- the one scope rule -----------------------------------------------------------------------

@@ -17,9 +17,9 @@ export type PortalActionType =
   | 'invite_sent'
   | 'customer_yaml_update_submitted'
   | 'connector_reconsent_requested'
-  /** An authored output-class spec written to the customer's vault (ADR 0083).
-   *  Unlike the customer.yaml submission beside it, this one really writes —
-   *  which is why it is the only console action that may carry 'applied'. */
+  /** An output-class spec saved from the portal (ADR 0083). Nothing records this
+   *  since the portal form and its endpoint were removed (2027-01-01); the type
+   *  stays so rows already recorded keep their words on the activity page. */
   | 'output_class_spec_authored'
   /** A Named Administrator pulled the audit record for one matter (ss#2122).
    *  Recorded because a compliance export that leaves no trace would be the

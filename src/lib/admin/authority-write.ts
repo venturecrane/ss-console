@@ -14,8 +14,7 @@
  *   2. Intent, not replica write. The authority block lives in customer.yaml
  *      (git source of truth, ADR 0012); customer_configs is read-only on
  *      principle. A flip records INTENT to the ledger and reaches the runtime
- *      via the deferred git write-back path — the same posture the trust-ceiling
- *      endpoint takes. This module never UPDATEs customer_configs.authority_json.
+ *      via the deferred git write-back path. This module never UPDATEs customer_configs.authority_json.
  *
  * Pure decision helpers + the append-only ledger writer/reader live here; the
  * admin POST handler is the only caller and is responsible for being admin-gated.

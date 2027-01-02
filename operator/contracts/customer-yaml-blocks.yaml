@@ -418,11 +418,10 @@ top_level:
       read, and boot smoke asks Microsoft about every approver.
   matter_file_delivery:
     status: implemented
-    owner: core # read by the core reply plugin (shared/matter_file_reply.py) and the broker (workspace_broker/msgraph_reply_files.py) as well as the Smokeball connector
+    owner: core # read by the core reply plugin (shared/matter_file_reply.py) and the broker (workspace_broker/msgraph_reply_files.py)
     materializer: >-
       no translate step by design, the vendor_invoice_intake shape: the
-      Smokeball connector (smokeball_connector/matter_files.py
-      load_recipients), the reply plugin (hermes-smd-reply _stage_matter_files,
+      reply plugin (hermes-smd-reply _stage_matter_files,
       _prepare_matter_files) and the broker's reply verb
       (msgraph_reply_files.staff_list) each read the block off the seat's own
       customer.yaml at call time.

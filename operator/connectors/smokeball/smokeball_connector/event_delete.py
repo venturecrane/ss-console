@@ -73,8 +73,6 @@ _BACKOFF = (0.5, 1.5, 3.0)
 #: before a request is built from it.
 _ID = re.compile(r"^[A-Za-z0-9-]{1,64}$")
 
-_ENTRY_KEYS = ("event_id", "matter_id", "matter_number", "subject", "start_time")
-
 
 class EventDeletionRefused(ValueError):
     """A request this module will not act on. Nothing was deleted."""

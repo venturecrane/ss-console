@@ -148,8 +148,6 @@ DEMAND = Policy(
     render=RECORD_RENDER,
     word="nonblank-paragraphs-then-stripped-rows",
 )
-#: The drafting kind of work reads a corpus through demand's preflight and transcription.
-DRAFTING = DEMAND
 
 __all__ = [
     "CHRONOLOGY",
@@ -158,7 +156,6 @@ __all__ = [
     "COURT_PROMPT",
     "COURT_RENDER",
     "DEMAND",
-    "DRAFTING",
     "LITIGATION",
     "NEGOTIATION",
     "RAW_IMAGE",

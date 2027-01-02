@@ -51,8 +51,7 @@ CHUNK = 60
 JUDGE_BATCH = 40
 #: Write-record rows per call.
 RECORD_PAGE = 5000
-#: The made example's folder on the seat, and how old a left one is before the next submit removes it.
-SPOOL_PREFIX = "/tmp/smd-stock-"
+#: How old (minutes) a left example folder on the seat is before the next submit removes it.
 SPOOL_STALE_MIN = 60
 #: How long the root submit waits for the intake (``library_stock_seat.WAIT_SECONDS``).
 SUBMIT_WAIT_S = 240

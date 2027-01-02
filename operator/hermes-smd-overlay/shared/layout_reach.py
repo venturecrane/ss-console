@@ -18,8 +18,7 @@ the part of a rule that is for the documents its own words name
 (``wording_rules_store.NAMED_IN_RULE``), whose kinds are never read from its words.
 
 EXISTING RULES ARE NOT REWRITTEN. A rule confirmed before its kinds were
-recorded compiles exactly as :func:`shared.layout_rules.compile_adjustments`
-always compiled it, so every rule installed on a seat keeps the kinds it has.
+recorded compiles from its words alone (:func:`shared.layout_rules.compile_rule`), so every rule installed on a seat keeps the kinds it has.
 
 NOT EVERY RECORD COMPILES (:func:`compiles`). What was learned from past work is
 never a setting code applies, and a rule for one matter is in words alone, since
@@ -31,8 +30,7 @@ Never from the proof: a person's words can say what is wrong now, so a setting r
 from them can be the opposite of the rule. Its sentence is also always said in words.
 
 THE SWITCH is the seat's ``logic_in_code.wording_rules``, the one the wording
-path uses. Off, every other rule compiles as
-:func:`shared.layout_rules.compile_adjustments` compiles it, byte for byte.
+path uses. Off, every other rule compiles from its words alone too.
 
 STDLIB ONLY beyond the overlay's own shared modules.
 """
@@ -94,8 +92,8 @@ def _scoped_rule(adj: dict[str, Any]) -> dict[str, Any]:
 def compile_adjustments(adjustments: Any, reach_on: bool) -> dict[str, Any]:
     """The ``layout.json`` document for one class's adjustments, oldest first.
 
-    A rule that recorded no kinds compiles as
-    :func:`shared.layout_rules.compile_adjustments` does it. One that recorded
+    A rule that recorded no kinds compiles from its
+    words alone (:func:`shared.layout_rules.compile_rule`). One that recorded
     its kinds compiles for them and nothing else: always when none of them is
     laid out, its words name some of them or it carries its proof, and otherwise
     only when on.

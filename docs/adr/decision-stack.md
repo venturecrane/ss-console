@@ -642,7 +642,9 @@ Question 4 doubles as a referral prompt. Same email, same moment, no extra step.
 
 Used on: marketing site, pricing framework, SOWs, Decision Stack language. This is the doctrinal positioning.
 
-**Observation taxonomy (5 IDs - source of truth: `src/portal/assessments/extraction-schema.ts`):**
+> **Note (2027-01-01).** The observation taxonomy below no longer exists in code: its outreach use was retired by ADR 0060 and the assessment-transcript reading, with its schema file, was removed. The delivery taxonomy stands alone.
+
+**Observation taxonomy (5 IDs):**
 
 1. `process_design`
 2. `tool_systems`

@@ -26,8 +26,6 @@ from typing import Any
 import pytest
 from drafting_testkit import firm_data
 from tasks.drafting import firm, format_check, render
-from tasks.drafting.forms import render_body
-from test_forms_render_checks import POLICY, _six_four
 
 #: The new layout key (format.layout.discovery_response.<KEY>), in inches.
 #: THE BUILDER MAY RENAME IT: change only this line.
@@ -47,12 +45,60 @@ def _fmt(layout_for: str | None) -> dict[str, Any]:
     return f
 
 
-def _body() -> str:
-    """A real form-response body (6.4, three providers, four lettered subparts
-    each) laid out by the kind's own code, then a numbered line and a line
-    nested under a lettered subpart, as an attorney's added text can carry."""
-    md = render_body.to_markdown(render_body.render(["6.4"], _six_four(), POLICY))
-    return md + "\n(e) a further lettered line\n\n(1) a nested numbered line under it\n\n(2) another\n"
+#: A form-response body (6.4, three providers, four lettered subparts each), then
+#: a numbered line and a line nested under a lettered subpart, as an attorney's
+#: added text can carry.
+BODY = """
+**FORM INTERROGATORY NO. 6.4:**
+
+Did you receive any consultation or examination (except from expert witnesses covered by Code of Civil Procedure sections 2034.210–2034.310) or treatment from a HEALTH CARE PROVIDER for any injury you attribute to the INCIDENT? If so, for each HEALTH CARE PROVIDER state:
+
+(a) the name, ADDRESS, and telephone number;
+
+(b) the type of consultation, examination, or treatment provided;
+
+(c) the dates you received consultation, examination, or treatment; and
+
+(d) the charges to date.
+
+**RESPONSE TO FORM INTERROGATORY NO. 6.4:**
+
+Provider 1
+
+(a) value 1a
+
+(b) value 1b
+
+(c) value 1c
+
+(d) value 1d
+
+Provider 2
+
+(a) value 2a
+
+(b) value 2b
+
+(c) Test sentence: not known after a diligent search.
+
+(d) value 2d
+
+Provider 3
+
+(a) value 3a
+
+(b) value 3b
+
+(c) value 3c
+
+(d) value 3d
+
+(e) a further lettered line
+
+(1) a nested numbered line under it
+
+(2) another
+"""
 
 
 def _paragraphs(path: Path) -> list[tuple[str, str]]:
@@ -67,7 +113,7 @@ def _paragraphs(path: Path) -> list[tuple[str, str]]:
 
 
 def _render(tmp_path: Path, name: str, fmt: dict[str, Any]) -> Path:
-    path, _ = render.render(_body(), CLS, tmp_path / f"{name}.docx", fmt)
+    path, _ = render.render(BODY, CLS, tmp_path / f"{name}.docx", fmt)
     return path
 
 

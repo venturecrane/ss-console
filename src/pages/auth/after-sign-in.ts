@@ -35,7 +35,7 @@ import { honoredReturnPath } from '../../lib/auth/auth-redirect'
  * trump reaching the other. See src/lib/auth/after-sign-in-target.ts.
  *
  * We route eligibility through ensureLocalUser FIRST so a pre-Clerk users row
- * (admin seed or legacy magic-link invite) gets auto-linked to the Clerk
+ * (admin seed or an invitation from before Clerk) gets auto-linked to the Clerk
  * identity by email on first sign-in — before the admin shim reads it — which
  * also makes admin eligibility resolve correctly on that first login.
  *

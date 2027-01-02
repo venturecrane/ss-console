@@ -1,5 +1,5 @@
 /**
- * Email templates for magic link, portal, and booking confirmations.
+ * Email templates for the portal and booking confirmations.
  *
  * All templates produce self-contained HTML emails with inline styles.
  * No external CSS or image dependencies.
@@ -102,30 +102,6 @@ function joinCallPanel(meetUrl: string | null): string {
         <p style="font-size:13px;color:#1e40af;margin:0 0 8px;font-weight:600;">Join the call</p>
         <a href="${href}" style="font-size:14px;color:#1e40af;word-break:break-all;">${href}</a>
       </div>`
-}
-
-/**
- * Build the magic link URL for token verification.
- */
-export function buildMagicLinkUrl(baseUrl: string, token: string): string {
-  const url = new URL('/auth/verify', baseUrl)
-  url.searchParams.set('token', token)
-  return url.toString()
-}
-
-/**
- * Email sent when a client requests a magic link from the portal login page.
- */
-export function magicLinkEmailHtml(clientName: string, magicLinkUrl: string): string {
-  return portalDocument(
-    [
-      paragraph(greeting(clientName), '0 0 8px'),
-      paragraph('Click the button below to sign in to your portal.'),
-      actionButton(magicLinkUrl, 'Sign in to Portal'),
-      mutedParagraph('This link expires in 15 minutes and can only be used once.'),
-      mutedParagraph("If you didn't request this, you can safely ignore this email.", '8px 0 0'),
-    ].join('\n')
-  )
 }
 
 /**

@@ -108,7 +108,6 @@ import json
 import re
 import tarfile
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
 from pathlib import Path
 from typing import (
     Any,
@@ -271,11 +270,6 @@ _ISO_8601_RE = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?Z?$"
 
 def _is_iso8601(value: str) -> bool:
     return bool(value) and bool(_ISO_8601_RE.match(value))
-
-
-def _iso_utc(now: Optional[datetime] = None) -> str:
-    dt = now if now is not None else datetime.now(timezone.utc)
-    return dt.strftime("%Y-%m-%dT%H:%M:%S.") + f"{dt.microsecond // 1000:03d}Z"
 
 
 def _sha256(data: bytes) -> str:

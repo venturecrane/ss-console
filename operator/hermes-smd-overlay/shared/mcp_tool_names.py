@@ -37,9 +37,9 @@ from __future__ import annotations
 
 import re
 
-__all__ = ["MCP_WIRE_PREFIX", "canonical_tool_name", "is_wire_mcp_name"]
-
-MCP_WIRE_PREFIX = "mcp__"
+__all__ = [
+    "canonical_tool_name",
+]
 
 # ``mcp__<server>__<tool>`` -> ``mcp_<server>_<tool>``.
 #
@@ -49,11 +49,6 @@ MCP_WIRE_PREFIX = "mcp__"
 # ``__``. A tool component containing ``__`` therefore stays intact in the
 # canonical form's tail, and a server containing ``__`` is not producible.
 _WIRE_RE = re.compile(r"^mcp__(?P<server>.+?)__(?P<tool>.+)$")
-
-
-def is_wire_mcp_name(tool_name: str) -> bool:
-    """True when *tool_name* is Hermes' v0.19+ ``mcp__server__tool`` form."""
-    return bool(_WIRE_RE.match(tool_name or ""))
 
 
 def canonical_tool_name(tool_name: str) -> str:

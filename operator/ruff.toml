@@ -112,8 +112,6 @@ select = [
 # overlay-pairs.json), not a one-file chore, so the formatter skips them.
 exclude = [
     "adapter/audit_log.py",
-    "adapter/namespace_assertion.py",
-    "adapter/d1_env.py",
     "workspace_broker/chain.py",
     "workspace_broker/escalation_ledger.py",
     "skills/*/escalation_ledger.py",

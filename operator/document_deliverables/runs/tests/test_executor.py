@@ -8,7 +8,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-from document_deliverables.runs.core.executor import CHILD_ENV, CHILD_ENV_NAMES, Child, ChildGone
+from document_deliverables.runs.core.executor import CHILD_ENV, Child, ChildGone
 from document_deliverables.runs.core.runner import Runner, Session
 from document_deliverables.runs.core.runtime import Runtime
 from document_deliverables.runs.tests._support import OPERATOR
@@ -80,7 +80,7 @@ def test_the_child_sees_only_its_allow_listed_environment(tmp_path: Path, monkey
         text=True,
         check=True,
     )
-    assert set(result["env"]) == set(bare.stdout.split()) and set(CHILD_ENV_NAMES) <= set(result["env"])
+    assert set(result["env"]) == set(bare.stdout.split()) and set(CHILD_ENV) <= set(result["env"])
     assert not {"", str(tmp_path), str(tmp_path.resolve())} & set(result["path"])
     assert str(OPERATOR) in result["path"]
     assert result["cwd"] == str(tmp_path.resolve())

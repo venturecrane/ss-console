@@ -37,7 +37,7 @@ import re
 import subprocess
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Callable, Optional
+from typing import Any, Optional
 
 import yaml
 
@@ -70,8 +70,6 @@ SLUG = re.compile(r"\A[a-z0-9_.-]{1,200}\Z")
 _IMG = re.compile(r"\Aimg:([0-9a-f]{7,40})(?:\+|\Z)")
 _TASKS = re.compile(r"(?:\A|\+)jobs:[0-9]{12}-([0-9a-f]{8})\Z")
 _SHA = re.compile(r"\A[0-9a-f]{7,40}\Z")
-
-Ancestor = Callable[[str, str], Optional[bool]]
 
 
 @dataclass

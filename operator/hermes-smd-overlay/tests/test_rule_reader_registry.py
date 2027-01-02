@@ -35,7 +35,7 @@ def test_the_tasks_runner_reads_the_spec_store_only_through_its_two_readers():
     """The other half of the parity (rewritten 2026-11-05, when the drafting
     kind gained its first reader, and 2026-11-06, when the kinds of work gained the
     wording reader). The ONLY runner modules that read the installed spec
-    store are ``drafting/firm_rules.py`` (the ``layout.json`` of each class
+    store are ``drafting/firm_rules.py`` through ``layout_store.py`` (the ``layout.json`` of each class
     :data:`shared.layout_rules.LAYOUT_RULE_CLASSES` names) and ``firm_wording.py``
     (``work_product/wording.json``), each through its byte twin of the overlay's
     reader. A third reader, or a reader of another file, fails here."""
@@ -51,21 +51,12 @@ def test_the_tasks_runner_reads_the_spec_store_only_through_its_two_readers():
     )
     # layout_store.py is the reader both sides share, by byte, and it names only
     # the file below (tests/test_drafting_firm_rules.py pins the copy).
-    # rule_times.py (2026-11-07, design piece 5) reads one more thing from the
-    # same store: WHEN each layout rule was said, the id and the date of each
-    # bullet in the work_product format spec, only when the manifest's digest
-    # vouches for it. It applies nothing; the order of layout precedence needs
-    # the date to say which of a rule and a firm's later edit is the later word.
     assert readers == [
         "tasks/drafting/firm_rules.py",
         "tasks/drafting/layout_store.py",
-        "tasks/drafting/rule_times.py",
         "tasks/firm_wording.py",
         "tasks/wording_rules_store.py",
     ], f"spec store readers: {readers}"
-    times = (_TASKS_RUNNER / "tasks" / "drafting" / "rule_times.py").read_text("utf-8")
-    assert 'SPEC_REL = "classes/work_product/format.md"' in times
-    assert 'entry.get("sha256") != hashlib.sha256(blob).hexdigest()' in times
     wording = (_TASKS_RUNNER / "tasks" / "firm_wording.py").read_text("utf-8")
     assert f"DEFAULT_DIR = {_SPEC_DIR_CONSTANT}" in wording
     assert "wording_rules_store.read(_spec_dir())" in wording
@@ -75,9 +66,9 @@ def test_the_tasks_runner_reads_the_spec_store_only_through_its_two_readers():
         == (Path(__file__).resolve().parents[1] / "shared" / "wording_rules_store.py").read_bytes()
     )
     reader = (_TASKS_RUNNER / readers[0]).read_text("utf-8")
+    store = (_TASKS_RUNNER / readers[1]).read_text("utf-8")
     for output_class in layout_rules.LAYOUT_RULE_CLASSES:
-        assert f'RULE_CLASS = "{output_class}"' in reader
-    assert 'LAYOUT_REL = f"classes/{RULE_CLASS}/layout.json"' in reader
+        assert f'LAYOUT_REL = "classes/{output_class}/layout.json"' in store
     assert f"DEFAULT_DIR = {_SPEC_DIR_CONSTANT}" in reader
     applier_main = Path(__file__).resolve().parents[1] / "spec_applier" / "__main__.py"
     assert f"_DEFAULT_SPEC_DIR = {_SPEC_DIR_CONSTANT}" in applier_main.read_text("utf-8")
@@ -93,36 +84,3 @@ def test_the_spec_store_scan_sees_a_reader_that_names_only_the_constant():
     assert _SPEC_STORE_READS.search("DEFAULT_DIR = seat_layout.SPECS\n")
     assert _SPEC_STORE_READS.search('DEFAULT_DIR = "/var/lib/smd-config/specs"\n')
     assert not _SPEC_STORE_READS.search("DEFAULT_DIR = seat_layout.SPECS_ARCHIVE\n")
-
-
-# ---- the letter tells the truth clause by clause (2026-11-05) --------------------------------
-
-
-# ---- a wording rule is "in effect" only for a document kind some task reads it for (2026-11-06) ------
-def test_the_work_kind_kinds_are_exactly_the_kinds_the_task_work_kinds_read_rules_for():
-    """PARITY, the wording half. :data:`shared.wording_rules_store.TASK_KINDS` is
-    what a task reads rules for. It must be drafting's
-    classes plus demand's one, so a document kind added to the set with no
-    task behind it (a letter, a chronology) fails here."""
-    from shared import wording_rules_store
-
-    assert _TASKS_RUNNER.is_dir(), f"the jobs runner is not at {_TASKS_RUNNER}"
-    work_kinds = (
-        Path(__file__).resolve().parents[1] / "plugins" / "hermes-smd-tasks" / "drafting.py"
-    )
-    found = re.search(r"DOCUMENT_CLASSES = \(([^)]*)\)", work_kinds.read_text("utf-8"))
-    assert found is not None
-    drafting = set(re.findall(r'"([a-z_]+)"', found.group(1)))
-    firm_wording = (_TASKS_RUNNER / "tasks" / "firm_wording.py").read_text("utf-8")
-    demand = set(re.findall(r'^DEMAND_KIND = "([a-z_]+)"$', firm_wording, re.M))
-    assert wording_rules_store.TASK_KINDS == frozenset(drafting | demand)
-    # The seat's own drafting run, which froze the rules for its document's reader and handed them to
-    # every drafter it built (drafting/run.py, finish.py, evidence_lane.py), was removed 2026-12-14 with
-    # the seat's closed routes: the firm's workspace drafts. What stays is the set.
-
-
-def test_record_products_and_letters_are_no_work_kind_kind():
-    from shared import wording_rules_store
-
-    assert "letter" not in wording_rules_store.TASK_KINDS
-    assert wording_rules_store.TASK_KINDS < frozenset(wording_rules_store.KINDS)

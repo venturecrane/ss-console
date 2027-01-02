@@ -9,7 +9,6 @@ These tests hold every seed event time to the local form: no ``Z``, no offset.
 
 from __future__ import annotations
 
-import importlib.util
 import pathlib
 import re
 
@@ -21,14 +20,6 @@ _SHIFTED = re.compile(
     r"""["']?(?:startTime|endTime|start_time|end_time)["']?\s*[:=]\s*["']"""
     r"""\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2})?(?:Z|[+-]\d{2}:?\d{2})["']"""
 )
-
-
-def _date_prep_events() -> dict:
-    spec = importlib.util.spec_from_file_location("seed_date_prep", SEED_DIR / "seed_date_prep.py")
-    assert spec is not None and spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module.DATE_PREP_EVENTS
 
 
 def test_no_seed_event_time_carries_a_z_or_offset() -> None:
@@ -44,16 +35,3 @@ def test_the_scan_can_fail() -> None:
     assert _SHIFTED.search('"startTime": "2026-10-06T16:30:00Z",')
     assert _SHIFTED.search("start_time='2026-10-06T16:30:00-07:00'")
     assert not _SHIFTED.search('"startTime": "2026-10-06T09:30:00",')
-
-
-def test_date_prep_events_are_the_local_times_the_brief_must_say() -> None:
-    events = _date_prep_events()
-    assert {key: (e["startTime"], e["endTime"]) for key, e in events.items()} == {
-        "hearing-minors-compromise-ramirez": ("2026-10-06T09:30:00", "2026-10-06T10:30:00"),
-        "trial-readiness-conference-alvarez": ("2026-10-07T09:00:00", "2026-10-07T10:00:00"),
-        "final-status-conference-alvarez-draper": ("2026-10-08T08:30:00", "2026-10-08T09:30:00"),
-        "mandatory-settlement-conference-whitfield": ("2026-10-09T10:00:00", "2026-10-09T12:00:00"),
-    }
-    for event in events.values():
-        assert event["timeZone"] == "America/Los_Angeles"
-        assert "Z" not in event["startTime"] and "Z" not in event["endTime"]

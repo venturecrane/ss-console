@@ -12,12 +12,6 @@ from typing import Any
 Answer = tuple[list[dict[str, Any]], list[dict[str, Any]], list[str]]
 
 
-def verified(home: Path, row: dict[str, Any], result: dict[str, Any], files: list[Any], saved: Any,
-             good: dict[str, list[Any]], bases: Any, replay: bool) -> Answer:  # fmt: skip
-    """(findings, notes, skipped) of the independent read, called only once nothing else refuses."""
-    return read(home, row, result, files, saved, good, bases, replay)[0]
-
-
 def read(home: Path, row: dict[str, Any], result: dict[str, Any], files: list[Any], saved: Any,
          good: dict[str, list[Any]], bases: Any, replay: bool) -> tuple[Answer, int]:  # fmt: skip
     """(the read's answer, how many units or items it read): the count is the one evidence that an empty answer
@@ -63,4 +57,4 @@ def switched_on() -> bool:
         return True
 
 
-__all__ = ["read", "switched_on", "verified"]
+__all__ = ["read", "switched_on"]

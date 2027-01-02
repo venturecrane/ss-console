@@ -145,6 +145,3 @@ def test_the_check_holds_the_exhibits_when_they_disagree_with_the_index(built, t
 
 #: The hand-corrected set: the firm's request letters and the wide
 #: authorization left out, which code keeps and names (pass line (c)).
-
-
-# ---- dark: no build key, nothing changes -------------------------------------------------------------

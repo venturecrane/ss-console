@@ -14,6 +14,7 @@ import pytest
 
 from negotiation_ws_kit import M1, Seat, aside, both, carrier_email, eml, event
 
+from tasks import workspace_take
 from tasks import arrivals
 from tasks.hand_delivery import Refused
 from tasks.negotiation import enter_apply, enter_by_workspace as ebw, plan_by_workspace as pbw
@@ -54,7 +55,7 @@ def test_a_taken_run_goes_back_to_waiting_and_the_old_route_cannot_use_the_edge(
     task = seat.submit()
     seat.take(task)
     assert seat.row(task)["state"] == "running" and seat.row(task)["reason"].startswith("workrunner")
-    wj.release(seat.work_kind, task, by="workrunner")
+    workspace_take.release(seat.work_kind, task, by="workrunner", b=wj.BINDING)
     assert seat.row(task)["state"] == "queued" and seat.row(task)["reason"].startswith("task_for_workspace: ")
     assert seat.client.audit_types()[-1] == "NEGOTIATION_TASK_RELEASED"
     other = seat.ledger.read_task(task)
@@ -72,7 +73,7 @@ def test_the_take_and_its_end_carry_their_run_record_to_the_audit_row(tmp_path, 
     seat = _seeded(tmp_path, monkeypatch)
     task = seat.submit()
     seat.take(task)
-    wj.end(seat.work_kind, task, by="workrunner", code="no_capacity", cents=30)
+    workspace_take.end(seat.work_kind, task, by="workrunner", code="no_capacity", cents=30, b=wj.BINDING)
     rows = [json.loads(r["metadata"]) for r in seat.client.audit]
     assert rows[-2]["run"]["event"] == "start" and rows[-1]["run"]["event"] == "stop"
     assert seat.row(task)["state"] == "failed" and seat.row(task)["cents"] == 30
@@ -147,7 +148,7 @@ def test_a_write_cut_short_after_one_row_finishes_with_the_same_confirm_once(tmp
     assert code == PARTWAY, out
     assert seat.notices(task) == [] and len(seat.sb.tabs[M1][0]["rows"]) == 1
     with pytest.raises(Refused):  # an entry begun holds the take: only its own confirm finishes it
-        wj.release(seat.work_kind, task, by="workrunner")
+        workspace_take.release(seat.work_kind, task, by="workrunner", b=wj.BINDING)
     code, out = seat.enter(task, rec, capsys, dry=dry)
     assert code == DONE, out
     rows = seat.sb.tabs[M1][0]["rows"]
@@ -573,7 +574,7 @@ def test_each_plan_refusal_reaches_the_ending_as_its_fixed_code(tmp_path, monkey
     cases["no_envelope"] = _refusal(seat, capsys, waiting)
     (seat.tmp / "set-aside.json").rename(seat.queue / f"{waiting}.json")
     seat.take(waiting)
-    wj.end(seat.work_kind, waiting, by="workrunner", code="no_capacity")
+    workspace_take.end(seat.work_kind, waiting, by="workrunner", code="no_capacity", b=wj.BINDING)
     cases["not_waiting"] = _refusal(seat, capsys, waiting)  # ended: what a replay of a past slot meets
     for code, (rc, out, got, ending) in cases.items():
         assert rc == 2 and out["code"] == code, (code, out)
@@ -650,7 +651,7 @@ def test_a_dry_read_plans_an_ended_task_and_a_plain_read_refuses_it_with_its_rea
     _one_offer(seat)
     task = seat.submit()
     seat.take(task)
-    wj.end(seat.work_kind, task, by="workrunner", code="no_capacity", cents=0)
+    workspace_take.end(seat.work_kind, task, by="workrunner", code="no_capacity", cents=0, b=wj.BINDING)
     code = pbw.workspace_plan.run(seat.work_kind, task, pbw.READER, by="workrunner")
     refused = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
     assert code == pbw.workspace_plan.REFUSED and refused["code"] == "not_waiting"

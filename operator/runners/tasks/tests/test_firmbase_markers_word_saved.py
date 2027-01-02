@@ -20,8 +20,8 @@ import pytest
 from lxml import etree
 
 import firmbase_word_saved_scrub as scrub
-from tasks.firmbase import base as fb
 from tasks.firmbase import markers
+from tasks.firmbase.base import W
 
 FIXTURES = Path(__file__).parent / "fixtures" / "word_saved_markers"
 FILES = scrub.fixture_files(FIXTURES)
@@ -73,9 +73,10 @@ def test_a_marker_cut_by_word_is_read_from_the_joined_runs(path: Path) -> None:
     marker = scrub.marker_for(path.name)
     assert marker is not None
     paragraph = etree.fromstring(path.read_bytes())
-    assert fb.slot_names(paragraph) == [], "the fixture really is split: the single-run reader misses it"
-    assert markers.paragraph_text(paragraph) == marker
-    assert markers.slot_names(paragraph) == [marker[2:-2]]
+    assert not [t for t in paragraph.iter(f"{W}t") if markers.SLOT.match(t.text or "")], (
+        "the fixture really is split: the single-run reader misses it"
+    )
+    assert "".join(t.text or "" for t in markers.own_texts(paragraph)) == marker
 
 
 # The scrub check can fail: each change below dirties a clean fixture one way.

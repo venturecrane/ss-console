@@ -535,9 +535,9 @@ def test_a_paused_seat_gets_no_machine_check(monkeypatch, tmp_path):
     customers = tmp_path / "operator" / "customers"
     _seat_tree(customers, "stopped-seat", "paused: Stopped to cut cost.\n")
     _seat_tree(customers, "running-seat", "fly_app: hermes-running-seat\n")
-    monkeypatch.setattr(cli.keeper_wh.shutil, "which", lambda name: None)
-    assert cli.keeper_wh.read_machines("stopped-seat", tmp_path) == (None, "the seat is paused")
-    assert cli.keeper_wh.read_machines("running-seat", tmp_path) == (None, "no fly CLI on this host")
+    monkeypatch.setattr(cli.machines_wh.shutil, "which", lambda name: None)
+    assert cli.machines_wh.read_machines("stopped-seat", tmp_path) == (None, "the seat is paused")
+    assert cli.machines_wh.read_machines("running-seat", tmp_path) == (None, "no fly CLI on this host")
 
 
 # ---------------------------------------------------------------------------

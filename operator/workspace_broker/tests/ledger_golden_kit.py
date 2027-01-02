@@ -6,7 +6,7 @@ Per kind of work (``goldens/ledgers/<kind>/``):
 
 * ``schema.json``: ``sqlite_master`` and ``PRAGMA table_info`` / ``index_list``
   of every table the ledger owns, on a fresh file, and on each aged schema in
-  ``aged.json`` (``bin/goldens/ledger-aged-schemas.py``) after today's class
+  ``aged.json`` after today's class
   opened it;
 * ``transitions.json``: every state x every target state, each on a fresh
   ledger driven to the state through the ``<kind>_task_record`` verb: the

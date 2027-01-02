@@ -49,17 +49,10 @@ const BANNED = [
  * "$3K-$5K/month". Both match the retainer pattern and neither is our pricing;
  * an earlier plan listed the paid-ads file for removal on exactly this false
  * positive.
- *
- * DATED RECORDS. `operator/grading/runs/` holds timestamped run logs whose
- * value is that they say what was true on their date. Rewriting them falsifies
- * the record, which is why `tests/forbidden-strings.test.ts` already excludes
- * the same directory from its retired-name scan. The convention is followed
- * here rather than contradicted.
  */
 const EXEMPT_PREFIXES = [
   resolve('docs/research/paid-ads'),
   resolve('docs/archive'),
-  resolve('operator/grading/runs'),
   resolve('tests/pricing-figures.test.ts'), // this file spells the patterns
 ]
 

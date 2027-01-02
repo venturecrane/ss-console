@@ -296,7 +296,6 @@ def test_the_health_form_carries_its_fields_and_the_firms_fixed_addressee() -> N
 
 def _file_health(record: _Record, monkeypatch: pytest.MonkeyPatch, cited: Any) -> tuple[dict[str, Any], str]:
     monkeypatch.setattr(fl, "_client", lambda: record)
-    monkeypatch.setattr(fl, "SLEEP", lambda _s: None)
     hit = ResolvedTemplate(
         bytes=HEALTH, name="Form - Med Ins Blue Shield", file_id="t", matter_id="lib", folder_id="fold"
     )
@@ -390,7 +389,6 @@ def test_render_sr1_files_it_and_its_result_carries_no_value(
 ) -> None:
     record = _Record()
     monkeypatch.setattr(sr1_form, "_client", lambda: record)
-    monkeypatch.setattr(fl, "SLEEP", lambda _s: None)
     hit = ResolvedTemplate(bytes=SR1, name="Form - DMV SR1", file_id="t", matter_id="lib", folder_id="fold")
     monkeypatch.setattr(sr1_form, "resolve_template", lambda *_a: hit)
     out = sr1_form.render_sr1(MATTER, {"driver_license_number": {"value": "Z7654321", "file_id": LICENSE}})
@@ -498,7 +496,6 @@ def firm_seat(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 def _file_fax(record: _Record, form: str, blob: bytes, monkeypatch: pytest.MonkeyPatch) -> tuple[dict[str, Any], str]:
     monkeypatch.setattr(fl, "_client", lambda: record)
-    monkeypatch.setattr(fl, "SLEEP", lambda _s: None)
     hit = ResolvedTemplate(bytes=blob, name=form, file_id="t", matter_id="lib", folder_id="fold")
     monkeypatch.setattr(fl, "_resolve_form", lambda _c, _s: hit)
     out = fl.render_firm_form_letter(MATTER, form, "2026-10-06")
@@ -602,7 +599,6 @@ def test_render_sr19_files_it_and_carries_no_value(
 ) -> None:
     record = _Record()
     monkeypatch.setattr(sr19_form, "_client", lambda: record)
-    monkeypatch.setattr(fl, "SLEEP", lambda _s: None)
     monkeypatch.setattr(
         sr19_form,
         "resolve_template",
@@ -655,7 +651,6 @@ class _Employed(_Faxed):
 
 def _wage(record: _Record, monkeypatch: pytest.MonkeyPatch, employer: Any = None) -> tuple[dict[str, Any], str]:
     monkeypatch.setattr(fl, "_client", lambda: record)
-    monkeypatch.setattr(fl, "SLEEP", lambda _s: None)
     hit = ResolvedTemplate(bytes=WAGE, name="wage", file_id="t", matter_id="lib", folder_id="fold")
     monkeypatch.setattr(fl, "_resolve_form", lambda _c, _s: hit)
     out = fl.render_firm_form_letter(MATTER, "wage_loss", "2026-10-06", employer=employer)
@@ -881,7 +876,6 @@ def _police(
 ) -> tuple[_Record, dict[str, Any], str]:
     record = _Record(texts={**CARDS})
     monkeypatch.setattr(fl, "_client", lambda: record)
-    monkeypatch.setattr(fl, "SLEEP", lambda _s: None)
     forms = {"police_request_city": POL_CITY, "police_request_chp": POL_CHP}
     monkeypatch.setattr(
         fl,

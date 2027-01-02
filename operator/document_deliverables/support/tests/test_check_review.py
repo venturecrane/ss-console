@@ -146,7 +146,7 @@ def test_a_fault_in_the_switch_ends_as_verify_crashed(monkeypatch: pytest.Monkey
         raise RuntimeError("x")
 
     monkeypatch.setattr(check_questions, "mode", broken)
-    got = verify_gate.verified(tmp_path, {}, {}, [], None, {}, {}, False)
+    got = verify_gate.read(tmp_path, {}, {}, [], None, {}, {}, False)[0]
     assert got == ([], [{"code": "verify_crashed"}], ["verify"])
 
 

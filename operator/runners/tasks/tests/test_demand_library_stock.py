@@ -76,11 +76,6 @@ def test_a_firm_demand_becomes_a_prototypes_file_with_its_fixed_wording_and_no_c
     assert len(tags) == len(made.kinds)
     checked = _blank_form().check(made.data, made.fixed_strings, document_fixed=tags)
     assert checked.ok, checked.problems
-    # the writer reads it: every kind it needs is there, and a body holds only tags
-    with tempfile.TemporaryDirectory() as t:
-        ref = Path(t) / "made.docx"
-        ref.write_bytes(made.data)
-        house.HouseWriter(ref)
 
 
 def test_the_root_writers_check_refuses_a_prototype_that_keeps_its_sample_words():

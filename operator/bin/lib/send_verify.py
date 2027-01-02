@@ -166,7 +166,6 @@ from .send_invariants import (  # noqa: F401 -- re-exports; callers and tests re
 
 _OPERATOR_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 SEND_RENDER_PATH = os.path.join(_OPERATOR_DIR, "contracts", "send-render.yaml")
-CANON_VECTORS_PATH = os.path.join(_OPERATOR_DIR, "contracts", "fixtures", "body-canon-vectors.json")
 
 #: How long after a wake a dispatch may land and still be that wake's send.
 #: The terminal-state contract's ``scheduled_outbound`` window

@@ -42,7 +42,7 @@ def test_two_scores_printed_with_no_space_are_two_scores() -> None:
 def residual() -> tuple[V.Entry, V.VisitPages]:
     e = V.Entry(["09/05/2024\nLakeside Clinic | Office visit",
                  "Seen 9/5/2024 for neck pain, first injured 3/1/2024. (FILE: a.pdf, p. 1)"], "x.md")  # fmt: skip
-    v = V.VisitPages(V.RESIDUAL, "", "", pages={A1: "Office visit 09/05/2024 neck pain", A2: "Injury date 03/01/2024",
+    v = V.VisitPages("residual", "", "", pages={A1: "Office visit 09/05/2024 neck pain", A2: "Injury date 03/01/2024",
                                                 A3: "Unrelated page"})  # fmt: skip
     return e, v
 
@@ -78,9 +78,7 @@ def test_a_residual_repair_is_shown_the_page_that_prints_a_flagged_value() -> No
 # ---- 4. a visit's own pages left in the residual -----------------------------------------
 def test_a_visits_entry_may_cite_an_unkept_page_printing_its_own_date() -> None:
     v = V.VisitPages("v1", "2026-01-22", "Lakeside Clinic", pages={A1: "Visit Date: 01/22/2026 neck pain 6/10"},
-                     near=V.same_date({A2: "Visit Date: Jan 22, 2026 BMI 27.1", A3: "Visit Date: 02/03/2026 BMI 30.2"},
-                                      "2026-01-22"))  # fmt: skip
-    assert set(v.near) == {A2}
+                     near={A2: "Visit Date: Jan 22, 2026 BMI 27.1"})  # fmt: skip
     ok = V.Entry(["01/22/2026\nLakeside Clinic | Evaluation", "BMI was 27.1. (FILE: a.pdf, p. 2)"], "x.md")
     assert V.check(ok, v, ALIAS).problems == []
     other = V.Entry(["01/22/2026\nLakeside Clinic | Evaluation", "BMI was 30.2. (FILE: a.pdf, p. 3)"], "x.md")
@@ -88,12 +86,6 @@ def test_a_visits_entry_may_cite_an_unkept_page_printing_its_own_date() -> None:
 
 
 # ---- a fourth walk (2026-12-05): two glues the first fix did not read ---------------------
-def test_a_date_with_a_number_printed_straight_after_it_is_still_the_date() -> None:
-    pages = {A2: "Visit Date: Jan 22, 20261234567 BMI 27.1", A3: "Visit Date: 01/22/202698765 BMI 27.1"}
-    assert set(V.same_date(pages, "2026-01-22")) == {A2, A3}
-    assert V.same_date({A2: "Visit Date: Jan 22, 20251234567"}, "2026-01-22") == {}, "another year is not this date"
-
-
 def test_three_scores_printed_in_a_run_are_three_scores() -> None:
     assert flags("Pain was 3/10, then 7/10, then 10/10.", "Pain -3/107/1010/10") == []
     assert ("number", "4/10") in flags("Pain was 4/10.", "Pain -3/107/1010/10")

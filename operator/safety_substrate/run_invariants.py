@@ -77,8 +77,8 @@ def main() -> int:
         return 0
 
     # The runner only exercises invariant tests (test_invariant_*.py).
-    # Other test_*.py files (test_refusal.py, test_sticky_stop.py,
-    # test_trust_ceiling_log.py) cover substrate primitives via pytest;
+    # Other test_*.py files (test_sticky_stop.py)
+    # cover substrate primitives via pytest;
     # they're not invariant fixtures and the runner skips them.
     test_files = sorted(p for p in tests_dir.glob("test_invariant_*.py") if p.is_file())
     if not test_files:

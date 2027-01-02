@@ -5,7 +5,7 @@
  * customer_configs row must exist first (foreign key).
  *
  * Every test that POSTs to /api/internal/heartbeat, /operator-request-card or
- * /sentry-probe against a real D1 goes through here since the shared-key
+ * an internal route against a real D1 goes through here since the shared-key
  * fallback was removed (2026-09-14): there is no other way to authenticate.
  */
 

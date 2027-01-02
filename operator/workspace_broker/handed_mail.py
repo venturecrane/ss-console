@@ -28,7 +28,6 @@ its own row waits behind this one (``candidates.py``) and ends by its own outcom
 
 from __future__ import annotations
 
-import sqlite3
 import urllib.parse
 from collections.abc import Callable
 from typing import Any
@@ -219,12 +218,4 @@ def _iso(stamp: str) -> str:
     return f"{stamp[:19]}Z" if len(stamp) >= 19 else ""
 
 
-def by_conversation(conn: sqlite3.Connection, conversation_id: str) -> list[sqlite3.Row]:
-    return conn.execute(
-        "SELECT id, created_at, claimed_at, taker FROM smd_owed WHERE conversation_id = ? AND reason != '' "
-        "AND closed_at IS NULL",
-        (conversation_id,),
-    ).fetchall()
-
-
-__all__ = ["SELECT", "by_conversation", "fill", "from_the_requester", "mail", "resolver", "thread"]
+__all__ = ["SELECT", "fill", "from_the_requester", "mail", "resolver", "thread"]

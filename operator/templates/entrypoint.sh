@@ -176,6 +176,8 @@ umask 027
 # .smd-root is root's own audit-loss tally (overlay audit_failure_counter); re-
 # owning it would make smd_root_loss_dir wipe it as agent-planted every boot.
 # The task tree is pruned (ADR 0103): this sweep must never hand it to hermes.
+# mailbox-keeper is the retired mailbox skill's store, left on a seat that ran it:
+# it stays out of the agent's hands until it is deleted from that seat.
 find /opt/data \( -path "${AUDIT_DIR}" -o -path "${GATEWAY_LIVENESS_LEDGER_DIR}" -o -path /opt/data/sender-enrollment -o -path /opt/data/mailbox-keeper -o -path "${TASKS_DATA_DIR}" -o -path "${HERMES_HOME:-/opt/data}/.smd-root" \) -prune -o -print0 | xargs -0 -r chown hermes:hermes
 
 # NOTE: the broker reaches the ledger via the bind mount established below, NOT
@@ -244,9 +246,9 @@ mountpoint -q "${AUDIT_BIND_DIR}" \
 # kinds of work with firm inputs share (2026-10-14: one silent failed fetch left A&P's
 # litigation kind of work with no inputs for a whole release), so it is sourced first.
 # marketing is a marketing seat's advertising-gate registers (ADR 0098), root:hermes.
-# sender-enrollment is the broker-owned invite-code store (ADR 0106), on every seat; mailbox-keeper is the keeper's broker-owned state.
-# shellcheck disable=SC1090 # /app/entrypoint-{fetch-inputs,demand,drafting,litigation,negotiation,marketing,sender-enrollment,mailbox-keeper,work-kind-proofs,image-manifest}.sh
-for _kind in fetch-inputs demand drafting litigation negotiation marketing sender-enrollment mailbox-keeper work-kind-proofs image-manifest; do case "${_kind}" in demand|drafting|litigation|negotiation) kind_on "${_kind}" || continue ;; esac; . "/app/entrypoint-${_kind}.sh"; done
+# sender-enrollment is the broker-owned invite-code store (ADR 0106), on every seat.
+# shellcheck disable=SC1090 # /app/entrypoint-{fetch-inputs,demand,drafting,litigation,negotiation,marketing,sender-enrollment,work-kind-proofs,image-manifest}.sh
+for _kind in fetch-inputs demand drafting litigation negotiation marketing sender-enrollment work-kind-proofs image-manifest; do case "${_kind}" in demand|drafting|litigation|negotiation) kind_on "${_kind}" || continue ;; esac; . "/app/entrypoint-${_kind}.sh"; done
 
 SMOKEBALL_TOKEN_DIR="/opt/data/.smokeball-mcp"
 SMOKEBALL_TOKEN_RUN_DIR="/run/smd-smokeball-token"
@@ -457,11 +459,11 @@ launch_broker() {
     SMD_AGENT_UID="$(id -u hermes)" \
     SMD_AUDIT_DB_PATH="${AUDIT_BIND_DB}" \
     SMD_ESTABLISH_SPOOL_DIR="${SMD_ESTABLISH_SPOOL_DIR}" \
-    SMD_MEDCHRON_QUEUE_DIR="${SMD_MEDCHRON_QUEUE_DIR}" SMD_TASKS_RUN_DIR="${TASKS_RUN_DIR}" SMD_SENDER_ENROLLMENT_DIR="${SMD_SENDER_ENROLLMENT_DIR}" SMD_MAILBOX_KEEPER_DIR="${SMD_MAILBOX_KEEPER_DIR}" \
+    SMD_MEDCHRON_QUEUE_DIR="${SMD_MEDCHRON_QUEUE_DIR}" SMD_TASKS_RUN_DIR="${TASKS_RUN_DIR}" SMD_SENDER_ENROLLMENT_DIR="${SMD_SENDER_ENROLLMENT_DIR}" \
     SMD_DEMAND_QUEUE_DIR="${SMD_DEMAND_QUEUE_DIR}" SMD_DRAFTING_QUEUE_DIR="${SMD_DRAFTING_QUEUE_DIR}" SMD_LITIGATION_QUEUE_DIR="${SMD_LITIGATION_QUEUE_DIR}" SMD_LITIGATION_FIRM_CONFIG="${SMD_LITIGATION_FIRM_CONFIG}" SMD_NEGOTIATION_QUEUE_DIR="${SMD_NEGOTIATION_QUEUE_DIR}" \
     SMD_AGENTMAIL_CREDENTIAL_PATH="${SMD_AGENTMAIL_CREDENTIAL_PATH}" \
     SMD_MSGRAPH_CREDENTIAL_PATH="${SMD_MSGRAPH_CREDENTIAL_PATH}" \
-    SMD_MSGRAPH_READ_CREDENTIAL_PATH="${SMD_MSGRAPH_READ_CREDENTIAL_PATH}" SMD_MODEL_CREDENTIAL_PATH="${SMD_MODEL_CREDENTIAL_PATH}" FLY_MACHINE_ID="${FLY_MACHINE_ID:-}" \
+    SMD_MSGRAPH_READ_CREDENTIAL_PATH="${SMD_MSGRAPH_READ_CREDENTIAL_PATH}" FLY_MACHINE_ID="${FLY_MACHINE_ID:-}" \
     ${SMD_LAYOUT_BROKER_PYTHON} \
     -m workspace_broker.server
 }

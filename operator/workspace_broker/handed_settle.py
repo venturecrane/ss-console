@@ -77,7 +77,6 @@ SUPPORTS = (
 #: Who set a row's matter, kept in its envelope beside the matter (``smd_owed.SET_BY``): the workspace's and the
 #: seat's inferred one may be replaced.
 WORKSPACE = "workspace"
-VERBS: tuple[str, ...] = ("handed_matter",)
 _SHA = re.compile(r"^[0-9a-f]{64}$")
 
 
@@ -183,7 +182,7 @@ def stage(db_path: str, owed_id: str, tasks: Any = None) -> dict[str, Any]:
 
 def files(raw: Any) -> list[dict[str, Any]]:
     """The delivery's documents as the row keeps them, each with the task it was made for and the attorney whose
-    document it is, whom a later correction of it teaches (``delivered_record.attorney_of``)."""
+    document it is, whom a later correction of it teaches (``delivered_record.people_of``)."""
     from .handed_return import Refused
 
     out = []
@@ -446,6 +445,6 @@ def verb(broker: BrokerContext, action: str, request: dict[str, Any], _pid: int,
 
 
 __all__ = [
-    "QUIET", "QUIETS", "SUPPORTS", "VERBS", "attachments", "claim", "discard", "files", "hashes", "or_discard",
+    "QUIET", "QUIETS", "SUPPORTS", "attachments", "claim", "discard", "files", "hashes", "or_discard",
     "papers", "papers_refused", "quiet_ok", "reply_files", "reply_text", "row_answer", "set_matter", "stage", "supports", "verb", "vet",
 ]  # fmt: skip

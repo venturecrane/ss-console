@@ -1,6 +1,6 @@
 /**
  * Behavioural tests for engagements: the data layer
- * (src/lib/db/engagements.ts) and the two admin routes over it.
+ * (src/lib/db/engagements.ts) and the admin update route over it.
  *
  * Until 2026-09-11 most of this file matched the module's SOURCE TEXT (review
  * 2026-09-10, Testing 3). Everything below runs the real SQL against a
@@ -12,7 +12,6 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import type { D1Database } from '@cloudflare/workers-types'
 import {
-  createEngagement,
   ENGAGEMENT_STATUSES,
   getActiveEngagementForEntities,
   getEngagement,
@@ -22,8 +21,6 @@ import {
   VALID_TRANSITIONS,
   type EngagementStatus,
 } from '../src/lib/db/engagements'
-import { listMilestones } from '../src/lib/db/milestones'
-import { POST as createRoute } from '../src/pages/api/admin/engagements/index'
 import { POST as updateRoute } from '../src/pages/api/admin/engagements/[id]'
 import {
   adminSession,
@@ -33,6 +30,7 @@ import {
   locationQuery,
   migratedDb,
   routeContext,
+  scheduledEngagement,
   seedEntity,
   seedOrg,
   seedQuote,
@@ -72,67 +70,24 @@ describe('engagements data layer against real D1', () => {
     await seedAll(db)
   })
 
-  describe('createEngagement / getEngagement', () => {
-    it('is born scheduled, carries the given fields, and reads back by id', async () => {
-      const created = await createEngagement(db, ORG_A, {
-        entity_id: ENT_A1,
-        quote_id: QUOTE_A1,
-        scope_summary: 'Intake redesign',
-        start_date: '2026-10-01',
-        estimated_end: '2026-11-15',
-        estimated_hours: 40,
-      })
-      expect(created).toMatchObject({
-        org_id: ORG_A,
-        entity_id: ENT_A1,
-        quote_id: QUOTE_A1,
-        status: 'scheduled',
-        scope_summary: 'Intake redesign',
-        start_date: '2026-10-01',
-        estimated_end: '2026-11-15',
-        estimated_hours: 40,
-        actual_hours: 0,
-        handoff_date: null,
-        actual_end: null,
-      })
-      expect(await getEngagement(db, ORG_A, created.id)).toEqual(created)
-    })
-
-    it('creates the consulting service spine row in the same batch (ADR 0046)', async () => {
-      const created = await createEngagement(db, ORG_A, { entity_id: ENT_A1, quote_id: QUOTE_A1 })
-      expect(created.service_id).toMatch(/^svc_/)
-      const service = await db
-        .prepare(
-          'SELECT org_id, entity_id, quote_id, type, cadence, status FROM services WHERE id = ?'
-        )
-        .bind(created.service_id)
-        .first()
-      expect(service).toEqual({
-        org_id: ORG_A,
-        entity_id: ENT_A1,
-        quote_id: QUOTE_A1,
-        type: 'consulting',
-        cadence: 'one_time',
-        status: 'active',
-      })
-    })
-
-    it('an entity with no signal on file is created unattributed (originating_signal_id NULL)', async () => {
-      const created = await createEngagement(db, ORG_A, { entity_id: ENT_A1, quote_id: QUOTE_A1 })
-      expect(created.originating_signal_id).toBeNull()
-    })
-
+  describe('getEngagement', () => {
     it('org isolation: another org cannot read the engagement by id', async () => {
-      const created = await createEngagement(db, ORG_A, { entity_id: ENT_A1, quote_id: QUOTE_A1 })
+      const created = await scheduledEngagement(db, ORG_A, {
+        entity_id: ENT_A1,
+        quote_id: QUOTE_A1,
+      })
       expect(await getEngagement(db, ORG_B, created.id)).toBeNull()
     })
   })
 
   describe('listEngagements', () => {
     it("lists only the org's engagements, newest first, with an optional entity filter", async () => {
-      const older = await createEngagement(db, ORG_A, { entity_id: ENT_A1, quote_id: QUOTE_A1 })
-      const newer = await createEngagement(db, ORG_A, { entity_id: ENT_A2, quote_id: QUOTE_A2 })
-      const foreign = await createEngagement(db, ORG_B, { entity_id: ENT_B1, quote_id: QUOTE_B1 })
+      const older = await scheduledEngagement(db, ORG_A, { entity_id: ENT_A1, quote_id: QUOTE_A1 })
+      const newer = await scheduledEngagement(db, ORG_A, { entity_id: ENT_A2, quote_id: QUOTE_A2 })
+      const foreign = await scheduledEngagement(db, ORG_B, {
+        entity_id: ENT_B1,
+        quote_id: QUOTE_B1,
+      })
       await stampCreated(db, older.id, '2026-01-01T00:00:00.000Z')
       await stampCreated(db, newer.id, '2026-02-01T00:00:00.000Z')
 
@@ -145,7 +100,7 @@ describe('engagements data layer against real D1', () => {
 
   describe('updateEngagement', () => {
     it('changes only the fields given; an explicit null clears, an omitted field stays', async () => {
-      const created = await createEngagement(db, ORG_A, {
+      const created = await scheduledEngagement(db, ORG_A, {
         entity_id: ENT_A1,
         quote_id: QUOTE_A1,
         scope_summary: 'keep',
@@ -166,7 +121,10 @@ describe('engagements data layer against real D1', () => {
     })
 
     it('org isolation: a write from the wrong org returns null and changes nothing', async () => {
-      const created = await createEngagement(db, ORG_A, { entity_id: ENT_A1, quote_id: QUOTE_A1 })
+      const created = await scheduledEngagement(db, ORG_A, {
+        entity_id: ENT_A1,
+        quote_id: QUOTE_A1,
+      })
       expect(await updateEngagement(db, ORG_B, created.id, { scope_summary: 'forged' })).toBeNull()
       expect((await getEngagement(db, ORG_A, created.id))?.scope_summary).toBeNull()
     })
@@ -193,7 +151,10 @@ describe('engagements data layer against real D1', () => {
     })
 
     it('refuses a move the table does not allow, naming both states, and leaves the row alone', async () => {
-      const created = await createEngagement(db, ORG_A, { entity_id: ENT_A1, quote_id: QUOTE_A1 })
+      const created = await scheduledEngagement(db, ORG_A, {
+        entity_id: ENT_A1,
+        quote_id: QUOTE_A1,
+      })
       await expect(
         updateEngagementStatus(db, ORG_A, created.id, 'handoff', noCadence)
       ).rejects.toThrow('Invalid status transition: scheduled -> handoff')
@@ -202,7 +163,10 @@ describe('engagements data layer against real D1', () => {
 
     it('completed and cancelled are terminal', async () => {
       for (const terminal of ['completed', 'cancelled'] as const) {
-        const created = await createEngagement(db, ORG_A, { entity_id: ENT_A1, quote_id: QUOTE_A1 })
+        const created = await scheduledEngagement(db, ORG_A, {
+          entity_id: ENT_A1,
+          quote_id: QUOTE_A1,
+        })
         await db
           .prepare('UPDATE engagements SET status = ? WHERE id = ?')
           .bind(terminal, created.id)
@@ -216,7 +180,10 @@ describe('engagements data layer against real D1', () => {
     })
 
     it('reaching completed stamps actual_end once and keeps an authored one', async () => {
-      const created = await createEngagement(db, ORG_A, { entity_id: ENT_A1, quote_id: QUOTE_A1 })
+      const created = await scheduledEngagement(db, ORG_A, {
+        entity_id: ENT_A1,
+        quote_id: QUOTE_A1,
+      })
       await db
         .prepare("UPDATE engagements SET status = 'safety_net' WHERE id = ?")
         .bind(created.id)
@@ -226,7 +193,10 @@ describe('engagements data layer against real D1', () => {
       expect(done?.status).toBe('completed')
       expect(Date.parse(done!.actual_end!)).toBeGreaterThanOrEqual(before - 1000)
 
-      const authored = await createEngagement(db, ORG_A, { entity_id: ENT_A2, quote_id: QUOTE_A2 })
+      const authored = await scheduledEngagement(db, ORG_A, {
+        entity_id: ENT_A2,
+        quote_id: QUOTE_A2,
+      })
       await db
         .prepare("UPDATE engagements SET status = 'safety_net', actual_end = ? WHERE id = ?")
         .bind('2026-08-01T00:00:00.000Z', authored.id)
@@ -236,7 +206,10 @@ describe('engagements data layer against real D1', () => {
     })
 
     it('org isolation: the wrong org gets null and the status does not move', async () => {
-      const created = await createEngagement(db, ORG_A, { entity_id: ENT_A1, quote_id: QUOTE_A1 })
+      const created = await scheduledEngagement(db, ORG_A, {
+        entity_id: ENT_A1,
+        quote_id: QUOTE_A1,
+      })
       expect(await updateEngagementStatus(db, ORG_B, created.id, 'active', noCadence)).toBeNull()
       expect((await getEngagement(db, ORG_A, created.id))?.status).toBe('scheduled')
     })
@@ -246,10 +219,13 @@ describe('engagements data layer against real D1', () => {
     it('returns the most recent non-terminal engagement per entity, org-scoped; empty input is an empty map', async () => {
       expect((await getActiveEngagementForEntities(db, ORG_A, [])).size).toBe(0)
 
-      const older = await createEngagement(db, ORG_A, { entity_id: ENT_A1, quote_id: QUOTE_A1 })
-      const newer = await createEngagement(db, ORG_A, { entity_id: ENT_A1, quote_id: QUOTE_A1 })
-      const cancelled = await createEngagement(db, ORG_A, { entity_id: ENT_A2, quote_id: QUOTE_A2 })
-      await createEngagement(db, ORG_B, { entity_id: ENT_B1, quote_id: QUOTE_B1 })
+      const older = await scheduledEngagement(db, ORG_A, { entity_id: ENT_A1, quote_id: QUOTE_A1 })
+      const newer = await scheduledEngagement(db, ORG_A, { entity_id: ENT_A1, quote_id: QUOTE_A1 })
+      const cancelled = await scheduledEngagement(db, ORG_A, {
+        entity_id: ENT_A2,
+        quote_id: QUOTE_A2,
+      })
+      await scheduledEngagement(db, ORG_B, { entity_id: ENT_B1, quote_id: QUOTE_B1 })
       await stampCreated(db, older.id, '2026-01-01T00:00:00.000Z')
       await stampCreated(db, newer.id, '2026-02-01T00:00:00.000Z')
       await db
@@ -278,7 +254,10 @@ describe('engagements: handoff wiring', () => {
 
   async function seed(): Promise<{ engagementId: string; entityId: string }> {
     await seedAll(db)
-    const engagement = await createEngagement(db, ORG_A, { entity_id: ENT_A1, quote_id: QUOTE_A1 })
+    const engagement = await scheduledEngagement(db, ORG_A, {
+      entity_id: ENT_A1,
+      quote_id: QUOTE_A1,
+    })
     return { engagementId: engagement.id, entityId: ENT_A1 }
   }
 
@@ -324,19 +303,8 @@ describe('engagements: handoff wiring', () => {
   })
 })
 
-describe('POST /api/admin/engagements and /api/admin/engagements/[id]', () => {
+describe('POST /api/admin/engagements/[id]', () => {
   let db: D1Database
-
-  const create = (
-    fields: Record<string, string | string[]>,
-    session: ReturnType<typeof adminSession> | null = adminSession(ORG_A)
-  ) =>
-    createRoute(
-      routeContext({
-        request: formRequest('http://test.local/api/admin/engagements', fields),
-        session,
-      }) as unknown as Parameters<typeof createRoute>[0]
-    )
 
   const update = (
     id: string,
@@ -357,46 +325,8 @@ describe('POST /api/admin/engagements and /api/admin/engagements/[id]', () => {
     bindEnv({ DB: db })
   })
 
-  it('create: 401 with no session; error=missing without client and quote; nothing written either way', async () => {
-    expect((await create({ client_id: ENT_A1, quote_id: QUOTE_A1 }, null)).status).toBe(401)
-    expect(locationQuery(await create({ client_id: ENT_A1 })).get('error')).toBe('missing')
-    expect(await listEngagements(db, ORG_A)).toEqual([])
-  })
-
-  it('create: writes the engagement from the form plus its repeatable milestones, then lands on its detail page', async () => {
-    const res = await create({
-      client_id: ENT_A1,
-      quote_id: QUOTE_A1,
-      start_date: '2026-10-01',
-      estimated_hours: '40',
-      scope_summary: ' Intake redesign ',
-      milestone_name: ['Discovery', '', 'Handoff'],
-      milestone_description: ['Shadow the desk', '', ''],
-      milestone_due_date: ['2026-10-10', '', '2026-11-15'],
-      milestone_payment_trigger: ['', '', 'on'],
-    })
-    expect(res.status).toBe(302)
-    const [engagement] = await listEngagements(db, ORG_A)
-    expect(locationOf(res)).toBe(`/admin/engagements/${engagement.id}`)
-    expect(engagement).toMatchObject({
-      entity_id: ENT_A1,
-      quote_id: QUOTE_A1,
-      start_date: '2026-10-01',
-      estimated_hours: 40,
-      scope_summary: 'Intake redesign',
-      status: 'scheduled',
-    })
-    const milestones = await listMilestones(db, ORG_A, engagement.id)
-    expect(
-      milestones.map((m) => [m.name, m.description, m.due_date, m.payment_trigger, m.sort_order])
-    ).toEqual([
-      ['Discovery', 'Shadow the desk', '2026-10-10', 0, 0],
-      ['Handoff', null, '2026-11-15', 1, 2],
-    ])
-  })
-
   it('update: an engagement outside the org is not_found', async () => {
-    const foreign = await createEngagement(db, ORG_B, { entity_id: ENT_B1, quote_id: QUOTE_B1 })
+    const foreign = await scheduledEngagement(db, ORG_B, { entity_id: ENT_B1, quote_id: QUOTE_B1 })
     expect(locationOf(await update(foreign.id, { scope_summary: 'x' }))).toBe(
       '/admin/entities?error=not_found'
     )
@@ -404,7 +334,7 @@ describe('POST /api/admin/engagements and /api/admin/engagements/[id]', () => {
   })
 
   it('update: field edits land and answer saved=1; a whitespace scope clears it', async () => {
-    const created = await createEngagement(db, ORG_A, {
+    const created = await scheduledEngagement(db, ORG_A, {
       entity_id: ENT_A1,
       quote_id: QUOTE_A1,
       scope_summary: 'old',
@@ -425,14 +355,14 @@ describe('POST /api/admin/engagements and /api/admin/engagements/[id]', () => {
   })
 
   it('update: a disallowed transition is reported as invalid_transition and nothing moves', async () => {
-    const created = await createEngagement(db, ORG_A, { entity_id: ENT_A1, quote_id: QUOTE_A1 })
+    const created = await scheduledEngagement(db, ORG_A, { entity_id: ENT_A1, quote_id: QUOTE_A1 })
     const res = await update(created.id, { action: 'transition_status', new_status: 'completed' })
     expect(locationQuery(res).get('error')).toBe('invalid_transition')
     expect((await getEngagement(db, ORG_A, created.id))?.status).toBe('scheduled')
   })
 
   it('update: moving to handoff through the route schedules the real four-touch cadence and promotes the entity', async () => {
-    const created = await createEngagement(db, ORG_A, { entity_id: ENT_A1, quote_id: QUOTE_A1 })
+    const created = await scheduledEngagement(db, ORG_A, { entity_id: ENT_A1, quote_id: QUOTE_A1 })
     await update(created.id, { action: 'transition_status', new_status: 'active' })
     const res = await update(created.id, { action: 'transition_status', new_status: 'handoff' })
     expect(locationOf(res)).toBe(`/admin/engagements/${created.id}?saved=1`)

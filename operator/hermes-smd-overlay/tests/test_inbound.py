@@ -1414,13 +1414,10 @@ class TestSenderStatusDoesNotDisturbTheInboundPlugin:
         )
         assert inbound.prompt_message_id(augmented) == "real-msg"
 
-    def test_the_plugins_delimiter_constant_matches_the_shipped_templates(self):
-        """One delimiter string, four places: both templates, the inbound
-        plugin's split constant, and the shared insertion point."""
+    def test_the_delimiter_constant_matches_the_shipped_templates(self):
+        """One delimiter string: both templates and the shared insertion point."""
         from bootstrap import translate
 
-        mod = load_plugin("hermes-smd-inbound")
-        assert mod._UNTRUSTED_DELIMITER == inbound.UNTRUSTED_EMAIL_DELIMITER
         assert _DELIMITER_LINE.startswith(inbound.UNTRUSTED_EMAIL_DELIMITER)
         assert _DELIMITER_LINE in translate._INBOUND_EMAIL_PROMPT
         assert _DELIMITER_LINE in translate._INBOUND_EMAIL_PROMPT_MSGRAPH

@@ -190,10 +190,7 @@ def test_every_test_file_area_triggers_the_workflow() -> None:
 
 # Folders of operator/ whose change runs no suite here, each with why. Anything else must be on a path list.
 NO_SUITE = {
-    "assessment-eval": "TypeScript, run by the repo's own vitest and tsc",
-    "bundles": "a page",
     "fleet": "which seats run which release: read by the release workflows, pinned in tests/ and bin/tests",
-    "grading": "dated grading runs and their rubric",
     "observability": "pages",
     "references": "pages",
     "ops-machine": "the workspace's image and settings: ops-image.yml builds and boots it; its programs are listed one by one",

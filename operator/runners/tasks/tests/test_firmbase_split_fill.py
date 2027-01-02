@@ -19,8 +19,8 @@ import firmbase_word_saved_scrub as scrub
 import pytest
 from tasks import firmbase
 from tasks.firmbase import FirmBase, FirmBaseUnfit, Source, markers, merge
-from tasks.firmbase import base as fb
-from tasks.firmbase.base import DOCUMENT, Run, W
+from tasks.firmbase.base import DOCUMENT, W
+from test_firmbase import Run
 from lxml import etree
 
 FIXTURES = Path(__file__).parent / "fixtures" / "word_saved_markers"
@@ -55,6 +55,11 @@ VERDICTS: dict[str, tuple[str, str]] = {
 }
 FILL = [k for k, (v, _) in VERDICTS.items() if v == "fill"]
 REFUSE = [k for k, (v, _) in VERDICTS.items() if v == "refuse"]
+
+
+def _text(p: Any) -> str:
+    """A paragraph's own text with its runs joined."""
+    return "".join(t.text or "" for t in markers.own_texts(p))
 
 
 def _fixture(stem: str):
@@ -109,7 +114,7 @@ def test_a_fillable_fixture_fills_with_its_first_runs_look_and_proves(stem):
     blob, proof = _fill(_doc_around(was), _name(stem))
     assert proof.lost == [], proof.lost
     now = _body(blob)[2]
-    assert markers.paragraph_text(now) == FILLED
+    assert _text(now) == FILLED
     look = _canon(_first_run(was).find(f"{W}rPr"))
     assert [_canon(r.find(f"{W}rPr")) for r in {t.getparent() for t in markers.own_texts(now)}] == [look]
     assert _canon(now.find(f"{W}pPr")) == _canon(was.find(f"{W}pPr"))
@@ -147,7 +152,7 @@ def test_a_pending_insertion_refuses_the_file_with_its_plain_reason(stem):
 
 
 def test_text_in_a_pending_deletion_is_not_part_of_the_line_and_a_deletion_after_the_marker_stays():
-    assert markers.paragraph_text(_fixture("seventeen-tracked-deletion")) == "[[fixture.seventeen]]"
+    assert _text(_fixture("seventeen-tracked-deletion")) == "[[fixture.seventeen]]"
     p = _fixture("twentyone-identical-runs")
     gone = etree.SubElement(p, f"{W}del", {f"{W}id": "1", f"{W}author": "Fixture Author"})
     etree.SubElement(etree.SubElement(gone, f"{W}r"), f"{W}delText").text = "###"
@@ -214,7 +219,7 @@ def test_structure_no_word_saved_fixture_shows_refuses_the_file_by_name(what):
     change, reason = SYNTHETIC[what]
     p = _fixture("twentyone-identical-runs")
     change(p)
-    assert markers.slot_names(p) == ["fixture.twentyone"], "the change keeps the line reading as the marker"
+    assert _text(p) == "[[fixture.twentyone]]", "the change keeps the line reading as the marker"
     base = FirmBase.load("a_class", SOURCE, _doc_around(p))
     with pytest.raises(FirmBaseUnfit, match="the file cannot be written into: the marked line") as e:
         firmbase.open(base)
@@ -265,14 +270,14 @@ def test_a_split_marker_in_a_table_cell_fills_in_place_and_proves():
     d.save(buf)
     blob, proof = _fill(buf.getvalue(), "fixture.one")
     assert proof.lost == [], proof.lost
-    assert markers.paragraph_text(_body(blob).find(f"{W}tbl").find(f".//{W}tc/{W}p")) == FILLED
+    assert _text(_body(blob).find(f"{W}tbl").find(f".//{W}tc/{W}p")) == FILLED
 
 
 def test_more_lines_than_marked_ones_keep_the_bookmark_on_the_firms_own_line_only():
     blob, proof = _fill(_doc_around(_fixture("eight-bookmark-start")), "fixture.eight", ((Run("one"),), (Run("two"),)))
     assert proof.lost == [], proof.lost
     first, second = list(_body(blob))[2:4]
-    assert [markers.paragraph_text(first), markers.paragraph_text(second)] == ["one", "two"]
+    assert [_text(first), _text(second)] == ["one", "two"]
     assert len(first.findall(f"{W}bookmarkStart")) == 1 and second.find(f"{W}bookmarkStart") is None
 
 
@@ -298,9 +303,14 @@ def test_a_refused_file_surfaces_as_firm_base_unfit_through_the_work_kind(tmp_pa
 
 
 # ---- a file whose markers each sit in one run fills byte for byte as before -------------
+def _one_run_names(el):
+    """The marked places each held in one text run, in order."""
+    return [m.group(1) for t in el.iter(f"{W}t") for m in [markers.SLOT.match(t.text or "")] if m]
+
+
 def _legacy(monkeypatch):
     """The single-run reader, no structure read, and a merge that must never run."""
-    monkeypatch.setattr(markers, "marked", fb.slot_names)
+    monkeypatch.setattr(markers, "marked", _one_run_names)
     monkeypatch.setattr(markers, "unwritable", lambda _el: [])
     monkeypatch.setattr(merge, "collapse", _never)
 

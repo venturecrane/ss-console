@@ -55,8 +55,9 @@ beforeEach(() => {
   repo = fs.mkdtempSync(path.join(os.tmpdir(), 'ops-tools-repo-'))
   home = fs.mkdtempSync(path.join(os.tmpdir(), 'ops-tools-home-'))
   fs.mkdirSync(path.join(repo, laptopRel), { recursive: true })
-  for (const name of fs.readdirSync(path.join(root, laptopRel))) {
-    fs.copyFileSync(path.join(root, laptopRel, name), tracked(name))
+  // Files only: running a tool here can leave a __pycache__ folder beside them.
+  for (const entry of fs.readdirSync(path.join(root, laptopRel), { withFileTypes: true })) {
+    if (entry.isFile()) fs.copyFileSync(path.join(root, laptopRel, entry.name), tracked(entry.name))
   }
   fs.copyFileSync(
     path.join(root, 'operator', 'ops-machine', 'workspaces.json'),

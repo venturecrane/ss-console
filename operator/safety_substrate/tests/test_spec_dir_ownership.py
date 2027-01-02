@@ -176,8 +176,3 @@ def test_refusal_message_names_why_it_matters(tree):
     msg = sdo.verify_spec_dir(str(tree), agent_user="root").refusal_message()
     assert "prompt-injection channel" in msg
     assert "does not taint" in msg
-
-
-def test_run_self_check_holds():
-    ok, message = sdo.run()
-    assert ok, message

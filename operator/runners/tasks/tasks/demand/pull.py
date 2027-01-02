@@ -22,52 +22,13 @@ Three things the chronology pull does not do, each from the 2026-09-24 incident:
 
 from __future__ import annotations
 
-import hashlib
-import json
-import os
-import re
-import time  # noqa: F401 - the pull's tests patch ``pull.time.sleep``; the pauses are in tasks/matter/pull.py
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any
 
 from records_contract import wall as contract_wall
 
-from ..matter import pull as matter_pull
-from ..stages.base import read_jsonl  # noqa: F401 - the pull's tests read ``pull.read_jsonl``
-from .firm import DemandFirm
 
-ATTACH_KEEP = {".pdf", ".docx", ".doc", ".jpg", ".jpeg", ".png", ".tif", ".tiff"}
 ATTACH_MIN_BYTES = 20_000  # signature images and logos
-
-
-class PullError(RuntimeError):
-    pass
-
-
-# ---- selection ----------------------------------------------------------------
-def folder_paths(folders: list[dict[str, Any]]) -> dict[str, str]:
-    return {str(f.get("id")): str(f.get("path") or "") for f in folders}
-
-
-def select(docs: list[dict[str, Any]], paths: dict[str, str], firm: DemandFirm) -> list[dict[str, Any]]:
-    exts = {e.lower() for e in firm.get("selection", "doc_extensions")}
-    folder_pats = [re.compile(p, re.I) for p in firm.get("selection", "exclude_folder_patterns")]
-    name_pats = [re.compile(p, re.I) for p in (firm.data["selection"].get("exclude_name_patterns") or [])]
-    name_hashes = set(firm.data["selection"].get("exclude_name_sha256") or [])
-    out = []
-    for d in docs:
-        if d.get("deleted") or (d.get("ext") or "").lower() not in exts:
-            continue
-        folder = paths.get(str(d.get("folderId")), "/(root)")
-        if any(p.search(seg) for p in folder_pats for seg in folder.split("/") if seg):
-            continue
-        name = str(d.get("name") or "")
-        if any(p.search(name) for p in name_pats):
-            continue
-        if hashlib.sha256(name.lower().encode("utf-8")).hexdigest() in name_hashes:
-            continue
-        out.append({**d, "folder": folder})
-    return out
 
 
 # ---- the wall ------------------------------------------------------------------
@@ -76,7 +37,6 @@ def select(docs: list[dict[str, Any]], paths: dict[str, str], firm: DemandFirm) 
 # rule (``records_contract/wall.py``); the names below are what this kind's
 # callers and tests reach it by.
 addresses = contract_wall.addresses
-wall_reason = contract_wall.wall_reason
 
 
 # ``party_text`` (a From/To/Cc value as a reader sees it, an X500 address named
@@ -89,22 +49,6 @@ def head_parties(msg: dict[str, Any]) -> tuple[str, str]:
     sender = str(msg.get("from_display") or msg.get("sender") or "")
     to = str(msg.get("to_display") or ", ".join(msg.get("recipients") or []))
     return sender, to
-
-
-def printed_email_wall(text: str, firm: DemandFirm, client: set[str]) -> str | None:
-    """A printed email gets the same wall as a ``.msg``, by the firm's domains
-    (``records_contract.wall.printed_email_wall``)."""
-    return contract_wall.printed_email_wall(text, firm.firm_domains, firm.consumer_domains, client)
-
-
-# ---- the pull ------------------------------------------------------------------
-# One downloader for every kind of work (``tasks/matter/pull.py``); the names below are
-# what this kind's callers and tests reach it by.
-fetch_all = matter_pull.fetch_all
-_retryable = matter_pull.retryable
-_refused = matter_pull.refused
-RETRY_PASSES = matter_pull.RETRY_PASSES
-RETRY_PAUSE_SECONDS = matter_pull.RETRY_PAUSE_SECONDS
 
 
 # ---- emails ----------------------------------------------------------------------
@@ -130,140 +74,3 @@ def _open_msg(path: Path) -> dict[str, Any] | None:
         "attachments": [(a.name, a.data) for a in m.attachments if isinstance(a.data, bytes)],
         "unread": [a.name for a in m.attachments if not isinstance(a.data, bytes)],
     }
-
-
-def _email_text(row: dict[str, Any], msg: dict[str, Any]) -> str:
-    sender, to = head_parties(msg)
-    head = [
-        f"Email: {msg['subject'] or row.get('name')}",
-        f"From: {sender}",
-        f"To: {to}",
-        f"Date: {msg['date']}",
-        "",
-    ]
-    return "\n".join(head) + msg["body"]
-
-
-def _attachment_rows(
-    row: dict[str, Any], msg: dict[str, Any], data: Path, seen: dict[str, str]
-) -> list[dict[str, Any]]:
-    out = []
-    for name, blob in msg["attachments"]:
-        ext = os.path.splitext(name)[1].lower()
-        if ext not in ATTACH_KEEP or len(blob) < ATTACH_MIN_BYTES:
-            continue
-        sha = hashlib.sha256(blob).hexdigest()
-        if sha in seen:
-            continue
-        seen[sha] = f"att-{sha[:12]}"
-        dest = data / "raw" / f"att-{sha[:12]}{ext}"
-        dest.parent.mkdir(parents=True, exist_ok=True)
-        dest.write_bytes(blob)
-        out.append(
-            {
-                "id": f"att-{sha[:12]}",
-                "name": name,
-                "ext": ext,
-                "folder": row.get("folder"),
-                "path": str(dest),
-                "from_email": msg["subject"],
-                "kind": "attachment",
-            }
-        )
-    return out
-
-
-def split_emails(rows: list[dict[str, Any]], data: Path, firm: DemandFirm, client: set[str]) -> dict[str, Any]:
-    """Every pulled ``.msg``: walled (held out, its text kept for the gate) or
-    kept (its body a document, its attachments documents)."""
-    seen = {r["sha256"]: r["id"] for r in rows if r.get("ok") and r.get("sha256")}
-    bodies = data / "email"
-    bodies.mkdir(parents=True, exist_ok=True)
-    kept: list[dict[str, Any]] = []
-    walled: list[dict[str, Any]] = []
-    unreadable: list[str] = []
-    for row in rows:
-        if not row.get("path") or (row.get("ext") or "").lower() != ".msg":
-            continue
-        msg = _open_msg(Path(row["path"]))
-        if msg is None:
-            unreadable.append(str(row.get("name")))
-            continue
-        text_path = bodies / f"{row['id']}.txt"
-        text_path.write_text(_email_text(row, msg), encoding="utf-8")
-        reason = wall_reason(msg["sender"], msg["recipients"], firm.firm_domains, client, firm.consumer_domains)
-        if reason:
-            walled.append(
-                {
-                    "id": row["id"],
-                    "name": row.get("name"),
-                    "reason": reason,
-                    "text_path": str(text_path),
-                    "attachments": len(msg["attachments"]),
-                }
-            )
-            continue
-        kept.append(
-            {
-                "id": row["id"],
-                "name": f"Email: {msg['subject'] or row.get('name')}",
-                "ext": ".txt",
-                "folder": row.get("folder"),
-                "text_path": str(text_path),
-                "kind": "email_body",
-                "subject": msg["subject"],
-            }
-        )
-        kept += _attachment_rows(row, msg, data, seen)
-    return {"kept": kept, "walled": walled, "unreadable": unreadable}
-
-
-def run(
-    seat: Any,
-    matter_id: str,
-    firm: DemandFirm,
-    client_emails: set[str],
-    data: Path,
-    log: Callable[[str], None],
-    *,
-    progress: bool = False,
-) -> dict[str, Any]:
-    """The pull, end to end. Returns the corpus rows and the wall's report;
-    raises PullError when a file a retry could fix is still not pulled.
-    ``progress``: keep the pull's n of N in ``data`` (the drafting kind of work)."""
-    data.mkdir(parents=True, exist_ok=True)
-    docs = seat.list_files(matter_id)
-    folders = seat.folder_tree(matter_id)
-    (data / "manifest.json").write_text(json.dumps(docs, indent=1), encoding="utf-8")
-    targets = select(docs, folder_paths(folders), firm)
-    log(f"{len(docs)} documents listed, {len(targets)} selected")
-    rows = fetch_all(seat, matter_id, targets, data, log, progress=progress)
-    # The same final/retryable line `fetch_all` retries by: a 403 (a file
-    # Smokeball will not serve) or a 404 (one it does not hold) is a finding
-    # in the report, never a failed pull; a retry would not change it.
-    retry = [r for r in rows if _retryable(r)]
-    if retry:
-        raise PullError(f"{len(retry)} of {len(rows)} documents are not pulled for a reason a retry can fix")
-    refused = [str(r.get("name")) for r in rows if not r.get("ok") and _refused(r)]
-    too_large = [str(r.get("name")) for r in rows if matter_pull.too_large(r)]
-    absent = [str(r.get("name")) for r in rows if not r.get("ok") and not _refused(r) and not matter_pull.too_large(r)]
-    mail = split_emails(rows, data, firm, client_emails)
-    files = [
-        {**r, "kind": "file"} for r in rows if r.get("ok") and r.get("path") and (r.get("ext") or "").lower() != ".msg"
-    ]
-    report = {
-        "listed": len(docs),
-        "selected": len(targets),
-        "absent_from_storage": absent,
-        "refused_by_smokeball": refused,
-        "too_large_to_fetch": too_large,
-        "emails_kept": sum(1 for k in mail["kept"] if k["kind"] == "email_body"),
-        "emails_walled": [{"name": w["name"], "reason": w["reason"]} for w in mail["walled"]],
-        "emails_unreadable": mail["unreadable"],
-    }
-    corpus = files + mail["kept"]
-    (data / "corpus.json").write_text(json.dumps(corpus, indent=1), encoding="utf-8")
-    (data / "walled.json").write_text(json.dumps(mail["walled"], indent=1), encoding="utf-8")
-    (data / "pull-report.json").write_text(json.dumps(report, indent=1), encoding="utf-8")
-    log(f"corpus {len(corpus)} documents; {len(mail['walled'])} emails behind the privilege wall")
-    return report

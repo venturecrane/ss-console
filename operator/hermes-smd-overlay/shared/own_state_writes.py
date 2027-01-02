@@ -66,7 +66,6 @@ ACTS_FOR_THE_FIRM = frozenset(
         "workspace_gmail_create_draft",
         "workspace_gmail_archive",
         "workspace_gmail_modify",
-        "workspace_gmail_trash_thread",
         # Calendars.
         "calendar_create_event_draft",
         "calendar_invite_cancel",

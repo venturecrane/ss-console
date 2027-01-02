@@ -48,15 +48,12 @@ resumable once SMD writes or fixes the file (the broker's
   one run of its ``request_count`` numbers in order, each once (``run_start``:
   1 to the count, or a later set that continues an earlier one's numbering,
   e.g. 26 to 50, its ``first_number``), whose responding party is not our client in the
-  task's record, or that is a form interrogatory set (answered by SMD until the
-  drafting answers dotted numbers, ``FORM_SETS_BY_OPERATOR``). A form set's
+  task's record, or that is a form interrogatory set (its numbers are dotted). A form set's
   own keys (form, revision, checked numbers, definition boxes, additions) are
   ``served_form.py``'s.
 
 SMD writes and corrects the file with ``python -m tasks.drafting.served``
-(``served_cli.py``), never by hand as root. Since 2026-11-20 the ``find`` stage
-writes it first, from the matter file itself (``served_find.py``); a file SMD
-wrote is the override and the finder leaves it alone.
+(``served_cli.py``), never by hand as root.
 
 Each writes ``smd-needs.json`` in the task directory (``stop_note``): the code,
 the reason, the shape above, and the task's frozen firm wording rules, so a set
@@ -65,7 +62,7 @@ SMD drafts by hand follows the same rules the Operator's drafts do.
 A valid file is frozen into ``data/served-plan.json`` the first time it reads,
 so a resumed task drafts from the sets it planned even if the hand file is
 edited later. The Operator drafts one document per ``operator`` set, each with
-that set's verbatim requests in its compose context (``instruction``); the
+that set's verbatim requests; the
 delivered task writes ``data/served-outcomes.json``, every served set as filed
 (with its document's name) or being prepared by us (``outcomes``,
 ``reply_lines``).
@@ -81,7 +78,6 @@ from typing import Any
 
 from records_contract import both_names
 
-from .. import firm_wording
 from . import served_form
 from .party_lines import OURS, line_sides
 from .served_docs import other_side
@@ -99,44 +95,15 @@ OPERATOR, SMD = DRAFTERS
 #: A served set of a kind outside ``SET_TYPES``, named by its own ``label``:
 #: drafted by SMD only, listed in the reply like any other.
 OTHER = "other"
-#: Who drafts a form interrogatory set is per firm (``forms.lane_hook.by_operator``):
-#: the Operator when the firm authored ``form_responses`` AND this global switch
-#: is on. This is the off switch for every firm at once; a firm's own section is
-#: its on switch, so a firm without one keeps SMD drafting its form sets exactly
-#: as before. The finder and the validator are handed the answer
-#: (``form_by_operator``) by the kind of work; a caller with no firm passes nothing and
-#: gets SMD.
-FORM_SETS_BY_OPERATOR = True
 #: Kinds the Operator does not draft: a set of type other.
 SMD_ONLY = frozenset({OTHER})
-#: Who drafts each kind of set the finder found (``served_find.py``): the
-#: Operator drafts special interrogatories and requests for production; SMD the
-#: rest. A form set follows the firm (``found_drafted_by``, ``form_by_operator``). A
-#: hand file (``served_cli``) says its own ``drafted_by``.
-FOUND_DRAFTED_BY = {
-    "special_interrogatories": OPERATOR,
-    "requests_for_production": OPERATOR,
-    "requests_for_admission": SMD,
-    OTHER: SMD,
-}
-
-
-def form_drafted_by(form_by_operator: bool = False) -> str:
-    """Who drafts a form interrogatory set: the kind's per-firm answer
-    (``forms.lane_hook.by_operator``), which already includes the global switch."""
-    return OPERATOR if form_by_operator else SMD
-
-
-def found_drafted_by(kind: str, form_by_operator: bool = False) -> str:
-    """Who drafts a set of this kind the finder found."""
-    return form_drafted_by(form_by_operator) if kind == "form_interrogatories" else FOUND_DRAFTED_BY[kind]
 
 
 BEING_PREPARED = "being prepared by us"
-#: An outcome row's key: ``False`` on a held set the firm is not told of
-#: (``served_holds.TELL_FIRM``); the reply says nothing of it, SMD's list does.
+#: An outcome row's key: ``False`` on a held set the firm is not told of;
+#: the reply says nothing of it, SMD's list does.
 FIRM = "firm"
-#: An outcome row's key naming a held paper we review before any response (``served_holds.review_row``).
+#: An outcome row's key naming a held paper we review before any response.
 REVIEW = "review"
 FILED = "filed"
 #: A served-set row whose draft was already on the matter (``outcomes``).
@@ -195,11 +162,10 @@ class ServedSet:
     drafted_by: str
     #: The set's own name, for a set of type ``other`` only.
     other_label: str = ""
-    #: The matter file's document id the set was read from (``source``; the
-    #: finder writes it, ``served_find.py``); "" for a hand-named set.
+    #: The matter file's document id the set was read from (``source``); "" for a hand-named set.
     source: str = ""
     #: The draft of this set an earlier Operator task DELIVERED (same type, number
-    #: and asking party, ``served_find.with_priors``), and that task's id: the set
+    #: and asking party), and that task's id: the set
     #: is not drafted again; the reply names the draft, and a change request in
     #: the delivery's thread revises it (``workspace_broker/drafting_route``).
     #: "" for every other set. Any other draft on the matter stops the task.
@@ -247,10 +213,6 @@ class ServedSet:
     @property
     def last_number(self) -> int:
         return self.first_number + (self.request_count or 1) - 1
-
-    @property
-    def request_label(self) -> str:
-        return SET_TYPES[self.set_type][1] if self.set_type in SET_TYPES else ""
 
 
 def numbered(text: str) -> dict[int, str]:
@@ -563,44 +525,9 @@ def frozen(data: Path, task_dir: Path, form_by_operator: bool = False) -> list[S
     return got
 
 
-def instruction(s: ServedSet, others: list[str]) -> str:
-    """What compose is told for one operator set: what to draft, and the served
-    requests verbatim."""
-    also = (
-        f" The other served sets ({', '.join(others)}) are answered separately; do not answer any of them here."
-        if others
-        else ""
-    )
-    return (
-        f"THIS DOCUMENT (set by the job, from the served sets SMD named): draft ONLY the {s.label}, as one complete "
-        f"paper: {s.responding_party}'s responses to the {SET_TYPES[s.set_type][0]}, Set {s.set_number}, served by "
-        f"{s.propounding_party}. It carries exactly {s.request_count} responses, numbered as served from {s.first_number} to "
-        f"{s.last_number}, one to each request below and in its order; each request is restated verbatim before "
-        f"its response, each labeled as the firm's own responses label them (where they show none: "
-        f'"{s.request_label} NO. <n>:" and "RESPONSE TO {s.request_label} NO. <n>:").'
-        + also
-        + "\n\nTHE SERVED REQUESTS (verbatim, as served; never reworded, never renumbered):\n\n"
-        + s.request_text.strip()
-    )
-
-
 def has_plan(plan: list[dict[str, Any]]) -> bool:
     """A unit plan made from served sets (each unit names its set's index)."""
     return any(isinstance(p.get("served"), int) for p in plan)
-
-
-def plan_units(served: list[ServedSet]) -> list[dict[str, Any]]:
-    """One unit per operator set, always keyed (so each carries its own
-    instruction and its own file name), with its index in the served plan. Two
-    sets of one label (co-plaintiffs each served one) carry their responding
-    party in the label, so each has its own title and file."""
-    mine = [(i, s) for i, s in enumerate(served) if s.drafted_by == OPERATOR and not s.prior_draft]
-    labels = [s.label for _i, s in mine]
-    return [
-        {"key": f"set-{n}", "variant": s.set_type, "served": i,
-         "label": f"{s.label} for {s.responding_party}" if labels.count(s.label) > 1 else s.label}
-        for n, (i, s) in enumerate(mine, 1)
-    ]  # fmt: skip
 
 
 def review_map(served: list[ServedSet], plan: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
@@ -632,28 +559,6 @@ def _form_review(s: ServedSet) -> dict[str, Any]:
     return {"checked": list(s.checked), "form": s.form, "form_revision": s.form_revision}
 
 
-def outcomes(served: list[ServedSet], plan: list[dict[str, Any]], names: dict[str, str]) -> list[dict[str, Any]]:
-    """Every served set as filed (with its document's name, ``names`` keyed by
-    unit key) or being prepared by us, in the served order. A set with a draft
-    already on the matter is that draft, filed and told: the reply names it,
-    and nothing is owed on it (``PRIOR``)."""
-    by_index = {p["served"]: p["key"] for p in plan if isinstance(p.get("served"), int)}
-    out = []
-    for i, s in enumerate(served):
-        key = by_index.get(i)
-        if s.prior_draft:
-            out.append({"set": s.label, "drafted_by": OPERATOR, "status": FILED, "document": s.prior_draft,
-                        PRIOR: True, "prior_task": s.prior_task, "told": True})  # fmt: skip
-        elif s.drafted_by == OPERATOR and key in names:
-            out.append({"set": s.label, "drafted_by": s.drafted_by, "status": FILED, "document": names[key]})
-        else:
-            from .served_holds import firm_row, review_row  # a held paper that may not be a set served on us
-
-            row = {"set": s.label, "drafted_by": s.drafted_by, "status": BEING_PREPARED, "document": None}
-            out.append({**row, **review_row(s), **firm_row(bool(s.held))})
-    return out
-
-
 def reply_lines(rows: list[dict[str, Any]]) -> list[str]:
     """The delivered reply's line per served set, in code (the renderer reads
     ``data/served-outcomes.json`` rows; nothing is left for a model to word)."""
@@ -666,7 +571,7 @@ def reply_lines(rows: list[dict[str, Any]]) -> list[str]:
         if r.get(REVIEW)
         else f"{r['set']}: {BEING_PREPARED}."
         for r in rows
-        if r.get(FIRM) is not False  # a held set the firm is not told of (served_holds.TELL_FIRM)
+        if r.get(FIRM) is not False  # a held set the firm is not told of
     ]
 
 
@@ -677,13 +582,6 @@ def prior_line(set_label: str, document: str) -> str:
     from .endings import FIRM_MESSAGES
 
     return FIRM_MESSAGES["prior_draft_routed"].format(item=f'{set_label}, "{document}"') + "."
-
-
-def prior_reason(rows: list[dict[str, Any]]) -> str | None:
-    """A delivered verdict's reason when a set was named with its draft already
-    on the matter (``prior_draft_routed``, ``endings``); None otherwise."""
-    named = [str(r["set"]) for r in rows if r.get(PRIOR)]
-    return f"prior_draft_routed: {'; '.join(named)} already drafted on the matter" if named else None
 
 
 def to_file(found: list[ServedSet]) -> str:
@@ -715,76 +613,7 @@ def write_outcomes(data: Path, rows: list[dict[str, Any]]) -> None:
     tmp.replace(p)
 
 
-SHAPE = {
-    "sets": [
-        {
-            "set_type": f"one of {list(SET_TYPES)}",
-            "set_number": "1 or more",
-            "propounding_party": "as served",
-            "responding_party": "as served",
-            "request_count": "1 or more",
-            "first_number": "optional: the first request's printed number when the set continues an earlier "
-            "set's numbering (26 for a Set Two numbered 26 to 50); absent: 1",
-            "request_text": "the requests verbatim (or request_text_path: a file in the task dir)",
-            "drafted_by": f"one of {list(DRAFTERS)}",
-            "form, form_revision, checked, definition_boxes, additions": (
-                "a form interrogatory set only: the form and its revision, the checked numbers in form order "
-                "(request_count is their count), the checked Sec. 4(a) boxes, whether extra interrogatories are "
-                "attached"
-            ),
-        }
-    ]
-}
-
-
-def stop_note(task_dir: Path, data: Path, reason: str, *, served_shape: bool) -> None:
-    """``smd-needs.json`` in the task directory: why the task stopped before
-    spend, what SMD writes to resume it (``served.json``'s shape when it is a
-    served-set ending), and the task's frozen firm wording rules, for a set SMD
-    drafts by hand. Never raises: the page is told the reason either way."""
-    try:
-        # The whole record, unfiltered: SMD drafts the set by hand from it, and
-        # each rule carries its own ``set_types`` (absent: every set).
-        rules = firm_wording.record(data)
-        note: dict[str, Any] = {
-            "code": reason.split(":", 1)[0],
-            "reason": reason,
-            "wording_rules": rules,
-            "wording_rules_said": (
-                "the rules frozen for this task" if rules is not None else "no wording rules frozen for this task"
-            ),
-        }
-        if served_shape:
-            note["write"] = {"file": FILE, "shape": SHAPE, "then": "resume the task (drafting_task_resume)"}
-        p = Path(task_dir) / STOP_NOTE
-        tmp = p.with_name(f".{STOP_NOTE}.tmp")
-        tmp.write_text(json.dumps(note, indent=1), encoding="utf-8")
-        tmp.replace(p)
-    except OSError:
-        pass
-
-
 # ---- the plan, before anything is paid (``DraftingRun`` mixes this in) ---------------------
-
-#: The classes whose units are planned before anything is paid (``_plan_before_spend``):
-#: a response task's served sets only. A propounded set plans after its caption stage.
-PLANNED_CLASSES = ("discovery_response",)
-#: The finder's stops (``served_find.py``), each before any large spend: no
-#: candidate; only scans; two sets code cannot tell apart, a value it cannot
-#: confirm, or a response paper it cannot pair; requests that do not number one
-#: run of the count (1 to N, or N numbers continuing an earlier set's); more than the finder reads; a prior draft of a set (a revision);
-#: amended, further or supplemental responses asked for (always SMD's).
-FIND_STOPS = (
-    "served_none",
-    "served_scan",
-    "served_ambiguous",
-    "served_unnumbered",
-    "served_many",
-    "served_prior_draft",
-    "served_amended",
-)
-#: The plan's stops: SMD resolves each (a hand file and a resume, or a hand draft).
-PLAN_STOPS = ("served_unknown", "served_other_set", "served_invalid", *FIND_STOPS)
 
 
 def main(argv: list[str] | None = None, client: Any = None) -> int:

@@ -176,8 +176,8 @@ their own letters break the rule they are approving**.
 ### 13. [C] Publish
 
 The approved spec becomes the `voice` body of the relevant output class in
-`vaults/<slug>/output-classes.json`, authored through the portal
-(`src/pages/api/portal/operator/settings/output-class-specs.ts`) or through the
+`vaults/<slug>/output-classes.json`, published by SMD with
+`operator/bin/publish-output-class-spec.py` or written by the
 Operator itself, where an admin sends the documents and the establishment
 daemon runs these same compilers before it installs the spec (ADR 0085,
 `operator/hermes-smd-overlay/establish_intake/`). The applier

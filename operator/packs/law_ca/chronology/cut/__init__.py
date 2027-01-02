@@ -8,10 +8,10 @@ the pack imports only the standard library, ``document_deliverables.runs.api`` a
 ``signals`` (dates, openings, facility, encounter ids) -> ``labels`` (code's acceptance of a reader's
 per-page date) -> ``sections`` (one file's lines by dated heading) -> ``held`` and ``carry`` (pages a kept
 visit takes) -> ``cut`` (visits by date and facility, the partition invariant) -> ``prints`` (repeat
-prints set aside inside a visit). The kind calls ``api.visits``.
+prints set aside inside a visit). The kind calls ``api.cut_records``.
 """
 
-from packs.law_ca.chronology.cut.api import Part, Records, Span, Visit, cut_records, visits
+from packs.law_ca.chronology.cut.api import Part, Records, Span, Visit, cut_records
 from packs.law_ca.chronology.cut.cut import PartitionError
 
-__all__ = ["Part", "PartitionError", "Records", "Span", "Visit", "cut_records", "visits"]
+__all__ = ["Part", "PartitionError", "Records", "Span", "Visit", "cut_records"]

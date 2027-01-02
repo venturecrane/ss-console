@@ -16,29 +16,16 @@ import json
 from pathlib import Path
 
 import pytest
-from drafting_testkit import ScriptedClient, standard_docs
+from drafting_testkit import ScriptedClient
 from tasks.drafting import firm as firm_mod
 from tasks.drafting import pleading, render, sets
-from jobs_testkit import PRICING, make_pdf
+from jobs_testkit import PRICING
 
 CHECKER = Path(__file__).resolve().parents[3] / "templates" / "drafting" / "drafting_gate_check.py"
 REQUEST = (
     "Please draft plaintiff's RFAs set one, RFPs set one and special interrogatories set one to the defendant, "
     "and put the requests into the caption so that they are on pleading paper."
 )
-KINDS = {
-    "Requests for Admission": ("REQUEST FOR ADMISSION", "REQUESTS FOR ADMISSION", "Admit that YOU owned the PREMISES."),
-    "Requests for Production": (
-        "REQUEST FOR PRODUCTION",
-        "REQUESTS FOR PRODUCTION",
-        "All DOCUMENTS showing the PREMISES.",
-    ),
-    "Special Interrogatories": (
-        "SPECIAL INTERROGATORY",
-        "SPECIAL INTERROGATORIES",
-        "IDENTIFY each PERSON who inspected the premises before the incident.",
-    ),
-}
 
 
 @pytest.fixture(autouse=True)
@@ -51,21 +38,6 @@ def pricing(tmp_path: Path) -> Path:
     p = tmp_path / "pricing.json"
     p.write_text(json.dumps(PRICING), encoding="utf-8")
     return p
-
-
-def one_set(label: str, n: int = 3) -> str:
-    item, title, text = KINDS[label]
-    items = "\n\n".join(f"{item} NO. {i}\n\n{text}" for i in range(1, n + 1))
-    return (
-        "| | |\n| --- | --- |\n| GAMMA EXAMPLE, Plaintiff, v. DELTA EXAMPLE, Defendant. | Case No. CV-0001 |\n"
-        f"| | **PLAINTIFF GAMMA EXAMPLE'S {title} TO DEFENDANT DELTA EXAMPLE, SET ONE** |\n\n"
-        "| | |\n| --- | --- |\n| PROPOUNDING PARTY: | GAMMA EXAMPLE |\n| RESPONDING PARTY: | DELTA EXAMPLE |\n"
-        "| SET NO.: | ONE |\n\n"
-        '# DEFINITIONS\n\n1. "INCIDENT" means the fall (ER record 1-15-26, p. 1).\n\n2. "PREMISES" means the store.\n\n'
-        '3. "YOU" means DELTA EXAMPLE.\n\n4. "PERSON" means a natural person.\n\n'
-        '5. "DOCUMENTS" means writings under Evidence Code section 250.\n\n'
-        f"# {title}\n\n{items}\n\nDated: {{{{ATTORNEY: date}}}}\n\n=== ATTORNEY NOTES ===\n\n## REQUEST BASIS\n\nNone.\n"
-    )
 
 
 #: The other side's discovery, mentioned in a matter note: the incident's prior "set".
@@ -88,18 +60,6 @@ class Client(ScriptedClient):
 
     def count(self, marker: str) -> int:
         return sum(1 for c in self.calls if marker in json.dumps(c.get("system")))
-
-
-def docs_with_note():
-    return [
-        *standard_docs(),
-        (
-            "d9",
-            "Note re discovery 3-1-26.pdf",
-            make_pdf(["DRAFTED FORM ROGS, RFAS AND SPROGS UPLOADED TO THE TOOL."]),
-            "f-plead",
-        ),
-    ]
 
 
 def _docx(path: Path):
@@ -154,62 +114,6 @@ def test_a_backticked_slot_renders_without_its_backticks(tmp_path):
     path, _ = render.render(md, "memo", tmp_path / "x.docx", firm_data()["format"])
     text = format_check.doc_text(_docx(path))
     assert "`" not in text and "{{FILL: date of service | at service}}" in text
-
-
-def test_lower_case_defined_terms_are_capitalized_outside_quotations():
-    doc = (
-        '# DEFINITIONS\n\n1. "INCIDENT LOCATION" means the aisle.\n\n2. "INCIDENT" means the fall.\n\n'
-        "# SPECIAL INTERROGATORIES\n\nSPECIAL INTERROGATORY NO. 1\n\nDescribe the incident location on the day of the "
-        'incident, and quote the sign that read "incident area".\n\nDated: x\n\nAttorneys for the incident\n'
-    )
-    out, changes = sets.enforce_caps(doc)
-    assert "Describe the INCIDENT LOCATION on the day of the INCIDENT" in out
-    assert '"incident area"' in out and "Attorneys for the incident" in out
-    assert len(changes) == 2 and sets.lowercase_uses(out) == []
-    assert sets.lowercase_uses(doc) == ["INCIDENT LOCATION", "INCIDENT"]
-
-
-def test_a_capitalized_term_never_defined_is_noted():
-    doc = (
-        '# DEFINITIONS\n\n1. "SURVEILLANCE VIDEO" means the store video.\n\n# SPECIAL INTERROGATORIES\n\n'
-        "SPECIAL INTERROGATORY NO. 1\n\nIDENTIFY the custodian of the SURVEILLANCE FOOTAGE.\n\nDated: x\n"
-    )
-    assert sets.undefined_caps(doc) == ["SURVEILLANCE FOOTAGE"]
-
-
-def test_a_word_the_records_own_name_prints_in_capitals_is_not_a_term():
-    # 2026-11-05: a request naming the "Police Department CAD incident report"
-    # failed the format check twice; a definition or lower case cannot fix a title.
-    doc = (
-        '# DEFINITIONS\n\n1. "SURVEILLANCE VIDEO" means the store video.\n\n# REQUESTS FOR ADMISSION\n\n'
-        "REQUEST FOR ADMISSION NO. 1\n\nAdmit that the Police Department CAD incident report is genuine.\n\n"
-        "REQUEST FOR ADMISSION NO. 2\n\nAdmit that the SURVEILLANCE FOOTAGE is genuine.\n\nDated: x\n"
-    )
-    names = ["CAD Report Galt", "Complaint - filed"]
-    assert sets.undefined_caps(doc) == ["CAD", "SURVEILLANCE FOOTAGE"]
-    assert sets.undefined_caps(doc, names) == ["SURVEILLANCE FOOTAGE"]
-    assert sets.undefined_caps(doc, {"Complaint - filed": "text"}) == ["CAD", "SURVEILLANCE FOOTAGE"]
-
-
-def test_an_abbreviation_is_never_told_to_be_written_in_lower_case():
-    # 2026-11-05: the repair advice for an undefined abbreviation said "or write
-    # it in lower case", which no repair can follow, and the set failed.
-    doc = (
-        '# DEFINITIONS\n\n1. "SURVEILLANCE VIDEO" means the store video.\n\n# REQUESTS FOR ADMISSION\n\n'
-        "REQUEST FOR ADMISSION NO. 1\n\nAdmit that the CAD log is genuine.\n\n"
-        "REQUEST FOR ADMISSION NO. 2\n\nAdmit that ALL of the SURVEILLANCE FOOTAGE is genuine, all of it.\n\nDated: x\n"
-    )
-    flagged = sets.undefined_caps(doc)
-    assert "CAD" in flagged and "SURVEILLANCE FOOTAGE" in flagged
-    assert sets.is_abbreviation("CAD", doc)
-    assert not sets.is_abbreviation("ALL", doc)  # the set also writes "all"
-    assert not sets.is_abbreviation("SURVEILLANCE FOOTAGE", doc)
-    advice = sets.undefined_caps_advice(flagged, doc)
-    phrase_part, abbrev_part = advice.split("; ")
-    assert "SURVEILLANCE FOOTAGE" in phrase_part and "lower case" in phrase_part
-    assert "CAD" in abbrev_part and "lower case" not in abbrev_part and "spell it out" in abbrev_part
-    only = sets.undefined_caps_advice(["CAD"], doc)
-    assert "lower case" not in only and "CAD" in only
 
 
 def test_the_firm_pleading_block_is_validated():

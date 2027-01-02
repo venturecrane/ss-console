@@ -127,10 +127,6 @@ def valid_version(value: object) -> bool:
     return isinstance(value, str) and bool(_VERSION.match(value))
 
 
-def valid_skill_name(value: object) -> bool:
-    return isinstance(value, str) and bool(_SKILL.match(value))
-
-
 def _load_object(data: bytes, what: str, cap: int) -> dict[str, Any]:
     if len(data) > cap:
         raise ManifestError([f"{what} is {len(data)} bytes, over the {cap}-byte cap"])
@@ -325,6 +321,5 @@ __all__ = [
     "parse_manifest",
     "parse_pointer",
     "pointer_key",
-    "valid_skill_name",
     "valid_version",
 ]

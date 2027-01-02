@@ -280,10 +280,4 @@ def misses(entry_text: str, sections: Iterable[Any]) -> list[tuple[str, str]]:
     return [(k, label) for label, (k, what) in seen.items() if not covered(k, what, entry_text)]
 
 
-def coverage(entry_text: str, sections: Iterable[Any]) -> list[str]:
-    """Items (clinical values, drug names, negated findings) the kept sections
-    state and the entry does not; grid lines and home-medication lists never."""
-    return [label for _, label in misses(entry_text, sections)]
-
-
-__all__ = ["clinical", "coverage", "fabrication", "items_of", "misses", "unfixable", "unreadable"]
+__all__ = ["clinical", "fabrication", "items_of", "misses", "unfixable", "unreadable"]

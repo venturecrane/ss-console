@@ -14,16 +14,6 @@ schema_version: 1
 # (ci-sync-customer-configs.sh skips a slug with no customer_configs row), so
 # nothing runs on the seat until the Captain provisions it.
 #
-# The mailbox keeper (operator/skills/mailbox-keeper/) keeps the Captain's
-# mailbox every hour: trashes settled SMD Ops alert threads and files the rest
-# of SMD Ops mail under the "SMD Ops" label, out of the inbox. On the first run
-# at or after 06:00 it emails scott@smd.services one list of what needs him.
-# With classify set to true, a model (classify_model, no tools) reads each
-# remaining inbox thread inside the broker, and code files receipts under
-# "Receipts", archives notices, drafts replies in the thread and lists the
-# decisions with a recommendation. classify ships false: it is switched on by
-# its own PR after the rehearsal dry run passes the answer key.
-#
 # What is deliberately absent here, added by its own reviewed PR:
 # - any send FROM the Captain's mailbox. google_auth below lets the broker
 #   read, label and draft there; sending as smdurgan@smdurgan.com or
@@ -102,56 +92,6 @@ personas:
           scheduled: false
           webhook: false
         enabled: true
-      # No turn: the cron row's pre_run makes one broker call
-      # (mailbox_keeper_run) and never wakes the model. The digest goes to
-      # scott@smd.services, which is on scope.inbound_allow_from (the seat's
-      # outbound surface), so the send is a rostered one.
-      - name: mailbox-keeper
-        version: pending
-        initiation:
-          manual: false
-          scheduled: true
-          webhook: false
-        # OFF since 2026-11-18, on the Captain's word: the keeper was moving
-        # mail out of his inbox that he wanted to see there. The broker
-        # answers a disabled skill with not_enabled and touches nothing. It
-        # goes back on by its own PR once the sorting rule is refined.
-        enabled: false
-        settings:
-          mailbox: smdurgan@smdurgan.com
-          owner_addresses: 'smdurgan@smdurgan.com,scott@smd.services'
-          digest_recipient: scott@smd.services
-          needs_you_after_hours: 24
-          window_days: 14
-          # From the 2026-11-15 dry run against the real mailbox: receipt and
-          # notice senders that were listed as people. (A client seat's own
-          # mailbox may not be named here: client identity lives only in that
-          # client's customer.yaml.) watch_senders are automated but need him (taxes).
-          system_senders: '@mail.anthropic.com,@stripe.com,@updates.napkin.ai,@invoicing.resend.com'
-          watch_senders: '@azdor.gov'
-          # Every verified SMD Ops thread leaves the inbox under this label;
-          # the kinds that need him are named in the morning list.
-          alert_label: 'SMD Ops'
-          # The first scheduled run at or after this seat-local hour sends the list.
-          send_after_hour: 6
-          # A model reads the remaining threads (on 2026-11-16, after one paid
-          # rehearsal on this mailbox; code floors bound every action).
-          classify: true
-          classify_model: claude-sonnet-5-5
-          receipts_label: 'Receipts'
-          # Per run, in fractional cents; also bounded by the seat's daily cap below.
-          cost_fence_cents: 150
-          # Appended by code to every reply draft.
-          draft_signoff: "Thanks,\nScott"
-    # No schedule while the mailbox keeper is off (2026-11-18, see its skill
-    # entry above). The row to restore with it, hourly at :47 seat-local,
-    # America/Phoenix (business_hours.timezone below, exported as
-    # HERMES_TIMEZONE by bootstrap.sh); every run files SMD Ops mail at $0 and
-    # the first run at or after 06:00 sends the list:
-    #   - skill: mailbox-keeper
-    #     schedule: '47 * * * *'
-    #     pre_run: pre_run.py
-    #     wake_policy: pre_run_decides
     cron: []
 
 # ---- CONNECTORS ----

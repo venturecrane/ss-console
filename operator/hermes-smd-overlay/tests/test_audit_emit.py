@@ -12,7 +12,6 @@ test_audit_emit_points.py. Covers:
   * Registry invariants: tools map to HookActionClass, registry is
     disjoint from BANNED_TOOLS, runtime-immutable.
   * classify_tool: known / unknown / banned cases.
-  * ToolCallTimer: monotonic, single-shot, raises on misuse.
   * extract_scope_metadata: lifts matter_id + customer_segment.
   * build_per_tool_metadata: canonical key set, unmapped + banned flags.
   * Per-hook helpers: emit_tool_event and emit_llm_event drive the
@@ -26,7 +25,6 @@ from __future__ import annotations
 import importlib.util
 import json
 import sys
-import time
 from datetime import UTC
 from pathlib import Path
 
@@ -51,8 +49,7 @@ def load_plugin(plugin_name: str):
     The shared ``tests.conftest.load_plugin`` calls ``exec_module`` without first
     registering the parent module in ``sys.modules``; relative imports inside the
     plugin's ``__init__.py`` then fail with ``ModuleNotFoundError``. Tests in
-    this file need ``mod.emit`` / ``mod.schemas`` / ``mod.immutability`` /
-    ``mod.integrity`` access, so we use a local loader that does the right
+    this file need ``mod.emit`` / ``mod.schemas`` access, so we use a local loader that does the right
     sequencing.
     """
     root = Path(__file__).parent.parent
@@ -535,50 +532,6 @@ def test_classify_tool_rejects_empty_name() -> None:
     mod = load_plugin("hermes-smd-audit")
     with pytest.raises(ValueError, match="tool_name is required"):
         mod.emit.classify_tool("")
-
-
-# ---------------------------------------------------------------------------
-# ToolCallTimer
-# ---------------------------------------------------------------------------
-
-
-def test_timer_measures_elapsed_ms() -> None:
-    mod = load_plugin("hermes-smd-audit")
-    timer = mod.emit.ToolCallTimer().start()
-    time.sleep(0.005)
-    elapsed = timer.stop()
-    assert elapsed >= 4.0
-    assert elapsed < 200.0
-    assert timer.duration_ms == elapsed
-
-
-def test_timer_duration_is_none_before_stop() -> None:
-    mod = load_plugin("hermes-smd-audit")
-    timer = mod.emit.ToolCallTimer().start()
-    assert timer.duration_ms is None
-    timer.stop()
-
-
-def test_timer_start_twice_raises() -> None:
-    mod = load_plugin("hermes-smd-audit")
-    timer = mod.emit.ToolCallTimer().start()
-    with pytest.raises(RuntimeError, match="start called twice"):
-        timer.start()
-
-
-def test_timer_stop_before_start_raises() -> None:
-    mod = load_plugin("hermes-smd-audit")
-    timer = mod.emit.ToolCallTimer()
-    with pytest.raises(RuntimeError, match="stop called before start"):
-        timer.stop()
-
-
-def test_timer_stop_twice_raises() -> None:
-    mod = load_plugin("hermes-smd-audit")
-    timer = mod.emit.ToolCallTimer().start()
-    timer.stop()
-    with pytest.raises(RuntimeError, match="stop called twice"):
-        timer.stop()
 
 
 # ---------------------------------------------------------------------------

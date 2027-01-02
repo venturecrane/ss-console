@@ -27,7 +27,6 @@ from __future__ import annotations
 
 import datetime as _dt
 import enum
-import hashlib
 import json
 import logging
 import os
@@ -59,7 +58,6 @@ KEEP_VERSIONS = 3
 LEGACY_LABEL = "00000000"
 VALIDATOR_TIMEOUT_SECONDS = 120
 DETAIL_MAX = 200
-_LABEL = re.compile(r"\A[0-9a-f]{8}\Z")
 _ETAG_HEAD = re.compile(r'\A"?([0-9a-fA-F]{8})')
 _VALIDATOR_ENV_KEYS = ("PATH", "LANG", "LC_ALL", "TZ")
 
@@ -157,10 +155,6 @@ def etag8(etag: object) -> str | None:
         return None
     m = _ETAG_HEAD.match(etag.strip())
     return m.group(1).lower() if m else None
-
-
-def sha8(path: Path) -> str:
-    return hashlib.sha256(path.read_bytes()).hexdigest()[:8]
 
 
 def utc_now() -> str:

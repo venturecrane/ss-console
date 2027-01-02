@@ -52,7 +52,6 @@ from typing import Any
 
 logger = logging.getLogger(__name__)
 
-DB_ENV = "SMD_SENDER_DAILY_DB_PATH"
 DEFAULT_DB_PATH = "/opt/data/smd/sender_daily.db"
 KEY = "daily_limit"
 REASON = "sender_daily_limit"
@@ -170,7 +169,6 @@ def decide(
 
 __all__ = [
     "ADMIT",
-    "DB_ENV",
     "DEFAULT_DB_PATH",
     "Decision",
     "NOTICE",

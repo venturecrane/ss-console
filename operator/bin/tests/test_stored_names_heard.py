@@ -208,27 +208,14 @@ def test_a_request_handed_on_because_its_task_stopped_is_offered_once_in_either_
     assert candidates.handed([row(C, "work_ceased", "T3")], reasons) == []  # a reason nobody lists, as today
 
 
-# -- the two scripts that run alone on a seat, and the one that asks a seat by a folder's name -------------------------
+# -- the script that runs alone on a seat, and the one that asks a seat by a folder's name -------------------------
 
-replay = _load("participant_fence_replay_heard", OPERATOR / "bin" / "participant-fence-replay.py")
 digest = _load("requests_digest_heard", OPERATOR / "ops-machine" / "laptop" / "requests_digest.py")
 
 
-def test_the_scripts_that_cannot_import_the_pairs_hold_the_same_ones() -> None:
-    assert replay.TASK_ID_KEYS == ("task_id", seat_names.FIELDS["task_id"]) == ("task_id", "job_id")
-    assert set(replay.TASK_ID_KEYS) <= set(digest.TASK_FIELDS)
-
-
-@pytest.mark.parametrize("how", ["NEW", "HALF"])
-def test_the_replay_finds_each_tasks_entries_in_either_spelling(how: str) -> None:
-    def events(rows: list[dict[str, Any]]) -> Any:
-        db = sqlite3.connect(":memory:")
-        db.execute("CREATE TABLE audit_log (ts TEXT, action_type TEXT, skill_name TEXT, metadata TEXT)")
-        db.executemany("INSERT INTO audit_log VALUES (:ts, :action_type, NULL, :metadata)", rows)
-        return replay.read_ledger(db, "2031-01-01").task_events
-
-    today = events(spelled(RECORD, "OLD"))
-    assert len(today) == 6 and events(spelled(RECORD, how)) == today
+def test_the_script_that_cannot_import_the_pairs_holds_the_same_ones() -> None:
+    assert seat_names.FIELDS["task_id"] == "job_id"
+    assert {"task_id", "job_id"} <= set(digest.TASK_FIELDS)
 
 
 @pytest.mark.parametrize("there", [True, False])

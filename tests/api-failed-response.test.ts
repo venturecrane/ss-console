@@ -76,19 +76,16 @@ describe('misconfiguredResponse', () => {
   })
 
   it('a route can answer 503 unavailable in its own words while the warning still lands', async () => {
-    const res = misconfiguredResponse('api/admin/assessments/[id]', 'ANTHROPIC_API_KEY', {
+    const res = misconfiguredResponse('api/example', 'EXAMPLE_KEY', {
       status: 503,
       code: 'unavailable',
-      message: 'Extraction is temporarily unavailable.',
+      message: 'The page is temporarily unavailable.',
     })
     expect(res.status).toBe(503)
     expect(await res.json()).toEqual({
       error: 'unavailable',
-      message: 'Extraction is temporarily unavailable.',
+      message: 'The page is temporarily unavailable.',
     })
-    expect(captureWarning).toHaveBeenCalledWith(
-      'ANTHROPIC_API_KEY not configured',
-      'api/admin/assessments/[id]'
-    )
+    expect(captureWarning).toHaveBeenCalledWith('EXAMPLE_KEY not configured', 'api/example')
   })
 })

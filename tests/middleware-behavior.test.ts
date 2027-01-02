@@ -28,9 +28,7 @@
  *   - redirectToAdminHost: strict `hostname === 'smd.services'` apex guard
  *   - enforceAdminAuth: no Clerk userId → redirect / 401; Clerk userId but
  *     no admin row (or role != admin) → /portal redirect / 403
- *   - enforcePortalAuth: Clerk userId OR legacy magic-link client session →
- *     allow; neither → redirect / 401
- *   - resolveLegacyPortalSession: validates the session_token cookie against D1
+ *   - enforcePortalAuth: Clerk userId → allow; none → redirect / 401
  *
  * Deferred (documented, not faked):
  *   - The apex admin-cookie clearing described in CLAUDE.md is performed by the
@@ -52,7 +50,6 @@ import { resolve } from 'path'
 import type { D1Database, KVNamespace } from '@cloudflare/workers-types'
 import { env as testEnv } from 'cloudflare:workers'
 import { ORG_ID } from '../src/lib/constants'
-import { SESSION_COOKIE_NAME } from '../src/lib/auth/session'
 
 // Replace Clerk's middleware with a transparent pass-through so ssMiddleware
 // runs against the auth() state the test plants on locals. The real
@@ -70,7 +67,7 @@ installWorkerdPolyfills()
 const migrationsDir = resolve(process.cwd(), 'migrations')
 
 // ---------------------------------------------------------------------------
-// In-memory KV backing SESSIONS (admin-session-shim cache + magic-link cache).
+// In-memory KV backing SESSIONS (admin-session-shim cache).
 // ---------------------------------------------------------------------------
 function createMemoryKv(): KVNamespace {
   const store = new Map<string, string>()
@@ -475,20 +472,11 @@ describe('middleware runtime: behavior', () => {
       expect(res.headers.get(NEXT_MARKER)).toBe('1')
     })
 
-    it('allows a legacy magic-link client session (cookie) as a Clerk fallback', async () => {
+    it('does not admit the old emailed-link session cookie', async () => {
       await seedClientSession(db)
-      const { res, next } = await invoke({
-        url: 'https://portal.smd.services/portal/engagement',
-        cookie: `${SESSION_COOKIE_NAME}=${CLIENT_TOKEN}`,
-      })
-      expect(next).toHaveBeenCalledOnce()
-      expect(res.headers.get(NEXT_MARKER)).toBe('1')
-    })
-
-    it('rejects an unknown/invalid session_token cookie with no Clerk session', async () => {
       const { res } = await invoke({
         url: 'https://portal.smd.services/portal/engagement',
-        cookie: `${SESSION_COOKIE_NAME}=not-a-real-token`,
+        cookie: `session_token=${CLIENT_TOKEN}`,
       })
       expect(res.status).toBe(302)
       expect(res.headers.get('Location')).toBe('/auth/sign-in?redirect_url=%2Fportal%2Fengagement')

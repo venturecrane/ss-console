@@ -538,10 +538,7 @@ describe('runOnce edge triggering', () => {
     const body = JSON.parse(String(fetchMock.mock.calls[0][1].body))
     expect(body.subject).toContain('smd: cleared: the Operator may be down')
     expect(body.html).toContain('<strong>WHAT YOU NEED TO DO:</strong> Nothing.')
-    // The mailbox keeper on the SMD operations seat trashes a settled alert
-    // thread only when the recovery's FIRST paragraph is exactly this
-    // (operator/workspace_broker/mailbox_keeper.py RECOVERY_PARAGRAPH). Change
-    // these words and the keeper stops trashing; change both together.
+    // A recovery says it has cleared before anything else.
     expect(body.html.startsWith('<p><strong>WHAT HAPPENED:</strong> This has cleared.</p>')).toBe(
       true
     )

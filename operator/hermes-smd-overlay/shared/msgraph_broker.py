@@ -381,11 +381,6 @@ ACTION_SEND_AS_DECIDE_LINK = "send_as_decide_link"
 #: the caller, refused here before it can reach a verb that transmits.
 SEND_AS_DECISIONS: frozenset[str] = frozenset({"send", "change", "cancel"})
 
-#: The terminal statuses ``send_as_decide`` answers with.
-SEND_AS_STATUSES: frozenset[str] = frozenset(
-    {"DISPATCHED", "FAILED", "REVISED", "CANCELLED", "REFUSED", "EXPIRED", "SUPERSEDED"}
-)
-
 
 def _verdict(payload: dict[str, Any], *, timeout: float = SEND_TIMEOUT_SECONDS) -> dict[str, Any]:
     """One newline-framed request over the broker socket, verdict verbatim.
@@ -520,7 +515,6 @@ __all__ = [
     "MsGraphBrokerNotReached",
     "MsGraphBrokerUnavailable",
     "SEND_AS_DECISIONS",
-    "SEND_AS_STATUSES",
     "send_as_decide",
     "send_as_decide_link",
     "send_as_match_reply",

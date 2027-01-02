@@ -36,3 +36,6 @@ shape-establishment
 # firm, removed 2026-11-10 with their half of the deadline escalator:
 date-prep-brief
 task-list-keeper
+# SMD's own mailbox sorter, off since 2026-11-18 and on for no Operator,
+# removed 2027-01-01 on the Captain's word:
+mailbox-keeper

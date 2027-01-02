@@ -16,7 +16,6 @@ from __future__ import annotations
 
 import copy
 import io
-import json
 import zipfile
 from pathlib import Path
 
@@ -25,7 +24,6 @@ import pytest
 from docx.shared import Pt
 
 from drafting_testkit import firm_data
-from tasks import filing
 from tasks.drafting import base_lay, firm_rules, pleading
 from records_contract import file_marks
 
@@ -103,47 +101,3 @@ def test_a_file_laid_before_the_rename_is_laid_afresh_never_read_as_the_firms_pa
 
 
 # ---- the filing ---------------------------------------------------------------------------------
-
-
-class _Seat:
-    def __init__(self) -> None:
-        self.sent: list[str] = []
-        self.folders: list[str] = []
-
-    def list_files(self, matter_id):
-        return []
-
-    def folder_tree(self, matter_id):
-        return []
-
-    def create_folder(self, matter_id, name):
-        self.folders.append(name)
-        return {"id": "F1"}
-
-    def add_file(self, matter_id, folder_id, name, data):
-        self.sent.append(name)
-        return {"fileId": "x"}
-
-
-def _manifest(slug: Path, name: str, blob: bytes) -> None:
-    out = slug / "out" / "u"
-    out.mkdir(parents=True)
-    (out / name).write_bytes(blob)
-    row = {"name": name, "local_path": str(out / name), "folder": "Folder"}
-    (out / "upload_manifest.json").write_text(json.dumps([row]), encoding="utf-8")
-
-
-def _with_style(name: str) -> bytes:
-    d = docx.Document()
-    d.styles.add_style(name, 1)
-    d.add_paragraph("Body.", style=name)
-    return _save(d)
-
-
-def test_the_filing_refuses_a_word_file_with_a_mark_it_cannot_scrub_before_anything_is_sent(tmp_path):
-    _manifest(tmp_path, "Brief.docx", _with_style("SMD Exhibit Heading"))
-    seat, said = _Seat(), []
-    rc = filing.file_into_new_folder(lambda: seat, "M", tmp_path, "u", said.append, pause=0, tries=1)
-    assert rc == filing.EXIT_MARKED
-    assert seat.sent == [] and seat.folders == []
-    assert any(line.startswith(f"{file_marks.CODE}: Brief.docx") and "styles.xml" in line for line in said)
