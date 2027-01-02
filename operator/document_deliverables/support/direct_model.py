@@ -298,7 +298,7 @@ class DirectModel:
 
     def _reply(self, request: dict[str, Any], result: Any) -> ModelReply:
         from tasks.ledger import usage_dict  # pyright: ignore[reportMissingImports] - the task runner
-        from tasks.stages.saved_answers import parse_json  # pyright: ignore[reportMissingImports] - the task runner
+        from document_deliverables.matter_file.stages.saved_answers import parse_json
 
         usage = usage_dict(result.usage)
         row = {"model": request["model"], **usage, "batch": bool(getattr(result, "batch", False))}

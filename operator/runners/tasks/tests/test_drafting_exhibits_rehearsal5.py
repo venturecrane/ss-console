@@ -58,7 +58,7 @@ def _scan(title: str, pages: int = 3) -> bytes:
 def test_two_image_only_files_that_look_alike_but_differ_in_bytes_are_both_kept(tmp_path):
     """FALSIFIER: the old rule matched page fingerprints alone and left the
     second scan out as a copy."""
-    from tasks.matter import pdf
+    from document_deliverables.matter_file.papers import pdf
 
     a, b = _scan("first export"), _scan("second export")
     assert a != b
@@ -116,7 +116,7 @@ def test_the_picture_check_and_the_ink_test_share_one_open_document(tmp_path, mo
     the scan's picture was decoded a second time."""
     import pymupdf
 
-    from tasks.matter import pdf
+    from document_deliverables.matter_file.papers import pdf
 
     path = _mixed(tmp_path)
     opened = []

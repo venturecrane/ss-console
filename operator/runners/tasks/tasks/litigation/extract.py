@@ -35,9 +35,9 @@ from typing import Any, Callable
 
 from ..deadline import is_transient
 from ..limits import LimitHold
-from ..matter import paid, pdf as matter_pdf, policy as matter_policy, readable
-from ..stages.base import append_jsonl, read_jsonl
-from ..stages.pleading_margin import strip_page
+from document_deliverables.matter_file.papers import paid, pdf as matter_pdf, policy as matter_policy, readable
+from document_deliverables.matter_file.stages.base import append_jsonl, read_jsonl
+from document_deliverables.matter_file.stages.pleading_margin import strip_page
 from ..text_rules import (
     OCR_PROMPT as OCR_PROMPT,  # the vision prompt the runner and the text cache key read from here
     SCAN_FLOOR as SCAN_FLOOR,

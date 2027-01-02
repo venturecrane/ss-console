@@ -10,7 +10,8 @@ from typing import Any
 import pytest
 
 from document_deliverables import reply, save
-from document_deliverables.plumbing import files, thread
+from document_deliverables.matter_file import files
+from document_deliverables.plumbing import thread
 from document_deliverables.tests.plumbing.fake_seat import AFTER, BEFORE, MATTER, ROW, Killed, killed_everywhere, sha
 from document_deliverables.tests.stand import Stand
 from document_deliverables.tests.stand import stand as own
@@ -27,7 +28,7 @@ def sends(own: Stand, *papers: Any, step: str = "worker", words: str = WORDS) ->
 
     def works() -> None:
         row = thread.still_ours(own.seat, own.row_home)
-        assert not isinstance(row, str) and files.listing(own.seat, own.row_home, row, lambda _line: None)
+        assert not isinstance(row, str) and files.list_files(own.seat, own.row_home, row, lambda _line: None)
         for fid, _pages in named:
             own.fetch(fid)
         own.back("answer", words, attach=[{"file_id": f, "pages": p} if p else {"file_id": f} for f, p in named])

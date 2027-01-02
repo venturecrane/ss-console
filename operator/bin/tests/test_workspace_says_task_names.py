@@ -37,9 +37,12 @@ def _said_by_the_workspace() -> set[str]:
 
 
 def _names(module: Path) -> set[str]:
-    """Every name ``module`` defines or imports."""
+    """Every name ``module`` defines or imports; of one that only points at its new home (test_moved_pointers.py), its home's."""
     names: set[str] = set()
-    for node in ast.walk(ast.parse(module.read_text(encoding="utf-8"))):
+    source = module.read_text(encoding="utf-8")
+    if home := re.search(r'^    sys\.modules\[__name__\] = importlib\.import_module\("([\w.]+)"\)$', source, re.M):
+        return _names((OPERATOR / Path(*home[1].split("."))).with_suffix(".py"))
+    for node in ast.walk(ast.parse(source)):
         if isinstance(node, (ast.FunctionDef, ast.ClassDef)):
             names.add(node.name)
         elif isinstance(node, (ast.Import, ast.ImportFrom)):

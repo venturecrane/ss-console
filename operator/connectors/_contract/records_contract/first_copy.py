@@ -3,7 +3,7 @@
 A file fetched again is the client's newer copy, and work made from the older one must not pass as made from it: saved
 as the next version, it would undo what the client changed meanwhile. So each fetch says what it brought (:func:`keep`)
 and only the first is written down, until the work on that file is to be done again (:func:`start_over`). Both fetches
-write it (document_deliverables/support/row_tools.py, document_deliverables/plumbing/files.py), so does whatever lays a newer copy over one the
+write it (document_deliverables/support/row_tools.py, document_deliverables/matter_file/files.py), so does whatever lays a newer copy over one the
 home was given (:func:`laid_over`), and the save reads it (result_check ``resolve``).
 """
 

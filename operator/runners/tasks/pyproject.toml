@@ -21,7 +21,7 @@ dependencies = [
     # An iPhone's photographs (HEIC) as exhibit pages (tasks/drafting/exhibit_image.py); it brings Pillow.
     "pillow-heif>=1",
     "pillow>=13",
-    # A detail hidden in a PDF is painted in the dots of its page (tasks/matter/hide.py).
+    # A detail hidden in a PDF is painted in the dots of its page (document_deliverables/matter_file/papers/hide.py).
     "numpy>=2",
     # PR 9: the timeline visuals.
     "matplotlib>=3.8",

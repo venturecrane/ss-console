@@ -10,9 +10,9 @@ from typing import Any
 import numpy as np
 import pymupdf
 
-from .asked import pdf
-from .hidden import FOLDER, record_of
-from .once_hidden import hashed, papers, places, salt, words
+from document_deliverables.matter_file.papers.asked import pdf
+from document_deliverables.matter_file.papers.hidden import FOLDER, record_of
+from document_deliverables.matter_file.papers.once_hidden import hashed, papers, places, salt, words
 
 DARK = 24  # the lightest a dot of a bar may be (of 255), as a photograph's packing leaves it
 WIDE = 204  # a page looked at to be known again: three points to the dot
@@ -132,7 +132,7 @@ def _seems_hidden(home: Path, data: bytes, record: dict[str, Any]) -> bool:
 
 def unhidden(home: Path, path: Path, data: bytes, sha: str, over: str) -> str:
     """Why this PDF may not be saved; "" where nothing was hidden in the paper it is, or it is the hidden copy, whole."""
-    from .hide import unproven
+    from document_deliverables.matter_file.papers.hide import unproven
 
     known, mine = papers(home), record_of(home, data)
     if mine:

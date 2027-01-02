@@ -13,8 +13,8 @@ import base64
 import re
 from typing import Any
 
-from .. import llm
-from ..matter import policy as matter_policy
+from tasks import llm
+from document_deliverables.matter_file.papers import policy as matter_policy
 
 MAX_TOKENS = 8000
 IMAGE_B64_LIMIT = 4_500_000  # the API judges the encoded size

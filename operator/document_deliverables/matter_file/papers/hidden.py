@@ -20,14 +20,14 @@ def record_of(home: Path, data: bytes) -> dict[str, Any] | None:
 
 def redact(home: Path, source: Path, places: Path, say: Callable[[str], object]) -> bool:
     """:func:`.hide.hide`, the one way a detail is hidden."""
-    from .hide import hide
+    from document_deliverables.matter_file.papers.hide import hide
 
     return hide(home, source, places, say)
 
 
 def look(home: Path, source: Path, places: Path, say: Callable[[str], object]) -> bool:
     """:func:`.close_up.look`: named places of any PDF, as it prints and as the file holds them."""
-    from .close_up import look as looked
+    from document_deliverables.matter_file.papers.close_up import look as looked
 
     return looked(home, source, places, say)
 
@@ -42,7 +42,7 @@ def unhidden(home: Path, path: Path, data: bytes, over: str) -> list[str]:
     something was hidden in the paper it is: asked before each save."""
     if not (home / FOLDER).is_dir() or not _pdf(path, data):
         return []
-    from .unhidden import unhidden as why
+    from document_deliverables.matter_file.papers.unhidden import unhidden as why
 
     no = why(home, path, data, hashlib.sha256(data).hexdigest(), over)
     return [f"{path.name}: {no}"] if no else []
@@ -57,7 +57,7 @@ def listed(home: Path, path: Path, read: Path | None) -> list[str]:
     record = record_of(home, data) or {"pages": {}}
     out = list[str]()
     if _pdf(path, data) and not any(page["places"] for page in record["pages"].values()):
-        from .unhidden import opens
+        from document_deliverables.matter_file.papers.unhidden import opens
 
         how = (
             "look at every page of it" if opens(data) else "it does not open, so nobody could look: find out what it is"

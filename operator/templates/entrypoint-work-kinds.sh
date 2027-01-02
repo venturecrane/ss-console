@@ -111,7 +111,7 @@ fi
 unset _tv_state _tv_files
 fi
 # <<< tasks-volume
-# The store of paid page text (wave 5, tasks/textcache.py and tasks/matter/store.py):
+# The store of paid page text (wave 5, document_deliverables/matter_file/papers/textcache.py and document_deliverables/matter_file/papers/store.py):
 # every page a kind of work paid a model to read, kept by file sha, page and method so no
 # kind of work pays for it again. On EVERY task seat, not only a litigation one: the
 # chronology, demand, drafting and negotiation kinds of work read pages too, and

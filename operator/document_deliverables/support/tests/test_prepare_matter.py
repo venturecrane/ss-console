@@ -16,7 +16,7 @@ from typing import Any
 
 import pytest
 
-pytest.importorskip("tasks.stages.vision", reason="the task runner's page read")
+pytest.importorskip("document_deliverables.matter_file.stages.vision", reason="the task runner's page read")
 
 from document_deliverables.support import prepare_layout as PL
 from document_deliverables.support import prepare_matter as PM

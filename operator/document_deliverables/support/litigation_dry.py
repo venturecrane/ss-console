@@ -7,7 +7,7 @@ gives the child two other doors (``child_doors``):
 * ``TASKS_SEAT=dry`` (runners/tasks/tasks/dry_seat.py): the real seat for reads; every write (the folder, each
   workbook, any connector request other than a read) logged in ``<out>/seat-writes.log`` as the command it
   would send, answered in its success shape, each filing copied into ``<out>/filed/`` and read back from there;
-* ``TASKS_MODEL_CLIENT=stub`` on the stub worker (runners/tasks/tasks/paid/stub_client.py): no model is called;
+* ``TASKS_MODEL_CLIENT=stub`` on the stub worker (document_deliverables/matter_file/paid/stub_client.py): no model is called;
   every call gets the reply that says nothing, and the process's own model clients are shut.
 
 And it runs in the dry sitting's own scratch (``lay_scratch``), never the workspace's: the task homes are under
@@ -41,7 +41,7 @@ class OutsideScratch(RuntimeError):
 def child_doors(out: Path, model_client: str) -> dict[str, str]:
     """The child's seat and model doors in a dry sitting (module docstring)."""
     from tasks import dry_seat, seat  # pyright: ignore[reportMissingImports] - the task runner
-    from tasks.paid import session  # pyright: ignore[reportMissingImports] - the task runner
+    from document_deliverables.matter_file.paid import session
 
     return {seat.SEAT_ENV: "dry", dry_seat.DRY_OUT_ENV: str(out), session.CLIENT_ENV: model_client}
 

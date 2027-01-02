@@ -95,7 +95,9 @@ def test_without_the_word_reader_a_word_file_is_listed_unread_never_an_empty_tex
 ) -> None:
     import sys
 
-    monkeypatch.setitem(sys.modules, "tasks.matter.word", None)  # the task runner not on this path
+    monkeypatch.setitem(
+        sys.modules, "document_deliverables.matter_file.papers.word", None
+    )  # the task runner not on this path
     folder = _word_matter(tmp_path)
     (folder / "w1 Intake Letter.docx").write_bytes(fake_docx("Intake letter from the client."))
     chron_records.lay_out(folder, tmp_path / "records", FakeTools())

@@ -15,8 +15,8 @@ from pathlib import Path
 import pytest
 
 from litigation_testkit import M1, M2, LitSeat
-from tasks.matter import pull as pull_mod
-from tasks import textcache
+from document_deliverables.matter_file.papers import pull as pull_mod
+from document_deliverables.matter_file.papers import textcache
 from tasks.litigation import extract as extract_mod, fetch as fetch_mod
 from jobs_testkit import make_pdf
 from test_litigation_textcache import SCAN, CountingSeat, _docs, _ocr_calls, _through_extract

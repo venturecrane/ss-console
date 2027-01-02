@@ -186,7 +186,7 @@ def test_two_parsers_with_one_variable_name_keep_their_own_handlers(tmp_path: Pa
 @pytest.mark.parametrize(
     ("was", "home"),
     [
-        ("textcache.py", "document_deliverables/matter_file/textcache.py"),
+        ("text_rules.py", "document_deliverables/limits/text_rules.py"),
         ("drafting/outcome.py", "document_deliverables/kinds/drafting/outcome.py"),
     ],
 )

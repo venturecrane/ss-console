@@ -11,9 +11,9 @@ from typing import Any
 
 import numpy as np
 
-from .asked import No
-from .hidden import FOLDER, record_of
-from .pdf import words_on
+from document_deliverables.matter_file.papers.asked import No
+from document_deliverables.matter_file.papers.hidden import FOLDER, record_of
+from document_deliverables.matter_file.papers.pdf import words_on
 
 SALT = "salt"
 Word = tuple[str, tuple[float, float, float, float], tuple[int, int]]  # its letters and digits, its place, its line

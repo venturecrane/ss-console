@@ -19,7 +19,7 @@ from typing import Any
 
 import pytest
 
-from tasks.matter import pull as matter_pull
+from document_deliverables.matter_file.papers import pull as matter_pull
 
 NOSUCHKEY = b'<?xml version="1.0" encoding="UTF-8"?>\n<Error><Code>NoSuchKey</Code></Error>'
 

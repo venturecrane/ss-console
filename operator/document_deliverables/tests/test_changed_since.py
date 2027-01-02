@@ -16,7 +16,8 @@ import pytest
 from records_contract import case_words, changed_since
 
 from document_deliverables import save, tool
-from document_deliverables.plumbing import REQUEST_DIR, files
+from document_deliverables.matter_file import files
+from document_deliverables.plumbing import REQUEST_DIR
 from document_deliverables.support import result_preferences
 from document_deliverables.tests.plumbing.fake_seat import MATTER, ROW, sha
 from document_deliverables.tests.stand import Stand

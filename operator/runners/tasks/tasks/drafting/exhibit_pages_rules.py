@@ -100,7 +100,7 @@ def firm_name(firm_data: dict[str, Any] | None) -> str:
 
 def heading(text: str) -> str:
     """The first five lines of the page that are not a fax or print header."""
-    from ..matter.readable import _HEADER_LINE
+    from document_deliverables.matter_file.papers.readable import _HEADER_LINE
 
     lines = [_norm(x) for x in _HEADER_LINE.sub("", text).splitlines()]
     return " | ".join(x for x in lines if x)[:400] if lines else ""
@@ -168,7 +168,7 @@ def header_only(text: str) -> bool:
     2026-12-02): a blank page whose footer carried the client's name and page
     counter was confirmed the client's and kept, unnamed; the blank check
     looked for no text at all. A line with any other words keeps the page."""
-    from ..matter.readable import _HEADER_LINE
+    from document_deliverables.matter_file.papers.readable import _HEADER_LINE
 
     lines = [x for x in text.splitlines() if x.strip()]
     return (0 < len(lines) <= HEADER_ONLY_LINES and all(_HEADER_LINE.fullmatch(x) for x in lines)

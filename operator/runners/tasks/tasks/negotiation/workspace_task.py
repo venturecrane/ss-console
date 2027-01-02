@@ -38,7 +38,7 @@ import sys
 from typing import Any, Callable
 
 from .. import arrivals, daemon as daemon_mod, negotiation_work_kind, seat_config, workspace_take as wt, workspace_write
-from ..matter import store as page_store_mod
+from document_deliverables.matter_file.papers import store as page_store_mod
 from . import state as state_mod
 from ..workspace_take import ALREADY, DONE, PARTWAY, PREFIX, REFUSED, STATE, Already, Refused
 

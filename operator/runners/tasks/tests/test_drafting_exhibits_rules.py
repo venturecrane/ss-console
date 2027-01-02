@@ -219,8 +219,8 @@ RECORDED = {
 @pytest.mark.parametrize("name", sorted(RECORDED))
 def test_the_shared_readers_answer_as_before_page_by_page(tmp_path, name):
     import pymupdf
-    from tasks.matter import pdf
-    from tasks.matter.readable import vision_candidate, vision_page
+    from document_deliverables.matter_file.papers import pdf
+    from document_deliverables.matter_file.papers.readable import vision_candidate, vision_page
 
     blob = {"mixed": lambda: K.pdf(K.mixed_pages(16)), "shared": lambda: K.shared_scan_pdf(12), "cover": K.cover_pdf}
     p = tmp_path / f"{name}.pdf"

@@ -20,6 +20,14 @@ parts: :func:`load_pricing`, :func:`budget` and :meth:`Caps.limits`.
 
 from __future__ import annotations
 
-from .session import LEDGER_NAME, Caps, PaidSession, budget, load_pricing, open_session, pricing_path
+from document_deliverables.matter_file.paid.session import (
+    LEDGER_NAME,
+    Caps,
+    PaidSession,
+    budget,
+    load_pricing,
+    open_session,
+    pricing_path,
+)
 
 __all__ = ["LEDGER_NAME", "Caps", "PaidSession", "budget", "load_pricing", "open_session", "pricing_path"]

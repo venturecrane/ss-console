@@ -41,9 +41,9 @@ import threading
 from pathlib import Path
 from typing import Any, Callable
 
-from .. import unopened
-from ..text_rules import PASSWORD, ExtractFailure
-from .policy import COURT_LONG_SIDE
+from tasks import unopened
+from tasks.text_rules import PASSWORD, ExtractFailure
+from document_deliverables.matter_file.papers.policy import COURT_LONG_SIDE
 
 MUPDF = threading.Lock()
 

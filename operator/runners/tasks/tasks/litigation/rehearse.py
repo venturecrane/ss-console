@@ -45,8 +45,8 @@ from pathlib import Path
 from typing import Any, Callable
 
 from ..seat import SeatError
-from ..stages.base import append_jsonl
-from .. import textcache
+from document_deliverables.matter_file.stages.base import append_jsonl
+from document_deliverables.matter_file.papers import textcache
 from . import extract as extract_mod, manifest, vocab
 from .outcome import LitigationFailed, LitigationHold, Verdict
 from .rehearse_report import OCR_LOG, _reads, build_report, write_report

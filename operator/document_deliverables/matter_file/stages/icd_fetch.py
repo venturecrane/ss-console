@@ -20,7 +20,7 @@ import zipfile
 from pathlib import Path
 from typing import Callable
 
-from ..medchron.icd_tables import ICD9_FILE, ICD10_FILE, VERSION_FILE
+from tasks.medchron.icd_tables import ICD9_FILE, ICD10_FILE, VERSION_FILE
 
 ICD10_URL = "https://www.cms.gov/files/zip/april-1-2026-code-descriptions-tabular-order.zip"
 ICD10_LABEL = "ICD-10-CM FY2026, April 1 2026 update"

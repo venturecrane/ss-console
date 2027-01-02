@@ -193,14 +193,24 @@ function distinctWritingRuleBodies(files: SourceFile[]): string[] {
   return [...first.values()].sort()
 }
 
+const RUNNER = 'operator/runners/tasks/tasks/'
+
+/** The task runner's folders that moved to the Document Deliverables System and still run on a seat
+ * (operator/runners/tasks/seat_shipped.py): a count under RUNNER is a count here too. */
+const MOVED_FROM_RUNNER = [
+  'operator/document_deliverables/matter_file/paid/',
+  'operator/document_deliverables/matter_file/papers/',
+  'operator/document_deliverables/matter_file/stages/',
+]
+
 /** Non-test Python files whose path starts with one of `roots`. */
 function python(files: SourceFile[], ...roots: string[]): SourceFile[] {
+  const under = roots.flatMap((r) => (r === RUNNER ? [r, ...MOVED_FROM_RUNNER] : [r]))
   return programs(files).filter(
-    (f) => f.path.endsWith('.py') && roots.some((r) => f.path.startsWith(r))
+    (f) => f.path.endsWith('.py') && under.some((r) => f.path.startsWith(r))
   )
 }
 
-const RUNNER = 'operator/runners/tasks/tasks/'
 const BROKER = 'operator/workspace_broker/'
 
 /** A method `run_task` or `tick` defined on a class (indented `def name(self`). */
@@ -427,20 +437,20 @@ export const CONCEPTS: Concept[] = [
   {
     id: 'pdf-text-readers',
     rule: 'Non-test Python file under operator/runners/tasks/tasks/ or operator/connectors/ that imports pymupdf, fitz or pypdf and calls `.get_text(` or `.extract_text(`.',
-    target: "1 (tasks/matter/pdf.py) plus the connector's own pypdf reader",
+    target: "1 (matter_file/papers/pdf.py) plus the connector's own pypdf reader",
     instances: (files) => matching(python(files, RUNNER, CONNECTOR), readsPdfText),
   },
   {
     id: 'readable-tests',
     rule: 'Non-test Python file under operator/runners/tasks/tasks/ or operator/connectors/ defining a page-readability predicate by name (ocr_pages, _no_text, _needs_reading, junk_page, thin, garbled, glyph_junk, not_english, _text_layer_absent, vision_pages, _looks_scanned, page_needs_vision).',
-    target: '1 (tasks/matter/readable.py) plus the connector',
+    target: '1 (matter_file/papers/readable.py) plus the connector',
     instances: (files) =>
       matching(python(files, RUNNER, CONNECTOR), (code) => code.some((l) => READABLE_TEST.test(l))),
   },
   {
     id: 'paid-page-store-writers',
     rule: 'Non-test Python file under operator/runners/tasks/tasks/ or operator/connectors/ defining put_text, cache_put, put_page or put_pages.',
-    target: '1 (tasks/textcache.py) plus the connector',
+    target: '1 (matter_file/papers/textcache.py) plus the connector',
     instances: (files) =>
       matching(python(files, RUNNER, CONNECTOR), (code) =>
         code.some((l) => PAGE_STORE_WRITE.test(l))
@@ -449,7 +459,7 @@ export const CONCEPTS: Concept[] = [
   {
     id: 'downloaders',
     rule: 'Non-test Python file under operator/runners/tasks/tasks/ calling `seat.fetch(`.',
-    target: '1 (tasks/matter/pull.py)',
+    target: '1 (matter_file/papers/pull.py)',
     instances: (files) =>
       matching(python(files, RUNNER), (code) => code.some((l) => SEAT_FETCH.test(l))),
   },

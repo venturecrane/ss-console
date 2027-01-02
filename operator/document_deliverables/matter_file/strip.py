@@ -23,5 +23,5 @@ def clean(name: str, data: bytes, new: bool, matter: str = "") -> tuple[bytes, l
     if (words := _words(data)) is None:
         return data, ["file_unreadable"]
     data = file_marks.scrub(data)
-    codes = [file_marks.CODE] if file_marks.left_after_scrub(data) else []
-    return data, codes + (["ssn"] if file_marks.is_word(name) and has_ssn(words) else [])
+    stops = {file_marks.CODE: file_marks.left_after_scrub(data), "ssn": file_marks.is_word(name) and has_ssn(words)}
+    return data, [code for code, found in stops.items() if found]

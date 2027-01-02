@@ -11,7 +11,7 @@ never typed from memory. The modules here are pure code around that data:
   and the instructions to the answering party;
 * ``checked``: a checked list ("2.1-2.13, 6.1-6.7") parsed against the form;
 * ``checkbox``: reading the checked boxes off rendered page images, in code
-  (``tasks/matter/pdf.py`` opens and renders the pages);
+  (``document_deliverables/matter_file/papers/pdf.py`` opens and renders the pages);
 * ``render_body``: the firm's own sentences and labels for a fixed answer;
 * ``checks``: the restated requests of a finished body held to the form's text.
 

@@ -53,7 +53,7 @@ from document_deliverables.support import matter_copies, result_bar
 
 from document_deliverables import finish, save
 from document_deliverables.plumbing import AFTER_CLAIM, CASE_FILES, LISTING, STAGED, ready_made
-from document_deliverables.plumbing.files import OF_MATTER
+from document_deliverables.matter_file.files import OF_MATTER
 from document_deliverables.record import ROW, Place, Record
 from document_deliverables.tests.plumbing.fake_seat import CLAIMED, FakeSeat, sha
 

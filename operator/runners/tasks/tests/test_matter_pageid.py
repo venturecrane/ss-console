@@ -1,4 +1,4 @@
-"""Page identity by picture (tasks.matter.pageid), the rule the workspace's exhibit copies take.
+"""Page identity by picture (document_deliverables.matter_file.papers.pageid), the rule the workspace's exhibit copies take.
 
 Pages are drawn here with shapes and words that differ per page, so a copy is told from a different page only by its
 picture, as a re-filed scan is.
@@ -7,7 +7,7 @@ picture, as a re-filed scan is.
 from __future__ import annotations
 
 import pymupdf
-from tasks.matter import pageid
+from document_deliverables.matter_file.papers import pageid
 
 
 def _doc(marks: list[int | None]) -> pymupdf.Document:

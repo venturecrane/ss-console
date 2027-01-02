@@ -10,9 +10,10 @@ from typing import Any
 
 import pytest
 
-from tasks import daemon, task_measures, limits as limits_mod, paid
+from document_deliverables.matter_file import paid
+from tasks import daemon, task_measures, limits as limits_mod
 from tasks.limits import LimitHold, Limits
-from tasks.matter import store as page_store_mod
+from document_deliverables.matter_file.papers import store as page_store_mod
 
 
 def _limits(**kw: Any) -> Limits:

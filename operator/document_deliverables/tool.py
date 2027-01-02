@@ -44,9 +44,10 @@ from pathlib import Path
 from typing import Any
 
 from records_contract import changed_since, first_copy, left_out
-from tasks.matter import hidden
+from document_deliverables.matter_file.papers import hidden
 
-from document_deliverables.plumbing import REQUEST_DIR, SEAT_APP, Seat, cost, files, later, library, ready_made, take, thread  # fmt: skip
+from document_deliverables.matter_file import files
+from document_deliverables.plumbing import REQUEST_DIR, SEAT_APP, Seat, cost, later, library, ready_made, take, thread  # fmt: skip
 from document_deliverables.plumbing.thread import Say
 
 #: Each verb, and how many words it takes after the request: the fewest and the most (None: any number).
@@ -98,9 +99,9 @@ def run(verb: str, seat: Seat, home: Path, rest: list[str], say: Say, signer: st
         "related": lambda: take.related(home, say),
         "cases": lambda: files.cases(seat, home, " ".join(rest), say),
         "matter": lambda: files.set_matter(seat, home, row, rest[0], rest[1], say),
-        "list": lambda: files.listing(seat, home, row, say),
+        "list": lambda: files.list_files(seat, home, row, say),
         "fetch": lambda: changed_since.note(files.fetch(seat, home, row, rest, say), home, rest, row.raw, say),
-        "read": lambda: files.read(seat, home, row, rest[0], files.pages_named(rest[1]), say),
+        "read": lambda: files.pages(seat, home, row, rest[0], files.pages_named(rest[1]), say),
         "save": lambda: files.save(home, row, rest[0], rest[1], Path(rest[2]), say),
         "redact": lambda: hidden.redact(home, Path(rest[0]), Path(rest[1]), say),
         "look": lambda: hidden.look(home, Path(rest[0]), Path(rest[1]), say),

@@ -29,6 +29,11 @@ operator/runners/tasks/tests/conftest.py
 operator/runners/tasks/tests/goldens/host_matrix/**
 operator/runners/tasks/pyproject.toml
 # What the runner's wheel holds of document_deliverables and packs; each folder it prints needs a line here too.
+operator/document_deliverables/__init__.py
+operator/document_deliverables/matter_file/__init__.py
+operator/document_deliverables/matter_file/paid/**
+operator/document_deliverables/matter_file/papers/**
+operator/document_deliverables/matter_file/stages/**
 operator/runners/tasks/seat_shipped.py
 operator/runners/tasks/hatch_build.py
 operator/workspace_broker/**

@@ -30,7 +30,7 @@ import time
 from pathlib import Path
 from typing import Any, Callable
 
-from ..matter import pull as matter_pull
+from document_deliverables.matter_file.papers import pull as matter_pull
 
 READBACK_TRIES = 8
 READBACK_PAUSE_SECONDS = 15.0

@@ -7,9 +7,9 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable
 
-from .. import budget as budget_mod, limits as limits_mod
-from ..ledger import Ledger
-from ..llm import Doorway
+from tasks import budget as budget_mod, limits as limits_mod
+from tasks.ledger import Ledger
+from tasks.llm import Doorway
 
 #: The file a kind's doorway writes in the task's data folder, and the one its
 #: budget prices.
@@ -102,7 +102,7 @@ def env_client() -> Any:
 
         return WrapperClient()
     if name == "stub":
-        from .stub_client import StubClient, shut_paid_paths
+        from document_deliverables.matter_file.paid.stub_client import StubClient, shut_paid_paths
 
         shut_paid_paths()
         return StubClient()

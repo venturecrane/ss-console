@@ -9,7 +9,7 @@ from typing import Any
 
 import pymupdf
 
-from .. import unopened
+from tasks import unopened
 
 Box = tuple[float, float, float, float]
 

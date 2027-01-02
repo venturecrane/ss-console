@@ -14,7 +14,8 @@ import pytest
 
 from document_deliverables import reply
 from document_deliverables import save as saves
-from document_deliverables.plumbing import files, library, thread
+from document_deliverables.matter_file import files
+from document_deliverables.plumbing import library, thread
 from document_deliverables.tests.plumbing.fake_seat import AFTER, BEFORE, HALF, MATTER, ROW, SIGNER, Killed
 from document_deliverables.tests.stand import Stand, stand
 from document_deliverables.tests.test_tasks import BRIEF, FAR, LIST, MEMO, ask, on, two
@@ -409,7 +410,7 @@ def test_what_a_person_wrote_goes_as_they_wrote_it_whatever_came_in(stand: Stand
     given_back(stand)
     assert read(stand) == "read"
     row = thread.still_ours(stand.seat, stand.row_home)
-    assert not isinstance(row, str) and files.listing(stand.seat, stand.row_home, row, lambda _line: None)
+    assert not isinstance(row, str) and files.list_files(stand.seat, stand.row_home, row, lambda _line: None)
     file = paper(stand, "")
     del file["task"]
     stand.seat.add_file("Answer.pdf", b"answer")
@@ -427,7 +428,7 @@ def test_a_person_goes_on_with_a_save_whose_reply_the_system_was_looking_over(st
 
     def listed() -> None:
         row = thread.still_ours(stand.seat, stand.row_home)
-        assert not isinstance(row, str) and files.listing(stand.seat, stand.row_home, row, lambda _line: None)
+        assert not isinstance(row, str) and files.list_files(stand.seat, stand.row_home, row, lambda _line: None)
         works()
 
     def look() -> str:
@@ -450,7 +451,7 @@ def test_a_persons_answer_goes_and_not_the_one_the_system_was_looking_over(stand
 
     def listed() -> None:
         row = thread.still_ours(stand.seat, stand.row_home)
-        assert not isinstance(row, str) and files.listing(stand.seat, stand.row_home, row, lambda _line: None)
+        assert not isinstance(row, str) and files.list_files(stand.seat, stand.row_home, row, lambda _line: None)
         stand.back("answer", "As it was.")
 
     def look() -> str:

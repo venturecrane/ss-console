@@ -23,7 +23,7 @@ from typing import Any
 from records_contract import both_names
 
 from . import limits as limits_mod, seat_layout
-from .matter import store as page_store_mod
+from document_deliverables.matter_file.papers import store as page_store_mod
 
 logger = logging.getLogger("tasks.daemon")
 

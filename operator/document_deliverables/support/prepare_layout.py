@@ -119,7 +119,7 @@ def lay_out(matter_dir: Path, records: Path, tools: CR.PdfTools, own_records: bo
 
 def _read_word(path: Path) -> str | None:
     try:
-        from tasks.matter.word import record_docx_text  # pyright: ignore[reportMissingImports] - the task runner
+        from document_deliverables.matter_file.papers.word import record_docx_text
 
         return record_docx_text(path) if path.suffix.lower() == CR.WORD or case_words.is_docx(path) else None
     except Exception:  # noqa: BLE001 - a Word file no reader opens is still copied, its text not read

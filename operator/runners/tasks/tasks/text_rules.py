@@ -32,8 +32,8 @@ from email.message import MIMEPart
 from pathlib import Path
 from typing import Callable
 
-from .matter import policy as _policy
-from .matter import word as _word
+from document_deliverables.matter_file.papers import policy as _policy
+from document_deliverables.matter_file.papers import word as _word
 
 # ---- the system's own words --------------------------------------------------
 #: A ``=== NEEDS THE ATTORNEY ===`` style heading line.

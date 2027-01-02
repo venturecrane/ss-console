@@ -20,10 +20,10 @@ from typing import Any
 
 import pytest
 
-pytest.importorskip("tasks.matter.pull")
+pytest.importorskip("document_deliverables.matter_file.papers.pull")
 pytest.importorskip("tasks.seat")
 
-from tasks.matter import pull  # pyright: ignore[reportMissingImports] - the task runner, this venv's
+from document_deliverables.matter_file.papers import pull
 
 from document_deliverables.support import row_tools, seat_calls, seat_pull
 from document_deliverables.support.seat_errors import unreachable

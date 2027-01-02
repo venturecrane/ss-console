@@ -55,7 +55,7 @@ from records_contract import both_names
 from .. import daemon as daemon_mod, litigation_work_kind, seat_config, smd_stop, task_lock, verdict as verdict_mod
 from .. import workspace_take as wt
 from ..hand_delivery import Refused
-from ..matter import store as page_store
+from document_deliverables.matter_file.papers import store as page_store
 from ..workspace_take import ALREADY, DONE, PARTWAY, PREFIX, REFUSED, STATE, Already
 
 #: The broker's waiting state for a litigation task (``litigation_ledger.STATES``).

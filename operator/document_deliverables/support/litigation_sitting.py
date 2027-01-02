@@ -199,8 +199,8 @@ def child_env(home: Path, jd: Path, task_id: str, probe: str, doors: dict[str, s
     (the seat's ``child_doors``, litigation_dry.py), so the child writes nothing and calls no model."""
     from tasks import budget, task_measures, seat, seat_bound  # pyright: ignore[reportMissingImports] - the task runner
     from tasks.litigation import manifest  # pyright: ignore[reportMissingImports] - the task runner
-    from tasks.matter import store as page_store  # pyright: ignore[reportMissingImports] - the task runner
-    from tasks.paid import session  # pyright: ignore[reportMissingImports] - the task runner
+    from document_deliverables.matter_file.papers import store as page_store
+    from document_deliverables.matter_file.paid import session
 
     del task_id  # the task file names it
     return {

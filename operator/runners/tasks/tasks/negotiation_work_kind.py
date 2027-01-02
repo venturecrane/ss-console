@@ -43,7 +43,7 @@ from . import work_kinds, quiesce, spend, verdict as verdict_mod
 from .broker_client import BrokerClient, BrokerError
 from .child import as_the_child
 from .daemon import Daemon
-from .matter import store as page_store_mod
+from document_deliverables.matter_file.papers import store as page_store_mod
 from .proof import watch as proof_watch
 from .skill_load import load_line
 from .drafting_work_kind import DraftingWorkKind

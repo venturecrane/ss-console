@@ -62,7 +62,7 @@ missed_run_after_minutes: 90
 # 15:00Z is 08:00 in Phoenix.
 all_clear_hour_utc: 15
 
-# The store of paid page text (wave 5, runners/tasks/tasks/matter/store.py): a
+# The store of paid page text (wave 5, document_deliverables/matter_file/papers/store.py): a
 # task among a kind's last this-many tasks that read pages, which paid again for
 # a page of a file the store already held read the same way, is an item
 # (bin/lib/work_health_page_store.py), as is a kind of work whose newest such task ran

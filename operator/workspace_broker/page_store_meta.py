@@ -1,7 +1,7 @@
 """A task's page-store record, carried from the runner's report to its audit row.
 
 The runner keeps each page a model read in one store (wave 5,
-``runners/tasks/tasks/matter/store.py``), and each task that read a page reports
+``document_deliverables/matter_file/papers/store.py``), and each task that read a page reports
 ``page_store`` in its final record: ``{store: on|off, hits, misses, repeats}``. No
 ledger keeps it as a column (each refuses a field it does not know), so a
 kind's ``_record`` takes it out of the fields first (:func:`take`) and puts

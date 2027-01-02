@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 from typing import Any
 
-from ..matter.readable import (  # demand's rules (``matter/readable``), under the names it always used
+from document_deliverables.matter_file.papers.readable import (  # demand's rules (``matter/readable``), under the names it always used
     CONTROL_THRESHOLD as CONTROL_THRESHOLD,
     MIN_PAGE_CHARS as MIN_PAGE_CHARS,
     glyph_junk as glyph_junk,
