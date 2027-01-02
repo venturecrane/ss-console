@@ -41,7 +41,7 @@ import json
 import pytest
 
 from shared import provenance
-from tests.conftest import load_plugin
+from tests.conftest import load_wall
 
 SENTINEL = "ZZ-9999-0001"
 UNREAD_BODY = f"Filed under matter {SENTINEL}, hearing 2027-03-04."
@@ -70,7 +70,7 @@ def gate(monkeypatch):
     """
     monkeypatch.setenv("SMD_VERTICAL", "law-firm")
     monkeypatch.delenv("SMD_IDENTIFIER_GATE_MODE", raising=False)
-    plugin = load_plugin("hermes-smd-trust")
+    plugin = load_wall()
     provenance._reset_for_tests()
     fake = _FakeD1Client()
     plugin.outbound._AUDIT_CLIENT = fake
@@ -226,7 +226,7 @@ def test_the_report_carve_covers_exactly_one_tool() -> None:
     false-positive rate read. It is named here rather than merely absent, so a
     revert has to argue with a test instead of quietly re-widening the carve.
     """
-    ob = load_plugin("hermes-smd-trust").outbound
+    ob = load_wall().outbound
     assert ob._REPORT_ONLY_DRAFT_TOOLS == frozenset({"mcp_smokeball_add_file"})
     assert "mcp_smokeball_render_docx_draft" not in ob._REPORT_ONLY_DRAFT_TOOLS
     # And the render TEMPLATE path was never among them: it composes from
@@ -358,7 +358,7 @@ def _workbook_args(cell: str) -> dict:
 def test_the_flattener_reaches_a_nested_sheet_cell() -> None:
     """A case number inside a row inside a sheet reaches the scan text as its own
     line; non-string scalars are kept and None is skipped rather than repr'd."""
-    ob = load_plugin("hermes-smd-trust").outbound
+    ob = load_wall().outbound
     lines = ob._extract_draft_scan_text(_workbook_args(UNREAD_BODY)).splitlines()
     assert UNREAD_BODY in lines
     assert "435.0" in lines
@@ -368,7 +368,7 @@ def test_the_flattener_reaches_a_nested_sheet_cell() -> None:
 
 
 def test_add_workbook_is_a_gated_draft_tool_on_the_block_posture() -> None:
-    ob = load_plugin("hermes-smd-trust").outbound
+    ob = load_wall().outbound
     assert "mcp_smokeball_add_workbook" in ob.GATED_DRAFT_TOOLS
     assert "mcp_smokeball_add_workbook" not in ob._REPORT_ONLY_DRAFT_TOOLS
 

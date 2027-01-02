@@ -77,10 +77,7 @@ _NOT_INITIATOR = (
     "plainly."
 )
 
-_MALFORMED = (
-    "Refused: {what}. Nothing was sent or proposed. Fix it and call the send tool "
-    "again with the same from."
-)
+_MALFORMED = "Refused: {what}. Nothing was sent or proposed. Fix it and call the send tool again with the same from."
 
 _BROKER_DOWN = (
     "Refused: this seat could not record the draft for approval, so nothing was "
@@ -156,9 +153,7 @@ def _recipient_is_vendor(recipients: list[str], tainted: bool) -> bool:
         from shared.recipient_classifier import RecipientClass, classify_recipients_typed
 
         cfg = CustomerConfig.from_volume()
-        cls = classify_recipients_typed(
-            list(recipients), cfg.inbound_roster, cfg.outbound_roster, from_tainted=tainted
-        )
+        cls = classify_recipients_typed(list(recipients), cfg.inbound_roster, cfg.outbound_roster, from_tainted=tainted)
         return cls is RecipientClass.VENDOR
     except Exception:  # noqa: BLE001 — an unknown class is not exempt
         return False
@@ -175,7 +170,7 @@ def _sources(session_id: str, tainted: bool) -> list[str]:
     if tainted:
         try:
             out.append(f"inbound:{SESSION_TAINT.trust_class(session_id)}")
-        except Exception:  # noqa: BLE001
+        except Exception:  # noqa: BLE001 - a sender whose trust cannot be read is an outsider
             out.append("inbound:unknown_external")
     try:
         matters = sorted(matter_binding.membership_for(session_id).known_matters())
@@ -237,7 +232,7 @@ def _run_gates(
     try:
         known = matter_binding.membership_for(session_id).known_numbers()
         matters = sorted(matter_gate.cited_matters(body, known))
-    except Exception:  # noqa: BLE001 — attribution only
+    except Exception:  # noqa: BLE001 - this only names the matters, and the verdict has them too
         matters = sorted(verdict.matters)
     return None, matters
 

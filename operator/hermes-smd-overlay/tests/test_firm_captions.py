@@ -179,9 +179,9 @@ def test_an_outside_senders_caption_exempts_nothing(relay_mod) -> None:  # noqa:
 
 
 def test_the_draft_gate_takes_the_firms_caption_too() -> None:
-    from tests.conftest import load_plugin
+    from tests.conftest import load_wall
 
-    trust = load_plugin("hermes-smd-trust")
+    trust = load_wall()
     trust.outbound._AUDIT_CLIENT = None
     trust.outbound._AUDIT_CUSTOMER_SLUG = None
     trust.outbound._AUDIT_WIRED = False

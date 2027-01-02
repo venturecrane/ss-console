@@ -91,7 +91,7 @@ class ActionClass(str, enum.Enum):
 #
 # This lives in ``shared/`` — the lowest layer both enforcement surfaces import
 # downward — so there is ONE definition:
-#   * ``hermes-smd-trust/enforce.py`` derives its enum-keyed runtime map from
+#   * ``core/enforcer/enforce.py`` derives its enum-keyed runtime map from
 #     this (the live ``pre_tool_call`` ceiling resolver), and
 #   * ``config_applier/safety.py`` reads it directly (the apply-time floor check)
 #     so a config that widens past a floor is rejected before it is written.
@@ -822,7 +822,7 @@ _RAW_TOOL_ACTION_CLASS_MAP: dict[str, ActionClass] = {
     # matter events to a caller-supplied URL from then on. That is provisioning
     # config, not the agent's own work product, and no routine needs it at
     # runtime. As INTERNAL_WRITE it was outside the taint gate
-    # (_TAINT_GATED_CLASSES in plugins/hermes-smd-trust/enforce.py) and allowed
+    # (_TAINT_GATED_CLASSES in core/enforcer/enforce.py) and allowed
     # on any seat that may save, so an injected inbound
     # email could have the seat register a standing feed of client data to an
     # attacker's endpoint. It is now OFF THE MENU (bootstrap/mcp_registry.py

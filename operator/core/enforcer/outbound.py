@@ -246,9 +246,7 @@ def _body_is_required(tool_name: str) -> bool:
 
 # The frozen set of gated tool names, computed once from the registry. Exposed
 # for the test that asserts the expected draft tools are covered.
-GATED_DRAFT_TOOLS: frozenset[str] = frozenset(
-    name for name in TOOL_ACTION_CLASS_MAP if _is_gated_draft_tool(name)
-)
+GATED_DRAFT_TOOLS: frozenset[str] = frozenset(name for name in TOOL_ACTION_CLASS_MAP if _is_gated_draft_tool(name))
 
 
 # ---------------------------------------------------------------------------
@@ -419,7 +417,7 @@ def _resolve_vertical() -> str | None:
         vertical = cfg.vertical
         if isinstance(vertical, str) and vertical.strip():
             return vertical.strip()
-    except Exception:
+    except Exception:  # noqa: BLE001 - a setting that cannot be read falls back to the environment, as below
         logger.debug(
             "outbound gate: customer_config vertical unavailable; falling back to env",
             exc_info=True,
@@ -518,9 +516,7 @@ def _emit_fabrication_audit(
     """
     client, slug = _audit_client()
     if client is None or slug is None:
-        _NO_AUDIT_WARNER.warn(
-            logger, f"FABRICATION_FILTER_TRIGGERED on tool={tool_name} not recorded"
-        )
+        _NO_AUDIT_WARNER.warn(logger, f"FABRICATION_FILTER_TRIGGERED on tool={tool_name} not recorded")
         return
     try:
         metadata: dict = {
@@ -905,12 +901,8 @@ def _check_identifiers(
     mode = MODE_REPORT_TOOL if tool_name in _REPORT_ONLY_DRAFT_TOOLS else _identifier_gate_mode()
     seat_sourced = bool(seat_sourced_hits)
     empty_carve = register_was_empty and gate == "draft" and not seat_sourced
-    should_block = (
-        mode == "block" and not empty_carve and any(h.kind in _BLOCKING_KINDS for h in unverified)
-    )
-    block_bypass = (
-        "register_empty" if (mode == "block" and empty_carve and not should_block) else None
-    )
+    should_block = mode == "block" and not empty_carve and any(h.kind in _BLOCKING_KINDS for h in unverified)
+    block_bypass = "register_empty" if (mode == "block" and empty_carve and not should_block) else None
 
     # -- zone 3: audit --
     try:
@@ -953,9 +945,7 @@ def _check_identifiers(
 # ---------------------------------------------------------------------------
 
 
-def _evaluate(
-    body: str, cohort: Any, vertical: Any, register: Any, session_id: str
-) -> GateDecision:
+def _evaluate(body: str, cohort: Any, vertical: Any, register: Any, session_id: str) -> GateDecision:
     """The fabrication and citation gate with this session's provenance: the
     captions and money it read (ss #1758, ss-console#2258). None of either: the
     gate as it was. The captions also take those the firm wrote in the email the session
@@ -1160,9 +1150,9 @@ def _fix_dashes(args: dict | None) -> None:
     (2026-08-19) and a partner's first message (2026-10-25); it is never a reason
     to refuse. The subject is left: it may be the thread's own."""
     for key in _BODY_ARG_KEYS if isinstance(args, dict) else ():
-        value = args.get(key)
+        value = args.get(key)  # pyright: ignore[reportOptionalMemberAccess]
         if isinstance(value, str) and value:
-            args[key] = report_render.normalize_dashes(value)
+            args[key] = report_render.normalize_dashes(value)  # pyright: ignore[reportOptionalSubscript]
 
 
 def _is_gated_send_tool(tool_name: str) -> bool:
@@ -1270,9 +1260,7 @@ def check_outbound_send(
             )
             if directive is not None:
                 return directive
-        return _check_send_checklist(
-            tool_name=tool_name, args=args, session_id=session_id, tool_call_id=tool_call_id
-        )
+        return _check_send_checklist(tool_name=tool_name, args=args, session_id=session_id, tool_call_id=tool_call_id)
     _emit_fabrication_audit(
         tool_name=tool_name,
         decision=decision,
@@ -1370,9 +1358,7 @@ def check_outbound_attachment(text: str, *, session_id: str, tool_call_id: str =
 
 #: The file-note writes. ``update_memo`` is the in-place twin of ``create_memo``
 #: (one note per routine per matter, checklist item 11) and meets the same rules.
-CHECKLIST_MEMO_TOOLS: frozenset[str] = frozenset(
-    {"mcp_smokeball_create_memo", "mcp_smokeball_update_memo"}
-)
+CHECKLIST_MEMO_TOOLS: frozenset[str] = frozenset({"mcp_smokeball_create_memo", "mcp_smokeball_update_memo"})
 
 #: The Word-document write whose markdown source is a whole filed document.
 CHECKLIST_DOCX_TOOLS: frozenset[str] = frozenset({"mcp_smokeball_render_docx_draft"})
@@ -1447,7 +1433,7 @@ _NOTICE_SUBJECT_MAX = 120
 _NOTICE_GUARD = threading.local()
 
 
-class code_fixed_scope:  # noqa: N801 - reads as a phrase at the call site
+class code_fixed_scope:
     """The out-of-turn dispatcher's verified code-fixed capability, for this block.
 
     The date-prep brief is composed by the model but its recipients are fixed by
@@ -1475,7 +1461,7 @@ class code_fixed_scope:  # noqa: N801 - reads as a phrase at the call site
         _NOTICE_GUARD.code_fixed = self._prior
 
 
-class notices_suppressed:  # noqa: N801 - reads as a phrase at the call site
+class notices_suppressed:
     """Within this block the checklist sends no withheld notice of its own.
 
     For a caller that sends its own notice to a wider set of people (the
@@ -1515,9 +1501,7 @@ def _notice_subject(original: str) -> str:
     body was withheld for is replaced rather than repeated.
     """
     flat = " ".join(original.split()) if isinstance(original, str) else ""
-    if flat and not output_checklist.refusing(
-        output_checklist.check(flat, output_checklist.STAFF_SEND)
-    ):
+    if flat and not output_checklist.refusing(output_checklist.check(flat, output_checklist.STAFF_SEND)):
         return ("Withheld: " + flat)[:_NOTICE_SUBJECT_MAX]
     return "Withheld: " + _NOTICE_SUBJECT_FALLBACK
 
@@ -1556,11 +1540,7 @@ def _send_withheld_notice(
             lane=lane,
             session_id=session_id,
             templated=True,
-            **(
-                {"code_fixed_recipients": code_fixed_recipients}
-                if code_fixed_recipients is not None
-                else {}
-            ),
+            **({"code_fixed_recipients": code_fixed_recipients} if code_fixed_recipients is not None else {}),
         )
     except Exception as exc:  # noqa: BLE001 - dispatch is already exception-safe
         logger.warning("outbound gate: withheld notice raised (%s)", exc)
@@ -1620,7 +1600,7 @@ def _check_checklist(
     try:
         profile = _checklist_profile()
         found = _merge([output_checklist.check(text, surface, profile) for text in texts if text])
-    except Exception as exc:  # noqa: BLE001 - see docstring
+    except Exception as exc:  # noqa: BLE001 - a fault in the checklist says nothing about the text
         logger.error("outbound gate: output checklist CRASHED (tool=%s err=%s)", tool_name, exc)
         return None
     if not found:
@@ -1646,7 +1626,7 @@ def _check_checklist(
     noun, verb = _NOUNS.get(surface, ("message", "sent"))
     detail = output_checklist.describe(blocking)
     if exhausted:
-        plain = ", ".join(_RULE_PLAIN.get(v.rule, v.rule) for v in blocking)
+        plain = ", ".join(_RULE_PLAIN.get(v.rule, v.rule) for v in blocking)  # pyright: ignore[reportCallIssue, reportArgumentType]
         told = ""
         suppressed = getattr(_NOTICE_GUARD, "suppressed", False)
         if notice and first_exhaustion and notice.get("to") and not suppressed:
@@ -1736,9 +1716,7 @@ def send_checklist_rules(tool_name: str, args: dict | None, session_id: str) -> 
     if not isinstance(args, dict):
         return []
     output_class = _send_output_class(tool_name, args, session_id)
-    surface = (
-        output_checklist.STAFF_SEND if output_class == "staff" else output_checklist.EVERY_OUTPUT
-    )
+    surface = output_checklist.STAFF_SEND if output_class == "staff" else output_checklist.EVERY_OUTPUT
     try:
         profile = _checklist_profile()
         found = _merge([output_checklist.check(t, surface, profile) for t in _send_texts(args)])
@@ -1819,9 +1797,7 @@ def _check_advertising(
     }
 
 
-def _check_send_checklist(
-    *, tool_name: str, args: dict | None, session_id: str, tool_call_id: str
-) -> dict | None:
+def _check_send_checklist(*, tool_name: str, args: dict | None, session_id: str, tool_call_id: str) -> dict | None:
     """The checklist on a send: STAFF_SEND for staff, EVERY_OUTPUT otherwise."""
     if not isinstance(args, dict) or args.get(spec_gate.TEMPLATED_BODY_ARG):
         return None
@@ -1829,9 +1805,7 @@ def _check_send_checklist(
     if not texts:
         return None
     output_class = _send_output_class(tool_name, args, session_id)
-    surface = (
-        output_checklist.STAFF_SEND if output_class == "staff" else output_checklist.EVERY_OUTPUT
-    )
+    surface = output_checklist.STAFF_SEND if output_class == "staff" else output_checklist.EVERY_OUTPUT
     notice = None
     if surface == output_checklist.STAFF_SEND:
         notice = {

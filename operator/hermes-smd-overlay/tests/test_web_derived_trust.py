@@ -26,9 +26,9 @@ from shared.inbound import (
     TRUST_CLASS_WEB_DERIVED,
     SessionTaint,
 )
-from tests.conftest import load_plugin
+from tests.conftest import load_plugin, load_wall
 
-trust = load_plugin("hermes-smd-trust")
+trust = load_wall()
 enforce = trust.enforce
 AC = enforce.ActionClass
 C = enforce.Ceiling

@@ -19,7 +19,7 @@ from pathlib import Path
 import pytest
 
 from shared import gateway_identity as gi
-from tests.conftest import load_plugin
+from tests.conftest import load_wall
 
 
 @pytest.fixture(autouse=True)
@@ -124,7 +124,7 @@ def test_a_failed_health_probe_tallies_no_lost_audit_row(tmp_path, monkeypatch):
 
 
 def test_the_trust_plugin_applies_the_wall_before_any_tool(tmp_path, monkeypatch):
-    trust = load_plugin("hermes-smd-trust")
+    trust = load_wall()
     monkeypatch.setattr(trust, "_paused_hard", lambda: False)
     monkeypatch.setenv(gi.SOCKET_ENV, _broker(tmp_path, {"ok": True, "caller_is_gateway": False}))
     result = trust.on_pre_tool_call(tool_name="read_file", args={"path": "/tmp/x"}, session_id="s")

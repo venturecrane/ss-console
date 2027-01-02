@@ -16,7 +16,7 @@ from shared import (
     output_checklist,
 )
 from shared.identifier_filter import IdKind, ProvenanceRegister, check
-from tests.conftest import load_plugin
+from tests.conftest import load_plugin, load_wall
 
 JOINED = {
     "a matter number": ("The matter is 2026{d}PI{d}104 now.", IdKind.CASE_NUMBER),
@@ -150,7 +150,7 @@ ENTITIES = ("-", "&#45;", "&ndash;", "&mdash;", "&#8212;", "&#x2014;", "&#8209;"
 @pytest.mark.parametrize("entity", ENTITIES)
 def test_html_is_checked_as_the_reader_sees_it(entity: str) -> None:
     """Every reading of a message's body, and the message itself is left as written."""
-    outbound = load_plugin("hermes-smd-trust").outbound
+    outbound = load_wall().outbound
     relay = load_plugin("hermes-smd-reply").relay
     page = f"<p>It is 2026{entity}PI{entity}104, 123{entity}45{entity}6789.</p>"
     args = {"text": "Hi.", "html": page}

@@ -25,13 +25,13 @@ import json
 import pytest
 
 from shared import customer_config
-from tests.conftest import load_plugin
+from tests.conftest import load_wall
 
 SESSION = "sess-spec"
 
 
 def _load_trust(submodule: str = ""):
-    plugin = load_plugin("hermes-smd-trust")
+    plugin = load_wall()
     if not submodule:
         return plugin
     if submodule == "voice_gate":

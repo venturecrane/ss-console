@@ -14,7 +14,7 @@ import pytest
 from shared import inbound, provenance
 from shared.action_classes import TOOL_ACTION_CLASS_MAP, ActionClass
 from shared.inbound import SESSION_TAINT, TRUST_CLASS_UNKNOWN_EXTERNAL
-from tests.conftest import load_plugin
+from tests.conftest import load_plugin, load_wall
 
 ADMIN = "admin@firm.example"
 OTHER = "someone@firm.example"
@@ -381,7 +381,7 @@ def test_a_colleague_gets_the_reply_with_its_dash_fixed_and_its_capitals_kept(la
         "body_text": "Great news! Both are filed — the clerk confirmed it. Please do NOT refile.",
     }
     call = {"tool_name": "mcp_msgraph_mail_create_draft", "args": args, "session_id": WAKE}
-    gate = load_plugin("hermes-smd-trust").outbound.check_outbound_draft
+    gate = load_wall().outbound.check_outbound_draft
     assert gate(**call, tool_call_id="c1") is None
     mod.on_post_tool_call(**call, tool_call_id="c1")
     assert not _held(d1)

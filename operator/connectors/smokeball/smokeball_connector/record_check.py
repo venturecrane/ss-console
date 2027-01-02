@@ -37,7 +37,7 @@ That last row is COVERAGE, not presence, and partial extraction is worse than
 none: gate 2a requires a quotation to appear verbatim in a source, so a quote
 drawn from the one document that failed to extract is reported as fabrication.
 That teaches the model to stop quoting the record, which is the same dynamic
-``hermes-smd-trust/outbound.py`` already documents from the establishment corpus
+``core/enforcer/outbound.py`` already documents from the establishment corpus
 ("a gate that cannot be satisfied honestly teaches the model to satisfy it
 dishonestly").
 

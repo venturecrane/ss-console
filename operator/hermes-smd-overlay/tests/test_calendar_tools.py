@@ -31,7 +31,7 @@ import pytest
 from shared import calendar_store, send_dispatch, space
 from shared.send_dispatch import CALENDAR_ARG, DispatchResult
 from tests import couples_fixtures as cf
-from tests.conftest import FakePluginContext, load_plugin
+from tests.conftest import FakePluginContext, load_plugin, load_wall
 
 SMD_ADDRESS = "scott@smd.services"
 
@@ -491,7 +491,7 @@ def test_the_file_fence_is_about_the_calendar_only(cal, tmp_path) -> None:
 
 
 def test_the_trust_sender_carries_the_invitation_to_the_broker(monkeypatch) -> None:
-    trust = load_plugin("hermes-smd-trust")
+    trust = load_wall()
     monkeypatch.setattr(trust.enforce, "evaluate_tool_call", lambda *a, **k: None)
     monkeypatch.setattr(trust.outbound, "check_outbound_draft", lambda **k: None)
     monkeypatch.setattr(trust.outbound, "check_outbound_send", lambda **k: None)
@@ -523,7 +523,7 @@ def test_the_trust_sender_carries_the_invitation_to_the_broker(monkeypatch) -> N
 
 def test_a_held_send_keeps_its_invitation_for_the_approved_replay(monkeypatch) -> None:
     """The gate captures the PAYLOAD it holds, so the invitation must ride it."""
-    trust = load_plugin("hermes-smd-trust")
+    trust = load_wall()
     seen: dict[str, Any] = {}
 
     def hold(tool_name, args, slug, session_id=""):
@@ -542,14 +542,14 @@ def test_a_held_send_keeps_its_invitation_for_the_approved_replay(monkeypatch) -
 
 
 def test_a_model_cannot_name_an_invitation_of_its_own(monkeypatch) -> None:
-    trust = load_plugin("hermes-smd-trust")
+    trust = load_wall()
     args = {"to": [cf.A_EMAIL], "text": "hi", CALENDAR_ARG: {"method": "REQUEST", "ics": "x"}}
     trust.on_pre_tool_call(tool_name="smd_send_message", args=args, session_id="s1")
     assert CALENDAR_ARG not in args
 
 
 def test_a_graph_seat_refuses_an_invitation_rather_than_sending_without_it() -> None:
-    trust = load_plugin("hermes-smd-trust")
+    trust = load_wall()
     with pytest.raises(trust.outbound_send.MsGraphSendError, match="no calendar invitation"):
         trust.outbound_send.send_via_msgraph(
             {"to": [cf.A_EMAIL], "text": "x", CALENDAR_ARG: {"method": "REQUEST", "ics": "x"}},
@@ -558,7 +558,7 @@ def test_a_graph_seat_refuses_an_invitation_rather_than_sending_without_it() -> 
 
 
 def test_a_malformed_invitation_never_reaches_the_broker() -> None:
-    trust = load_plugin("hermes-smd-trust")
+    trust = load_wall()
     with pytest.raises(trust.outbound_send.AgentMailSendError, match="malformed"):
         trust.outbound_send._send_body({"to": ["a@b.c"], CALENDAR_ARG: {"method": "REQUEST"}})
 

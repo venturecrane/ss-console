@@ -18,13 +18,13 @@ from shared.outbound_recipient import (
     record_draft_from_post_tool_call,
     send_recipients,
 )
-from tests.conftest import load_plugin
+from tests.conftest import load_wall
 
 ROSTER = ["@firm.example", "scott@smd.services"]
 
 
 def _load_enforce():
-    return load_plugin("hermes-smd-trust").enforce
+    return load_wall().enforce
 
 
 @pytest.fixture(autouse=True)

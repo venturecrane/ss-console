@@ -16,7 +16,7 @@ Detail: [demand drafting](demand-drafting-routine.md).
 
 ## What the Operator may do
 
-Every tool call passes one gate before it runs, `plugins/hermes-smd-trust/enforce.py`. It is allowed only up to the limits written for that client, and anything not written is refused. Outgoing text is checked in `outbound.py` beside it. Outside material is fenced off and marks the session, which then limits what the session may send. Mail in a staff member's name goes out only when that person approves the exact draft.
+Every tool call passes one gate before it runs, `core/enforcer/enforce.py`. It is allowed only up to the limits written for that client, and anything not written is refused. Outgoing text is checked in `outbound.py` beside it. Outside material is fenced off and marks the session, which then limits what the session may send. Mail in a staff member's name goes out only when that person approves the exact draft.
 
 Decisions: [ADR 0035](../../adr/0035-no-imposed-entitlement-defaults.md), [0056](../../adr/0056-persona-exposure-skill-initiation-entitlements.md), [0027](../../adr/0027-inbound-trust-boundary.md), [0028](../../adr/0028-outbound-integrity-gates-provenance-and-voice.md), [0071](../../adr/0071-confirm-ceiling-and-hosted-agent-tier-ladder.md), [0089](../../adr/0089-staff-send-as-on-approval.md), [0099](../../adr/0099-web-derived-trust-and-sealed-reader.md).
 

@@ -644,7 +644,7 @@ def _provenance(session_id: str, origin: Any) -> tuple[Any, Any]:
     records, the captions the firm wrote in the email this reply answers, and the money
     in that email and in what we had sent in its thread."""
     # Provenance exemption — the SAME one the drafting path applies
-    # (hermes-smd-trust/outbound.py). Case captions the agent READ from a
+    # (core/enforcer/outbound.py). Case captions the agent READ from a
     # system of record this session are quotable; without them the two
     # channels disagreed, and the trust gate's approval of a draft naming
     # matters read from Smokeball was overturned here as

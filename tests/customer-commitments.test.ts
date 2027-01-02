@@ -41,7 +41,7 @@ const GRID_YAML_PATH = resolve('tests/fixtures/ap-shaped-seat/routine-grid.yaml'
 const COMMITMENTS_PATH = resolve('tests/fixtures/ap-shaped-seat/commitments.json')
 const DEMO_YAML_PATH = resolve('operator/customers/pilot-smokeball/customer.yaml')
 const ACTION_CLASSES_PY = resolve('operator/hermes-smd-overlay/shared/action_classes.py')
-const TRUST_ENFORCE_PY = resolve('operator/hermes-smd-overlay/plugins/hermes-smd-trust/enforce.py')
+const TRUST_ENFORCE_PY = resolve('operator/core/enforcer/enforce.py')
 const AP_DIR = resolve('operator/customers/ashton-price')
 
 const TIER_VOCAB = PERMISSION_SCALE.map((l) => l.word)

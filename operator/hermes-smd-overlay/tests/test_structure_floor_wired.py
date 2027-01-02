@@ -14,9 +14,9 @@ from __future__ import annotations
 import pytest
 
 from shared import spec_gate
-from tests.conftest import load_plugin
+from tests.conftest import load_wall
 
-trust = load_plugin("hermes-smd-trust")
+trust = load_wall()
 enforce = trust.enforce
 
 #: The seat's rostered internal addresses. A send to one of these resolves to

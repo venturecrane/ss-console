@@ -23,10 +23,10 @@ from __future__ import annotations
 import pytest
 
 from shared import matter_binding
-from tests.conftest import load_plugin
+from tests.conftest import load_wall
 from tests.test_exposure_override import CUSTOMER_YAML
 
-trust = load_plugin("hermes-smd-trust")
+trust = load_wall()
 enforce = trust.enforce
 
 SID = "s-placement"

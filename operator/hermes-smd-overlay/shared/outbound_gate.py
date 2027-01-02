@@ -8,7 +8,7 @@ This module is pure policy: ``evaluate(body, cohort, vertical) -> GateDecision``
 It is wired into the trust plugin's ``pre_tool_call`` hook (a SECOND evaluation
 in the same callback, after the trust-ceiling check passes, only for
 draft-creating tools). Body extraction, audit emission, and the block-directive
-shape live in ``plugins/hermes-smd-trust/outbound.py``; this module makes the
+shape live in ``core/enforcer/outbound.py``; this module makes the
 allow/block decision and nothing else.
 
 Two tiers

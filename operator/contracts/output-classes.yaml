@@ -59,7 +59,7 @@
 #
 # DERIVED VS DECLARED. Four of the six classes are resolved at the send site
 # from `shared/recipient_classifier.RecipientClass`, which the trust decision
-# already computes and already keys on (overlay plugins/hermes-smd-trust/
+# already computes and already keys on (operator/core/enforcer/
 # enforce.py). Nothing needs to declare them, and nothing should: a skill's
 # guess about who will read its output is worse evidence than the resolved
 # recipient at the moment of sending. Only the two INTERNAL-artifact classes

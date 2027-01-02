@@ -278,7 +278,7 @@ DECLARED_ACTION_TYPES = frozenset(
         "CONFIRM_SEND_INTENT",
         # Authored-format spec gate (overlay shared/spec_gate.py, overlay#207):
         "SPEC_GATE_TRIGGERED",
-        # Report-only voice gate (overlay hermes-smd-trust/voice_gate.py) —
+        # Report-only voice gate (overlay core/enforcer/voice_gate.py) —
         # distinct from the VOICE_GATE_PASSED/NEAR_PASS/FAILED triple above,
         # which nothing currently emits:
         "VOICE_GATE_TRIGGERED",

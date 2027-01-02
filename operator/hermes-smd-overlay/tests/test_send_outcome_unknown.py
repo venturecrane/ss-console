@@ -40,7 +40,7 @@ from shared.inbound import SESSION_TAINT
 from shared.outbound_recipient import DRAFT_RECIPIENTS
 from shared.pending_send import PENDING_SEND
 from shared.send_dispatch import DispatchResult
-from tests.conftest import load_plugin
+from tests.conftest import load_plugin, load_wall
 
 ALLOWED = "7367659986"
 TO = "client@example.com"
@@ -225,7 +225,7 @@ def test_which_reply_codes_leave_a_send_unknown(code, unknown):
 
 
 def _outbound_send():
-    return load_plugin("hermes-smd-trust").outbound_send
+    return load_wall().outbound_send
 
 
 @pytest.mark.parametrize("handler", [TRANSPORT_ERROR, _hang_up])
@@ -409,7 +409,7 @@ def trust(monkeypatch):
     DRAFT_RECIPIENTS._by_key.clear()
     SESSION_TAINT._tainted.clear()
     monkeypatch.setenv("TELEGRAM_ALLOWED_USERS", ALLOWED)
-    mod = load_plugin("hermes-smd-trust")
+    mod = load_wall()
     enforce = mod.enforce
     monkeypatch.setattr(
         enforce,
@@ -483,7 +483,7 @@ def _agentmail_seat(monkeypatch, tmp_path) -> None:
 
 
 def test_send_tool_unknown_outcome_says_do_not_resend(monkeypatch, tmp_path, broker):
-    trust = load_plugin("hermes-smd-trust")
+    trust = load_wall()
     _agentmail_seat(monkeypatch, tmp_path)
     broker(TRANSPORT_ERROR)
     result = trust._smd_send_message({"to": [TO], "subject": "S", "text": "B"})
@@ -491,7 +491,7 @@ def test_send_tool_unknown_outcome_says_do_not_resend(monkeypatch, tmp_path, bro
 
 
 def test_send_tool_connect_failure_still_says_not_sent(monkeypatch, tmp_path):
-    trust = load_plugin("hermes-smd-trust")
+    trust = load_wall()
     _agentmail_seat(monkeypatch, tmp_path)
     _no_broker(monkeypatch)
     result = trust._smd_send_message({"to": [TO], "subject": "S", "text": "B"})
@@ -506,7 +506,7 @@ def internal_seat(monkeypatch):
     """The real out-of-turn sender over the real transports: only the gate's
     inputs and the content scans are stubbed, so ``outcome_unknown`` is set
     where a seat sets it."""
-    trust = load_plugin("hermes-smd-trust")
+    trust = load_wall()
     enforce = trust.enforce
     SESSION_TAINT._tainted.clear()
     monkeypatch.setattr(

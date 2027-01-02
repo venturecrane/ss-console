@@ -12,7 +12,7 @@ import pytest
 
 from shared import report_render
 
-from .conftest import load_plugin
+from .conftest import load_wall
 
 REPORT_TEXT = """## Needs you today (1)
 
@@ -30,7 +30,7 @@ SEND_TOOL = "mcp_agentmail_send_message"
 
 @pytest.fixture
 def mod():
-    return load_plugin("hermes-smd-trust")
+    return load_wall()
 
 
 def test_report_send_gains_an_html_half(mod) -> None:

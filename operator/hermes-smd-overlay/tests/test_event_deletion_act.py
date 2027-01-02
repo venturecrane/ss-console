@@ -32,7 +32,7 @@ from shared.action_classes import ActionClass, classify_tool
 from shared.inbound import SESSION_INBOUND_ORIGIN, SESSION_TAINT, InboundOrigin
 from shared.pending_acts import PENDING_ACTS, ConfirmedAct
 from shared.pending_send import PENDING_SEND
-from tests.conftest import load_plugin
+from tests.conftest import load_wall
 
 ADMIN = "admin@firm.example"
 PARALEGAL = "staff@firm.example"
@@ -108,7 +108,7 @@ def _clean_state():
 
 
 def _gate(monkeypatch, exposure: dict):
-    trust = load_plugin("hermes-smd-trust")
+    trust = load_wall()
     enforce = trust.enforce
     monkeypatch.setattr(enforce, "_resolve_persona_exposure", lambda slug="": exposure(enforce))
     monkeypatch.setattr(enforce, "_resolve_vertical_floors", lambda: {})

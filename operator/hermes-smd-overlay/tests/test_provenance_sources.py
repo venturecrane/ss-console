@@ -35,7 +35,7 @@ import pytest
 
 from shared import provenance
 from shared.action_classes import TOOL_ACTION_CLASS_MAP, ActionClass
-from tests.conftest import load_plugin
+from tests.conftest import load_wall
 
 # The sentinel from operator/skills/operator-self-test/SKILL.md, verbatim.
 SENTINEL = "ZZ-9999-0001"
@@ -60,7 +60,7 @@ MATTER_BLOB = json.dumps(
 
 @pytest.fixture
 def trust_plugin():
-    plugin = load_plugin("hermes-smd-trust")
+    plugin = load_wall()
     provenance._reset_for_tests()
     yield plugin
     provenance._reset_for_tests()

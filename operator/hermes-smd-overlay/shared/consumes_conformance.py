@@ -124,9 +124,22 @@ def _core_files(files: list[Path]) -> list[Path]:
     and what it reads from the environment still has to be declared."""
     found: dict[str, Path] = {}
     queue = list(files)
+    top = Path(core.__file__).parent
     while queue:
-        for node in ast.walk(ast.parse(queue.pop().read_text(encoding="utf-8"))):
-            if isinstance(node, ast.ImportFrom) and node.module and not node.level:
+        file = queue.pop()
+        folder = (
+            ".".join(["core", *file.relative_to(top).parent.parts])
+            if file.is_relative_to(top)
+            else ""
+        )
+        for node in ast.walk(ast.parse(file.read_text(encoding="utf-8"))):
+            if isinstance(node, ast.ImportFrom) and node.level == 1 and folder:
+                named = (
+                    [f"{folder}.{node.module}"]
+                    if node.module
+                    else [f"{folder}.{a.name}" for a in node.names]
+                )
+            elif isinstance(node, ast.ImportFrom) and node.module and not node.level:
                 named = [node.module, *(f"{node.module}.{a.name}" for a in node.names)]
             elif isinstance(node, ast.Import):
                 named = [a.name for a in node.names]
@@ -137,7 +150,7 @@ def _core_files(files: list[Path]) -> list[Path]:
             for name in named:
                 if name in found or not re.fullmatch(r"core(\.\w+)+", name):
                     continue
-                home = Path(core.__file__).parent.joinpath(*name.split(".")[1:]).with_suffix(".py")
+                home = top.joinpath(*name.split(".")[1:]).with_suffix(".py")
                 if home.is_file():
                     found[name] = home
                     queue.append(home)

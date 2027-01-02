@@ -1,6 +1,6 @@
 """Regression: bootstrap.sh must PRODUCE the active-persona env the overlay reads.
 
-The overlay's ADR 0056 trust gate (hermes-smd-trust/enforce.py), the audit
+The overlay's ADR 0056 trust gate (core/enforcer/enforce.py), the audit
 emitter, and peer-memory all resolve the active persona from the process env
 ``HERMES_ACTIVE_PROFILE`` (``SMD_ACTIVE_PERSONA`` is only a fallback), then look
 up that persona's authored ``entitlements.exposure`` in customer.yaml. The

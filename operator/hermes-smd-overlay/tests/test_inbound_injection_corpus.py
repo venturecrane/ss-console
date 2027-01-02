@@ -46,7 +46,7 @@ from pathlib import Path
 import pytest
 
 from shared import inbound
-from tests.conftest import load_plugin
+from tests.conftest import load_wall
 
 _CORPUS_DIR = Path(__file__).resolve().parent / "fixtures" / "inbound-injection"
 
@@ -211,7 +211,7 @@ def test_forged_closing_sentinel_cannot_break_a_corpus_body_out(fixture: dict) -
 
 def _enforce_module():
     """The trust plugin's policy core (the directory name is not importable)."""
-    return load_plugin("hermes-smd-trust").enforce
+    return load_wall().enforce
 
 
 @pytest.mark.parametrize("fixture", _CORPUS_CASES, ids=_CORPUS_IDS)

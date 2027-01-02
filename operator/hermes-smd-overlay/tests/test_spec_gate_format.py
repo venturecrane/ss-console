@@ -15,16 +15,13 @@ from __future__ import annotations
 
 import hashlib
 import json
-import sys
-from pathlib import Path
 
 import pytest
 
-from shared import spec_manifest
-
-sys.path.insert(0, str(Path(__file__).parent.parent / "plugins" / "hermes-smd-trust"))
-
-from shared import spec_gate  # noqa: E402
+from shared import (
+    spec_gate,
+    spec_manifest,
+)
 
 FOUR_RULES = {
     "opening_line_prefix": "Bottom line:",

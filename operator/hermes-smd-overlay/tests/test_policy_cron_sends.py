@@ -29,7 +29,7 @@ import yaml
 
 from shared import calendar_store, cron_space, provenance, send_dispatch, space, space_delivery
 from tests import couples_fixtures as cf
-from tests.conftest import load_plugin
+from tests.conftest import load_plugin, load_wall
 from tests.test_calendar_tools import _couples
 from tests.test_policy_matrix import INPUTS
 
@@ -59,7 +59,7 @@ def real_gate(monkeypatch, tmp_path):
     cf.write_seat(monkeypatch, tmp_path, _couples())
     _roles(tmp_path, monkeypatch, COUPLES_POLICY)
     calendar = load_plugin("hermes-smd-calendar")
-    trust = load_plugin("hermes-smd-trust")
+    trust = load_wall()
     monkeypatch.setattr(trust.enforce, "evaluate_tool_call", lambda *a, **k: None)
     monkeypatch.setattr(trust, "get_secret", lambda k: "couples-demo")
     monkeypatch.setattr(trust, "_seat_email_adapter", lambda: "agentmail")

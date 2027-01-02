@@ -15,11 +15,11 @@ import pytest
 
 from shared import inbound
 from shared.action_classes import ActionClass, classify_tool
-from tests.conftest import load_plugin
+from tests.conftest import load_plugin, load_wall
 
 
 def _enforce():
-    return load_plugin("hermes-smd-trust").enforce
+    return load_wall().enforce
 
 
 @pytest.fixture(autouse=True)

@@ -66,7 +66,7 @@ WHICH TEST COVERS WHICH LANE, so the next reader does not have to re-derive it:
 
 WHAT THIS FILE DOES NOT CLAIM, stated so its green is not read as more than it
 is. ``_attach_html_body`` returns early unless the tool is EXTERNAL_SEND
-(``plugins/hermes-smd-trust/outbound.py:808-812``) and ``create_draft`` is
+(``core/enforcer/outbound.py:808-812``) and ``create_draft`` is
 INTERNAL_WRITE on both adapters (``shared/action_classes.py:260`` and ``:306``),
 so the trust render site never runs on lane 2 at all. On that lane a
 report-shaped body therefore reaches an AgentMail seat as markdown with no html
@@ -80,7 +80,7 @@ from __future__ import annotations
 import json
 
 from shared import inbound
-from tests.conftest import load_plugin
+from tests.conftest import load_plugin, load_wall
 
 _TO = "greg@whitfield.example"
 
@@ -149,7 +149,7 @@ def test_a_report_body_arrives_rendered_on_both_send_transports(monkeypatch, tmp
     carries the result to the wire. A transport whose allowlist drops ``html``
     fails here, which is exactly the shape that shipped.
     """
-    trust = load_plugin("hermes-smd-trust")
+    trust = load_wall()
     args = {"to": [_TO], "subject": "Status", "text": REPORT}
     trust._attach_html_body("smd_send_message", args)
     assert args.get("html"), "precondition: the shared render site produced an html half"
@@ -187,7 +187,7 @@ def test_a_prose_send_stays_byte_identical_on_both_transports(monkeypatch, tmp_p
     prose alone on both" are two different promises, and a change that started
     rendering prose here would silently alter every prose send the firm receives.
     """
-    trust = load_plugin("hermes-smd-trust")
+    trust = load_wall()
     args = {"to": [_TO], "subject": "Note", "text": PROSE}
     trust._attach_html_body("smd_send_message", args)
     assert "html" not in args, "precondition: prose is not report-shaped"
@@ -203,7 +203,7 @@ def test_a_prose_send_stays_byte_identical_on_both_transports(monkeypatch, tmp_p
 def test_a_composer_authored_html_wins_on_both_send_transports(monkeypatch, tmp_path):
     """AC3, send lane. A model-authored html body is never clobbered, and the
     transports carry the composer's markup rather than a re-render of the text."""
-    trust = load_plugin("hermes-smd-trust")
+    trust = load_wall()
     args = {"to": [_TO], "subject": "Status", "text": REPORT, "html": _COMPOSER_HTML}
     trust._attach_html_body("smd_send_message", args)
     assert args["html"] == _COMPOSER_HTML, "precondition: the composer's html survived the site"
@@ -349,7 +349,7 @@ def test_a_report_reply_renders_on_msgraph_and_reaches_agentmail_as_markdown(mon
     """The lane-2 pair with NO render site, pinned as OBSERVED rather than endorsed.
 
     ``_attach_html_body`` returns early unless the tool is EXTERNAL_SEND
-    (``plugins/hermes-smd-trust/outbound.py:808-812``) and ``create_draft`` is
+    (``core/enforcer/outbound.py:808-812``) and ``create_draft`` is
     INTERNAL_WRITE (``shared/action_classes.py:260``, ``:306``), so the trust
     render site never runs on this lane. A report-shaped reply therefore reaches
     an AgentMail seat as literal markdown with no html half, while the SAME body

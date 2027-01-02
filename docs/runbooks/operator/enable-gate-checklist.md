@@ -98,7 +98,7 @@ The Operator is fail-closed by default (ADR 0056): an unconfigured capability is
 - **Risk.** The taint gate refuses autonomous sensitive actions on a turn tainted by untrusted content. Today an **empty `session_id` reads as `TRUST_CLASS_INTERNAL`** (`shared/inbound.py` `trust_class("")`), so an injection-fed turn that arrives with no session id is treated as clean and an autonomous send is not blocked.
 - **Why it is dormant.** The pilots draft, so an autonomous send never happens and the fail-open path is unreachable. It also only bites if a real flow can present an empty `session_id`: the MCP route sets `webhook:mcp:<correlation_id>` and inbound reads the gateway-supplied id, so prod may never actually hit empty. **First step is to confirm whether prod can produce an empty `session_id` at all**; if it provably cannot, this item is closed by observation.
 - **Green.** Either (a) prove empty `session_id` is unreachable in prod for the send paths, or (b) the taint gate treats an empty or unauthenticated session as tainted for send classes without breaking the authored-autonomous-clean-send path (the naive default-taint broke `test_autonomous_clean_send_is_allowed`; the real fix is a session-independent recovery index, which needs a key to exist at `pre_tool_call`, design open).
-- **Where.** `hermes-smd-overlay/shared/inbound.py`, `plugins/hermes-smd-trust/`.
+- **Where.** `hermes-smd-overlay/shared/inbound.py`, `operator/core/enforcer/`.
 
 #### A2. EFF-12: memory-poisoning fence
 

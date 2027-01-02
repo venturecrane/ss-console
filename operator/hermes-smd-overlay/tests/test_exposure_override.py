@@ -21,9 +21,9 @@ import sqlite3
 import pytest
 
 from shared import exposure_override
-from tests.conftest import load_plugin
+from tests.conftest import load_wall
 
-enforce = load_plugin("hermes-smd-trust").enforce
+enforce = load_wall().enforce
 
 
 CUSTOMER_YAML = """

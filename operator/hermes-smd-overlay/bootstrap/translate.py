@@ -1993,7 +1993,7 @@ def _escalation_soul_section(customer: dict[str, Any]) -> str:
     skills stay tier-unaware so one pack runs on every roster.
 
     Encodes the two verified runtime constraints (hermes-agent delegate_tool +
-    overlay hermes-smd-trust/enforce.py): ``delegate_task`` is a CODE_EXECUTION
+    overlay core/enforcer/enforce.py): ``delegate_task`` is a CODE_EXECUTION
     action that is taint-gated — so escalation must happen BEFORE reading
     untrusted material — and is fail-closed unless the seat authors a
     ``code_execution`` ceiling — so the agent must fall back to doing the work

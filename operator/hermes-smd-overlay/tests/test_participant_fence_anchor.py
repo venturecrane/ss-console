@@ -19,7 +19,7 @@ from shared import inbound, rule_dispatch, send_anchor, send_dispatch
 from shared.outbound_recipient import send_recipients
 from shared.pending_send import PENDING_SEND
 from shared.turn_sources import TURN_SOURCES
-from tests.conftest import load_plugin
+from tests.conftest import load_wall
 
 ROOT = Path(__file__).resolve().parents[1]
 TASK = "01M4BXJ2DYY5ARPXSMG869YMCR"
@@ -189,7 +189,7 @@ def test_the_send_gate_classifies_cc_and_bcc() -> None:
 
 @pytest.fixture
 def trust(monkeypatch, graph_seat):
-    mod = load_plugin("hermes-smd-trust")
+    mod = load_wall()
     monkeypatch.setattr(mod, "_authored_email_adapter", lambda: "msgraph")
     monkeypatch.setattr(mod, "_seat_email_adapter", lambda: "msgraph")
     PENDING_SEND.clear()

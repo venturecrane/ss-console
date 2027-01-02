@@ -23,7 +23,7 @@ import pytest
 
 from shared import provenance
 from shared.outbound_gate import evaluate
-from tests.conftest import load_plugin
+from tests.conftest import load_wall
 
 _LAW = "law-firm"
 
@@ -63,7 +63,7 @@ _MEDICALS = {
 
 @pytest.fixture
 def trust():
-    plugin = load_plugin("hermes-smd-trust")
+    plugin = load_wall()
     provenance._reset_for_tests()
     yield plugin
     provenance._reset_for_tests()

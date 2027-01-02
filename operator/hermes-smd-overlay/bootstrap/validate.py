@@ -106,7 +106,7 @@ SEND_ACTION_CLASSES = {
 # persona's authored `exposure` (never `exposure_ceiling`, which the runtime
 # entitlement dial derives from send tiers): a COMMITMENT at the confirm
 # ceiling is withheld as an act proposal and released only by an
-# administrator's confirmed `[act ...]` reply (plugins/hermes-smd-trust/
+# administrator's confirmed `[act ...]` reply (core/enforcer/
 # enforce.py `_decide_approval_class`, #303). Authoring it anywhere else still
 # refuses, because there it would do nothing. Added after the first seat that
 # authored `commitment: confirm` crash-looped at boot on this validator

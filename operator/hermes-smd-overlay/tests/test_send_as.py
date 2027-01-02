@@ -54,7 +54,7 @@ from shared.inbound import (
 )
 from shared.pending_acts import PENDING_ACTS
 from shared.pending_send import PENDING_SEND
-from tests.conftest import load_plugin
+from tests.conftest import load_plugin, load_wall
 
 STAFF = "sarah@firm.example"
 STAFF_NAME = "Sarah Reyes"
@@ -139,7 +139,7 @@ def gate(monkeypatch):
     below have something to compare against: an untainted plain send would go
     out, a tainted one is refused by the taint gate.
     """
-    trust = load_plugin("hermes-smd-trust")
+    trust = load_wall()
     enforce = trust.enforce
     exposure = {
         ActionClass.EXTERNAL_SEND_AS_STAFF: enforce.Ceiling.CONFIRM,
@@ -460,7 +460,7 @@ def test_the_send_handler_never_transmits_a_from(gate, monkeypatch):
 
 
 def test_the_tool_schema_advertises_an_optional_from():
-    trust = load_plugin("hermes-smd-trust")
+    trust = load_wall()
     schema = trust._SEND_TOOL_SCHEMA
     assert "from" in schema["properties"]
     assert "from" not in schema["required"]

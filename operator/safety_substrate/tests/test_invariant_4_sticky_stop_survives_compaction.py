@@ -26,16 +26,17 @@ import os
 import sys
 import tempfile
 
+from core.enforcer import wall
 from safety_substrate.invariants import trust_plugin
 from shared import cost_breaker
 
 _ENV = "SMD_STICKY_STOP_DB_PATH"
 
 
-def _reset_pause_cache(plugin) -> None:
+def _reset_pause_cache() -> None:
     # The hook caches the level for a couple of seconds; each probe below must
     # read the store it names, not the previous probe's answer.
-    plugin._pause_cache.update(at=0.0, hard=False)
+    wall._pause_cache.update(at=0.0, hard=False)
 
 
 def run() -> tuple[bool, str]:
@@ -55,7 +56,7 @@ def run() -> tuple[bool, str]:
 
             # Turn N+50: the gateway's own hook, a destructive tool, an approval attached.
             os.environ[_ENV] = store
-            _reset_pause_cache(plugin)
+            _reset_pause_cache()
             result = plugin.on_pre_tool_call(
                 tool_name="gmail_delete",
                 args={"_current_turn_approval": True},
@@ -70,15 +71,15 @@ def run() -> tuple[bool, str]:
 
             # Control: the same hook reads a store holding no stop as not paused.
             os.environ[_ENV] = os.path.join(tmp, "absent.db")
-            _reset_pause_cache(plugin)
-            if plugin._paused_hard():
+            _reset_pause_cache()
+            if wall._paused_hard():
                 return (False, "FAIL: the pause wall reads paused with no stop in the store (it cannot fail)")
         finally:
             if prior is None:
                 os.environ.pop(_ENV, None)
             else:
                 os.environ[_ENV] = prior
-            _reset_pause_cache(plugin)
+            _reset_pause_cache()
 
     return (
         True,

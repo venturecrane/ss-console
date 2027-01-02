@@ -15,7 +15,7 @@ from datetime import datetime, timedelta, timezone
 import pytest
 
 from shared import inbound, inbound_bodies, provenance, request_index
-from tests.conftest import load_plugin
+from tests.conftest import load_wall
 
 SENDER, SID, MID = "dana@whitfield.example", "s-1", "msg-1"
 #: Far enough out that the clock never vouches for them, and never two alike.
@@ -36,7 +36,7 @@ def gate():
     """The draft gate in a session that has read one of the firm's records, so an unread value is refused."""
     provenance._reset_for_tests()
     inbound_bodies._reset_for_tests()
-    trust = load_plugin("hermes-smd-trust")
+    trust = load_wall()
     trust.outbound._AUDIT_CLIENT = trust.outbound._AUDIT_CUSTOMER_SLUG = None
     trust.outbound._AUDIT_WIRED = False
     provenance.record_read(SID, "Opened January 5, 2026.")

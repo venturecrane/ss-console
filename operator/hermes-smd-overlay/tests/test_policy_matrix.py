@@ -23,7 +23,7 @@ import pytest
 import yaml
 
 from shared import output_checklist, policy_profile, provenance
-from tests.conftest import load_plugin
+from tests.conftest import load_wall
 
 CONTRACT = Path(__file__).parent / "contract"
 # The ss-console projection of each seat's role policy, read in place (one repo
@@ -187,7 +187,7 @@ def test_the_checklist_profiles_agree_across_modules() -> None:
 @pytest.fixture
 def trust(monkeypatch):
     monkeypatch.delenv("SMD_IDENTIFIER_GATE_MODE", raising=False)
-    plugin = load_plugin("hermes-smd-trust")
+    plugin = load_wall()
     provenance._reset_for_tests()
 
     class _Sink:

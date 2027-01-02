@@ -88,9 +88,7 @@ class MsGraphOutcomeUnknown(MsGraphSendError, SendOutcomeUnknown):
 OUTCOME_UNKNOWN_PREFIX = "outcome unknown, it may have been sent"
 
 
-def _unknown(
-    cls: type[SendOutcomeUnknown], body: dict[str, Any], detail: object, channel: str
-) -> SendOutcomeUnknown:
+def _unknown(cls: type[SendOutcomeUnknown], body: dict[str, Any], detail: object, channel: str) -> SendOutcomeUnknown:
     """Hold ``body`` (``shared.unknown_sends``), page, and return the exception."""
     unknown_sends.hold(body)
     unknown_sends.page(channel)
@@ -251,9 +249,7 @@ def send_message(
         raise AgentMailSendError("refusing to send: payload has no recipient")
     if attachments:
         if "calendar" in body:
-            raise AgentMailAttachmentError(
-                "refusing to send: an invitation carries no other attachment"
-            )
+            raise AgentMailAttachmentError("refusing to send: an invitation carries no other attachment")
         body["attachments"] = _agentmail_attachment_copies(attachments)
     _claim_or_refuse(AgentMailOutcomeUnknown, body)
     keep_hold = False
@@ -366,12 +362,8 @@ def send_via_msgraph(
     if payload.get(CALENDAR_ARG) is not None:
         # The Graph verb carries no invitation (ss-console#3264): refused loudly,
         # never sent as a message that says "invitation" with nothing attached.
-        raise MsGraphSendError(
-            "refusing to send: this seat's mail transport carries no calendar invitation"
-        )
-    body = {
-        k: payload.get(k) for k in _MSGRAPH_SEND_FIELDS if payload.get(k) not in (None, "", [], {})
-    }
+        raise MsGraphSendError("refusing to send: this seat's mail transport carries no calendar invitation")
+    body = {k: payload.get(k) for k in _MSGRAPH_SEND_FIELDS if payload.get(k) not in (None, "", [], {})}
     if not body.get("to"):
         raise MsGraphSendError("refusing to send: payload has no recipient")
     if attachments:

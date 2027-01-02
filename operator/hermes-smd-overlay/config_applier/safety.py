@@ -54,7 +54,7 @@ def _rank(ceiling: object) -> int:
 # can only *narrow*, never raise. The live applier must additionally reject any
 # diff that would raise an effective ceiling above its floor. The authoritative
 # map is ``shared.action_classes.VERTICAL_FLOORS`` (string-keyed) — the SAME map
-# ``hermes-smd-trust/enforce.py`` derives its runtime enum map from. Reading it
+# ``core/enforcer/enforce.py`` derives its runtime enum map from. Reading it
 # here (rather than hand-copying) means the apply-time floor check and the live
 # ceiling resolver can never disagree about which floors are in force; a new
 # floor added to the shared map is honored by both without a second edit

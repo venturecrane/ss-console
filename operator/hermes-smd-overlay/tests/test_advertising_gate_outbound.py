@@ -23,7 +23,7 @@ import pytest
 import yaml
 
 from shared import advertising_gate, policy_profile, provenance, send_dispatch, spec_gate
-from tests.conftest import load_plugin
+from tests.conftest import load_plugin, load_wall
 
 _REPO_DRAFTING = Path(__file__).resolve().parents[2] / "templates" / "drafting"
 CHECKER = _REPO_DRAFTING / "advertising_gate_check.py"
@@ -69,7 +69,7 @@ MARKETING = {
 
 @pytest.fixture
 def trust(monkeypatch):
-    plugin = load_plugin("hermes-smd-trust")
+    plugin = load_wall()
     ob = plugin.outbound
     ob._AUDIT_CLIENT = None
     ob._AUDIT_CUSTOMER_SLUG = None

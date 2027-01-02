@@ -38,7 +38,7 @@ from shared.action_classes import ActionClass, classify_tool
 from shared.inbound import SESSION_INBOUND_ORIGIN, SESSION_TAINT, InboundOrigin
 from shared.pending_acts import PENDING_ACTS, ConfirmedAct
 from shared.pending_send import PENDING_SEND
-from tests.conftest import load_plugin
+from tests.conftest import load_plugin, load_wall
 
 ADMIN = "christa@firm.com"
 PARALEGAL = "sarah@firm.com"
@@ -139,7 +139,7 @@ def _clean_state():
 @pytest.fixture
 def gate(monkeypatch):
     """The trust gate with a seat that authors ``commitment: confirm``."""
-    trust = load_plugin("hermes-smd-trust")
+    trust = load_wall()
     enforce = trust.enforce
     monkeypatch.setattr(
         enforce,

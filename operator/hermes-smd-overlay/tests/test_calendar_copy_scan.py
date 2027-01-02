@@ -22,7 +22,7 @@ import pytest
 from shared import calendar_store, ical, provenance, send_dispatch, space
 from shared.send_dispatch import CALENDAR_ARG
 from tests import couples_fixtures as cf
-from tests.conftest import load_plugin
+from tests.conftest import load_plugin, load_wall
 from tests.test_calendar_tools import CALENDAR_PERSONA, _couples
 
 EVERY_OTHER_WEEKEND = {
@@ -41,7 +41,7 @@ def real_gate(monkeypatch, tmp_path):
     monkeypatch.setenv(calendar_store.DB_PATH_ENV, str(tmp_path / "calendar.db"))
     cf.write_seat(monkeypatch, tmp_path, _couples())
     plugin = load_plugin("hermes-smd-calendar")
-    trust = load_plugin("hermes-smd-trust")
+    trust = load_wall()
     monkeypatch.setattr(trust.enforce, "evaluate_tool_call", lambda *a, **k: None)
     monkeypatch.setattr(trust, "get_secret", lambda k: "couples-demo")
     monkeypatch.setattr(trust, "_seat_email_adapter", lambda: "agentmail")
@@ -159,7 +159,7 @@ def test_the_scans_never_read_the_invitation_part(monkeypatch) -> None:
     """Structural: the iCalendar text rides CALENDAR_ARG, which is none of the
     keys a prose scan reads. A protocol-only payload passes every text check
     that would refuse the same text in a body."""
-    trust = load_plugin("hermes-smd-trust")
+    trust = load_wall()
     outbound = trust.outbound
     ics = (
         "BEGIN:VCALENDAR\r\nMETHOD:REQUEST\r\nBEGIN:VEVENT\r\n"

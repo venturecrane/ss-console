@@ -14,9 +14,9 @@ import pytest
 
 import webhook_gate
 from shared import cost_breaker, gate_inbound_cap
-from tests.conftest import load_plugin
+from tests.conftest import load_plugin, load_wall
 
-_TRUST = load_plugin("hermes-smd-trust")
+_TRUST = load_wall()
 _REPLY = load_plugin("hermes-smd-reply")
 
 

@@ -17,7 +17,7 @@ from shared.inbound import SESSION_TAINT
 from shared.outbound_recipient import DRAFT_RECIPIENTS
 from shared.pending_send import PENDING_SEND, PendingSendRegister
 from shared.turn_principal import UNBOUND, Principal
-from tests.conftest import load_plugin
+from tests.conftest import load_wall
 
 A = "1001"  # partner A's Telegram user id; a Telegram DM's chat id is the user id
 B = "2002"
@@ -226,7 +226,7 @@ def test_requester_is_unbound_without_session_context():
 
 
 def _trust():
-    return load_plugin("hermes-smd-trust")
+    return load_wall()
 
 
 def _setup_confirm(monkeypatch, enforce):

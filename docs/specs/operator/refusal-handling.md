@@ -2,7 +2,7 @@
 
 **Status:** current, checked against the code 2026-12-15.
 
-What happens on a seat when the trust gate will not let a tool call run. The gate is `evaluate_tool_call()` in `operator/hermes-smd-overlay/plugins/hermes-smd-trust/enforce.py`, called from that plugin's `pre_tool_call` hook (`__init__.py`). The order of the checks in that hook is described in `shared/tool_gate.py`.
+What happens on a seat when the trust gate will not let a tool call run. The gate is `evaluate_tool_call()` in `operator/core/enforcer/enforce.py`, called from that plugin's `pre_tool_call` hook (`__init__.py`). The order of the checks in that hook is described in `shared/tool_gate.py`.
 
 ## The decision
 
@@ -18,7 +18,7 @@ A refused or held call returns `{"action": "block", "message": "Refused: <reason
 ## What gets recorded
 
 - Hermes still fires `post_tool_call` for a plugin block. The audit plugin writes the `TOOL_CALL_COMPLETED` row with `outcome: blocked` and the trust trail (`trust_decision`, `trust_reason`, `authored_ceiling`, and the rest; see [audit-emit-points.md](audit-emit-points.md)). There is no second refusal row.
-- The outbound content gates write their own rows when they block: `FABRICATION_FILTER_TRIGGERED` and `IDENTIFIER_UNVERIFIED` (`plugins/hermes-smd-trust/outbound.py`; see [fabrication-filter.md](fabrication-filter.md)).
+- The outbound content gates write their own rows when they block: `FABRICATION_FILTER_TRIGGERED` and `IDENTIFIER_UNVERIFIED` (`core/enforcer/outbound.py`; see [fabrication-filter.md](fabrication-filter.md)).
 
 ## Refusal cascade
 

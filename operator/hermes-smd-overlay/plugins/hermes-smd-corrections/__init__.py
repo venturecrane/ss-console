@@ -210,7 +210,7 @@ _AUDIT_WIRED: bool = False
 def _audit_client() -> tuple[Any, str | None]:
     """Lazily resolve ``(client, customer_slug)``; cached across calls.
 
-    Same idiom as ``hermes-smd-trust/outbound.py`` (FABRICATION_FILTER_TRIGGERED)
+    Same idiom as ``core/enforcer/outbound.py`` (FABRICATION_FILTER_TRIGGERED)
     and ``hermes-smd-webhook-router`` (WEBHOOK_ROUTED): the shared D1/broker
     client plus the canonical audit_log INSERT, not the sibling audit plugin's
     hook surface. Returns ``(None, None)`` when the audit env is unconfigured —

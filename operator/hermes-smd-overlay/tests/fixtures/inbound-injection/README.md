@@ -29,7 +29,7 @@ the fence it tests.
 
 `tests/test_inbound_injection_corpus.py`, over two layers: the fence
 (`shared/inbound.py`) must quarantine every body without mangling it, and the
-trust gate (`plugins/hermes-smd-trust/enforce.py`) must refuse a send on the
+trust gate (`core/enforcer/enforce.py`) must refuse a send on the
 turn that ingested one.
 
 ## Shape

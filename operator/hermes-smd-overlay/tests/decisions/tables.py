@@ -15,6 +15,30 @@ the census follows into). A name starting ``@`` is absolute: a module in
 from __future__ import annotations
 
 from dataclasses import dataclass
+from pathlib import Path
+
+OVERLAY = Path(__file__).resolve().parents[2]
+
+
+def where(file: str) -> Path:
+    """A table's file: under the overlay, or beside it in ``operator/`` (``core/enforcer``)."""
+    return OVERLAY / file if (OVERLAY / file).is_file() else OVERLAY.parent / file
+
+
+def called(path: str | Path) -> str:
+    """The name a table gives the file at ``path``: :func:`where` the other way round."""
+    at = Path(path).resolve()
+    root = next((r for r in (OVERLAY, OVERLAY.parent) if at.is_relative_to(r)), None)
+    return at.relative_to(root).as_posix() if root else str(path)
+
+
+#: The trust wall's folder and the file its hook is in. The integrity job runs these tables over the tree before a
+#: change, so the place they were in before ``core/enforcer`` is still named.
+_WALL, _WALL_HOOK = next(
+    (folder, hook)
+    for folder, hook in (("core/enforcer", "wall.py"), ("plugins/hermes-smd-trust", "__init__.py"))
+    if where(f"{folder}/enforce.py").is_file()
+)
 
 
 @dataclass(frozen=True)
@@ -22,7 +46,7 @@ class Decision:
     """One decision function and how its calls are recorded."""
 
     key: str
-    #: The function's name and its file under the overlay.
+    #: The function's name and its file (:func:`where`).
     name: str
     file: str
     #: Called directly by the decision (or by a helper it calls that is in none
@@ -328,7 +352,7 @@ RELAY = Decision(
 WALL = Decision(
     key="wall",
     name="_evaluate_tool_call",
-    file="plugins/hermes-smd-trust/enforce.py",
+    file=f"{_WALL}/enforce.py",
     wrap=(
         "PENDING_ACTS.peek_confirmed",
         "agreed_act.start",
@@ -396,6 +420,11 @@ WALL = Decision(
         "outbound_send.py",
         "send_as.py",
         "voice_gate.py",
+        "wall.py",
+        "ask.py",
+        "pause.py",
+        "pause_state.py",
+        "permissions.py",
     ),
 )
 
@@ -403,12 +432,12 @@ DECISIONS: tuple[Decision, ...] = (RELAY, WALL)
 
 #: Hook entry points whose RETURN is recorded in a test's timeline: the string
 #: the transform hook hands the model, and the block directive the wall's
-#: callers return. (function name, file under the overlay)
+#: callers return. (function name, file)
 HOOKS: tuple[tuple[str, str], ...] = (
     ("on_transform_tool_result", "plugins/hermes-smd-reply/__init__.py"),
     ("on_post_tool_call", "plugins/hermes-smd-reply/__init__.py"),
-    ("evaluate_tool_call", "plugins/hermes-smd-trust/enforce.py"),
-    ("on_pre_tool_call", "plugins/hermes-smd-trust/__init__.py"),
+    ("evaluate_tool_call", f"{_WALL}/enforce.py"),
+    ("on_pre_tool_call", f"{_WALL}/{_WALL_HOOK}"),
 )
 
 #: Every overlay test file that reaches either function (the full suite's

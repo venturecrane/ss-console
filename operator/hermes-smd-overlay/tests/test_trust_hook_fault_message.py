@@ -26,7 +26,7 @@ from __future__ import annotations
 
 import pytest
 
-from .conftest import load_plugin
+from .conftest import load_wall
 
 
 class _Boom(RuntimeError):
@@ -35,7 +35,7 @@ class _Boom(RuntimeError):
 
 @pytest.fixture
 def mod():
-    return load_plugin("hermes-smd-trust")
+    return load_wall()
 
 
 @pytest.fixture

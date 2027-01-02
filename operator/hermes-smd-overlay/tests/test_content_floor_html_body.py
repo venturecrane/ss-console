@@ -25,7 +25,7 @@ from __future__ import annotations
 
 import pytest
 
-from tests.conftest import load_plugin
+from tests.conftest import load_wall
 
 # A benign envelope. Nothing here trips a floor pattern, so a block on these
 # args can only have come from reading the html half.
@@ -42,7 +42,7 @@ _CLEAN_HTML = "<p>Got it, that works on my end. Talk soon.</p>"
 
 @pytest.fixture
 def enforce():
-    return load_plugin("hermes-smd-trust").enforce
+    return load_wall().enforce
 
 
 def _assert_blocked_on_content(block: dict | None, category: str) -> None:

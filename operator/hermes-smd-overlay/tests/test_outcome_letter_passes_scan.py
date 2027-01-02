@@ -13,9 +13,9 @@ from __future__ import annotations
 import pytest
 
 from shared import rule_dispatch
-from tests.conftest import load_plugin
+from tests.conftest import load_wall
 
-trust = load_plugin("hermes-smd-trust")
+trust = load_wall()
 outbound = trust.__dict__["outbound"]
 
 #: The A&P row's text with the client's name and identifiers replaced. The

@@ -692,7 +692,7 @@ PY
 log "Active persona profile: ${ACTIVE_PROFILE}"
 
 # Publish the active persona on the env channel the overlay governance plugins
-# resolve it from. The ADR 0056 trust gate (hermes-smd-trust/enforce.py), the
+# resolve it from. The ADR 0056 trust gate (core/enforcer/enforce.py), the
 # audit emitter, and peer-memory all read the active persona from
 # HERMES_ACTIVE_PROFILE (SMD_ACTIVE_PERSONA is only a fallback) to look up that
 # persona's authored `entitlements.exposure` in customer.yaml. Hermes core's

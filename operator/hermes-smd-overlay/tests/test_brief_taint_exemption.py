@@ -19,9 +19,9 @@ import pytest
 from shared import inbound, send_dispatch, spec_gate
 from shared.casework_acts import CASEWORK_ACTS
 from shared.inbound import SESSION_TAINT, TRUST_CLASS_UNKNOWN_EXTERNAL
-from tests.conftest import load_plugin
+from tests.conftest import load_wall
 
-trust = load_plugin("hermes-smd-trust")
+trust = load_wall()
 enforce = trust.enforce
 
 ATTORNEY = "atty@firm.example"

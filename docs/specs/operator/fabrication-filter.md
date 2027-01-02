@@ -10,7 +10,7 @@ The outbound integrity gate (ADR 0028). Before a draft is written or a message i
 2. **Fabricated legal citations.** Case names, reporter cites and statute references that the matter's records do not support (`shared/citation_filter.py`). This tier runs for the law vertical, and for any seat whose vertical cannot be read.
 3. **Unverified identifiers.** Account, case and phone-shaped numbers, dates and the like that cannot be traced to a source (`shared/identifier_filter.py`). Every kind except a person's name blocks. `SMD_IDENTIFIER_GATE_MODE=report` turns blocking off fleet-wide as an incident rollback; it is never a client setting.
 
-The policy is `shared/outbound_gate.py` (`evaluate`). The wiring is `plugins/hermes-smd-trust/outbound.py`:
+The policy is `shared/outbound_gate.py` (`evaluate`). The wiring is `core/enforcer/outbound.py`:
 
 - `check_outbound_draft` covers prose-bearing internal-write draft tools. A draft tool that must carry a body and has none is blocked.
 - `check_outbound_send` covers every tool mapped as an outside send, and scans every body field (subject, text, html, body and the rest). A mail send whose body it cannot find is blocked.

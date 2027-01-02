@@ -22,7 +22,7 @@ import json
 from pathlib import Path
 
 from shared import prerendered_dispatch, report_render
-from tests.conftest import load_plugin
+from tests.conftest import load_wall
 
 REPORT_BODY = (
     "## Needs you today (1)\n"
@@ -32,7 +32,7 @@ REPORT_BODY = (
 
 
 def _trust():
-    return load_plugin("hermes-smd-trust")
+    return load_wall()
 
 
 def _arm(monkeypatch, trust, captured):

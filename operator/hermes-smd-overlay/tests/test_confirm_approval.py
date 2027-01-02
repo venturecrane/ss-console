@@ -17,14 +17,14 @@ import pytest
 from shared.inbound import SESSION_TAINT, TRUST_CLASS_UNKNOWN_EXTERNAL
 from shared.outbound_recipient import DRAFT_RECIPIENTS
 from shared.pending_send import PENDING_SEND
-from tests.conftest import load_plugin
+from tests.conftest import load_wall
 
 ALLOWED = "7367659986"
 ROSTER = ["scott@smd.services"]  # the test send target (client@example.com) is OUTSIDE
 
 
 def _trust():
-    return load_plugin("hermes-smd-trust")
+    return load_wall()
 
 
 def _load_enforce():

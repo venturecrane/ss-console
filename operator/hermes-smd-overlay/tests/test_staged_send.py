@@ -23,7 +23,7 @@ import pytest
 
 from shared import cron_attribution, prerendered_dispatch, send_anchor, send_dispatch, staged_send
 from shared.send_dispatch import DispatchResult
-from tests.conftest import load_plugin
+from tests.conftest import load_wall
 from tests.pdf_samples import make_pdf
 from tests.test_attachment_scan import gate  # noqa: F401 - the shared gate fixture
 
@@ -285,7 +285,7 @@ def test_a_routine_lane_that_is_authored_is_not_replaced(monkeypatch, tmp_path):
 
 
 def _wire(monkeypatch, gate):  # noqa: F811
-    trust = load_plugin("hermes-smd-trust")
+    trust = load_wall()
     monkeypatch.setattr(trust.outbound, "_AUDIT_CLIENT", gate._AUDIT_CLIENT)
     monkeypatch.setattr(trust.outbound, "_AUDIT_WIRED", True)
     monkeypatch.setattr(trust.enforce, "evaluate_tool_call", lambda *a, **k: None)

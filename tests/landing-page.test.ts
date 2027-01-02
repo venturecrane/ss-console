@@ -404,7 +404,7 @@ describe('proof and case study (2026-09-14)', () => {
 // (the booked call is a video call, src/lib/booking/config.ts meeting_url); and the
 // /operator approval list says only what the overlay enforces: commitments and
 // destructive acts always need a person's approval (hermes-smd-overlay
-// plugins/hermes-smd-trust/enforce.py _decide_approval_class), and an outside message
+// core/enforcer/enforce.py _decide_approval_class), and an outside message
 // about money, a contract, scope, or a legal matter is held back (shared/content_floor,
 // applied in the same enforce.py). Change that runtime, change this copy.
 describe('competitor review follow-ups (2026-09-14)', () => {

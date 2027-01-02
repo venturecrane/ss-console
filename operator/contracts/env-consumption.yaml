@@ -483,7 +483,7 @@ vars:
     custody: customer
     note: >-
       CSV of permitted sender ids, read by the approval gate
-      (hermes-smd-trust/approval.py). NOT staged as a secret: translate.py
+      (core/enforcer/approval.py). NOT staged as a secret: translate.py
       materializes telegram.allow_from into the profile config and Hermes maps
       it to this env var. Declared anyway because its ABSENCE is the security
       condition — unset means the allowlist check returns True for everyone.

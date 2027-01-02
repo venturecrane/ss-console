@@ -20,12 +20,12 @@ from shared import check_stalled, gateway_identity, heartbeat, seat_config, seat
 from shared.customer_config import CustomerConfig, CustomerConfigError, CustomerConfigMissingError
 from shared.trust_decision import TRUST_DECISIONS
 from shared.workspace_broker import GRANT_ARG
-from tests.conftest import load_plugin
+from tests.conftest import load_plugin, load_wall
 from tests.test_audit_emit import FakeD1Client
 from tests.test_audit_shortfall import _ledger_from
 from tests.test_loop_brake_arms import _RecordingBreaker
 
-trust = load_plugin("hermes-smd-trust")
+trust = load_wall()
 audit = load_plugin("hermes-smd-audit")
 
 READ = "workspace_drive_list"

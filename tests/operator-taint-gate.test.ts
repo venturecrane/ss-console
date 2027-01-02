@@ -7,7 +7,7 @@ import { resolve } from 'node:path'
  *
  * WHERE IT READS (2026-11-12). The gateway's own trust rule: the enum in
  * `operator/hermes-smd-overlay/shared/action_classes.py` and the taint gate's
- * class set, `_TAINT_GATED_CLASSES`, in `plugins/hermes-smd-trust/enforce.py`.
+ * class set, `_TAINT_GATED_CLASSES`, in `core/enforcer/enforce.py`.
  * Until then it read `operator/adapter/trust_ceiling.py`, a second copy of the
  * rule that no seat ran; that copy was deleted, so this now pins the module the
  * gateway's `pre_tool_call` hook calls. The history below is that copy's.
@@ -49,7 +49,7 @@ import { resolve } from 'node:path'
  */
 
 const ENUM_PATH = resolve('operator/hermes-smd-overlay/shared/action_classes.py')
-const GATE_PATH = resolve('operator/hermes-smd-overlay/plugins/hermes-smd-trust/enforce.py')
+const GATE_PATH = resolve('operator/core/enforcer/enforce.py')
 
 /**
  * Classes a tainted turn may still perform. Read is inert; internal_write is a

@@ -33,7 +33,7 @@ from shared.inbound import (
     SESSION_TAINT,
     UNTRUSTED_EMAIL_DELIMITER,
 )
-from tests.conftest import load_plugin
+from tests.conftest import load_plugin, load_wall
 
 ADMIN = "christa@firm.com"
 OTHER_ADMIN = "chris@firm.com"
@@ -642,7 +642,7 @@ def test_the_dispatcher_marks_its_payload_templated(monkeypatch):
     posture leak into another's."""
     from shared.spec_gate import TEMPLATED_BODY_ARG
 
-    trust = load_plugin("hermes-smd-trust")
+    trust = load_wall()
     seen: dict = {}
 
     def fake_evaluate(tool_name, args, slug, session_id=""):
