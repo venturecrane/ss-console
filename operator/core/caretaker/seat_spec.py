@@ -23,7 +23,7 @@ before that change still carries a sha256 per kind there; it is ignored, so a
 seat on an older spec does not page ``spec_unverified`` when its inputs move.
 
 The verdict is written to ``/run/smd-spec/state.json`` (0644, tmp + rename) for
-the gate's heartbeat (``shared/spec_check.py`` ships it as ``spec``) and the
+the gate's heartbeat (``core/knowledge_base/spec_check.py`` ships it as ``spec``) and the
 ``spec_unverified`` pager. SHADOW: nothing here changes what the seat applies;
 ``config_applier`` still applies ``customer.yaml`` exactly as before. The
 cutover to applying only verified spec bytes is a later, separate change.

@@ -29,7 +29,8 @@ import yaml
 
 from core.gatekeeper.enrollment_store import EnrollmentError, EnrollmentStore
 
-from workspace_broker import person_orphans, person_purge, seat_config
+from core.knowledge_base import person_purge
+from workspace_broker import person_orphans, seat_config
 from workspace_broker.logic_in_code import DEFAULT_PATH as DEFAULT_CONFIG
 from workspace_broker.logic_in_code import PATH_ENVS as CONFIG_ENVS
 

@@ -259,7 +259,7 @@ def ways(wire: Wire, seat: real.RealSeat, tmp_path: Path, monkeypatch: pytest.Mo
 @pytest.fixture
 def kept(tmp_path: Path) -> Iterator[tuple[sqlite3.Connection, Callable[..., str]]]:
     """The seat's own store, its table made and its rows written by the seat's own code."""
-    at = importlib.import_module("plugins.hermes-smd-peer-memory.store")
+    at = importlib.import_module("core.knowledge_base.notes_store")
     db = sqlite3.connect(tmp_path / "agent-state.db", isolation_level=None)
     db.row_factory = sqlite3.Row
 
@@ -408,7 +408,7 @@ def test_the_newest_come_first_and_no_more_than_the_seat_itself_shows(ways: Ways
     _db, note = kept
     for n in range(14):
         note(f"Note {n}.")
-    cap = importlib.import_module("plugins.hermes-smd-peer-memory.store")._RENDER_CAP
+    cap = importlib.import_module("core.knowledge_base.notes_store")._RENDER_CAP
     assert told(ways(ASKER)) == [f"Note {n}." for n in range(13, 13 - cap, -1)]
 
 

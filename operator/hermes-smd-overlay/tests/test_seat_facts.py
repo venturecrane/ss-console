@@ -98,7 +98,7 @@ class _FakeEntry:
 
 
 class _FakeManifest:
-    """Stands in for ``shared.spec_manifest`` with the three states it exposes."""
+    """Stands in for ``core.knowledge_base.spec_manifest`` with the three states it exposes."""
 
     STATE_OK = "ok"
     STATE_ABSENT = "absent"

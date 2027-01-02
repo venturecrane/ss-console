@@ -152,7 +152,7 @@ STAFF = "scott@smd.services"
 def checklist_rows(monkeypatch):
     import json
 
-    from shared import spec_gate
+    from core.knowledge_base import spec_gate
 
     calls: list = []
 

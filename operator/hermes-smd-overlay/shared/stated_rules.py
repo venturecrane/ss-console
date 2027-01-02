@@ -32,16 +32,9 @@ import time
 from collections.abc import Callable
 from typing import Any
 
-from shared import (
-    layout_rules,
-    person_notes,
-    provenance,
-    rule_reading,
-    rules_by_hand,
-    smd_owed,
-    spec_manifest,
-    wording_rules_store,
-)
+from core.knowledge_base import spec_manifest, wording_rules_store
+
+from shared import layout_rules, person_notes, provenance, rule_reading, rules_by_hand, smd_owed
 
 logger = logging.getLogger(__name__)
 

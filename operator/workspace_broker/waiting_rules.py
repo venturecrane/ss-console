@@ -38,7 +38,8 @@ def _handed(conn: sqlite3.Connection, envelope: str) -> bool:
 
 
 def _email(db_path: str, row: dict[str, Any]) -> str:
-    from . import ops_owed, rule_held, rule_owed_close
+    from core.knowledge_base import rule_held, rule_owed_close
+    from . import ops_owed
 
     if row["kind"] == rule_held.KIND:
         email = (row["payload"] or {}).get("email") or {}
@@ -49,7 +50,8 @@ def _email(db_path: str, row: dict[str, Any]) -> str:
 
 def _task(db_path: str, append: Callable[[dict[str, Any]], Any] | None, row: dict[str, Any], why: str) -> bool:
     """Whether the rule's one task is written, by this call or an earlier one."""
-    from . import rule_held, rule_owed_close, smd_owed
+    from core.knowledge_base import rule_held, rule_owed_close
+    from . import smd_owed
 
     proposal_id = str(row["proposal_id"])
     # A rule is recorded only for the firm now, so no install is ever this row's when it was for one person.

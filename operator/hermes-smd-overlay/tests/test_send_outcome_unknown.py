@@ -28,15 +28,9 @@ from collections.abc import Callable, Iterator
 
 import pytest
 from core.gatekeeper.inbound import SESSION_TAINT
+from core.knowledge_base import spec_gate
 
-from shared import (
-    agentmail_broker,
-    msgraph_broker,
-    send_dispatch,
-    spec_gate,
-    unknown_sends,
-    workspace_broker,
-)
+from shared import agentmail_broker, msgraph_broker, send_dispatch, unknown_sends, workspace_broker
 from shared.outbound_recipient import DRAFT_RECIPIENTS
 from shared.pending_send import PENDING_SEND
 from shared.send_dispatch import DispatchResult

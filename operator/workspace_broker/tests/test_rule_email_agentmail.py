@@ -21,9 +21,9 @@ import test_staff_rules as staff
 from test_agentmail_send import _Response
 from test_rule_retire_by_smd import seat  # noqa: F401 - pytest finds the imported fixture by name
 from test_staff_rules import desk, roster  # noqa: F401 - pytest finds the imported fixtures by name
-from workspace_broker import rule_said
+from core.knowledge_base import rule_said
 from workspace_broker.agentmail_ops import AgentMailOps, AgentMailTransportError
-from workspace_broker.rule_record_verbs import RULE_RECORDED_BY_SMD_ACTION_TYPE
+from core.knowledge_base.rule_record_verbs import RULE_RECORDED_BY_SMD_ACTION_TYPE
 
 INBOX = "seat-one@agentmail.to"
 #: An RFC Message-ID as AgentMail keys its messages, with characters a Graph id never has.

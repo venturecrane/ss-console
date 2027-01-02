@@ -13,7 +13,9 @@ import sys
 from collections.abc import Callable
 from typing import Any
 
-from shared import cost_breaker, own_reply, stated_rules, wording_rules, wording_rules_store
+from core.knowledge_base import wording_rules_store
+
+from shared import cost_breaker, own_reply, stated_rules, wording_rules
 from shared.tool_registration import register_wrapped_tool
 from shared.workspace_broker import SOCKET_ENV
 

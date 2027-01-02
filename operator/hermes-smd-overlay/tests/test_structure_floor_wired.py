@@ -12,8 +12,8 @@ So this file drives the real ``evaluate_tool_call`` and asserts the floor ran.
 from __future__ import annotations
 
 import pytest
+from core.knowledge_base import spec_gate
 
-from shared import spec_gate
 from tests.conftest import load_plugin
 
 trust = load_plugin("hermes-smd-trust")

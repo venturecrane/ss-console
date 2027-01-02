@@ -1,5 +1,5 @@
 """A send's line labels record who it went to, as digests, so a person's purge
-finds them (ss-console #3946; ``workspace_broker/person_purge.py``).
+finds them (ss-console #3946; ``core/knowledge_base/person_purge.py``).
 
 ``shared/sent_lines.py`` keeps what each numbered line of a scheduled send said,
 for 90 days, keyed by the send's ``dispatch_ref`` alone. A per-person digest's

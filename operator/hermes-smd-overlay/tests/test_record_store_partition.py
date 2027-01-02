@@ -355,7 +355,7 @@ def test_a_sender_removed_mid_session_is_refused_at_the_next_call(seat) -> None:
 
 
 def test_an_in_flight_turn_cannot_recreate_a_purged_directory(seat) -> None:
-    """The purge sequence (``workspace_broker/person_purge.py``): the person
+    """The purge sequence (``core/knowledge_base/person_purge.py``): the person
     leaves the enrolled list, then their directory is deleted. A turn of theirs
     that was already running writes afterwards and lands nothing."""
     import shutil

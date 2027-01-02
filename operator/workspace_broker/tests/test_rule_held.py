@@ -32,8 +32,9 @@ from test_reply_binding import AGENT_UID
 from test_rule_retire_by_smd import seat  # noqa: F401 - pytest finds the imported fixture by name
 from test_staff_rules import ATTORNEY, PARALEGAL, SECOND, UNDO, roster  # noqa: F401 - pytest finds the imported fixture by name
 
-from workspace_broker import handed_return, preference_purge, rule_held, rule_record_verbs
-from workspace_broker.rule_record_words import RecordRefused
+from core.knowledge_base import preference_purge, rule_held, rule_record_verbs
+from workspace_broker import handed_return
+from core.knowledge_base.rule_record_words import RecordRefused
 
 ONE, OTHER = 7001, 7002
 BLAKE_ORR = "Blake Orr"
@@ -307,7 +308,7 @@ def test_a_thread_with_a_delivery_that_names_nobody_teaches_nobody(desk, older: 
 
 def test_one_email_about_two_documents_is_one_instance() -> None:
     from shared import wording_rules
-    from workspace_broker import rule_kept
+    from core.knowledge_base import rule_kept
 
     one = [{"kind": "said", "file": f, "email": "<CA1@x>", "at": "2026-12-30"} for f in (DRAFT, "F-902")]
     more = {"kind": "said", "email": "<CA2@x>", "at": "2026-12-30"}

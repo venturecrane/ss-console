@@ -14,7 +14,8 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from workspace_broker import delivered_matter, library_setup_wording as W
+from core.knowledge_base import library_setup_wording as W
+from workspace_broker import delivered_matter
 from workspace_broker.tests.test_library_setup_choose import _intake_answers, _store
 from workspace_broker.tests.test_library_setup_verbs import call, seat  # noqa: F401 - the fixture, used by name
 

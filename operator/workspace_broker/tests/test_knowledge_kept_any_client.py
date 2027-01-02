@@ -17,16 +17,8 @@ from test_knowledge_kept_examples import Kept
 from test_rule_retire_by_smd import _install, seat  # noqa: F401 - pytest finds the imported fixture by name
 from test_staff_rules import ADMIN, ATTORNEY, FIRM, PARALEGAL, SECOND, roster  # noqa: F401 - the autouse roster too
 
-from workspace_broker import (
-    handed_return,
-    handed_settle,
-    person_purge,
-    preference_purge,
-    rule_reach,
-    rule_reach_said,
-    rule_said,
-    smd_owed,
-)
+from core.knowledge_base import person_purge, preference_purge, rule_reach, rule_reach_said, rule_said
+from workspace_broker import handed_return, handed_settle, smd_owed
 
 store = rule_said.wording_rules_store
 DANA, LEE = PARALEGAL, SECOND  # staff of the manager's office: addresses on its list, nobody's attorney

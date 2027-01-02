@@ -18,9 +18,10 @@ from pathlib import Path
 import pytest
 from core.caretaker.firm_forms import MAX_ADJUSTMENTS, SCHEMA_VERSION, apply
 from core.caretaker.firm_render import LEARNED_BLOCK, render_spec
+from core.knowledge_base import wording_rules_store
 
 from establish_intake import withdraw
-from shared import layout_reach, wording_rules, wording_rules_store
+from shared import layout_reach, wording_rules
 from tests.test_establish_intake_firm_adjust import (
     KEY,
     FakeS3,
@@ -396,19 +397,19 @@ READERS = {
         "document_deliverables/library/by_hand/voice_inputs.py",
     },
     "keeping the rules themselves": {
-        "workspace_broker/rule_store_read.py",
-        "workspace_broker/library_stock_verbs.py",
-        "workspace_broker/preference_purge.py",
-        "workspace_broker/rule_held.py",
-        "workspace_broker/rule_kept.py",
-        "workspace_broker/rule_owed_close.py",
-        "workspace_broker/rule_record.py",
-        "workspace_broker/rule_record_replace.py",
-        "workspace_broker/rule_record_stated.py",
-        "workspace_broker/rule_record_verbs.py",
-        "workspace_broker/rule_retire_verbs.py",
-        "workspace_broker/rule_said.py",
-        "workspace_broker/rule_undo.py",
+        "core/knowledge_base/rule_store_read.py",
+        "core/knowledge_base/library_stock_verbs.py",
+        "core/knowledge_base/preference_purge.py",
+        "core/knowledge_base/rule_held.py",
+        "core/knowledge_base/rule_kept.py",
+        "core/knowledge_base/rule_owed_close.py",
+        "core/knowledge_base/rule_record.py",
+        "core/knowledge_base/rule_record_replace.py",
+        "core/knowledge_base/rule_record_stated.py",
+        "core/knowledge_base/rule_record_verbs.py",
+        "core/knowledge_base/rule_retire_verbs.py",
+        "core/knowledge_base/rule_said.py",
+        "core/knowledge_base/rule_undo.py",
     },
 }
 #: The two that hold the read itself, and the ways in to it.
@@ -416,7 +417,7 @@ STORE = "wording_rules_store"
 BROKERS = "rule_store_read"
 WAYS_IN = {
     STORE: {"read", "applicable", "block", "WORDING_REL"},
-    BROKERS: {"wording_rules", "read_store", "adjustment_cap"},
+    BROKERS: {"wording_rules", "read_store"},
 }
 
 
@@ -453,7 +454,7 @@ def test_no_code_that_acts_reads_the_installed_rules():
     assert {
         "hermes-smd-overlay/shared/stated_rules.py",
         "document_deliverables/library/by_hand/voice_inputs.py",
-        "workspace_broker/rule_undo.py",
+        "core/knowledge_base/rule_undo.py",
     } <= found, "the search finds the readers there are"
 
 

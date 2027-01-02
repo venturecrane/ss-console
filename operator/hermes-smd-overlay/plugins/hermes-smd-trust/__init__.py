@@ -19,6 +19,9 @@ from collections import OrderedDict
 from pathlib import Path
 from typing import Any
 
+from core.knowledge_base import spec_stamp
+from core.knowledge_base.spec_gate import TEMPLATED_BODY_ARG
+
 from shared import (
     check_stalled,
     cron_attribution,
@@ -34,7 +37,6 @@ from shared import (
     rendered_body_gate,
     search_egress,
     send_anchor,
-    spec_stamp,
     tool_gate,
 )
 from shared.broker_audit import write_decision
@@ -43,7 +45,6 @@ from shared.outbound_recipient import extract_send_recipients
 from shared.pending_send import PENDING_SEND, PendingSend
 from shared.secrets import get_secret
 from shared.send_dispatch import CALENDAR_ARG, CodeFixedRecipients, DispatchResult, set_sender
-from shared.spec_gate import TEMPLATED_BODY_ARG
 from shared.tool_registration import register_wrapped_tool
 from shared.workspace_broker import GRANT_ARG, authorize
 

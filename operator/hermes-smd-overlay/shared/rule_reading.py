@@ -18,8 +18,15 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from core.knowledge_base.wording_rules_store import (
+    LEARNED,
+    STATED,
+    kinds_said,
+    learned,
+    reader_words,
+)
+
 from shared import reply_reader
-from shared.wording_rules_store import LEARNED, STATED, kinds_said, learned, reader_words
 
 logger = logging.getLogger(__name__)
 

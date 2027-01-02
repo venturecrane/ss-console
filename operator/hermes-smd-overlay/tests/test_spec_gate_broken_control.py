@@ -28,8 +28,7 @@ import sys
 from pathlib import Path
 
 import pytest
-
-from shared import spec_gate, spec_manifest
+from core.knowledge_base import spec_gate, spec_manifest
 
 sys.path.insert(0, str(Path(__file__).parent.parent / "plugins" / "hermes-smd-trust"))
 

@@ -15,7 +15,7 @@ An AI employee whose firm-level standards can only be shaped through an administ
 
 Two clarifications from the same session also bind here:
 
-- **An unauthored output shape never blocks the base scenario.** The spec gate binds only where a class _declares_ `voice_spec`/`format_spec: expected` (`shared/spec_gate.py`, binding condition 2); undeclared means the persona's authored judgment produces the shape (ADR 0083 §3). The spec-before-declare sequencing rule (#2094) is what keeps "declared but missing" — the one state that would halt a client-visible path — from ever being configured on a customer seat.
+- **An unauthored output shape never blocks the base scenario.** The spec gate binds only where a class _declares_ `voice_spec`/`format_spec: expected` (`core/knowledge_base/spec_gate.py`, binding condition 2); undeclared means the persona's authored judgment produces the shape (ADR 0083 §3). The spec-before-declare sequencing rule (#2094) is what keeps "declared but missing" — the one state that would halt a client-visible path — from ever being configured on a customer seat.
 - **"Ready for client use" does not require a client.** Readiness is every client-performed act performed by us in the client's role, on a proving seat, through the identical path. The client's first real use validates magnitude (does the voice delight), never mechanism.
 
 ## Decision

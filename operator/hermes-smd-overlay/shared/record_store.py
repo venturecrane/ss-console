@@ -667,7 +667,7 @@ def write_record(
 # (authored, or enrolled on a guide seat) at the moment of the write, so a turn
 # still in flight when a person is removed cannot recreate their directory
 # after the purge. ``person_slug`` is the one slug function: the purge
-# (``workspace_broker/person_purge.py``) carries a copy, pinned equal by test.
+# (``core/knowledge_base/person_purge.py``) carries a copy, pinned equal by test.
 # ---------------------------------------------------------------------------
 
 

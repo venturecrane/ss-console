@@ -1,12 +1,12 @@
 """The on-box rule for ``document_readers``: who the client's documents are written to.
-Absent means a law firm's readers (``shared/wording_rules_store.py`` ``READERS``). The console's half is
+Absent means a law firm's readers (``core/knowledge_base/wording_rules_store.py`` ``READERS``). The console's half is
 ``sections-document-readers.ts``; the parity cases hold the two together."""
 
 from __future__ import annotations
 
 from typing import Any
 
-from shared.wording_rules_store import READERS_SETTING, readers_of
+from core.knowledge_base.wording_rules_store import READERS_SETTING, readers_of
 
 
 def errors_for(cfg: dict[str, Any]) -> list[str]:

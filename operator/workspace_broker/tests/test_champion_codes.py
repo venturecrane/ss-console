@@ -19,7 +19,7 @@ from pathlib import Path
 import pytest
 
 from workspace_broker import enrollment_verbs as ev
-from workspace_broker import person_purge
+from core.knowledge_base import person_purge
 from core.gatekeeper import enrollment_store as se
 from core.gatekeeper.enrollment_cli import main as cli_main
 from workspace_broker.tests.test_sender_enrollment import (  # noqa: F401 - store_dir is a pytest fixture used by name

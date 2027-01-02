@@ -75,7 +75,7 @@ def _set_config(monkeypatch, *, output_classes=None):
 @pytest.fixture
 def spec_tree(tmp_path, monkeypatch):
     """An installed, root-manifested voice spec for ``outbound_client``."""
-    from shared import spec_manifest
+    from core.knowledge_base import spec_manifest
 
     body = "Lead with the answer. One idea per sentence.\n"
     rel = "classes/outbound_client/voice.md"
@@ -155,7 +155,7 @@ def test_declared_class_with_no_installed_spec_downgrades_no_spec(
     ``SMD_SPEC_DIR`` reports ``spec_unprovable``, because a process that cannot
     look has not established that anything is absent.
     """
-    from shared import spec_manifest
+    from core.knowledge_base import spec_manifest
 
     (tmp_path / "manifest.json").write_text(
         json.dumps({"schema_version": 1, "customer": "t", "specs": {}})
@@ -177,7 +177,7 @@ def test_an_unresolvable_spec_dir_downgrades_spec_unprovable_not_no_spec(voice_g
     the two want opposite responses: one is authoring work, the other is an
     env-propagation bug on the seat.
     """
-    from shared import spec_manifest
+    from core.knowledge_base import spec_manifest
 
     monkeypatch.delenv(spec_manifest.SPEC_DIR_ENV, raising=False)
     _set_config(monkeypatch, output_classes=_DECLARING)
@@ -291,7 +291,7 @@ def test_spec_regime_audit_row_shape_is_unchanged(voice_gate, monkeypatch, tmp_p
     """A spec-regime downgrade emits through the SAME emitter: action_type
     VOICE_GATE_TRIGGERED and the same metadata keys the undeclared regime emits — the
     new reason strings ride the existing ``reason`` field."""
-    from shared import spec_manifest
+    from core.knowledge_base import spec_manifest
 
     # A real, readable, empty spec tree so the reason under test is `no_spec`.
     # Leaving SMD_SPEC_DIR to the ambient environment made this assert on

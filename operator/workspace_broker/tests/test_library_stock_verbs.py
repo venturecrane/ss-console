@@ -15,7 +15,8 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from workspace_broker import library_stock_verbs as V
+from core.knowledge_base import library_stock_verbs as V
+from core.knowledge_base.store_limits import example_refusal
 from workspace_broker.tests.test_library_setup_choose import _intake_answers, _store
 from workspace_broker.tests.test_library_setup_verbs import call, seat  # noqa: F401 - the fixture, used by name
 
@@ -159,26 +160,14 @@ def test_a_ledger_that_cannot_be_read_refuses(broker, tmp_path):
     assert _submit(broker)["code"] == "ledger_unreadable"
 
 
-def test_the_registry_is_the_root_writers_own():
-    """Read from the writer's source, not restated: the same tuple the writer imports."""
-    probe = "import json; from establish_intake import library_accept as A; "
-    kinds, types = _in_overlay(probe + "print(json.dumps([A.EXAMPLE_KINDS, A.EXAMPLE_SET_TYPES]))")
-    registry = V.example_registry()
-    assert registry is not None
-    assert list(registry[0]) == kinds and {k: list(v) for k, v in registry[1].items()} == types
-
-
 def test_a_kind_the_firms_papers_named_goes_through_to_the_writer(broker):
-    """An example of a well-formed kind no list names is the writer's to take (its OPEN_EXAMPLE_KIND, read from
-    its source like the kinds): the firm's papers decide which kinds exist. The name is invented."""
+    """An example of a well-formed kind no list names is the writer's to take: the firm's papers decide which kinds
+    exist. The name is invented. A demand is stocked by its variant, never by its bare name."""
     out = _submit(broker, kind="notice_of_lien_example", set_type=None)
     assert out["spooled"] is True, out
-    assert V.open_kind("notice_of_lien_example") and not V.open_kind("demand_letter")
-
-
-def test_with_no_registry_to_read_the_writer_decides(monkeypatch, tmp_path):
-    monkeypatch.setattr(V, "registry_sources", lambda: [tmp_path / "missing.py"])
-    assert V.kind_refusal("a_kind_nobody_drafts", None) is None
+    assert (
+        example_refusal("demand_letter", None) is not None and example_refusal("demand_letter.pre_suit", None) is None
+    )
 
 
 #: An attorney key as ``operator_connector_sdk.library.caller.attorney_key`` makes one from a roster

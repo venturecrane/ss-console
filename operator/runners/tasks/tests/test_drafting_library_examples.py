@@ -11,8 +11,8 @@ every word of every example is invented.
 
 from __future__ import annotations
 
-import ast
 import io
+import sys
 from functools import cache
 from pathlib import Path
 from types import SimpleNamespace
@@ -20,6 +20,9 @@ from types import SimpleNamespace
 import docx
 import pytest
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
+
+from core.knowledge_base import store_limits
 from operator_connector_sdk.library.ledger import (
     TYPED_EXAMPLE_KINDS,
 )
@@ -52,17 +55,9 @@ def spec(tmp_path, monkeypatch) -> Path:
 
 # ---- the set types the root writer accepts are the ones the task drafts -------------------------
 def test_the_root_writers_example_set_types_are_the_tasks():
-    src = Path(__file__).resolve().parents[3] / "hermes-smd-overlay" / "establish_intake" / "library_accept.py"
-    tree = ast.parse(src.read_text(encoding="utf-8"))
-    node = next(
-        n for n in tree.body if isinstance(n, ast.AnnAssign) and getattr(n.target, "id", "") == "EXAMPLE_SET_TYPES"
-    )
-    got = ast.literal_eval(node.value)
+    got = store_limits.EXAMPLE_SET_TYPES
     assert got == {"discovery_set": tuple(set_items.WORDS), "discovery_response": tuple(SET_TYPES)}
-    kinds = next(
-        n for n in tree.body if isinstance(n, ast.Assign) and getattr(n.targets[0], "id", "") == "EXAMPLE_KINDS"
-    )
-    assert ast.literal_eval(kinds.value) == stock.EXAMPLE_KINDS
+    assert store_limits.EXAMPLE_KINDS == stock.EXAMPLE_KINDS
     assert tuple(got) == TYPED_EXAMPLE_KINDS, "the ledger's typed kinds are the ones that name a set type"
 
 
@@ -118,14 +113,8 @@ def test_stocking_refuses_a_paper_the_operator_wrote(monkeypatch):
 
 
 def test_the_open_kind_is_the_root_writers_own():
-    """The stock's pattern for a kind no list names is the root writer's, as written (both read it as a string)."""
-    src = Path(__file__).resolve().parents[3] / "hermes-smd-overlay" / "establish_intake" / "library_accept.py"
-    found = {
-        n.targets[0].id: n.value.value
-        for n in ast.parse(src.read_text("utf-8")).body
-        if isinstance(n, ast.Assign) and isinstance(n.targets[0], ast.Name) and isinstance(n.value, ast.Constant)
-    }
-    assert found["OPEN_EXAMPLE_KIND"] == stock.OPEN_EXAMPLE_KIND
+    """The stock's pattern for a kind no list names is the root writer's."""
+    assert store_limits.OPEN_EXAMPLE_KIND == stock.OPEN_EXAMPLE_KIND
     assert stock.example_kind("notice_of_lien_example") and not stock.example_kind("demand_letter")
     made, answer = stock.example_made("Notice Of Lien", b"", None)
     assert made is None and answer["code"] == "kind_has_no_examples"

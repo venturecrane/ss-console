@@ -12,6 +12,7 @@ from types import SimpleNamespace
 
 import pytest
 from core.gatekeeper import inbound
+from core.knowledge_base import notes
 
 from shared import request_index as ri
 from tests.conftest import load_plugin
@@ -182,8 +183,10 @@ def test_what_cannot_be_settled_is_a_strangers(seat, why) -> None:
 def test_a_turn_nobody_vouches_for_never_borrows_the_next_persons_name(seat, plugin, route) -> None:
     """The partner's email came in beside it and waits for its own turn."""
     email_arrived(inbound.InboundOrigin(sender_address=PARTNER, message_id="partners"))
-    mod = load_plugin(f"hermes-smd-{plugin}")
-    resolve = mod._resolve_peer if plugin == "peer-memory" else mod._resolve_attributed_sender
+    if plugin == "peer-memory":
+        resolve = notes._resolve_peer
+    else:
+        resolve = load_plugin(f"hermes-smd-{plugin}")._resolve_attributed_sender
     channel = f"webhook:{route}"
     with turn_of("strangers", route):
         assert resolve(f"b-{plugin}-{route}", channel, prompt("partners")) == channel

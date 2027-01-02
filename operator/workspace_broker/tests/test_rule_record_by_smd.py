@@ -22,10 +22,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import test_reply_binding as rb
-from workspace_broker import rule_record
+from core.knowledge_base import rule_record
 from workspace_broker.tests import broker_kit as kit
 from workspace_broker.establishment import EstablishmentStore
-from workspace_broker.rule_record_verbs import RULE_RECORDED_BY_SMD_ACTION_TYPE
+from core.knowledge_base.rule_record_verbs import RULE_RECORDED_BY_SMD_ACTION_TYPE
 
 ROOT_PID = 7777
 ATTORNEY = rb.ADMIN
@@ -341,7 +341,7 @@ def test_the_dry_run_reads_a_waiting_result_without_consuming_it(tmp_path: Path)
 
 def _dry_digest(broker) -> str:
     """The digest a refused dry run would have printed: the request's own."""
-    from workspace_broker import rule_record_verbs
+    from core.knowledge_base import rule_record_verbs
 
     return rule_record_verbs.preview(broker, _request())["digest"]
 

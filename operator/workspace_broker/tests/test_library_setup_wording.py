@@ -1,5 +1,5 @@
 """Every sentence a firm reads about "set up our ..." lives in ONE file,
-``workspace_broker/library_setup_wording.py``, the file the Captain reads before
+``core/knowledge_base/library_setup_wording.py``, the file the Captain reads before
 any seat is switched on. This fails when another file of the piece carries a
 sentence, and it proves it can fail (the planted file below)."""
 
@@ -15,7 +15,7 @@ import pytest
 OP = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(OP))
 
-from workspace_broker import library_setup_wording as W  # noqa: E402 - after the path shim, as every broker test
+from core.knowledge_base import library_setup_wording as W  # noqa: E402 - after the path shim, as every broker test
 
 #: Every file of the piece but the wording file.
 PIECE = (
@@ -30,16 +30,16 @@ PIECE = (
     "runners/tasks/tasks/library_setup/styles_make.py",
     "runners/tasks/tasks/library_setup_work_kind.py",
     "runners/tasks/tasks/library_setup_handoff.py",
-    "workspace_broker/library_setup_choose.py",
+    "core/knowledge_base/library_setup_choose.py",
     "runners/tasks/tools/library_setup_rehearse.py",
-    "workspace_broker/library_setup_ledger.py",
-    "workspace_broker/library_setup_verbs.py",
+    "core/knowledge_base/library_setup_ledger.py",
+    "core/knowledge_base/library_setup_verbs.py",
     "hermes-smd-overlay/plugins/hermes-smd-tasks/library_setup.py",
     # Piece 4: a firm's own save of its library file (its one sentence is ``edit_not_used``).
     "runners/tasks/tasks/library_edit/__init__.py",
     "runners/tasks/tasks/library_edit/check.py",
     "runners/tasks/tasks/library_edit/handoff.py",
-    "workspace_broker/library_edit_verbs.py",
+    "core/knowledge_base/library_edit_verbs.py",
 )
 #: A sentence: a capital, words, and a stop. What a firm would read as one.
 SENTENCE = re.compile(r"^[A-Z][^\n]{18,}[.?!:]$")

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from .pending_rule_store import PendingRuleStore
+from core.knowledge_base.pending_rule_store import PendingRuleStore
 
 
 def settle(pending: PendingRuleStore, proposal_id: str, run_id: str, result: str) -> bool:

@@ -58,6 +58,8 @@ from types import MappingProxyType
 # The wall's steps live in evaluate_steps, but its names stay bound here too:
 # tests read them as enforce.<name>, and the decision corpus resolves every name
 # the wall calls in this module's globals (tests/decisions/tables.py, WALL).
+from core.knowledge_base import spec_gate  # noqa: F401
+
 from shared import (  # noqa: F401
     act_broker,
     content_floor,
@@ -66,7 +68,6 @@ from shared import (  # noqa: F401
     search_egress,
     seat_config,
     send_anchor,
-    spec_gate,
     turn_principal,
 )
 from shared.action_classes import (

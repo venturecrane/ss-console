@@ -13,12 +13,12 @@ telling the Operator. This module is the shared vocabulary of that feature:
   root-owned install tree (``<SMD_SPEC_DIR>/preferences/<person-slug>.json``).
 * :func:`load_person_entries` / :func:`entry_for_sender` — the reader of the
   root-owned ``preferences-manifest.json``, the ENFORCEMENT half of the same
-  trust split ``shared.spec_manifest`` documents: the manifest is root-written
+  trust split ``core.knowledge_base.spec_manifest`` documents: the manifest is root-written
   and the agent cannot forge it; whatever pointer the model is shown is
   DELIVERY and is never believed by anything that checks.
 
 Personal preferences REFINE the firm layer; they never satisfy or replace a
-firm spec. Nothing in ``shared.spec_gate`` reads this module
+firm spec. Nothing in ``core.knowledge_base.spec_gate`` reads this module
 — that absence is deliberate and load-bearing (ADR 0085 §6: the firm layer is
 the floor).
 """
@@ -120,7 +120,7 @@ def load_person_entries(directory: Path | None = None) -> dict[str, PersonPrefEn
     from no manifest for every consumer, and every consumer treats an empty
     result as "no preferences installed", never as an error to act on.
     """
-    from shared import spec_manifest
+    from core.knowledge_base import spec_manifest
 
     base = directory if directory is not None else spec_manifest.spec_dir()
     if base is None:

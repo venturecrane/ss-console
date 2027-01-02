@@ -43,7 +43,7 @@ metadata:
       - smokeball # PracticeManagement / Documents - the library setup reads the firm's documents in place and files each made library file (internal_write); the skill offers to create the Operator's own internal matter on an admin's confirmation (commitment)
     # No Email/Calendar send connector. This skill's only output is the reply to
     # the admin who instructed it, in their own turn. The setup's own replies are
-    # bound and sent in code, in the words of workspace_broker/library_setup_wording.py.
+    # bound and sent in code, in the words of core/knowledge_base/library_setup_wording.py.
 ---
 
 # Document Library Establishment
@@ -258,6 +258,6 @@ anything to anyone.
 The reasoning is owned in the repository, not on the seat:
 `docs/adr/0083-authorship-model-output-classes.md` (output classes and class templates as the
 format base), the library setup (the hunt per kind, the contract each kind is made with, the
-accept), and `operator/workspace_broker/library_setup_wording.py` (every sentence the firm
+accept), and `operator/core/knowledge_base/library_setup_wording.py` (every sentence the firm
 reads). Those paths are where the rules are maintained; every rule you need at runtime is
 stated above, because the image does not carry the documentation tree.

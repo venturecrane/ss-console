@@ -8,7 +8,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from .rule_record_words import fold
+from core.knowledge_base.rule_record_words import fold
 
 MAX_WORDS = 400
 _DASHES = str.maketrans({c: "-" for c in "\u2010\u2011\u2012\u2013\u2014\u2212"})

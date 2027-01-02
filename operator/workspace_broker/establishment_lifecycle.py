@@ -30,7 +30,7 @@ from .establishment_validation import (
     EstablishmentValidationError,
     _require_proposal_id,
 )
-from .pending_rule_store import PendingRuleStore
+from core.knowledge_base.pending_rule_store import PendingRuleStore
 
 if TYPE_CHECKING:
     from .establishment_store import EstablishmentStore

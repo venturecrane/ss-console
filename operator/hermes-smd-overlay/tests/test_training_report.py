@@ -158,7 +158,7 @@ def test_the_report_is_rendered_from_progress_and_no_note_or_lead_reaches_it(
 
 def test_the_named_field_is_the_one_the_purge_reads() -> None:
     purge = (
-        Path(__file__).resolve().parents[2] / "workspace_broker" / "person_purge.py"
+        Path(__file__).resolve().parents[2] / "core" / "knowledge_base" / "person_purge.py"
     ).read_text()
     assert (
         re.search(r'^NAMED_FIELD = "([^"]+)"$', purge, re.M).group(1) == training_report.NAMED_FIELD

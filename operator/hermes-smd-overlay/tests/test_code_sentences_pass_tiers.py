@@ -40,6 +40,7 @@ from tests.conftest import load_plugin
 
 OVERLAY = Path(__file__).resolve().parents[1]
 BROKER = OVERLAY.parent / "workspace_broker"
+KNOWLEDGE = OVERLAY.parent / "core" / "knowledge_base"
 
 MODULES = (
     OVERLAY / "plugins/hermes-smd-tasks/drafting.py",
@@ -63,9 +64,9 @@ MODULES = (
     BROKER / "act_records_order.py",
     BROKER / "act_event_set.py",
     BROKER / "records_verbs.py",
-    BROKER / "library_setup_wording.py",
-    BROKER / "library_setup_choose.py",
-    BROKER / "library_setup_verbs.py",
+    KNOWLEDGE / "library_setup_wording.py",
+    KNOWLEDGE / "library_setup_choose.py",
+    KNOWLEDGE / "library_setup_verbs.py",
     BROKER / "establishment_acts.py",
     BROKER / "establishment_ops.py",
     BROKER / "send_as_acts.py",

@@ -29,7 +29,7 @@ import shutil
 from collections.abc import Callable
 from pathlib import Path
 
-from shared.spec_stamp import stamp_skill_md, write_if_changed
+from core.knowledge_base.spec_stamp import stamp_skill_md, write_if_changed
 
 #: Written in a skill page wherever it names another skill's file.
 SKILLS_DIR_TOKEN = "<<SKILLS_DIR>>"

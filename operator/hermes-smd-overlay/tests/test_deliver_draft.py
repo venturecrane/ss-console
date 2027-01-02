@@ -22,8 +22,7 @@ import sys
 from pathlib import Path
 
 import pytest
-
-from shared import spec_gate
+from core.knowledge_base import spec_gate
 
 _ROOT = Path(__file__).parent.parent
 

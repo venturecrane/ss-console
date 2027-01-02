@@ -42,7 +42,8 @@ from test_litigation_reassign_yes import (  # noqa: F401 - pytest finds the impo
     tag,
     who,
 )
-from workspace_broker import litigation_asks, pending_rule_store
+from core.knowledge_base import pending_rule_store
+from workspace_broker import litigation_asks
 from workspace_broker.establishment import EstablishmentValidationError
 
 

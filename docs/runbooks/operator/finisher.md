@@ -742,7 +742,7 @@ It prints one `ROW` line per filed paper (row, kind, how many of the firm's pape
 
 ### What the firm says about how work is done, and what its corrections teach
 
-The seat keeps both by one route (`workspace_broker/rule_record_stated.py`), whoever hands it over: the Operator's own
+The seat keeps both by one route (`core/knowledge_base/rule_record_stated.py`), whoever hands it over: the Operator's own
 turn on an email, or the workspace once it has read the thread. On the workspace the call is root's
 `python -m tasks.handed_seat rule <file>`: the rule in one line (`rule`), the person's own words for it (`proof`), the
 email they are in (`message_id`), what it covers (`about`, `kinds`, `whose`, `reader`, `matter`), `how` (`stated`, or

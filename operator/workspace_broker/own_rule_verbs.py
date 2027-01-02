@@ -22,7 +22,7 @@ from .establishment_validation import (
     _require_id,
     _require_proposal_id,
 )
-from . import rule_owed_close, rule_retire_verbs
+from core.knowledge_base import rule_owed_close, rule_retire_verbs
 
 logger = logging.getLogger(__name__)
 

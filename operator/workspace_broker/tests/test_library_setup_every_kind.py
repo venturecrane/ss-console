@@ -16,8 +16,9 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from workspace_broker import fixed_wording, library_setup_wording as W, reply_binding
-from workspace_broker.library_setup_ledger import KINDS, EnvelopeError, validate_envelope
+from core.knowledge_base import library_setup_wording as W
+from workspace_broker import fixed_wording, reply_binding
+from core.knowledge_base.library_setup_ledger import KINDS, EnvelopeError, validate_envelope
 from workspace_broker.tests.test_library_setup_choose import _store, _thread, answer, ask
 from workspace_broker.tests.test_library_setup_verbs import ADMIN, ON, _yaml, call, envelope, seat, submit  # noqa: F401 - seat is the fixture, used by name
 

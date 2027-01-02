@@ -14,8 +14,9 @@ from __future__ import annotations
 import pytest
 from core.gatekeeper import inbound
 from core.gatekeeper.inbound import SESSION_TAINT, TRUST_CLASS_UNKNOWN_EXTERNAL
+from core.knowledge_base import spec_gate
 
-from shared import output_checklist, provenance, send_dispatch, spec_gate
+from shared import output_checklist, provenance, send_dispatch
 from tests.conftest import load_plugin
 
 trust = load_plugin("hermes-smd-trust")

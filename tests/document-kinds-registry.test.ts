@@ -312,7 +312,7 @@ describe('every copy of the kind list agrees with the registry', () => {
     // osc_response), and the demand letter's per-variant slots.
     for (const path of [
       'operator/runners/tasks/tasks/library_setup/stock.py',
-      'operator/hermes-smd-overlay/establish_intake/library_accept.py',
+      'operator/core/knowledge_base/store_limits.py',
     ])
       expect(disagreement(exampleKinds(path), EXAMPLE_SLOTS, 'equal'), path).toBeNull()
   })

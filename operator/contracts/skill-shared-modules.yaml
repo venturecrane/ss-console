@@ -171,7 +171,7 @@ modules:
   # The wording-rule reader: the install letter (gateway) and the kinds of work read
   # the installed wording.json the same way.
   wording_rules_store:
-    source: operator/hermes-smd-overlay/shared/wording_rules_store.py
+    source: operator/core/knowledge_base/wording_rules_store.py
     copies:
       - operator/runners/tasks/tasks/wording_rules_store.py
 

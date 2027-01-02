@@ -55,7 +55,7 @@ WHAT STDOUT AND THE ROWS CARRY: the verdict and counts (people, due, chunk,
 deferred, reset, unreadable, the newest id). Never an address or a line.
 
 REMOVAL. The mark lives in the person's own partition directory, so removing
-the person (``workspace_broker.person_purge``) deletes it with their progress
+the person (``core.knowledge_base.person_purge``) deletes it with their progress
 record; a pending envelope addressed to them is removed by the same purge.
 
 DRY RUN: ``SMD_LIBRARY_NOTICE_DRY=1`` on the pre_run reports the counts and

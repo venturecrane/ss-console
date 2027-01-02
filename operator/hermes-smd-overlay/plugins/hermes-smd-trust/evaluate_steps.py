@@ -20,15 +20,9 @@ import dataclasses
 import logging
 from typing import TYPE_CHECKING, Any, TypedDict
 
-from shared import (
-    act_broker,
-    matter_gate,
-    read_volume,
-    search_egress,
-    send_anchor,
-    spec_gate,
-    turn_principal,
-)
+from core.knowledge_base import spec_gate
+
+from shared import act_broker, matter_gate, read_volume, search_egress, send_anchor, turn_principal
 from shared.action_classes import ActionClass, BannedToolError, ToolClassification
 from shared.inbound import SESSION_TAINT, TRUST_CLASS_INTERNAL, TRUST_CLASS_WEB_DERIVED
 from shared.pending_acts import PENDING_ACTS

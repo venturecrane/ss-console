@@ -153,7 +153,7 @@ def _valid_number(n: object) -> bool:
 
 def recipient_digest(address: str) -> str:
     """sha256 of a recipient's bare lower-cased address. Kept beside a dispatch's
-    labels so a person's purge (``workspace_broker/person_purge.py``, which
+    labels so a person's purge (``core/knowledge_base/person_purge.py``, which
     carries the same function) can find the files sent to them; the address
     itself is never written here. ``"Name <a@b.example>"`` and ``a@b.example``
     are the same person."""

@@ -62,7 +62,7 @@ Decisions: [ADR 0010](../../adr/0010-per-customer-oauth-token-storage.md), [0036
 
 ## Voice and format
 
-Each kind of output has a written spec for voice and format, listed per client in its vault. `shared/spec_gate.py` refuses a draft whose spec is missing. Documents start from the firm's own Document Library.
+Each kind of output has a written spec for voice and format, listed per client in its vault. `core/knowledge_base/spec_gate.py` refuses a draft whose spec is missing. Documents start from the firm's own Document Library.
 
 Decisions: [ADR 0083](../../adr/0083-authorship-model-output-classes.md), [0085](../../adr/0085-conversational-establishment-voice-output-shape.md). Procedure: [voice distillation](../../runbooks/operator/voice-distillation.md).
 

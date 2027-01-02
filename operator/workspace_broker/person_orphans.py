@@ -25,7 +25,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass, field
 
 from .nofollow import CannotExamine, Volume, look, scan, why
-from .person_purge import PurgeTargets, normalize_person_address, person_slug
+from core.knowledge_base.person_purge import PurgeTargets, normalize_person_address, person_slug
 
 
 @dataclass

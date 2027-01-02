@@ -18,6 +18,7 @@ from unittest import mock
 import pytest
 from core.gatekeeper import inbound_bodies
 from core.gatekeeper.inbound import InboundOrigin
+from core.knowledge_base import notes_store
 
 from shared import (
     own_reply,
@@ -623,7 +624,7 @@ def test_the_notes_listed_are_theirs_with_those_just_ended(tmp_path):
     assert person_notes.listed(PAT, 0, str(db)) == []
     from shared.d1_client import D1Client
 
-    store = load_plugin("hermes-smd-peer-memory").store
+    store = notes_store
     client = D1Client(binding_name="UNUSED", customer_slug="testco", db_path=str(db))
     store.ensure_schema(client)
     where = {"customer_slug": "testco", "persona_slug": "", "source": "stated", "session_id": "s"}

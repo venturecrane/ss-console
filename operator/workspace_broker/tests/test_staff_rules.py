@@ -23,21 +23,18 @@ import test_rule_record_by_smd as smd
 from operator_connector_sdk.library import roster as attorney_roster
 from test_rule_retire_by_smd import seat  # noqa: F401 - pytest finds the imported fixture by name
 
-from workspace_broker import (
-    knowledge_for,
-    handed,
-    handed_return,
+from core.knowledge_base import (
+    knowledge_base as knowledge_for,
     preference_purge,
     rule_record_stated,
     rule_said,
     rule_store_read,
     rule_undo,
-    seat_note,
-    smd_owed,
 )
+from workspace_broker import handed, handed_return, seat_note, smd_owed
 from workspace_broker.html_canon import plain_html
-from workspace_broker.rule_said import wording_rules_store
-from workspace_broker.rule_record_verbs import RULE_RECORDED_BY_SMD_ACTION_TYPE
+from core.knowledge_base.rule_said import wording_rules_store
+from core.knowledge_base.rule_record_verbs import RULE_RECORDED_BY_SMD_ACTION_TYPE
 
 PARALEGAL, ATTORNEY, ADMIN = "pat@firm.example", "avery@firm.example", rb.ADMIN
 ROBIN, SECOND = "robin@firm.example", "blake@firm.example"
@@ -815,7 +812,7 @@ def test_a_word_in_bold_or_a_link_changes_nothing_about_the_sentence(desk, marku
     ],
 )
 def test_quoted_words_are_never_the_senders_own(body: str) -> None:
-    from workspace_broker import rule_record_verbs as verbs
+    from core.knowledge_base import rule_record_verbs as verbs
 
     assert verbs._own_words(verbs._plain({"contentType": "html", "content": body})).split() == ["Mine."]
 
@@ -823,7 +820,7 @@ def test_quoted_words_are_never_the_senders_own(body: str) -> None:
 @pytest.mark.parametrize(("kind", "own"), [("text", ["Mine."]), ("html", [])])
 def test_words_between_quoted_lines_are_theirs_only_where_the_blank_lines_show_it(kind: str, own: list[str]) -> None:
     """The text made of an HTML body has no blank lines, so a wrapped half line of the quote would look the same."""
-    from workspace_broker import rule_record_verbs as verbs
+    from core.knowledge_base import rule_record_verbs as verbs
 
     said = "> THEIRS\n\nMine.\n\n> THEIRS\n"
     content = f"<pre>{said.replace('>', '&gt;')}</pre>" if kind == "html" else said

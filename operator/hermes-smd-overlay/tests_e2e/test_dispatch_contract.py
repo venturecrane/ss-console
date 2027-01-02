@@ -238,7 +238,7 @@ def test_the_send_carries_the_model_payload(harness, agent):
 
 @pytest.mark.parametrize("tool", sorted(GATED))
 def test_gated_reasons_are_overlay_gates(tool):
-    """Every GATED reason is a substring authored in the overlay (not text a
+    """Every GATED reason is a substring authored in the overlay or Core (not text a
     test made up), so the expectation is anchored in source."""
     from tests_e2e._seat import OVERLAY_ROOT
 
@@ -246,7 +246,8 @@ def test_gated_reasons_are_overlay_gates(tool):
     sources = [
         *(OVERLAY_ROOT / "plugins").rglob("*.py"),
         *(OVERLAY_ROOT / "shared").rglob("*.py"),
+        *(OVERLAY_ROOT.parent / "core").rglob("*.py"),
     ]
     assert any(needle in path.read_text(encoding="utf-8") for path in sources), (
-        f"{tool}: the expected refusal {needle!r} appears nowhere in plugins/ or shared/"
+        f"{tool}: the expected refusal {needle!r} appears nowhere in plugins/, shared/ or core/"
     )

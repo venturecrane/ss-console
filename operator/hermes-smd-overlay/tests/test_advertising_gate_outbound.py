@@ -21,8 +21,9 @@ from pathlib import Path
 
 import pytest
 import yaml
+from core.knowledge_base import spec_gate
 
-from shared import advertising_gate, policy_profile, provenance, send_dispatch, spec_gate
+from shared import advertising_gate, policy_profile, provenance, send_dispatch
 from tests.conftest import load_plugin
 
 _REPO_DRAFTING = Path(__file__).resolve().parents[2] / "templates" / "drafting"

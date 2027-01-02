@@ -466,7 +466,7 @@ const CLIENT_LANGUAGE: Record<string, SummaryBuilder> = {
   DRAFTING_TASK_FAILED: () => 'Could not finish drafting a document',
   DRAFTING_TASK_RESUME_REQUESTED: () => 'Was asked to resume drafting a document',
   DRAFTING_TASK_REQUEST_ADDED: () => 'Was asked to add to a document being drafted',
-  // The words are operator/workspace_broker/library_setup_wording.py ACTIVITY's
+  // The words are operator/core/knowledge_base/library_setup_wording.py ACTIVITY's
   // (the Captain reads them there); tests/library-setup-activity.test.ts pins them.
   LIBRARY_SETUP_SUBMITTED: () =>
     "Started looking through the firm's own documents for a library file",

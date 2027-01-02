@@ -276,7 +276,7 @@ DECLARED_ACTION_TYPES = frozenset(
         # (operator/workspace_broker/send_intent.py). Broker-written; the overlay
         # neither emits nor validates it.
         "CONFIRM_SEND_INTENT",
-        # Authored-format spec gate (overlay shared/spec_gate.py, overlay#207):
+        # Authored-format spec gate (core/knowledge_base/spec_gate.py, overlay#207):
         "SPEC_GATE_TRIGGERED",
         # Report-only voice gate (overlay hermes-smd-trust/voice_gate.py) —
         # distinct from the VOICE_GATE_PASSED/NEAR_PASS/FAILED triple above,
@@ -383,7 +383,7 @@ DECLARED_ACTION_TYPES = frozenset(
         "DRAFTING_TASK_PROGRESS",
         "DRAFTING_TASK_KIND_HELD",
         # "Set up our ...": the drafting kind's second kind of task, on a
-        # switched-on seat only (operator/workspace_broker/library_setup_verbs.py).
+        # switched-on seat only (operator/core/knowledge_base/library_setup_verbs.py).
         "LIBRARY_SETUP_SUBMITTED",
         "LIBRARY_SETUP_DELIVERED",
         "LIBRARY_SETUP_CHOSEN",

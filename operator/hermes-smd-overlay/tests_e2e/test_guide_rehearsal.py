@@ -13,7 +13,7 @@ file on the seat's volume (raw bytes, and every SQLite table row by row), in the
 model stub's request log, in the captured log lines and in what reached the
 broker. Every hit must sit in the PURGE SET (what removing A deletes) or the
 NAMED-RETAINED SET (what SMD keeps and says so). Then A is purged with the real
-``workspace_broker/person_purge.py`` and the inventory runs again: nothing of A's
+``core/knowledge_base/person_purge.py`` and the inventory runs again: nothing of A's
 may remain in the purge set, nothing anywhere undeclared, and every hit of B's
 must still be where it was. The last test shows the inventory can fail.
 
@@ -47,7 +47,7 @@ BROKER_PACKAGE = OVERLAY.parent / "workspace_broker"
 
 
 def _person_purge() -> Any:
-    """``workspace_broker.person_purge`` as the seat imports it (it imports its
+    """``core.knowledge_base.person_purge`` as the seat imports it (it imports its
     sibling ``nofollow``), registered by path so ``operator/`` never joins
     ``sys.path`` and shadows the overlay's own packages."""
     if "workspace_broker" not in sys.modules:
@@ -60,7 +60,7 @@ def _person_purge() -> Any:
         package = importlib.util.module_from_spec(spec)
         sys.modules["workspace_broker"] = package
         spec.loader.exec_module(package)
-    return importlib.import_module("workspace_broker.person_purge")
+    return importlib.import_module("core.knowledge_base.person_purge")
 
 
 def purge_set(slug: str) -> list[Location]:

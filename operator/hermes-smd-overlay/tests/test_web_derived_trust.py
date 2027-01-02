@@ -25,8 +25,9 @@ from core.gatekeeper.inbound import (
     TRUST_CLASS_WEB_DERIVED,
     SessionTaint,
 )
+from core.knowledge_base import notes
 
-from tests.conftest import load_plugin
+from tests.conftest import fresh, load_plugin
 
 trust = load_plugin("hermes-smd-trust")
 enforce = trust.enforce
@@ -314,7 +315,7 @@ def test_calendar_refuses_writes_on_web_derived():
 
 
 def test_peer_memory_refuses_capture_on_web_derived(monkeypatch):
-    peer = load_plugin("hermes-smd-peer-memory")
+    peer = fresh(notes)
     monkeypatch.setattr(peer, "_SPACE_MODE", False)
     monkeypatch.setattr(peer, "_CUSTOMER_SLUG", "seat")
     monkeypatch.setattr(peer, "_D1", SimpleNamespace(query=lambda *a: []))

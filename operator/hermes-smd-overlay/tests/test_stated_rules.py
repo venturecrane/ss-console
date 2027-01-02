@@ -14,15 +14,9 @@ import json
 
 import pytest
 from core.caretaker import heartbeat
+from core.knowledge_base import wording_rules_store
 
-from shared import (
-    reply_could_not,
-    rule_reading,
-    smd_owed,
-    stated_rules,
-    turn_says,
-    wording_rules_store,
-)
+from shared import reply_could_not, rule_reading, smd_owed, stated_rules, turn_says
 from tests.test_rules_by_hand import MSG, SENDER, SESSION, seat  # noqa: F401 - the fixture
 
 #: A made-up firm's drafting request that also states three standing rules (the shape of 2026-12-08).

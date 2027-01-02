@@ -1,6 +1,6 @@
 """Webhook expected-tool self-check — is the warn-tier surface intact this boot?
 
-ss-console#2222. The sibling of :mod:`shared.spec_control_check` and
+ss-console#2222. The sibling of :mod:`core.knowledge_base.spec_control_check` and
 :mod:`shared.connector_check`, deliberately shaped alike: an operator should not
 have to learn each health check's moods.
 
