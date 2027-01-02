@@ -3,22 +3,23 @@
 CANONICAL SOURCE is this file, ``operator/templates/skill_helpers.py``. Each
 skill that uses it carries a byte-identical vendored copy at
 ``operator/skills/<skill>/skill_helpers.py``, loaded at run time through the
-skill's ``_load_sibling_module`` (which looks beside ``pre_run.py``, then under
+skill's ``_load_skill_helpers`` (which looks beside ``pre_run.py``, then under
 ``/opt/data/skills/<skill>`` and ``/app/skills/<skill>``, the two places the
 seat image and the volume seed put a skill's files). The copies exist because
-the scheduler stages a skill directory on its own; the gate that keeps them
-identical is ``operator/tests/test_skill_helpers_sync.py``, which globs every
-``skills/*/skill_helpers.py`` against this file and also refuses any
-``pre_run.py`` that still carries a private copy of a function exported here.
+the scheduler stages a skill directory on its own. They are written by
+``operator/bin/gen-skill-shared.py`` from
+``operator/contracts/skill-shared-modules.yaml``, whose ``--check`` keeps them
+identical; ``operator/tests/test_skill_helpers_sync.py`` refuses any skill
+module that still carries a private copy of a function exported here.
 
-Before 2026-09-11 these fifteen bodies were copied byte-for-byte across six
+Before 2026-09-11 the first fifteen of these were copied byte-for-byte across six
 ``pre_run.py`` files (176 redundant lines; code review 2026-09-10,
 Architecture 4). Anything a helper needs from the skill (its name, its probe
 marks, its handoff identity, its writer class, its serialisation cap) is a
 parameter here; the skill keeps a one-line wrapper under the old private name
 so its call sites and tests do not move.
 
-Edit this file, then re-stamp every vendored copy byte-for-byte.
+Edit this file, then run the generator; never edit a copy.
 """
 
 from __future__ import annotations
@@ -26,7 +27,7 @@ from __future__ import annotations
 import json
 import os
 import sys
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable, Sequence
 
@@ -198,7 +199,7 @@ def write_pre_run_handoff(payload: dict, skill: str, started_at: str) -> None:
 
 def writer_factory(writer_cls: Callable[[str, str], Any]) -> Any | None:
     """The broker-backed audit writer, or None when no broker socket is staged."""
-    socket_path = os.environ.get("SMD_AUDIT_BROKER_SOCKET") or os.environ.get("SMD_WORKSPACE_BROKER_SOCKET")
+    socket_path = broker_socket_path()
     if not socket_path:
         return None
     return writer_cls(socket_path, os.environ.get("CUSTOMER_SLUG", ""))
@@ -435,3 +436,140 @@ def canonical_body_sha256(text: str) -> str:
     lines = [line.rstrip(" \t") for line in normalized.split("\n")]
     canonical = "\n".join(lines).rstrip("\n")
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
+# ---------------------------------------------------------------------------
+# The emails a routine renders whole and sends to the one person the firm named
+# (operator-help, post-intake-daily-list, records-order-chase, statute-watch):
+# who it goes to, what day it is there, the envelope, and the wake row. Each of
+# the four carried its own copy of these until 2027-01.
+# ---------------------------------------------------------------------------
+
+#: How long one call to the broker may hold a routine up.
+BROKER_TIMEOUT_SECONDS = 10
+
+
+def broker_socket_path() -> str | None:
+    """Where the broker listens on this seat, or None when no socket is staged."""
+    return os.environ.get("SMD_AUDIT_BROKER_SOCKET") or os.environ.get("SMD_WORKSPACE_BROKER_SOCKET")
+
+
+def broker_call(request: dict) -> Any:
+    """One request to the broker, and its parsed reply. Raises when there is no
+    socket, no answer, or an answer that is not JSON."""
+    socket_path = broker_socket_path()
+    if not socket_path:
+        raise OSError("no broker socket on this seat")
+    from shared import broker_socket
+
+    return json.loads(broker_socket.request(socket_path, request, timeout=BROKER_TIMEOUT_SECONDS).decode("utf-8"))
+
+
+def wake_row(
+    skill_name: str,
+    verb: str,
+    action_type: str,
+    basis: str,
+    extra: dict,
+    *,
+    call: Callable[[dict], Any] | None = None,
+) -> bool:
+    """One wake row through the broker's agent-uid verb. Counts and hashes only.
+    True on ack; a failure is one stderr line and False, never raised.
+
+    With no ``call``, a seat with no broker socket is a quiet False. A skill that
+    passes its own ``call`` decides that, and what an odd reply means, there."""
+    if call is None:
+        if not broker_socket_path():
+            return False
+        call = broker_call
+    metadata = {"decision_basis": basis, "platform": "cron-pre-run", "customer": os.environ.get("CUSTOMER_SLUG", "")}
+    metadata.update(extra)
+    row = {"action_type": action_type, "actor": "agent", "actor_role": "agent", "skill_name": skill_name}
+    row["metadata"] = json.dumps(metadata, sort_keys=True, separators=(",", ":"))
+    try:
+        return call({"action": verb, "row": row}).get("ok") is True
+    except Exception as exc:  # noqa: BLE001 - a heartbeat failure is reported, never raised
+        warn_observability_failure(exc, skill_name + " heartbeat")
+        return False
+
+
+def one_recipient(cfg: dict, skill_name: str, *, refuse_comma: bool) -> str | None:
+    """``settings.recipient`` on this skill: one address, or None. Unauthored
+    means nothing is sent (ADR 0035, no imposed default). ``refuse_comma``: a
+    value holding a comma is two addresses, not one, and reads as unauthored."""
+    value = find_skill_settings(cfg, skill_name).get("recipient")
+    if not isinstance(value, str) or (refuse_comma and "," in value):
+        return None
+    address = value.strip()
+    return address if "@" in address and " " not in address else None
+
+
+def seat_zone(cfg: Any) -> str:
+    """``HERMES_TIMEZONE`` (what the cron runs in), else ``business_hours.timezone``, else UTC."""
+    configured = os.environ.get("HERMES_TIMEZONE", "").strip()
+    if configured:
+        return configured
+    hours = cfg.get("business_hours") if isinstance(cfg, dict) else None
+    zone = hours.get("timezone") if isinstance(hours, dict) else None
+    return zone.strip() if isinstance(zone, str) and zone.strip() else "UTC"
+
+
+def at_seat(moment: datetime, zone: str, *, unknown_zone_note: str = "") -> datetime:
+    """``moment`` on the seat's clock. An unknown zone reads as UTC, and writes
+    ``unknown_zone_note`` to stderr when the skill gives one."""
+    try:
+        from zoneinfo import ZoneInfo
+
+        return moment.astimezone(ZoneInfo(zone))
+    except Exception:  # noqa: BLE001 - an unknown zone reads as UTC; the skill's note says so
+        sys.stderr.write(unknown_zone_note)
+        return moment.astimezone(timezone.utc)
+
+
+def utc_stamp(moment: datetime) -> str:
+    return moment.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
+
+
+def one_dispatch_envelope(
+    skill_name: str,
+    *,
+    recipient: str,
+    subject: str,
+    full_body: str,
+    skeleton_body: str,
+    started_at: str,
+    in_turn_name: str,
+) -> dict:
+    """One dispatch to the one authored recipient, with the skeleton as the only
+    body the woken turn may send itself (``in_turn_name`` is what it is called)."""
+    dispatch = {
+        "recipients": [recipient],
+        "cc": [],
+        # The authored-recipient leg: one address named in the skill's settings.
+        "routing_leg": "central",
+        "subject": subject,
+        "full_body": full_body,
+        "skeleton_body": skeleton_body,
+        "body_sha256_full": canonical_body_sha256(full_body),
+        "body_sha256_skeleton": canonical_body_sha256(skeleton_body),
+        "appends": [],
+    }
+    return {
+        "skill": skill_name,
+        "render_mode": "templated",
+        "started_at": started_at,
+        "dispatches": [dispatch],
+        "unroutable": [],
+        "memo_matters": [],
+        "in_turn": [{"name": in_turn_name, "template": skeleton_body, "slots": {}}],
+        "in_turn_enforce": True,
+    }
+
+
+def one_dispatch_stamps(envelope: dict) -> dict:
+    """What the EMITTED_WAKE row carries so the send reconcile can match the
+    sent body to the one this run rendered."""
+    dispatch = envelope["dispatches"][0]
+    hashes = {key: dispatch[key] for key in ("body_sha256_full", "body_sha256_skeleton")}
+    return {"render_mode": "templated", "dispatch_count": 1, "body_sha256": [hashes]}

@@ -256,26 +256,7 @@ def load_matter_lookup_budget(customer_yaml_path: str | None = None) -> int:
 
 
 def _load_sibling_module(filename: str, module_name: str):
-    import importlib.util
-
-    candidates = [Path(__file__).resolve().parent]
-    for base in ("/opt/data/skills", "/app/skills"):
-        candidates.append(Path(base) / "deadline-miss-escalator")
-    for cand in candidates:
-        module_path = cand / filename
-        if module_path.is_file():
-            spec = importlib.util.spec_from_file_location(module_name, module_path)
-            if spec is None or spec.loader is None:
-                continue
-            module = importlib.util.module_from_spec(spec)
-            # Register BEFORE exec: on Python 3.14 a `@dataclass` under
-            # `from __future__ import annotations` resolves its string
-            # annotations via sys.modules[cls.__module__] at class-creation
-            # time, so the module must be importable by its own name first.
-            sys.modules[spec.name] = module
-            spec.loader.exec_module(module)
-            return module
-    return None
+    return _H.load_sibling(_SKILL_DIRNAME, __file__, filename, module_name)
 
 
 def _load_ledger_module():
@@ -1279,14 +1260,10 @@ class SmokeballSubprocessSource:
 
 
 # The SUPPRESSED/EMITTED_WAKE heartbeat writer (BrokerSuppressedWakeWriter)
-# lives in the sibling ``broker_writer.py``, loaded like the vendored ledger —
-# this skill deliberately DROPPED the vendored `_writer_factory` /
-# `BrokerSuppressedWakeWriter` copies (the CVT precedent, ss#2652; the sibling
-# split is what keeps pre_run.py under the module-size ratchet). A missing
-# sibling degrades to None, which run_once already treats as "no writer
-# wired" — every tick wakes (no_audit_writer_fail_open) and the missing
-# heartbeat trail is what the watcher-health view alarms on. Loud, never
-# silent.
+# lives in the sibling ``broker_writer.py``, a stamped copy like the ledger. A
+# missing sibling degrades to None, which run_once already treats as "no writer
+# wired": every tick wakes (no_audit_writer_fail_open) and the missing heartbeat
+# trail is what the watcher-health view alarms on. Loud, never silent.
 def _sibling_writer_factory():
     writer_mod = _load_sibling_module("broker_writer.py", "escalator_broker_writer")
     if writer_mod is None:
@@ -1298,16 +1275,16 @@ def _blind_wake(basis: str) -> int:
     """Wake with no decision, but never without a trace and never bare.
 
     The two guarantees and the 2026-09-02 incident that forced them live in
-    the sibling ``blind_wake.py``; a missing sibling degrades to today's
+    the sibling ``failure_note.py``; a missing sibling degrades to today's
     pre-fix behaviour (bare wake), which is why the failure is loud on stderr
     rather than swallowed here.
     """
     extra: dict = {}
-    mod = _load_sibling_module("blind_wake.py", "escalator_blind_wake")
+    mod = _load_sibling_module("failure_note.py", "escalator_failure_note")
     if mod is None:
         sys.stderr.write("[pre_run] blind_wake sibling missing; waking bare\n")
         return _emit_wake(basis=basis)
-    extra = mod.render_failure_note(basis, _load_sibling_module)
+    extra = mod.render_failure_note(basis, _load_sibling_module, "escalator_dispatch_envelope")
     mod.write_row(
         basis,
         writer_factory=_sibling_writer_factory,

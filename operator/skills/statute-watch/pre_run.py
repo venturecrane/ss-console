@@ -44,12 +44,12 @@ from __future__ import annotations
 
 import json
 import os
-import socket
 import sys
 from datetime import date, datetime, timezone
 
 SKILL = "statute-watch"
-_HEARTBEAT_TIMEOUT_SECONDS = 10
+#: The payload fields that hold a date the email or the workbook prints.
+HANDOFF_DATE_KEYS = ("statute_date", "previous_statute_date")
 
 
 def _load_skill_helpers():
@@ -100,40 +100,23 @@ _WORKBOOK = _H.load_sibling(SKILL, __file__, "workbook.py", "statute_watch_workb
 def report_recipient(cfg: dict) -> str | None:
     """``personas[].skills[statute-watch].settings.recipient``: one address, or
     None. Unauthored means no report is sent (ADR 0035, no imposed default)."""
-    value = _H.find_skill_settings(cfg, SKILL).get("recipient")
-    if isinstance(value, str) and "@" in value.strip() and " " not in value.strip():
-        return value.strip()
-    return None
+    return _H.one_recipient(cfg, SKILL, refuse_comma=False)
 
 
-def seat_timezone(cfg: dict) -> str:
-    """The seat's IANA zone: ``HERMES_TIMEZONE`` (what the seat's cron runs
-    in), else ``business_hours.timezone``, else UTC."""
-    configured = os.environ.get("HERMES_TIMEZONE", "").strip()
-    if configured:
-        return configured
-    hours = cfg.get("business_hours") if isinstance(cfg, dict) else None
-    zone = hours.get("timezone") if isinstance(hours, dict) else None
-    return zone.strip() if isinstance(zone, str) and zone.strip() else "UTC"
+seat_timezone = _H.seat_zone
 
 
 def local_today(now: datetime, zone: str) -> date:
     """The calendar day it is at the seat. An unknown zone reads as UTC."""
-    try:
-        from zoneinfo import ZoneInfo
-
-        return now.astimezone(ZoneInfo(zone)).date()
-    except Exception:  # noqa: BLE001 - an unreadable zone name falls back to the UTC day, reported on stderr
-        sys.stderr.write("[pre_run] statute-watch: unknown timezone, using UTC\n")
-        return now.astimezone(timezone.utc).date()
+    note = "[pre_run] statute-watch: unknown timezone, using UTC\n"
+    return _H.at_seat(now, zone, unknown_zone_note=note).date()
 
 
 def _utc_now() -> datetime:
     return datetime.now(timezone.utc)
 
 
-def _stamp(moment: datetime) -> str:
-    return moment.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
+_stamp = _H.utc_stamp
 
 
 # ---------------------------------------------------------------------------
@@ -144,28 +127,7 @@ def _stamp(moment: datetime) -> str:
 def _heartbeat(verb: str, action_type: str, basis: str, extra: dict) -> bool:
     """One wake row through the broker's uid-gated verb. True only on ack.
     Counts and hashes only: no row carries a case."""
-    socket_path = os.environ.get("SMD_AUDIT_BROKER_SOCKET") or os.environ.get("SMD_WORKSPACE_BROKER_SOCKET")
-    if not socket_path:
-        return False
-    metadata = {"decision_basis": basis, "platform": "cron-pre-run", "customer": os.environ.get("CUSTOMER_SLUG", "")}
-    metadata.update(extra)
-    row = {"action_type": action_type, "actor": "agent", "actor_role": "agent", "skill_name": SKILL}
-    row["metadata"] = json.dumps(metadata, sort_keys=True, separators=(",", ":"))
-    try:
-        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
-            sock.settimeout(_HEARTBEAT_TIMEOUT_SECONDS)
-            sock.connect(socket_path)
-            sock.sendall(json.dumps({"action": verb, "row": row}).encode("utf-8") + b"\n")
-            raw = b""
-            while not raw.endswith(b"\n"):
-                chunk = sock.recv(4096)
-                if not chunk:
-                    break
-                raw += chunk
-        return json.loads(raw.decode("utf-8")).get("ok") is True
-    except Exception as exc:  # noqa: BLE001 - a heartbeat failure is reported, never raised
-        _H.warn_observability_failure(exc, "statute-watch heartbeat")
-        return False
+    return _H.wake_row(SKILL, verb, action_type, basis, extra)
 
 
 def _verdict(payload: dict) -> int:
@@ -299,14 +261,19 @@ def run(cfg: dict, *, pull_matters, pull_details, build_workbook=None, clock=_ut
     if dry or recipient is None:
         return _verdict({"wakeAgent": False, "status": "dry_run", "dry_run": True, **counts})
     stamp = _stamp(clock())
-    _HANDOFF.write_pre_run_handoff(handoff_payload(out["cases"], out["changes"] or ()), skill=SKILL, started_at=stamp)
+    _HANDOFF.write_pre_run_handoff(
+        handoff_payload(out["cases"], out["changes"] or ()),
+        skill=SKILL,
+        started_at=stamp,
+        date_keys=HANDOFF_DATE_KEYS,
+    )
     envelope = _ENVELOPE.build(
+        _H,
         recipient=recipient,
         subject=out["subject"],
         full_body=out["full"],
         skeleton_body=out["skeleton"],
         started_at=stamp,
-        body_hash=_H.canonical_body_sha256,
         attachment=out["attachment"],
         body_without_attachment=out["without"],
     )

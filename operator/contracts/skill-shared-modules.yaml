@@ -112,6 +112,25 @@ modules:
     copy_as: broker_writer.py
     skills:
       - client-verification-tracker
+      - lien-ledger-tracker
+      - medical-records-chaser
+
+  # The provenance handoff for an alert that names matter numbers; which fields
+  # hold a date is each skill's own argument.
+  handoff_writer:
+    source: operator/templates/handoff_writer.py
+    copy_as: handoff_writer.py
+    skills:
+      - client-verification-tracker
+      - statute-watch
+
+  # The one-line failure note and the wake row of a run that decided nothing.
+  failure_note:
+    source: operator/templates/failure_note.py
+    copy_as: failure_note.py
+    skills:
+      - client-verification-tracker
+      - deadline-miss-escalator
 
   # The audit ledger's hash chain: the broker writes with it, the gateway's
   # export and verifier read with it (SEC-32).

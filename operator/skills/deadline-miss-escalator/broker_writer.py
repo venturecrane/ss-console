@@ -2,8 +2,9 @@
 
 CANONICAL SOURCE is ``operator/skills/deadline-miss-escalator/broker_writer.py``.
 Every other skill that loads the writer as a sibling carries a byte-identical
-copy, discovered and gated by ``operator/tests/test_broker_writer_sync.py``.
-Edit the canonical, restamp the copies, never edit a copy.
+copy, stamped by ``operator/bin/gen-skill-shared.py`` from
+``operator/contracts/skill-shared-modules.yaml``. Edit the canonical, run the
+generator, never edit a copy.
 
 Split out of ``pre_run.py`` as a sibling module (the module-size ratchet:
 ``tests/operator-module-size.test.ts``), loaded by the same candidates walk as
@@ -22,7 +23,6 @@ from __future__ import annotations
 import hashlib
 import json
 import os
-import socket
 
 _HEARTBEAT_TIMEOUT_SECONDS = 10
 
@@ -112,16 +112,9 @@ class BrokerSuppressedWakeWriter:
                 ),
             },
         }
-        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
-            sock.settimeout(_HEARTBEAT_TIMEOUT_SECONDS)
-            sock.connect(self._socket_path)
-            sock.sendall(json.dumps(request).encode("utf-8") + b"\n")
-            raw = b""
-            while not raw.endswith(b"\n"):
-                chunk = sock.recv(4096)
-                if not chunk:
-                    break
-                raw += chunk
+        from shared import broker_socket
+
+        raw = broker_socket.request(self._socket_path, request, timeout=_HEARTBEAT_TIMEOUT_SECONDS)
         response = json.loads(raw.decode("utf-8"))
         if response.get("ok") is not True:
             raise RuntimeError(f"heartbeat rejected: {response}")

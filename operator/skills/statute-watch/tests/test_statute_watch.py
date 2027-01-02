@@ -178,7 +178,9 @@ def _register_from_handoff(tmp_path: Path, listed) -> identifier_filter.Provenan
 def test_full_body_passes_both_filters_with_a_handoff_seeded_register(tmp_path, monkeypatch) -> None:
     monkeypatch.setenv("HERMES_HOME", str(tmp_path))
     _sel, listed, body = _full()
-    pre_run._HANDOFF.write_pre_run_handoff(pre_run.handoff_payload(listed), skill="statute-watch", started_at="x")
+    pre_run._HANDOFF.write_pre_run_handoff(
+        pre_run.handoff_payload(listed), skill="statute-watch", started_at="x", date_keys=pre_run.HANDOFF_DATE_KEYS
+    )
     reg = _register_from_handoff(tmp_path, listed)
     text = render.subject(TODAY, 3, 1) + "\n" + body
     assert identifier_filter.check(text, reg).unverified == ()
@@ -193,7 +195,9 @@ def test_an_unseeded_date_would_be_refused(tmp_path, monkeypatch) -> None:
     workbook rows, tested in test_statute_watch_v2.py.)"""
     monkeypatch.setenv("HERMES_HOME", str(tmp_path))
     _sel, listed, body = _full()
-    pre_run._HANDOFF.write_pre_run_handoff(pre_run.handoff_payload(listed), skill="statute-watch", started_at="x")
+    pre_run._HANDOFF.write_pre_run_handoff(
+        pre_run.handoff_payload(listed), skill="statute-watch", started_at="x", date_keys=pre_run.HANDOFF_DATE_KEYS
+    )
     reg = _register_from_handoff(tmp_path, listed)
     moved = body.replace(render.long_date(listed[0].statute), "December 24, 2026", 1)
     assert identifier_filter.check(moved, reg).unverified
@@ -265,7 +269,9 @@ def test_cap_at_one_hundred_with_a_remainder_line(tmp_path, monkeypatch) -> None
     assert len(listed) == 100
     assert body.count("\n- **File ") == 100
     assert "And 5 more cases." in body
-    pre_run._HANDOFF.write_pre_run_handoff(pre_run.handoff_payload(listed), skill="statute-watch", started_at="x")
+    pre_run._HANDOFF.write_pre_run_handoff(
+        pre_run.handoff_payload(listed), skill="statute-watch", started_at="x", date_keys=pre_run.HANDOFF_DATE_KEYS
+    )
     reg = _register_from_handoff(tmp_path, listed)
     assert identifier_filter.check(body, reg).unverified == ()
 
