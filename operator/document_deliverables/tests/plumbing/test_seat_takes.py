@@ -21,7 +21,7 @@ import pytest
 from tasks import handed_attach, handed_seat
 
 from document_deliverables.plumbing import OPS
-from document_deliverables.plumbing import seat as real
+from document_deliverables.seat import door as real
 from document_deliverables.plumbing.scripts import PROGRAMS
 from document_deliverables.tests.plumbing.fake_seat import ALLOWS, RECORD, ROW, SETTINGS, _block_name
 

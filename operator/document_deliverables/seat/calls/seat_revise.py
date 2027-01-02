@@ -31,7 +31,7 @@ import json
 from pathlib import Path
 from typing import Any
 
-from document_deliverables.support.seat_calls import SeatCall
+from document_deliverables.seat.calls.seat_calls import SeatCall
 
 AMBIGUOUS = "revise_ambiguous_delivery"
 

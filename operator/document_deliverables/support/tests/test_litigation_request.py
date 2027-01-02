@@ -23,7 +23,8 @@ import pytest
 from document_deliverables.plumbing import ready_made
 from document_deliverables.tests.plumbing.fake_seat import MATTER, ROW
 from document_deliverables.tests.stand import Stand, stand
-from document_deliverables.support import litigation_accept, litigation_sitting as ls, seat_calls
+from document_deliverables.support import litigation_accept, litigation_sitting as ls
+from document_deliverables.seat.calls import seat_calls
 
 __all__ = ["stand"]  # the fixture
 OPERATOR = Path(__file__).resolve().parents[3]

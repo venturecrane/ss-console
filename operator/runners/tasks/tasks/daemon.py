@@ -46,7 +46,7 @@ from pathlib import Path
 from typing import Any, Callable, ClassVar
 
 from .child import CHILD_UID_NAME, RUNNER_BIN
-from .broker_client import BrokerClient, BrokerError
+from document_deliverables.seat.wire.broker_client import BrokerClient, BrokerError
 from .matter.store import ENV as PAGE_STORE_ENV
 from .seat_probes import CGROUP_ROOT, memory_cap_mode, sticky_level
 
@@ -54,8 +54,9 @@ from . import child as child_mod, work_kinds, work_kind_proof, proof_run, quiesc
 from . import task_measures, release_drain, resume as resume_mod, retention, run_record, sweeps, verdict as verdict_mod
 from .back_off import BackOff
 from .proof import watch as proof_watch
-from . import task_lock, task_state, seat_env, seat_layout
-from .seat_env import RUN_DIR_ENV as RUN_DIR_ENV, SOCKET_ENV
+from . import task_lock, task_state, seat_layout
+from document_deliverables.seat.wire import seat_env
+from document_deliverables.seat.wire.seat_env import RUN_DIR_ENV as RUN_DIR_ENV, SOCKET_ENV
 
 logger = logging.getLogger("tasks.daemon")
 

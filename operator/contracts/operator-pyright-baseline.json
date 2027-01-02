@@ -19,7 +19,7 @@
     "bin/voice_profile.py": 1,
     "rehearsal/drivers.py": 3,
     "runners/tasks/tasks/llm.py": 1,
-    "runners/tasks/tasks/seat.py": 5,
+    "document_deliverables/seat/wire/seat.py": 5,
     "skills/client-verification-tracker/pre_run.py": 1,
     "skills/lien-ledger-tracker/pre_run.py": 2,
     "skills/medical-records-chaser/pre_run.py": 1,

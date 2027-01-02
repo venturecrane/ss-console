@@ -13,7 +13,7 @@ from typing import Any
 import pytest
 
 from document_deliverables.support import row_tools
-from document_deliverables.support.seat_answers import AnswerOps
+from document_deliverables.seat.calls.seat_answers import AnswerOps
 from document_deliverables.support.tests.test_row_tools import ROW, Seat, _home, _msg
 from workspace_broker import firm_answer, msgraph_reply_files
 
@@ -179,7 +179,7 @@ def test_the_broker_refuses_a_bad_offset_and_an_old_whole_ask_over_the_bound(mai
 def test_a_write_cut_short_leaves_no_file_under_the_fetched_name(tmp_path: Path, mailbox, monkeypatch) -> None:
     """FALSIFIER: write the bytes straight to the name and a killed write leaves a short file that the lead's next
     ``thread`` takes as fetched."""
-    from document_deliverables.support import seat_answers
+    from document_deliverables.seat.calls import seat_answers
 
     data = _bytes(9 * MIB, 12)
     seat = Answers(mailbox({"A1": ("Invented scan.pdf", data)}))

@@ -15,7 +15,7 @@ import pytest
 from document_deliverables.runs.ports.errors import WorkDeferred
 from document_deliverables.support import chron_pages, chron_records, doc_pages
 from document_deliverables.support.rehearse_task import FolderDoorway
-from document_deliverables.support.seat_doorway import SeatDoorway
+from document_deliverables.seat.calls.seat_doorway import SeatDoorway
 from document_deliverables.support.tests.chron_fakes import FakeTools, fake_pdf
 from document_deliverables.support.tests.test_chron_records import _pdf
 
@@ -242,7 +242,7 @@ def test_on_a_workspace_a_scanned_page_is_read_from_the_seats_page_store(
     import sys
 
     from records_contract import file_marks
-    from document_deliverables.support import seat_order
+    from document_deliverables.seat.calls import seat_order
 
     from tasks.matter import store as page_store  # pyright: ignore[reportMissingImports] - the task runner
 

@@ -259,7 +259,7 @@ class LiveSeat:
 def test_a_worker_sent_back_starts_from_the_firms_live_version(tmp_path: Path) -> None:
     """FALSIFIER: keep the first lay-out's copies and a worker sent back after the firm edited the document
     revises the old bytes; the finish then refuses (the base changed) on every try."""
-    from document_deliverables.support.seat_revise import KEPT
+    from document_deliverables.seat.calls.seat_revise import KEPT
 
     home = tmp_path / OWED
     folder = home / "inputs" / "delivered"
@@ -293,7 +293,7 @@ def test_work_begun_before_a_newer_copy_was_laid_out_is_refused(tmp_path: Path) 
     """Handed back after the refresh, with no word of what it was made from. FALSIFIER: leave the record out of
     ``refresh_delivered`` and it passes as made from the firm's edit, which it would undo."""
     from document_deliverables.support import result_check
-    from document_deliverables.support.seat_revise import KEPT
+    from document_deliverables.seat.calls.seat_revise import KEPT
 
     home, now = tmp_path / OWED, hashlib.sha256(b"the firm's edit").hexdigest()
     (home / "inputs" / "delivered").mkdir(parents=True)

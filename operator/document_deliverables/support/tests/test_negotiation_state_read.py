@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from document_deliverables.support import seat_calls, seat_negotiation as sn
+from document_deliverables.seat.calls import seat_calls, seat_negotiation as sn
 
 REPO = Path(__file__).resolve().parents[4]
 ROW = "01HZZZZZZZZZZZZZZZZZZZZZZZ"
@@ -45,8 +45,8 @@ def test_an_unknown_row_and_no_answer_exit_nonzero_and_print_nothing(monkeypatch
 
 
 def test_the_seats_script_reads_the_row_through_the_brokers_status(monkeypatch, capsys):
-    from tasks import broker_client
-    from tasks.seat_env import SOCKET_ENV
+    from document_deliverables.seat.wire import broker_client
+    from document_deliverables.seat.wire.seat_env import SOCKET_ENV
 
     monkeypatch.setenv(SOCKET_ENV, "/nowhere.sock")
     asked = []

@@ -30,7 +30,7 @@ import re
 from pathlib import Path
 from typing import Any, Callable
 
-from ..broker_client import BrokerError
+from document_deliverables.seat.wire.broker_client import BrokerError
 from ..release_drain import PAUSED_STAGE
 
 logger = logging.getLogger("tasks.drafting")

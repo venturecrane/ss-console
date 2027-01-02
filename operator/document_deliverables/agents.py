@@ -16,7 +16,7 @@ from typing import Any
 
 from document_deliverables.plumbing import SEAT_APP, cost
 from tasks import ledger
-from tasks.seat_env import SEAT_TOKEN
+from document_deliverables.seat.wire.seat_env import SEAT_TOKEN
 from document_deliverables.record import Place, Record
 
 PAGES = Path(__file__).resolve().parent / "pages"

@@ -15,7 +15,8 @@ from pathlib import Path
 
 import pytest
 
-from document_deliverables.support import chron_pages, chron_records, seat_chron
+from document_deliverables.support import chron_pages, chron_records
+from document_deliverables.seat.calls import seat_chron
 from document_deliverables.support.tests.chron_fakes import MATTER, TEXT, FakeTools, fake_docx, fake_eml, fake_pdf
 
 

@@ -95,7 +95,7 @@ from document_deliverables.support.prepare_layout import (
     write_index,
     write_texts,
 )
-from document_deliverables.support.seat_matter_record import MISSING
+from document_deliverables.seat.calls.seat_matter_record import MISSING
 from document_deliverables.support.prepare_reads import (
     PAGES_UNREAD,
     UNREAD_SITTINGS,
@@ -363,7 +363,7 @@ SITTING_S = 3000.0
 def again(row_home: Path, seat_app: str, repo: Path, given: Path | None = None) -> str:
     """The row prepared again from the seat's own row (``handover_row``), as one line: ``ready``,
     ``continue:<marker>`` or ``failed:<code>``; ``given``: its starter's reservation (:func:`prepare`)."""
-    from document_deliverables.support.seat_calls import RealSeat
+    from document_deliverables.seat.calls.seat_calls import RealSeat
 
     seat = RealSeat(seat_app, repo, log=_log, scratch=matter_side(row_home) / "scratch")
     try:

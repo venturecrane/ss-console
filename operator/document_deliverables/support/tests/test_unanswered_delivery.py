@@ -13,8 +13,9 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
-from document_deliverables.support import seat_calls, seat_chron, seat_take, sitting
-from document_deliverables.support.seat_errors import unreached_delivery
+from document_deliverables.support import sitting
+from document_deliverables.seat.calls import seat_calls, seat_chron, seat_take
+from document_deliverables.seat.calls.seat_errors import unreached_delivery
 
 REPO = Path(__file__).resolve().parents[4]
 TASK = "01HZZZZZZZZZZZZZZZZZZZRECS"

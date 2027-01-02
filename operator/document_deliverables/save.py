@@ -22,7 +22,8 @@ from tasks.filing import full_name
 from tasks.proof.readback import READBACK_PAUSE_SECONDS, READBACK_TRIES
 from records_contract import first_copy
 
-from document_deliverables.plumbing import NOTHING_SENT, Answer, Seat, later, ops
+from document_deliverables.plumbing import NOTHING_SENT, Answer, Seat, later
+from document_deliverables.seat import ops
 from document_deliverables.plumbing.thread import whole
 
 SAVES, PLAN, SENT = "saves", "saves/plan.json", "saves/record-sent.json"

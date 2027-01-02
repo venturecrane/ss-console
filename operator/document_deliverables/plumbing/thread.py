@@ -13,7 +13,8 @@ from typing import Any
 
 from records_contract.whole_file import whole
 
-from document_deliverables.plumbing import AFTER_CLAIM, REQUEST_DIR, THREAD_FILES, Row, Seat, ops
+from document_deliverables.plumbing import AFTER_CLAIM, REQUEST_DIR, THREAD_FILES, Row, Seat
+from document_deliverables.seat import ops
 
 Say = Callable[[str], None]
 ROW_ID = re.compile(r"[0-9A-HJKMNP-TV-Z]{26}")

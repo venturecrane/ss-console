@@ -17,9 +17,9 @@ from pathlib import Path
 from typing import Any
 
 import document_deliverables.support
-from document_deliverables.support import seat_order
+from document_deliverables.seat.calls import seat_order
 from document_deliverables.support.dry_sitting import READ_OPS, DrySeat
-from document_deliverables.support.seat_calls import READS, RealSeat
+from document_deliverables.seat.calls.seat_calls import READS, RealSeat
 
 
 def _shadowed(cls: type) -> dict[str, list[str]]:
@@ -43,11 +43,15 @@ def _shadowed(cls: type) -> dict[str, list[str]]:
 
 
 def _seat_classes() -> list[type]:
-    """Every class in the loaded document_deliverables.support modules (RealSeat's and DrySeat's imports pull in every op
+    """Every class in the loaded support and seat modules (RealSeat's and DrySeat's imports pull in every op
     mixin) whose MRO holds op_* from more than one class: the composed seats."""
     found: dict[str, type] = {}
     for name, mod in list(sys.modules.items()):
-        if not name.startswith("document_deliverables.support.") or ".tests" in name or mod is None:
+        if (
+            not name.startswith(("document_deliverables.support.", "document_deliverables.seat."))
+            or ".tests" in name
+            or mod is None
+        ):
             continue
         for _, cls in inspect.getmembers(mod, inspect.isclass):
             defining = [k for k in cls.__mro__ if any(n.startswith("op_") for n in vars(k))]

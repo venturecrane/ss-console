@@ -10,11 +10,11 @@ import sqlite3
 from pathlib import Path
 
 import pytest
-from tasks.seat import SeatError
-from tasks.workspace_seat import SeatPaused, WorkspaceSeat
+from document_deliverables.seat.wire.seat import SeatError
+from document_deliverables.seat.wire.workspace_seat import SeatPaused, WorkspaceSeat
 
 from document_deliverables.plumbing import PAUSED
-from document_deliverables.plumbing import seat as real
+from document_deliverables.seat import door as real
 from document_deliverables.plumbing.scripts import PROGRAMS
 from document_deliverables.tests.plumbing.fake_seat import ALLOWS, ROW, SETTINGS
 from document_deliverables.tests.plumbing.test_seat_takes import Seat as Far

@@ -81,7 +81,7 @@ def test_the_driver_starts_the_guard_for_its_task(monkeypatch: pytest.MonkeyPatc
         return "delivered"
 
     monkeypatch.setattr(seat_task, "run_task", ran)
-    monkeypatch.setattr("document_deliverables.support.seat_calls.RealSeat", lambda *a, **k: None)
+    monkeypatch.setattr("document_deliverables.seat.calls.seat_calls.RealSeat", lambda *a, **k: None)
     task = "01M9E4DAE4XK8806PC35Q27SHN"
     assert seat_task.main([task, "--seat-app", "hermes-x", "--repo", str(tmp_path), "--home", str(tmp_path)]) == 0
     assert started == [task]

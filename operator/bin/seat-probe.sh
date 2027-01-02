@@ -106,7 +106,7 @@ CMD_B64="$(printf '%s' "${CMD}" | base64 | tr -d '\n')"
 # it started would go on running on the seat (2026-12-13: a negotiation plan
 # read past the workspace's 900 s wait, three tries, up to three processes
 # left on the seat). Such a caller names the seat's own bound in
-# SMD_SEAT_TIMEOUT, worked out by the one rule (runners/tasks/tasks/seat_bound.py
+# SMD_SEAT_TIMEOUT, worked out by the one rule (document_deliverables/seat/wire/seat_bound.py
 # probe_env: "--kill-after=<s> <s>", 30 s before its wait ends), and the seat
 # runs the command under `timeout` with it. This script applies the words; it
 # never works them out. A probe run by hand, with no wait, is unbounded.
@@ -118,7 +118,7 @@ if [ -n "${SMD_SEAT_TIMEOUT:-}" ]; then
   fi
   BOUND="timeout ${SMD_SEAT_TIMEOUT} "
 fi
-# A client workspace's call also names its release guard (runners/tasks/tasks/seat_bound.py, "A CLIENT
+# A client workspace's call also names its release guard (document_deliverables/seat/wire/seat_bound.py, "A CLIENT
 # WORKSPACE'S CALLS ARE MARKED AND DRAINED"): SMD_SEAT_CALL, the guard's argument, which the release's busy
 # probe reads as a call in flight, and SMD_SEAT_GUARD_B64, the guard, which refuses the call before it runs
 # while a release is about to restart the seat. Applied in front of the bound, only to a bounded call; like the

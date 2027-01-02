@@ -183,7 +183,7 @@ def test_the_cli_asks_the_broker_about_the_thread(tmp_path, monkeypatch):
             return {"ok": True, "thread": {"checked": True, "answered": ANSWERED}}
 
     monkeypatch.setenv("SMD_WORKSPACE_BROKER_SOCKET", "/tmp/sock")
-    monkeypatch.setattr("tasks.broker_client.BrokerClient", Client)
+    monkeypatch.setattr("document_deliverables.seat.wire.broker_client.BrokerClient", Client)
     assert rewake._run(_cli_args(d)) == 1
     assert asked == [
         "/tmp/sock",
@@ -207,7 +207,7 @@ def test_the_cli_without_the_socket_env_uses_the_brokers_default_path(tmp_path, 
             return {"ok": True, "thread": {"checked": True, "answered": ""}}
 
     monkeypatch.delenv("SMD_WORKSPACE_BROKER_SOCKET", raising=False)
-    monkeypatch.setattr("tasks.broker_client.BrokerClient", Client)
+    monkeypatch.setattr("document_deliverables.seat.wire.broker_client.BrokerClient", Client)
     assert rewake._run(_cli_args(d)) == 0
     assert socks == [rewake.DEFAULT_SOCKET] == ["/run/smd-workspace-broker/broker.sock"]
     assert d._daemon_state("01A")["wake"]["pending"] is True

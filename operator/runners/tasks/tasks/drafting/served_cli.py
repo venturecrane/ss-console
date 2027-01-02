@@ -109,7 +109,7 @@ def summary(found: list[ServedSet]) -> list[str]:
 
 
 def _client(client: Any) -> Any:
-    from ..broker_client import BrokerClient
+    from document_deliverables.seat.wire.broker_client import BrokerClient
 
     return client or BrokerClient(os.environ.get(SOCKET_ENV) or "")
 
@@ -281,7 +281,7 @@ def main(argv: list[str] | None = None, client: Any = None) -> int:
     elif a.verb == "show":
         print("\n".join(show(a.task_id, jd)))
     else:
-        from ..broker_client import BrokerError
+        from document_deliverables.seat.wire.broker_client import BrokerError
 
         if not a.why.strip() or not a.by.strip():
             ap.error("resume needs --why: what was named, and --by: who named it")

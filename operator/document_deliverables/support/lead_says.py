@@ -23,7 +23,7 @@ from typing import Any
 from document_deliverables.support import matter_copies, matter_folders
 from document_deliverables.support.lead_says_rows import AGAIN as _AGAIN
 from document_deliverables.support.lead_says_rows import NEVER_DRAFTED, ROW_BY_VERB, ROW_SAYS, TRANSPORT
-from document_deliverables.support.seat_errors import transport_codes
+from document_deliverables.seat.calls.seat_errors import transport_codes
 
 #: The production words for a finding's code with none: never a crash for want of words.
 GENERIC = (

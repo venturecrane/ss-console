@@ -152,7 +152,7 @@ def finish(d: Any, task_id: str, code: int, out: str) -> bool:
     ):
         logger.warning("%s task %s reached its own ending before SMD's stop; recorded as that", d.WORK_KIND, task_id)
         return False
-    from .broker_client import BrokerError
+    from document_deliverables.seat.wire.broker_client import BrokerError
 
     cents, unknown = spend.priced(jd, d.WORK_KIND)
     recorded = True
@@ -316,7 +316,7 @@ def _record_unclaimed(d: Any, task_id: str, st: dict[str, Any]) -> bool:
 
 def _record_stopped(d: Any, task_id: str, st: dict[str, Any]) -> bool:
     from . import work_kind_proof
-    from .broker_client import BrokerError
+    from document_deliverables.seat.wire.broker_client import BrokerError
 
     jd = d.task_dir(task_id)
     req = read(jd) or {"by": "unknown", "why": "unreadable stop request"}

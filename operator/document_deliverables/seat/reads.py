@@ -20,22 +20,19 @@ from operator_connector_sdk.library import roster  # pyright: ignore[reportMissi
 from tasks import seat_layout
 from tasks.matter import pull
 from tasks.proof.readback import remote_sha
-from tasks.seat import normalize_file
+from document_deliverables.seat.calls.seat_errors import SeatUnreachable
+from document_deliverables.seat.wire.seat import normalize_file
 from workspace_broker import knowledge_for as knowledge
 
 if TYPE_CHECKING:
     from document_deliverables.plumbing import Answer
-    from document_deliverables.plumbing.seat import RealSeat
+    from document_deliverables.seat.door import RealSeat
 
 CONFIG, NOTES, NOTE_BYTES = seat_layout.SMD_CONFIG, "/opt/data/.smd-root/working-notes", 4000
 ROSTER = f"{Path(roster.DEFAULT_DIR).name}/{roster.FILE_NAME}"  # as ``firm_files`` names it
 GONE = (400, 404, 410)
 ROLES = {"styles": "base", "marked": "base", "prototypes": "base", "example": "examples"}
 FILE_ID = re.compile(r"[A-Za-z0-9_-]{1,100}")
-
-
-class SeatUnreachable(RuntimeError):
-    """No answer came back: the connection, or a broker not up yet. Never the seat saying no."""
 
 
 def answer_file(seat: RealSeat, graph_message_id: str, attachment_id: str, dest: str) -> Answer:

@@ -454,8 +454,8 @@ def test_nothing_here_asks_anything_of_the_code_before_it() -> None:
     """Nor of any trade's own pack. FALSIFIER: import anything of document_deliverables.support or packs, in any module, at the
     top or inside a function, or by way of what it imports."""
     root = Path(str(save.__file__)).parent
-    beside = ("tests", "runs", "support", "pickup")
-    code = [p for p in root.rglob("*.py") if p.relative_to(root).parts[0] not in beside]
+    beside = ("tests", "runs", "support", "pickup", "seat/calls", "seat/wire")
+    code = [p for p in root.rglob("*.py") if not any(p.is_relative_to(root / folder) for folder in beside)]
     assert len(code) > 15
     old = ("document_deliverables.support.", "document_deliverables.runs.", "packs.")
     assert {str(p): bad for p in code if (bad := [n for n in imports(p) if f"{n}.".startswith(old)])} == {}

@@ -22,7 +22,8 @@ from tasks.wording_rules_store import ABOUT_EMAILS, learned
 from workspace_broker.knowledge_for import people_of, who_is
 
 from document_deliverables import attach, reply, save, strip
-from document_deliverables.plumbing import OPS, PAUSED, STAGED, Row, Seat, cost, files, later, library, ops, ready_made, seat, thread  # fmt: skip
+from document_deliverables.plumbing import OPS, PAUSED, STAGED, Row, Seat, cost, files, later, library, ready_made, thread  # fmt: skip
+from document_deliverables.seat import ops, door as seat  # fmt: skip
 from document_deliverables.record import Record
 from document_deliverables.save import Stop, asked
 

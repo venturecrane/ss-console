@@ -37,7 +37,7 @@ import re
 from typing import Any
 
 from . import run_record
-from .broker_client import BrokerError
+from document_deliverables.seat.wire.broker_client import BrokerError
 
 logger = logging.getLogger("tasks.daemon")
 

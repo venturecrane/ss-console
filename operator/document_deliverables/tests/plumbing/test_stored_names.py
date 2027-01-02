@@ -9,7 +9,8 @@ from typing import Any
 
 import pytest
 
-from document_deliverables.plumbing import cost, ops
+from document_deliverables.plumbing import cost
+from document_deliverables.seat import ops
 from document_deliverables.tests.plumbing.fake_seat import ROW, FakeSeat
 
 

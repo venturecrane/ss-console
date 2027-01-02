@@ -247,8 +247,8 @@ def replay_unit(old_state: Path, out: Path, folders: dict[str, Path], serve_resh
 def lay_out_matter(args: argparse.Namespace, old_home: Path, out: Path, tools: Any) -> tuple[Any, str | None]:
     """The matter laid out again as a sitting lays it out, through the seat's read-only pulls."""
     from document_deliverables.support.chron_layout import lay_out
-    from document_deliverables.support.seat_calls import RealSeat
-    from document_deliverables.support.seat_chron_task import ENVELOPE, Sitting
+    from document_deliverables.seat.calls.seat_calls import RealSeat
+    from document_deliverables.seat.calls.seat_chron_task import ENVELOPE, Sitting
 
     env = json.loads((old_home / ENVELOPE).read_text(encoding="utf-8"))
     if env.get("update"):

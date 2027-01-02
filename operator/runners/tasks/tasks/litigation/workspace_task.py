@@ -18,7 +18,7 @@ partway; the same command again finishes it).
 WHY (2026-12-12, the Captain: the old runner removed completely). The litigation status list was the last
 kind the seat's own task runner ran as a child. The firm's workspace now runs the same task, unchanged
 (``tasks litigate`` and its stages, gates and filing), reading the firm's Smokeball through the seat
-(``tasks/workspace_seat.py``) and its model through the workspace's wrapper; the seat keeps the request,
+(``seat/wire/workspace_seat.py``) and its model through the workspace's wrapper; the seat keeps the request,
 the ledger, the allowance, the record of the ending and the reply, as for every other kind. A task the old
 route ran held on one item; this route runs the code that prints "Not in file" instead (#4367).
 
@@ -68,7 +68,7 @@ STATE_MOST = 256 * 1024 * 1024
 #: The task id of a kind-wide read with no task (``state``, ``textcache``): the workspace's seed before its first list.
 SEED = "seed"
 #: The verbs this kind answers beside every kind's take (``workspace_take.VERBS``); the workspace binds the same set
-#: (document_deliverables/support/seat_litigation.py ``LITIGATION``), and a test holds them equal.
+#: (document_deliverables/seat/calls/seat_litigation.py ``LITIGATION``), and a test holds them equal.
 EXTRA_VERBS = ("inputs", "allowance", "deliver", "textcache", "state")
 #: The child's exit code for each verdict (``tasks/__main__.py`` ``_cmd_litigate``), as the kind reports it.
 EXIT = {"delivered": 0, "held": 1, "failed": 2}

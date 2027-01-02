@@ -15,7 +15,8 @@ from typing import Any
 import pytest
 
 from packs.law_ca.tests import chron_support as kind
-from document_deliverables.support import chron_inputs, seat_chron_task, seat_task
+from document_deliverables.support import chron_inputs, seat_task
+from document_deliverables.seat.calls import seat_chron_task
 from document_deliverables.support.tests.chron_fakes import TASK, ChronSeat, FakeTools, FakeWorker
 
 STAND_IN = Path(__file__).parent / "chron_kind"

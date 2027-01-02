@@ -22,7 +22,7 @@ from typing import Any
 from document_deliverables.plumbing.scripts import NOTES_HEAD
 
 from document_deliverables.support import firm_rules
-from document_deliverables.support.seat_errors import CAUGHT, SENTINEL, SeatUnreachable, error_code
+from document_deliverables.seat.calls.seat_errors import CAUGHT, SENTINEL, SeatUnreachable, error_code
 
 ROOT, NAME, MAX_BYTES = "/opt/data/.smd-root/working-notes", "smd-notes.txt", 4000
 #: The laid file's first line, and what the library prints beside its path.
@@ -154,7 +154,7 @@ def main(argv: list[str] | None = None, root: Callable[..., Any] | None = None) 
     how.add_argument("--confirm", help="the digest the dry run printed")
     a = ap.parse_args(argv)
     if root is None:
-        from document_deliverables.support.seat_calls import RealSeat
+        from document_deliverables.seat.calls.seat_calls import RealSeat
 
         root = RealSeat(a.seat_app, Path(__file__).resolve().parents[3], log=lambda s: print(s, file=sys.stderr))._root
     try:

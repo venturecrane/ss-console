@@ -166,7 +166,7 @@ def test_a_kind_that_is_not_drafting_or_has_no_new_document_is_not_judged(tmp_pa
      ("example - lee park - one.docx", None), ("example - any set - lee park - 1.pdf", None)],
 )  # fmt: skip
 def test_whose_a_laid_file_is_is_read_from_the_name_the_claim_gave_it(name: str, whose: str | None) -> None:
-    from document_deliverables.support.seat_calls import library_name, library_whose
+    from document_deliverables.seat.calls.seat_calls import library_name, library_whose
 
     assert library_whose(name) == whose
     entry = {"attorney": "Mary O'Brien", "set_type": "requests_for_admission"}
@@ -176,7 +176,7 @@ def test_whose_a_laid_file_is_is_read_from_the_name_the_claim_gave_it(name: str,
 def test_a_signer_whose_key_holds_the_separator_keeps_their_own(tmp_path):
     """A key with the name's own separator in it: the signer's and the firm's files stay, another's goes."""
     from document_deliverables.support import library_lead
-    from document_deliverables.support.seat_calls import library_name
+    from document_deliverables.seat.calls.seat_calls import library_name
 
     for n, who in enumerate(["dana lee - whitlow", "priya okafor", None], 1):
         (tmp_path / library_name("examples", n, {"attorney": who, "set_type": "special - sets"})).write_bytes(b"x")

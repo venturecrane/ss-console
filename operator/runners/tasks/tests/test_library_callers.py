@@ -260,7 +260,7 @@ def graph():
 OUTSIDE = {
     "chronology_task": (
         "the chronology job (packs/law_ca/chronology) is run by the Document Deliverables System: it reads the seat's "
-        "accepted ledger for its kind, base and examples, through document_deliverables/support/seat_scripts.py "
+        "accepted ledger for its kind, base and examples, through document_deliverables/seat/calls/seat_scripts.py "
         "LIBRARY_SCRIPT (tested in document_deliverables/support/tests), and its write step makes the document in "
         "that base"
     ),

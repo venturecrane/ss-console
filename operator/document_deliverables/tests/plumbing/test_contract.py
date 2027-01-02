@@ -13,7 +13,8 @@ from typing import Any
 import pytest
 
 from document_deliverables import plumbing
-from document_deliverables.plumbing import OPS, ops, reads, scripts
+from document_deliverables.plumbing import OPS, scripts
+from document_deliverables.seat import ops, reads
 from document_deliverables.tests.plumbing import fake_seat
 from document_deliverables.tests.plumbing.fake_seat import AFTER, BEFORE, CLAIMED, HALF, MATTER, ROSTER, ROW, SIGNER
 from document_deliverables.tests.plumbing.fake_seat import FakeSeat, Killed, NotInTheContract, killed_everywhere, sha
@@ -152,7 +153,7 @@ def test_the_fake_takes_what_the_contract_says() -> None:
 
 def test_todays_door_takes_what_the_contract_says() -> None:
     """Until today's code is gone: its names, its arguments, and nothing it writes with called a read."""
-    today = _today("document_deliverables.support.seat_calls")
+    today = _today("document_deliverables.seat.calls.seat_calls")
     held = {
         op: o
         for op, o in OPS.items()
@@ -175,7 +176,7 @@ def test_todays_door_takes_what_the_contract_says() -> None:
 
 
 def test_the_error_codes_are_todays() -> None:
-    errors = _today("document_deliverables.support.seat_errors")
+    errors = _today("document_deliverables.seat.calls.seat_errors")
     assert plumbing.UNREACHABLE == errors.UNREACHABLE and errors.NOTHING_PLACED in plumbing.NOTHING_SENT
     assert not any(errors.unreachable(code) for code in plumbing.CUT_OFF | plumbing.LATER)
 

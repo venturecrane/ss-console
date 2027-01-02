@@ -21,7 +21,7 @@ from typing import Any
 
 from records_contract import wordxml
 from document_deliverables.support import exhibit_check as xc
-from document_deliverables.support.seat_home import write_whole
+from document_deliverables.seat.calls.seat_home import write_whole
 from document_deliverables.support.tool_says import EXHIBITS_HEAD
 
 OUT = "exhibits.txt"

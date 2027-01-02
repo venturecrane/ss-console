@@ -14,15 +14,8 @@ from typing import Any
 
 import pytest
 
-from document_deliverables.support import (
-    hand_closed,
-    prepare_reads,
-    row_recipe,
-    row_tools,
-    seat_chron_task,
-    seat_home,
-    seat_task,
-)
+from document_deliverables.support import hand_closed, prepare_reads, row_recipe, row_tools, seat_task
+from document_deliverables.seat.calls import seat_chron_task, seat_home
 from document_deliverables.support import side_run, worker_cli
 from document_deliverables.support.tests import chron_fakes
 from document_deliverables.support.tests.test_row_recipe import ChronSeat, _begun, _capped, _popen, _route, _sleeper
@@ -384,7 +377,7 @@ def test_the_kept_run_goes_with_the_row(tmp_path: Path, monkeypatch, how: str) -
 
 
 def test_a_row_settled_while_its_recipe_runs_is_left_to_the_run_which_deletes_it(tmp_path: Path, monkeypatch) -> None:
-    from document_deliverables.support import seat_chron_task as scj
+    from document_deliverables.seat.calls import seat_chron_task as scj
 
     home = _home(tmp_path)
     _capped(home)

@@ -20,7 +20,7 @@
   exit 5 when a tab changed since the plan (nothing written: the next slot reads again).
 - ``negotiation_state``: the slot's row as the broker's ledger has it, read only (``negotiation_job_status``).
 
-    python -m document_deliverables.support.seat_negotiation state <row> --seat-app <app> --repo <checkout> --home <dir>
+    python -m document_deliverables.seat.calls.seat_negotiation state <row> --seat-app <app> --repo <checkout> --home <dir>
 
 prints that state, one word (``queued``, ``running``, ``delivered`` or ``failed``), and exits 0; it exits 1,
 printing nothing, when the seat gives no answer or has no such row. The arguments are ``seat_task``'s own.
@@ -36,8 +36,8 @@ import time
 from pathlib import Path
 from typing import Any
 
-from document_deliverables.support.seat_errors import CAUGHT, SENTINEL, SeatUnreachable, case_turns, error_code
-from document_deliverables.support.seat_take import (
+from document_deliverables.seat.calls.seat_errors import CAUGHT, SENTINEL, SeatUnreachable, case_turns, error_code
+from document_deliverables.seat.calls.seat_take import (
     DONE,
     SEAT_PAUSED,
     TAKE_VERBS,
@@ -179,7 +179,7 @@ class NegotiationOps(TakeOps):
     ) -> dict[str, Any]:
         """The plan; a refusal as ``refused:<code>`` (seat_take ``refusal_code``), never an exit number; a
         read the seat could not make now (exit 3, ``retry``) asked again like a dropped connection."""
-        from document_deliverables.support.seat_calls import (
+        from document_deliverables.seat.calls.seat_calls import (
             TIMEOUT_S,
         )  # the seat call's wait; seat_calls imports this module
 
@@ -232,7 +232,7 @@ class NegotiationOps(TakeOps):
 
 def main(argv: list[str] | None = None) -> int:
     """``state <row>``: the row's one word (the module's head). Its log goes to stderr."""
-    from document_deliverables.support.seat_calls import RealSeat
+    from document_deliverables.seat.calls.seat_calls import RealSeat
     from document_deliverables.support.seat_task import build_parser
 
     argv = sys.argv[1:] if argv is None else argv

@@ -440,7 +440,7 @@ For each seat, in order, every step recorded in D1 `fleet_rollouts`:
 - **A client workspace's call to the seat holds the release too** (2026-12-14: one slot failed three
   times in a day to releases restarting the seat mid-call). The release holds no token for the
   workspace app, so each workspace call shows itself on the seat: it runs under a small guard
-  shell (`operator/runners/tasks/tasks/seat_bound.py`) that stays in the seat's process table while
+  shell (`operator/document_deliverables/seat/wire/seat_bound.py`) that stays in the seat's process table while
   the call runs, and the busy probe counts each one as busy for at most the call's own bound (a
   call the seat's `timeout` did not end is named in the seat's outcome and not waited on). The
   guard reads the quiesce marker first, and refuses a new workspace call only while the marker

@@ -10,10 +10,11 @@ from typing import Any
 
 import httpx
 import pytest
-from tasks.workspace_seat import WorkspaceSeat
+from document_deliverables.seat.wire.seat import SeatError
+from document_deliverables.seat.wire.workspace_seat import WorkspaceSeat
 
 from document_deliverables import save, supervisor
-from document_deliverables.plumbing import seat as real
+from document_deliverables.seat import door as real
 from document_deliverables.tests.plumbing import test_seat
 from document_deliverables.tests.plumbing.fake_seat import FOLDER, MATTER, ROW, FakeSeat, Killed, sha
 from document_deliverables.tests.stand import Stand
@@ -47,7 +48,7 @@ class Store:
 
     def _play(self, text: str, *args: str) -> Any:
         if (said := test_seat.play(text, *args)) is None:
-            raise real.SeatError("seat call returned no payload: words")
+            raise SeatError("seat call returned no payload: words")
         return said
 
     def _step(self, name: str) -> None:
@@ -243,7 +244,7 @@ def test_what_the_client_saved_while_a_put_was_refused_is_never_saved_over(at: H
 
 def test_a_version_whose_begin_got_no_answer_was_not_sent_and_is_begun_again(at: Home, store: Store) -> None:
     a_version(at, store)
-    store.breaks["begin+"] = real.SeatError("seat call returned no payload")
+    store.breaks["begin+"] = SeatError("seat call returned no payload")
     assert code(at.go) == "seat_error_version_refused" and not save.began(at.home)
     assert at.go() and store.steps == ["begin", "begin", "put", "end"]
 

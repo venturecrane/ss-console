@@ -20,7 +20,10 @@ operator/runners/tasks/**
 operator/runners/medchron/**
 # What the runner's wheel holds of document_deliverables and packs: one line for each folder
 # operator/runners/tasks/seat_shipped.py prints, and no other, so a fix to the rest builds no
-# bundle for every seat. None today. bin/tests/test_seat_shipped.py fails on a folder with no line.
+# bundle for every seat. bin/tests/test_seat_shipped.py fails on a folder with no line.
+operator/document_deliverables/__init__.py
+operator/document_deliverables/seat/__init__.py
+operator/document_deliverables/seat/wire/**
 operator/connectors/smokeball/**
 operator/connectors/_sdk/**
 # The records contract (ADR 0102): the records kind imports it from the bundle venv, the

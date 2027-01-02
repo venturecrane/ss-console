@@ -124,7 +124,7 @@ def release(home: Path) -> None:
     except OSError:
         return
     if (home / ".DELIVERED").exists() or (home / "closed.json").exists():
-        from document_deliverables.support.seat_home import drop_matter_side
+        from document_deliverables.seat.calls.seat_home import drop_matter_side
 
         drop_matter_side(home)
 

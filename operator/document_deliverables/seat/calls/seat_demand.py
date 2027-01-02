@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from document_deliverables.support.seat_take import TakeOps, WorkKind
+from document_deliverables.seat.calls.seat_take import TakeOps, WorkKind
 
 DEMAND = WorkKind(queue="DEMAND_QUEUE", task_dir="{TASKS_RUN}/demand-tasks/{task}/envelope.json")
 #: The op below only reads the seat.

@@ -14,7 +14,7 @@ import pytest
 
 from records_contract import file_marks
 
-from document_deliverables.support import seat_calls
+from document_deliverables.seat.calls import seat_calls
 from workspace_broker import audit_ledger
 
 

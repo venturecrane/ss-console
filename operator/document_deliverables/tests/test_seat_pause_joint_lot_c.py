@@ -1,12 +1,12 @@
 """Both halves of a pause together: the real programs the workspace runs on the seat (``plumbing/scripts.py`` and
-``tasks.workspace_seat``), in a real process of their own, against a stop file that says paused, and what they really
+``seat/wire/workspace_seat.py``), in a real process of their own, against a stop file that says paused, and what they really
 printed read by the workspace's real seat, down to the one code it acts on.
 
 Only two things are made up: the way in (``fly`` and the seat's probe, played here on this machine: nothing is reached)
 and the client's system, a transport inside the seat's process that notes each request it is asked. The connector is this
 tree's own.
 
-Names from the plan: ``seat_paused`` at ``plumbing/seat.py`` ``error_code``; ``SMD_STICKY_STOP_DB_PATH``. One word for a
+Names from the plan: ``seat_paused`` at ``seat/door.py`` ``error_code``; ``SMD_STICKY_STOP_DB_PATH``. One word for a
 refused save whether the seat is paused or its stop file cannot be read, since the connector raises one refusal for both.
 
 Every value is invented."""
@@ -24,11 +24,11 @@ from typing import Any
 
 import httpx
 import pytest
-from tasks import workspace_seat
-from tasks.seat import SeatError
-from tasks.workspace_seat import RemoteApiError, WorkspaceSeat
+from document_deliverables.seat.wire import workspace_seat
+from document_deliverables.seat.wire.seat import SeatError
+from document_deliverables.seat.wire.workspace_seat import RemoteApiError, WorkspaceSeat
 
-from document_deliverables.plumbing import seat as real
+from document_deliverables.seat import door as real
 from document_deliverables.plumbing.scripts import PROGRAMS
 from document_deliverables.tests.plumbing.fake_seat import ALLOWS, SETTINGS
 

@@ -21,7 +21,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from document_deliverables.support.seat_errors import SeatUnreachable
+from document_deliverables.seat.calls.seat_errors import SeatUnreachable
 
 #: The op below only reads the seat.
 MATTER_RECORD_READS = frozenset({"matter_record"})

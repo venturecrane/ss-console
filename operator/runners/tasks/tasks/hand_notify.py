@@ -60,7 +60,7 @@ NO_WAKE = "recorded by SMD without --notify; no DELIVER wake, no email"
 
 
 def _seat_client() -> Any:
-    from .seat import ClientSeat
+    from document_deliverables.seat.wire.seat import ClientSeat
 
     return ClientSeat()
 

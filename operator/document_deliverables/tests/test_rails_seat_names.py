@@ -24,11 +24,9 @@ OPERATOR = Path(__file__).resolve().parents[2]
 LISTED = Path(__file__).with_name("rails_seat_names.json")
 #: Where the workspace's code lies, and where each package it names on a seat is kept.
 WORKSPACE = ("document_deliverables", "ops-machine")
-#: And the files outside them: the runner's two seats, which a litigation child opens on the workspace, and SMD's own programs
-#: that run a module on a seat or print the line to run there. The rest of both folders runs its own checkout's copy.
+#: And the files outside them: SMD's own programs that run a module on a seat or print the line to run there. The rest of
+#: that folder runs its own checkout's copy.
 ALSO = (
-    "runners/tasks/tasks/seat.py",
-    "runners/tasks/tasks/workspace_seat.py",
     "bin/work-kind-proof.sh",
     "bin/lib/decommission_inventory.py",
     "bin/lib/work_health_page_store.py",

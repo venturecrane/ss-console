@@ -15,7 +15,7 @@ from typing import Any
 
 import pytest
 
-from tasks.broker_client import BrokerError
+from document_deliverables.seat.wire.broker_client import BrokerError
 from tasks.drafting import progress
 from tasks.matter import pull as matter_pull
 

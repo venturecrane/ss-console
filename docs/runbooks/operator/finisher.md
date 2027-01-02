@@ -437,7 +437,7 @@ revoked for the task program in `kind-proofs.yaml`.
 - **Seat commands are bounded on the seat.** Every root command the workspace
   sends under a wait runs under the Machine's own `timeout`, stopped a tenth
   of the wait (at most 30 seconds) before the wait ends
-  (`runners/tasks/tasks/seat_bound.py`, the one rule; `seat-probe.sh` applies
+  (`document_deliverables/seat/wire/seat_bound.py`, the one rule; `seat-probe.sh` applies
   the `SMD_SEAT_TIMEOUT` its caller names, and the shell callers use
   `bin/lib/fly-transport.sh seat_bound_words`), so a read the workspace gives
   up on is stopped on the seat too and never left running there. A probe run
@@ -701,7 +701,7 @@ With `request` in a seat's `handed_reasons` (kind-proofs.yaml), a firm person's 
 - **One conversation, one request at a time.** A second request of the same email conversation starts once the first has ended, and reads its reply.
 - **Before anything is saved**, code looks for mail the Lead has not read. A new email, or a reply of ours sent since, sends the Lead back to the conversation, once. An email that comes after the first save is the next request's.
 - **What stops a save.** Hidden data is taken out of each document (`strip.py`). A full Social Security number in a document or the reply, a new version not made from the client's own copy, a folder that cannot be told, and a chronology that is not a measured run's output within the bar (`document_deliverables/support/result_bar.py`, the `accept` command in workspaces.json) go back to the Worker once, then to SMD.
-- **The save and the reply.** Each document is saved once on the matter, a receipt on the disk before every send (`~/workrunner/<row>/saves/`), and read back; then one reply (`save.py`, `reply.py`). A send that got no answer is looked for by its bytes and never made again. A new version goes only over the bytes the work was made from, so a client's own edit is never overwritten. Every document goes straight from the workspace to the client's document store, whatever its size (`plumbing/seat.py`).
+- **The save and the reply.** Each document is saved once on the matter, a receipt on the disk before every send (`~/workrunner/<row>/saves/`), and read back; then one reply (`save.py`, `reply.py`). A send that got no answer is looked for by its bytes and never made again. A new version goes only over the bytes the work was made from, so a client's own edit is never overwritten. Every document goes straight from the workspace to the client's document store, whatever its size (`seat/door.py`).
 - **No reply to send.** An email that asks for nothing, and one a sent message already answered, close the row on the seat with no reply and no page.
 - **The seat out of reach.** The Coordinator asks again each minute for half an hour, then stops; the Supervisor starts a stopped step again, once.
 - **What comes to SMD.** The runaway stop ($200 a request, $450 for a chronology, set in workspaces.json `eight`; every paid run is counted, one that left no cost at all it was given), a step that stopped twice, a matter the Lead cannot tell, work still wrong after its fix, and a save or reply that did not go through. SMD is paged once with the code, and a task is left in `~/inbox/pending-<stamp>-<row>-person.md` with the ending, the record, the work and the documents, each marked where it may already be saved. The row stays open on the seat, so SMD can still save and answer it through the Operator (above, "Finishing a request by hand").
@@ -922,7 +922,7 @@ seat, and the workspace takes it from there like a request.
   values) and its store of paid text (so the first lists do not pay again to read what the firm already
   paid for), both kept after that under `~/workrunner/litigation-data/`. A list past the cycle's allowance is held on
   the seat as before (SMD paged, the firm told nothing), and nothing runs. Otherwise the task runs in a child
-  with the firm's Smokeball read through the seat (`tasks/workspace_seat.py`, its folder and file writes run
+  with the firm's Smokeball read through the seat (`seat/wire/workspace_seat.py`, its folder and file writes run
   on the seat, which names the writer) and its model through the workspace's wrapper; a run the wall stops
   goes on from its own staged state at the next tick (`continue:stages_<n>`).
 - **The seed, before the first list.** Lay the seat's state and store of paid text on the workspace with no task

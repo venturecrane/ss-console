@@ -455,7 +455,7 @@ def test_the_cli_prints_check_failed_and_exits_nonzero(tmp_path, monkeypatch, ca
     result.write_text(json.dumps(_new(tmp_path, _brief(*DIGIT_TEXT), CLAIMS)))
     monkeypatch.setenv("OPS_INBOX", str(tmp_path / "inbox"))
     seat = Seat(_row())
-    import document_deliverables.support.seat_calls as seat_calls
+    import document_deliverables.seat.calls.seat_calls as seat_calls
 
     monkeypatch.setattr(seat_calls, "RealSeat", lambda *a, **k: seat)
     code = handed_from_worker.main(

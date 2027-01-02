@@ -12,13 +12,14 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from tasks import case_turn, seat_bound
+from document_deliverables.seat.wire import case_turn, seat_bound
 from tasks.matter.store import PageStore
 from records_contract import first_copy
 
 from records_contract import case_words
 
-from document_deliverables.plumbing import CASE_FILES, LISTING, PAGES, Row, files, ops
+from document_deliverables.plumbing import CASE_FILES, LISTING, PAGES, Row, files
+from document_deliverables.seat import ops
 from document_deliverables.tests.plumbing.fake_seat import AFTER, MATTER, ROW, FakeSeat, Killed, killed_everywhere, sha
 
 ELSEWHERE = "matter-2"
@@ -153,7 +154,7 @@ def test_files_are_listed_and_fetched_by_id_as_they_are_now(seat: FakeSeat, home
 def test_a_listing_waits_while_two_others_run_and_then_goes_anyway(
     freed: bool, seat: FakeSeat, home: Path, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    """The seat takes a turn (tasks.seat) and waits for one only where the command says it may: here."""
+    """The seat takes a turn (seat/wire/seat.py) and waits for one only where the command says it may: here."""
     monkeypatch.setenv(case_turn.DIR_ENV, str(tmp_path / "turns"))
     monkeypatch.delenv(case_turn.REHEARSAL_ENV, raising=False)
     monkeypatch.setattr(case_turn, "WAIT_S", 0.2)

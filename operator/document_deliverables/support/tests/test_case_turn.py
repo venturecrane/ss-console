@@ -1,4 +1,4 @@
-"""Whole-case listings take turns, two at once, and none ever fails or stops for want of one (tasks/case_turn.py).
+"""Whole-case listings take turns, two at once, and none ever fails or stops for want of one (seat/wire/case_turn.py).
 
 Invented names. The holders are real processes with the real locks; the seat's command is stood in at ``_call``.
 """
@@ -19,15 +19,16 @@ import pytest
 
 pytest.importorskip("httpx", reason="the task runner's seat needs it")
 
-from tasks import case_turn  # pyright: ignore[reportMissingImports] - the task runner
-from tasks.seat import SshSeat  # pyright: ignore[reportMissingImports] - the task runner
+from document_deliverables.seat.wire import case_turn
+from document_deliverables.seat.wire.seat import SshSeat  # pyright: ignore[reportMissingImports] - the task runner
 
-from document_deliverables.support import rehearse_seat, row_tools, seat_calls
+from document_deliverables.support import rehearse_seat, row_tools
+from document_deliverables.seat.calls import seat_calls, seat_errors
 
 REPO = Path(__file__).resolve().parents[4]
 HOLD = """
 import time
-from tasks import case_turn
+from document_deliverables.seat.wire import case_turn
 with case_turn.turn("workspace"):
     print("running", flush=True)
     time.sleep(60)
@@ -149,7 +150,7 @@ def test_only_the_verbs_that_list_and_file_nothing_wait_and_the_wait_fits_the_le
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     waits: dict[str, bool] = {}
-    monkeypatch.setattr("tasks.seat_env.seat_token", lambda _p: None)
+    monkeypatch.setattr("document_deliverables.seat.wire.seat_env.seat_token", lambda _p: None)
     monkeypatch.setattr(
         row_tools, "run", lambda verb, *_a, **_k: str(waits.setdefault(verb, case_turn._WAIT.get() is not None))
     )
@@ -168,10 +169,12 @@ def test_a_wait_for_a_turn_is_no_part_of_the_wait_for_a_seat_that_restarts(
     listing(), listing()
     opened: list[float] = []
 
-    def again(_op: str, _exc: Any, _n: int, _restart: Any, tried_at: float, now: float) -> None:
-        opened.append(now - tried_at)
+    class Once(seat_errors.Restart):
+        def pause(self, exc: BaseException, tried_at: float, queued: float, floor: float | None) -> None:
+            super().pause(exc, tried_at, queued, floor)
+            opened.append(time.monotonic() - float(self.since or 0))
 
-    monkeypatch.setattr(seat_calls, "again", again)
+    monkeypatch.setattr(seat_calls, "Restart", Once)
     monkeypatch.setattr(SshSeat, "_call", lambda *_a: (_ for _ in ()).throw(ConnectionRefusedError()))
     with case_turn.may_wait():
         assert seat("matter_listing", {"matter_id": "m-1"})["error"] == "connection_refused_error"

@@ -97,7 +97,7 @@ MAKER_VALUES = re.compile(
 
 #: Our own ids, in the forms our writers emit them into a document's words:
 #: * a matter file as the seat laid it out for the task: :func:`laid_name` ("<file id> <name>", written by
-#:   ``document_deliverables/support/seat_calls.py`` ``op_pull_matter``). An index of exhibits carried 15 of these into a
+#:   ``document_deliverables/seat/calls/seat_calls.py`` ``op_pull_matter``). An index of exhibits carried 15 of these into a
 #:   firm's document (#4496). No name is guessed from the text's shape: the layout writes down every string it
 #:   laid (:func:`write_layout`), and only those exact strings are held, plus a bare file id of that same task.
 #:   Without the task's record, no file id or name is read at all: a firm's own GUID is the firm's.

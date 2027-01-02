@@ -14,7 +14,7 @@ import test_medchron_deliver_workrunner as wr
 from lifecycle_matrix import _envelope, build, teardown
 
 from tasks import smd_stop, task_lock, workspace_take
-from tasks.broker_client import BrokerError
+from document_deliverables.seat.wire.broker_client import BrokerError
 from tasks.medchron import deliver_by_smd as dbs
 from tasks.medchron import allowance, workspace_task
 from tasks.proof import watch

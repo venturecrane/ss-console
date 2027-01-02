@@ -14,7 +14,7 @@ import pytest
 from establish_intake.library_accept import EXAMPLE_KINDS, EXAMPLE_SET_TYPES
 from document_deliverables.support import library_choice as lc
 from document_deliverables.support import firm_rules, result_format, row_tools, working_notes
-from document_deliverables.support.seat_calls import RealSeat
+from document_deliverables.seat.calls.seat_calls import RealSeat
 from document_deliverables.support.tests import voice_fake
 
 ROW = "01HRRRRRRRRRRRRRRRRRRRRRRR"

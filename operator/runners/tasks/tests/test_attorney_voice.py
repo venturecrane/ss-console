@@ -168,7 +168,8 @@ def test_the_workspaces_seat_op_lays_out_the_voice_from_the_seats_stores(seat, m
     import subprocess
 
     from operator_connector_sdk.library import roster as roster_mod
-    from document_deliverables.support import seat_calls, voice_inputs
+    from document_deliverables.support import voice_inputs
+    from document_deliverables.seat.calls import seat_calls
 
     real = seat_calls.RealSeat("hermes-example", OPERATOR.parent, log=lambda _line: None)
 

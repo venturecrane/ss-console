@@ -176,7 +176,7 @@ REF = "<request-1@firm.example>"
 def test_a_request_with_no_graph_id_on_the_seat_sends_no_note(monkeypatch: Any) -> None:
     import subprocess
 
-    from document_deliverables.support import seat_calls
+    from document_deliverables.seat.calls import seat_calls
 
     seat = seat_calls.RealSeat("hermes-example", Path(__file__).resolve().parents[4], log=lambda _line: None)
     ran: list[list[str]] = []
@@ -192,7 +192,7 @@ def test_a_request_with_no_graph_id_on_the_seat_sends_no_note(monkeypatch: Any) 
 
 
 def test_a_library_file_is_named_for_whose_it_is_and_the_kind_of_set() -> None:
-    from document_deliverables.support.seat_calls import library_name
+    from document_deliverables.seat.calls.seat_calls import library_name
 
     assert library_name("base", 1, {"attorney": None}) == "base - firm - 1.docx"
     assert library_name("base", 2, {"attorney": "j.doe"}) == "base - j doe - 2.docx"
@@ -210,7 +210,7 @@ def test_a_chronology_base_and_example_in_the_ledger_are_laid_into_the_tasks_inp
     a seat: only the ssh hop is replaced."""
     import subprocess
 
-    from document_deliverables.support import seat_calls
+    from document_deliverables.seat.calls import seat_calls
     from document_deliverables.support.chron_waits import LIBRARY_KIND
 
     specs = tmp_path / "specs"

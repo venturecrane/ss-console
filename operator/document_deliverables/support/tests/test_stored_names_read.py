@@ -11,8 +11,8 @@ from typing import Any
 import pytest
 
 from document_deliverables.support.work_kind_queues import WORK_KIND_QUEUES
-from document_deliverables.support.seat_calls import RealSeat
-from document_deliverables.support.seat_revise import deliveries_of, forms_of
+from document_deliverables.seat.calls.seat_calls import RealSeat
+from document_deliverables.seat.calls.seat_revise import deliveries_of, forms_of
 
 TASK, PRIOR = f"01H{'K' * 23}", f"01H{'P' * 23}"
 OLD = {"job_id": TASK, "lane": "drafting", "document_class": "memo",

@@ -38,10 +38,10 @@ from typing import Any
 from document_deliverables.runs.ports.errors import WorkDeferred
 from document_deliverables.support import chron_page_store, chron_pages, chron_records
 from document_deliverables.support.rehearse_task import library_counts
-from document_deliverables.support.seat_calls import SeatCall
-from document_deliverables.support.seat_doorway import SeatDoorway
-from document_deliverables.support.seat_errors import shown_name
-from document_deliverables.support.seat_home import write_whole
+from document_deliverables.seat.calls.seat_calls import SeatCall
+from document_deliverables.seat.calls.seat_doorway import SeatDoorway
+from document_deliverables.seat.calls.seat_errors import shown_name
+from document_deliverables.seat.calls.seat_home import write_whole
 
 FOLDER_TARGETS = ("firm_base", "examples", "rules", "records")
 #: In the delivered folder of an update: the names of the files filed beside the chronology, and its exhibits.

@@ -19,10 +19,10 @@ from typing import Any
 from document_deliverables.runs.ports.worker import Worker
 from document_deliverables.support import litigation_sitting
 from document_deliverables.support import negotiation_sitting as nego
-from document_deliverables.support import seat_chron_task, seat_negotiation
+from document_deliverables.seat.calls import seat_chron_task, seat_negotiation
 from document_deliverables.support.work_kind_queues import WORK_KIND_QUEUES, queue_kind
 from document_deliverables.support.work_kind_sitting import WorkKindTask
-from document_deliverables.support.seat_calls import SeatCall
+from document_deliverables.seat.calls.seat_calls import SeatCall
 from document_deliverables.support.sitting_end import read_ending
 
 

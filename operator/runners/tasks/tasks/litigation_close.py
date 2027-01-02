@@ -40,7 +40,7 @@ import os
 import sys
 from typing import Any
 
-from .broker_client import BrokerClient, BrokerError
+from document_deliverables.seat.wire.broker_client import BrokerClient, BrokerError
 from .daemon import SOCKET_ENV
 
 VERB = "litigation_task_close"

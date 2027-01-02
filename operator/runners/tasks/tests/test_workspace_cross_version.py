@@ -55,8 +55,22 @@ SMD_AUTHORED_LANES=$SMD_AUTHORED_KINDS SMD_JOBS_VOLUME_ROOT="$1" JOBS_DATA_DIR=u
 eval "$(sed -nE '/^# >>> (jobs|tasks)-volume/,/^# <<< (jobs|tasks)-volume/p' "$2/entrypoint-work-kinds.sh")"
 mkdir -p "$1${SMD_LAYOUT_NEGOTIATION_QUEUE}" "$1/opt/data/audit"; ln -s "$1/opt/data/audit" "$1${SMD_LAYOUT_AUDIT_RUN}"
 """
+#: A module of the workspace's code by the first of its names that version has: today's, then each from before.
+THERE = """
+import importlib
+def there(*names):
+    for name in names:
+        try:
+            return importlib.import_module(name)
+        except ModuleNotFoundError as exc:
+            if not name.startswith(str(exc.name)):
+                raise
+    raise ModuleNotFoundError(names)
+"""
 #: One seat call by the workspace's code. Its waits for a restarting seat are not what is checked.
-CALL = """
+CALL = (
+    THERE
+    + """
 import json, sys, time
 from pathlib import Path
 time.sleep = lambda s: None
@@ -64,29 +78,25 @@ which, repo, op, args = sys.argv[1:]
 args = json.loads(args)
 say = lambda line: print(line, file=sys.stderr)
 if which == "adapter":
-    try:
-        from document_deliverables.support import seat_calls
-    except ModuleNotFoundError:  # the older version of the two, from before the folder moved
-        from workrunner_adapters import seat_calls
-    print(json.dumps(seat_calls.RealSeat("hermes-example", Path(repo), log=say)(op, args)))
+    print(json.dumps(there("document_deliverables.seat.calls.seat_calls", "document_deliverables.support.seat_calls",
+                           "workrunner_adapters.seat_calls").RealSeat("hermes-example", Path(repo), log=say)(op, args)))
 else:
-    try:
-        from document_deliverables.plumbing.seat import RealSeat
-    except ModuleNotFoundError:
-        from eight.plumbing.seat import RealSeat
-    print(json.dumps(RealSeat("hermes-example", Path(repo), log=say).call(op, **args)))
+    print(json.dumps(there("document_deliverables.seat.door", "document_deliverables.plumbing.seat",
+                           "eight.plumbing.seat").RealSeat("hermes-example", Path(repo), log=say).call(op, **args)))
 """
+)
 
 
 #: Whether a version's workspace calls the task it asks its seat about a job, asked of that version's own code.
-SAYS_JOB = """
+SAYS_JOB = (
+    THERE
+    + """
 import inspect
-try:
-    from document_deliverables.support import seat_calls
-except ModuleNotFoundError:
-    from workrunner_adapters import seat_calls
+seat_calls = there("document_deliverables.seat.calls.seat_calls", "document_deliverables.support.seat_calls",
+                   "workrunner_adapters.seat_calls")
 print("job" in inspect.signature(seat_calls.RealSeat.op_negotiation_take).parameters)
 """
+)
 #: Whether a version's seat has a word of its own for a reply that may or may not have gone.
 SAYS_UNKNOWN = """
 from workspace_broker import bound_replies

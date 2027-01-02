@@ -23,7 +23,7 @@ from typing import Any
 
 from document_deliverables.plumbing.scripts import PROGRAMS
 
-from document_deliverables.support.seat_errors import SeatUnreachable, why_not_read
+from document_deliverables.seat.calls.seat_errors import SeatUnreachable, why_not_read
 
 #: Ids to one connector call: their text stays far under a command line's limit, the reads under the call's bound.
 META_BATCH = 40
@@ -35,7 +35,7 @@ MISSING = "delivered_file_missing"
 #: unreachable code (seat_errors ``UNREACHABLE``), so it waits and comes back, and never reads the file as gone.
 NOT_READ = "seat_unreachable:file_details_not_read"
 
-#: Each file's own record by id, the fields a listing row carries (tasks/seat.py ``normalize_file``). One id the
+#: Each file's own record by id, the fields a listing row carries (seat/wire/seat.py ``normalize_file``). One id the
 #: vendor refuses is that id's row, never the batch's.
 FILES_META_SCRIPT = PROGRAMS["files_meta"]
 
@@ -75,7 +75,7 @@ class PullOps:
 
     def _details(self, matter_id: str, ids: list[str]) -> dict[str, dict[str, Any]]:
         """Each id's listing-shaped row, or its failed row: one the matter does not hold, or holds deleted, is a 404."""
-        from tasks.seat import normalize_file  # pyright: ignore[reportMissingImports] - the task runner, from this checkout
+        from document_deliverables.seat.wire.seat import normalize_file
 
         out = {fid: _failed(fid, 404) for fid in ids if not FILE_ID.fullmatch(fid)}
         asked = [fid for fid in ids if fid not in out]

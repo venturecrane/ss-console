@@ -30,7 +30,7 @@ import shutil
 from pathlib import Path
 from typing import Any
 
-from .seat import SEAT_PROBE_ENV, SEAT_PYTHON, Seat, SeatError
+from document_deliverables.seat.wire.seat import SEAT_PROBE_ENV, SEAT_PYTHON, Seat, SeatError
 
 #: The out folder of the dry sitting this child runs in.
 DRY_OUT_ENV = "TASKS_DRY_OUT"
@@ -187,7 +187,7 @@ def open_dry(customer_slug: str, inner: Seat | None = None) -> DryRunSeat:
         raise SeatError(f"{DRY_OUT_ENV} must name the dry sitting's out folder for the dry seat backend")
     probe = str(os.environ.get(SEAT_PROBE_ENV) or "")
     if inner is None:
-        from .workspace_seat import WorkspaceSeat
+        from document_deliverables.seat.wire.workspace_seat import WorkspaceSeat
 
         inner = WorkspaceSeat(customer_slug, probe=probe or None)
     return DryRunSeat(inner, Path(out), slug=customer_slug, probe=probe)

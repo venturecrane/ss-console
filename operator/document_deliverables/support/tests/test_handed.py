@@ -93,7 +93,7 @@ def test_no_module_reads_the_library_or_the_voice_but_handed() -> None:
     lead's route did from 12-16. Any seat read of either, in any form, anywhere under operator/ but handed.py fails."""
     found = []
     for path in _code():
-        if path in (HERE / "handed.py", PLUMBING / "reads.py"):  # the second: see the next test
+        if path in (HERE / "handed.py", PLUMBING.parent / "seat" / "reads.py"):  # the second: see the next test
             continue
         try:
             tree = ast.parse(path.read_text(encoding="utf-8"))

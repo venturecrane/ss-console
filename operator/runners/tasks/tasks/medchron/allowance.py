@@ -331,7 +331,7 @@ def plan_resume_limit(d: Any, task_id: str, *, by: str) -> dict[str, Any]:
 
 
 def apply_resume_limit(d: Any, p: dict[str, Any]) -> None:
-    from ..broker_client import BrokerError
+    from document_deliverables.seat.wire.broker_client import BrokerError
 
     try:
         d.broker._request(p["resume"])
@@ -440,7 +440,7 @@ def apply_approve(d: Any, p: dict[str, Any]) -> None:
     """The approval file first, then the broker's resume: a marker the daemon
     could claim before the file existed would only hold again. A refused
     resume takes the approval back out."""
-    from ..broker_client import BrokerError
+    from document_deliverables.seat.wire.broker_client import BrokerError
 
     if p.get("already"):  # covered by an approval already on file: no file, no billing row
         d.broker.record(p["task_id"], *p["record"])
@@ -553,7 +553,7 @@ def plan_credit(d: Any, *, pages: int, by: str, why: str, task_id: str | None) -
 
 
 def apply_credit(d: Any, p: dict[str, Any]) -> dict[str, Any]:
-    from ..broker_client import BrokerError
+    from document_deliverables.seat.wire.broker_client import BrokerError
 
     try:
         return d.broker._request(p["request"])
@@ -632,7 +632,7 @@ def credit_wake_lines(broker: Any, task_id: str, state: str, fields: dict[str, A
     own cycle, so this figure and the cycle's "remains" come from one rule.
     Unreadable is no line: the reply then states the task's pages as it always
     did, and the allowance tool's remainder is still the credited one."""
-    from ..broker_client import BrokerError
+    from document_deliverables.seat.wire.broker_client import BrokerError
 
     if state != "delivered" or broker is None:
         return []

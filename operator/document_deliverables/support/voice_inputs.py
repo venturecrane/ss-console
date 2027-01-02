@@ -128,8 +128,8 @@ class VoiceOps:
         """What the voice is chosen from, read from the seat once: the kind's accepted examples, the roster,
         the wording rules and a reader of the spec store; None when the library could not be read. A dropped
         connection (no answer at all) raises SeatUnreachable, as the library read does: a wait, never "not read"."""
-        from document_deliverables.support.seat_calls import SPECS  # the seat's spec store, named once there
-        from document_deliverables.support.seat_errors import SeatUnreachable
+        from document_deliverables.seat.calls.seat_calls import SPECS  # the seat's spec store, named once there
+        from document_deliverables.seat.calls.seat_errors import SeatUnreachable
 
         got = self._payload(self._root(["python3", "-I", "-c", VOICE_SCRIPT, SPECS, kind]).stdout)  # type: ignore[attr-defined]
         if got.get("error") == "no_payload":
@@ -196,7 +196,7 @@ def main(argv: list[str] | None = None) -> int:
     one JSON line per attorney, kind and kind of set, read from the seat as the workspace reads it."""
     import argparse
 
-    from document_deliverables.support.seat_calls import RealSeat
+    from document_deliverables.seat.calls.seat_calls import RealSeat
     from document_deliverables.support.seat_task import KIND_OF
 
     ap = argparse.ArgumentParser(description=main.__doc__)

@@ -4,8 +4,9 @@
 ``runners/tasks/tests/test_wire_snapshot.py`` freezes the request and reply
 shapes of the runner-to-broker verbs it can drive. This census closes the
 other side: it lists every ``"action": "<name>"`` literal in the runner's
-source whose name is a registered broker verb (``workspace_broker.verbs.TABLE``)
-and fails when one is missing from ``runners/tasks/tests/goldens/wire.json``, so
+source, what its bundle takes from beside it included
+(``runners/tasks/seat_shipped.py``), whose name is a registered broker verb
+(``workspace_broker.verbs.TABLE``), and fails when one is missing from ``runners/tasks/tests/goldens/wire.json``, so
 a verb added to the runner cannot ride the wire unfrozen. A CI step, not a
 test: it reads source to enumerate, and the snapshot test runs the code.
 
@@ -29,10 +30,13 @@ def runner_verbs() -> dict[str, list[str]]:
     """Registered broker verbs the runner names, each with where it is named."""
     if str(OPERATOR) not in sys.path:
         sys.path.insert(0, str(OPERATOR))
+    from bin.lib.work_kind_fingerprints import seat_shipped
     from workspace_broker.verbs import TABLE
 
+    shipped = [OPERATOR / f for f in seat_shipped.walk(OPERATOR).files if f.endswith(".py")]
+
     out: dict[str, list[str]] = {}
-    for path in sorted(RUNNER.rglob("*.py")):
+    for path in [*sorted(RUNNER.rglob("*.py")), *shipped]:
         for n, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
             for name in ACTION.findall(line):
                 if name in TABLE:

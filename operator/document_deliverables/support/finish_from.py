@@ -55,10 +55,10 @@ from document_deliverables.support import task_measures
 from document_deliverables.support.dry_sitting import FINISH
 from document_deliverables.support import matter_folders
 from document_deliverables.support.matter_copies import CUT_SHORT, UNPROVEN
-from document_deliverables.support.seat_calls import SeatCall
-from document_deliverables.support.seat_doorway import NOTHING_SENT
-from document_deliverables.support.seat_home import keep_as_delivered, write_whole
-from document_deliverables.support.seat_upload import UPLOAD_PENDING
+from document_deliverables.seat.calls.seat_calls import SeatCall
+from document_deliverables.seat.calls.seat_doorway import NOTHING_SENT
+from document_deliverables.seat.calls.seat_home import keep_as_delivered, write_whole
+from document_deliverables.seat.calls.seat_upload import UPLOAD_PENDING
 
 #: A sitting's receipts (seat_doorway.py, chron_doorway.py): a finish never files over them.
 FILED = "filed.json"
@@ -495,7 +495,7 @@ def _hold(a: argparse.Namespace) -> Callable[[], bool] | None:
 
 
 def main(argv: list[str]) -> int:
-    from document_deliverables.support.seat_calls import RealSeat
+    from document_deliverables.seat.calls.seat_calls import RealSeat
     from document_deliverables.support.tasks_python import refused_here
 
     ap = argparse.ArgumentParser(prog="python -m document_deliverables.support.seat_task <task_id> --finish-from")

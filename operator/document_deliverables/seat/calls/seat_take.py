@@ -34,7 +34,7 @@ from typing import Any
 from records_contract import plan_refusals
 
 from bin.lib.seat_names import known_fields, task_file_paths
-from document_deliverables.support.seat_errors import (
+from document_deliverables.seat.calls.seat_errors import (
     CAUGHT,
     CRASHED,
     SeatUnreachable,
@@ -307,7 +307,7 @@ class TakeOps:
         # ``folder``: each file's folder path, as seat_order.py ``op_order_listing`` reads it (the bill rule reads it).
         folders = {str(f.get("id")): str(f.get("path") or "").strip("/") for f in seat.folder_tree(matter_id)}
         keep = ("id", "name", "ext", "size", "folderId")
-        # ``updated``: the file's last change as the task runner's rows name it (tasks/seat.py ``normalize_file``:
+        # ``updated``: the file's last change as the task runner's rows name it (seat/wire/seat.py ``normalize_file``:
         # ``modified``, else ``created``), never read under a key those rows do not have; ``created`` as it is;
         # ``modified`` alone, None when the system gave no change time (matter_copies keeps no read without one).
         return {"ok": True, "files": [{**{k: r.get(k) for k in keep}, "updated": r.get("modified") or r.get("created"),

@@ -21,7 +21,7 @@ from pathlib import Path
 import pytest
 
 from litigation_testkit import M1, LitSeat, ScriptedLit, make_inputs, make_task, matter_docs
-from tasks import seat as seat_mod
+from document_deliverables.seat.wire import seat as seat_mod
 from tasks.dry_seat import DRY_OUT_ENV, FILINGS, WRITES_LOG, DryRunSeat, open_dry
 from tasks.litigation.run import LitigationRun
 from tasks.paid import session

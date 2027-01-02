@@ -104,7 +104,7 @@ from document_deliverables.support.result_sums import PAID, SUMS, file_sums, sum
 from document_deliverables.support.row_home import CASE_FILES, File, row_kind
 from document_deliverables.support.lead_seat import MESSAGE
 from workspace_broker.note_identifiers import _SSN_RE as _SSN  # the seat's own full-number pattern, one home
-from document_deliverables.support.seat_home import write_whole
+from document_deliverables.seat.calls.seat_home import write_whole
 from document_deliverables.support import (
     check_questions, check_refuse, fetched_pages, look_only, verify_gate,
 )  # fmt: skip

@@ -27,7 +27,7 @@ from workspace_broker.demand_verbs import DemandVerbs
 from workspace_broker.server import Broker
 
 from tasks import daemon as daemon_mod, demand_work_kind
-from tasks.broker_client import BrokerError
+from document_deliverables.seat.wire.broker_client import BrokerError
 from tasks.demand import deliver_by_smd as dbs
 from tasks.demand_work_kind import DemandBroker, DemandWorkKind
 from tasks.proof import readback

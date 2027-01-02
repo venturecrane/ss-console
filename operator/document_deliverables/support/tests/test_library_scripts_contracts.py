@@ -20,7 +20,8 @@ from typing import Any
 
 import pytest
 
-from document_deliverables.support import seat_scripts, voice_inputs
+from document_deliverables.support import voice_inputs
+from document_deliverables.seat.calls import seat_scripts
 
 KIND = "discovery_set"
 #: The ledger module by its path: stdlib only, while its package's __init__ needs pydantic, which this

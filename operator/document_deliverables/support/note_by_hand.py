@@ -291,7 +291,7 @@ def main(argv: list[str] | None = None, call: SeatCall | None = None) -> int:
         print("REFUSED: name the request email's Graph id (see --recent), or --to for a new email", file=sys.stderr)
         return 2
     if call is None:
-        from document_deliverables.support.seat_calls import RealSeat
+        from document_deliverables.seat.calls.seat_calls import RealSeat
 
         call = RealSeat(a.seat_app, Path(a.repo), log=lambda line: print(line, file=sys.stderr))
     try:

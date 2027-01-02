@@ -15,15 +15,9 @@ from typing import Any
 
 import pytest
 
-from document_deliverables.support import (
-    litigation_sitting,
-    seat_calls,
-    seat_task,
-    seat_negotiation,
-    seat_take,
-    sitting,
-)
-from document_deliverables.support.seat_errors import call_seconds_left, set_call_deadline
+from document_deliverables.support import litigation_sitting, seat_task, sitting
+from document_deliverables.seat.calls import seat_calls, seat_negotiation, seat_take
+from document_deliverables.seat.calls.seat_errors import call_seconds_left, set_call_deadline
 from document_deliverables.support.tests.test_negotiation_sitting import ENVELOPE, TASK, PLAN, Readers
 
 REPO = Path(__file__).resolve().parents[4]
@@ -51,8 +45,8 @@ class Clock:
 @pytest.fixture(autouse=True)
 def clock(monkeypatch: pytest.MonkeyPatch) -> Clock:
     made = Clock()
-    from tasks import seat_bound
-    from document_deliverables.support import seat_errors
+    from document_deliverables.seat.wire import seat_bound
+    from document_deliverables.seat.calls import seat_errors
 
     for module in (
         seat_take,

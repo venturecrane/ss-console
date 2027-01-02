@@ -31,7 +31,7 @@ import time
 from pathlib import Path
 from typing import Any, Callable
 
-from ...workspace_seat import SeatPaused
+from document_deliverables.seat.wire.workspace_seat import SeatPaused
 
 JOURNAL = "writes.jsonl"
 #: Bounded: ATTEMPTS writes per item, each followed by up to POLLS reads.

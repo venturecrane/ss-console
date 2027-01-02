@@ -47,7 +47,7 @@ def _seat(tmp_path: Path, monkeypatch: Any, fault: Exception) -> Seat:
 
     def mint(_mid: str, ids: list[str]) -> list[dict[str, Any]]:
         if ids == ["bad"] and not isinstance(fault, httpx.HTTPStatusError):
-            return [{"id": "bad", "error": str(fault)[:200]}]  # as ``tasks/seat.py`` gives one id's failure
+            return [{"id": "bad", "error": str(fault)[:200]}]  # as ``seat/wire/seat.py`` gives one id's failure
         return [{"id": i, "url": f"https://files.example.test/{i}"} for i in ids]
 
     def fetch(url: str, dest: Path, _size: Any) -> int:

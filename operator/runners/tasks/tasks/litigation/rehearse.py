@@ -44,7 +44,7 @@ import threading
 from pathlib import Path
 from typing import Any, Callable
 
-from ..seat import SeatError
+from document_deliverables.seat.wire.seat import SeatError
 from ..stages.base import append_jsonl
 from .. import textcache
 from . import extract as extract_mod, manifest, vocab
@@ -167,7 +167,7 @@ class RehearsalRun(LitigationRun):
                 return OfflineSeat()
             if seat_factory is not None:
                 return ReadOnlySeat(seat_factory())
-            from ..seat import open_seat
+            from document_deliverables.seat.wire.seat import open_seat
 
             return ReadOnlySeat(open_seat(self.task.slug))
 

@@ -37,8 +37,8 @@ from workspace_broker.tests import test_litigation_verbs as lv
 from test_litigation_workspace import seat, _waiting  # noqa: F401 - pytest finds the imported fixture by name
 
 from tasks import budget
-from tasks import seat as seat_mod
-from tasks import workspace_seat
+from document_deliverables.seat.wire import seat as seat_mod
+from document_deliverables.seat.wire import workspace_seat
 from tasks.dry_seat import DRY_OUT_ENV, FILINGS, WRITES_LOG
 from tasks.litigation import manifest
 from tasks.litigation import workspace_task as wj
@@ -47,7 +47,7 @@ from tasks.matter import store as page_store
 from tasks.paid import session as paid_session
 from document_deliverables.support import dry_sitting
 from document_deliverables.support import litigation_sitting as ls
-from document_deliverables.support.seat_litigation import inputs_known
+from document_deliverables.seat.calls.seat_litigation import inputs_known
 
 #: The seat's read-only ops a dry sitting may ask of it.
 READS = {"envelope", "litigation_envelope", "litigation_inputs", "litigation_textcache", "litigation_state"}

@@ -74,17 +74,17 @@ from document_deliverables.runs.core import spend, store
 from document_deliverables.support import chron_records
 from document_deliverables.support.work_kind_queues import WORK_KIND_QUEUES
 from document_deliverables.support.names import fit_name
-from document_deliverables.support.seat_calls import SeatCall
-from document_deliverables.support.seat_chron import chron_argv
-from document_deliverables.support.seat_matter_record import MATTER_RECORD_READS
-from document_deliverables.support.seat_litigation import (
+from document_deliverables.seat.calls.seat_calls import SeatCall
+from document_deliverables.seat.calls.seat_chron import chron_argv
+from document_deliverables.seat.calls.seat_matter_record import MATTER_RECORD_READS
+from document_deliverables.seat.calls.seat_litigation import (
     LITIGATION_DRY_READS,
     LITIGATION_OPS,
     LITIGATION_READS,
     litigation_argv,
 )
-from document_deliverables.support.seat_negotiation import NEGOTIATION_READS, enter_argv, negotiation_argv
-from document_deliverables.support.seat_order import ORDER_READS
+from document_deliverables.seat.calls.seat_negotiation import NEGOTIATION_READS, enter_argv, negotiation_argv
+from document_deliverables.seat.calls.seat_order import ORDER_READS
 
 #: The ops that only read the seat: passed through. Every other op is a write and never sent.
 READ_OPS = frozenset(
@@ -478,7 +478,8 @@ def build_parser() -> argparse.ArgumentParser:
 
 def run(a: argparse.Namespace, seat: SeatCall, make_worker: Callable[[], Any], tools: Any = None) -> dict[str, Any]:
     """One dry sitting. Returns {"ending", "writes", "score"}; writes nothing to the seat."""
-    from document_deliverables.support import seat_chron_task, seat_task
+    from document_deliverables.support import seat_task
+    from document_deliverables.seat.calls import seat_chron_task
 
     started = time.monotonic()
     out = Path(a.out)
@@ -641,7 +642,7 @@ def main(argv: list[str]) -> int:
         from document_deliverables.support import finish_from
 
         return finish_from.main(argv)
-    from document_deliverables.support.seat_calls import RealSeat
+    from document_deliverables.seat.calls.seat_calls import RealSeat
 
     a = build_parser().parse_args(argv)
     out = Path(a.out)

@@ -85,8 +85,8 @@ from document_deliverables.support.chron_waits import (
 from document_deliverables.support.chron_doorway import ChronDoorway
 from document_deliverables.support.chron_layout import disk_short, lay_out, s_folders
 from document_deliverables.support.chron_inputs import ask_words, unit_inputs
-from document_deliverables.support.seat_calls import SeatCall
-from document_deliverables.support.seat_home import write_whole
+from document_deliverables.seat.calls.seat_calls import SeatCall
+from document_deliverables.seat.calls.seat_home import write_whole
 from document_deliverables.support.sitting import as_marker
 from document_deliverables.support.sitting import end_code as end_code
 from document_deliverables.support.sitting_end import read_ending

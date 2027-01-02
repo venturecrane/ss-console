@@ -191,7 +191,7 @@ def read_record(seat: Any, matter: str, work: Path) -> dict[str, Any]:
     parties (seat_order ``matter_parties``). A seat that answered without them (an image before the op) gives
     every field null and no privilege settings, so every saved email is walled; one that could not be reached
     raises Unreachable, and nothing is written."""
-    from document_deliverables.support.seat_matter_record import FIELDS
+    from document_deliverables.seat.calls.seat_matter_record import FIELDS
 
     def ask(op: str, args: dict[str, Any]) -> dict[str, Any]:
         if seat is None:

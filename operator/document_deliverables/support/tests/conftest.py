@@ -7,5 +7,5 @@ import pytest
 
 @pytest.fixture(autouse=True)
 def _own_case_turns(tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Each test's listing turns are its own (tasks/case_turn.py), never this account's real ones."""
+    """Each test's listing turns are its own (seat/wire/case_turn.py), never this account's real ones."""
     monkeypatch.setenv("SMD_CASE_TURNS_DIR", str(tmp_path_factory.mktemp("turns")))

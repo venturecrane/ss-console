@@ -26,11 +26,11 @@ from typing import TYPE_CHECKING, Any
 from document_deliverables.runs.core import signals, store
 from document_deliverables.runs.standins.clock import SystemClock
 from document_deliverables.support import chron_records, seat_task
-from document_deliverables.support.seat_home import write_whole
+from document_deliverables.seat.calls.seat_home import write_whole
 from document_deliverables.support.sitting_end import read_ending
 
 if TYPE_CHECKING:
-    from document_deliverables.support.seat_chron_task import Sitting
+    from document_deliverables.seat.calls.seat_chron_task import Sitting
 
 #: The library ledger's kind for a chronology's base and examples.
 LIBRARY_KIND = "medical_chronology"

@@ -14,7 +14,7 @@
   on a hold or a failure, the DELIVER wake that replies to the firm;
 - ``litigation_row_state``: the row as the broker's ledger has it, read only (``litigation_job_status``).
 
-    python -m document_deliverables.support.seat_litigation state <row> --seat-app <app> --repo <checkout> --home <dir>
+    python -m document_deliverables.seat.calls.seat_litigation state <row> --seat-app <app> --repo <checkout> --home <dir>
 
 prints one word (``queued``, ``running``, ``delivered`` or ``failed``) and exits 0; it exits 1, printing nothing, when
 the seat gives no answer or has no such row. A row the seat holds for SMD prints ``failed``: nobody starts it again.
@@ -31,8 +31,8 @@ import time
 from pathlib import Path
 from typing import Any
 
-from document_deliverables.support.seat_errors import SENTINEL, SeatUnreachable, run_call, seat_command
-from document_deliverables.support.seat_take import (
+from document_deliverables.seat.calls.seat_errors import SENTINEL, SeatUnreachable, run_call, seat_command
+from document_deliverables.seat.calls.seat_take import (
     DONE,
     TAKE_VERBS,
     WorkKind,
@@ -194,7 +194,7 @@ class LitigationOps(TakeOps):
 
 def main(argv: list[str] | None = None) -> int:
     """``state <row>``: the row's one word (the module's head). Its log goes to stderr."""
-    from document_deliverables.support.seat_calls import RealSeat
+    from document_deliverables.seat.calls.seat_calls import RealSeat
     from document_deliverables.support.seat_task import build_parser
 
     argv = sys.argv[1:] if argv is None else argv

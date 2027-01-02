@@ -40,7 +40,7 @@ from typing import Any, Callable
 from records_contract import both_names
 
 from . import work_kinds, quiesce, spend, verdict as verdict_mod
-from .broker_client import BrokerClient, BrokerError
+from document_deliverables.seat.wire.broker_client import BrokerClient, BrokerError
 from .child import as_the_child
 from .daemon import Daemon
 from .matter import store as page_store_mod

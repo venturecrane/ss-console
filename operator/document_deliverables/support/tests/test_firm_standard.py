@@ -11,7 +11,7 @@ from typing import Any
 import pytest
 
 from document_deliverables.support import firm_standard, rehearse_seat
-from document_deliverables.support.seat_calls import RealSeat
+from document_deliverables.seat.calls.seat_calls import RealSeat
 from document_deliverables.support.tests.test_library_lead import FROG, LEE, RFA, _choice, _e, _Firm, _run
 
 DANA = "Dana Quill"

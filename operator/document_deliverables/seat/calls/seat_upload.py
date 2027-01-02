@@ -24,8 +24,14 @@ from functools import cache
 from pathlib import Path
 from typing import Any
 
-from document_deliverables.support.seat_scripts import BEGIN_FILE_SCRIPT, BEGIN_VERSION_SCRIPT, END_SCRIPT, FILE_SCRIPT
-from document_deliverables.support.seat_scripts import META_SCRIPT, VERSION_SCRIPT
+from document_deliverables.seat.calls.seat_scripts import (
+    BEGIN_FILE_SCRIPT,
+    BEGIN_VERSION_SCRIPT,
+    END_SCRIPT,
+    FILE_SCRIPT,
+    META_SCRIPT,
+    VERSION_SCRIPT,
+)
 
 SEAT_OLDER = "seat_older"
 #: A begun file whose PUT may have landed and reads no bytes yet: the finish tries again later, nothing ended.

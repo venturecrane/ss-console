@@ -43,11 +43,11 @@ import re
 import subprocess
 from typing import Any
 
-from document_deliverables.support.seat_errors import SeatUnreachable
-from document_deliverables.support.seat_take import BY as BY
-from document_deliverables.support.seat_take import DONE, TAKE_VERBS, WorkKind, TakeOps, confirmed_answer, take_argv
-from document_deliverables.support.seat_take import answer_of as answer_of
-from document_deliverables.support.seat_take import cents_args as cents_args
+from document_deliverables.seat.calls.seat_errors import SeatUnreachable
+from document_deliverables.seat.calls.seat_take import BY as BY
+from document_deliverables.seat.calls.seat_take import DONE, TAKE_VERBS, WorkKind, TakeOps, confirmed_answer, take_argv
+from document_deliverables.seat.calls.seat_take import answer_of as answer_of
+from document_deliverables.seat.calls.seat_take import cents_args as cents_args
 
 #: Run on the seat in the tasks venv (``TASKS_PYTHON``), root, read only. Prints one JSON document after
 #: the sentinel. The broker refuses nothing read here to root.
@@ -167,7 +167,7 @@ class ChronOps(TakeOps):
     def op_chron_facts(
         self, task: str, matter_id: str, request_ref: str = "", cap_usd: float | None = None
     ) -> dict[str, Any]:
-        from tasks.seat_env import RUN_DIR_ENV, SOCKET_ENV  # pyright: ignore[reportMissingImports] - the task runner
+        from document_deliverables.seat.wire.seat_env import RUN_DIR_ENV, SOCKET_ENV
 
         argv = [
             "env", f"{SOCKET_ENV}={self.layout['BROKER_SOCKET']}", f"{RUN_DIR_ENV}={self.layout['TASKS_RUN']}",
