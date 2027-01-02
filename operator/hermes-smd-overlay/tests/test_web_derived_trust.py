@@ -16,9 +16,8 @@ import json
 from types import SimpleNamespace
 
 import pytest
-
-from shared import inbound
-from shared.inbound import (
+from core.gatekeeper import inbound
+from core.gatekeeper.inbound import (
     SESSION_TAINT,
     TRUST_CLASS_INTERNAL,
     TRUST_CLASS_KNOWN_EXTERNAL,
@@ -26,6 +25,7 @@ from shared.inbound import (
     TRUST_CLASS_WEB_DERIVED,
     SessionTaint,
 )
+
 from tests.conftest import load_plugin, load_wall
 
 trust = load_wall()

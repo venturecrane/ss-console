@@ -4,7 +4,7 @@
 # broker and the tasks daemon launch). It reads TASKS_DATA_DIR,
 # CUSTOMER_SLUG, the R2_* env and SMD_LAYOUT_HERMES_PYTHON from the
 # entrypoint; the adopter reads the R2 env the way the root config applier does
-# (config_applier.__main__), so the boot fetch and the live poll use one client.
+# (core.caretaker.settings_loop), so the boot fetch and the live poll use one client.
 # shellcheck shell=bash
 # shellcheck disable=SC2154 # CUSTOMER_SLUG and TASKS_DATA_DIR are set by entrypoint.sh, which sources this file
 # The seat's folder layout (operator/templates/_seat-layout.generated.sh, COPY'd

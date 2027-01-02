@@ -12,8 +12,9 @@ from __future__ import annotations
 from typing import Any
 
 import pytest
+from core.gatekeeper import inbound
 
-from shared import firm_question, inbound, reply_could_not, silence, thread_recent
+from shared import firm_question, reply_could_not, silence, thread_recent
 from shared.reply_hold_reasons import REPLY_HOLD_REASONS
 from tests.email_turn import email_arrived, turn_for
 from tests.test_relay_steps import SENDER, _Cfg, _held, mod  # noqa: F401 - the fixture

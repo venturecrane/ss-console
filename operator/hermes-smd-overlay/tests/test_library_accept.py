@@ -13,10 +13,10 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
+from core.caretaker import firm_library as lib
 
 from establish_intake import library_accept as LA
 from shared import library_ledger as L
-from spec_applier import library as lib
 from tests.library_fixtures import FIXED, FakeVault, docx, p, sha
 
 SLUG = "example-firm"

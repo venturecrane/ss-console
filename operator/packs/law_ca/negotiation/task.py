@@ -44,6 +44,7 @@ from typing import Any
 
 from packs.law_ca.chronology import common, direct
 from packs.law_ca.negotiation import batches, reads, sift
+import document_deliverables.coordinator.limit as limit
 from document_deliverables.runs.api import CheckVerdict, Ctx, Done, NeedHelp, Outcome, Retry
 
 #: The instructions the readers are given, which the seat names in its plan (tasks/negotiation/votes.py ``ASKS``).
@@ -57,12 +58,12 @@ BRIEF_DIR = Path(__file__).resolve().parent / "briefs"
 #: result gets.
 READ_KEYS = ("read:{r}:{b}", "read:{r}:{b}:again")
 #: One read run's own ceiling.
-READ_CEILING_MICROS = 3_000_000
+READ_CEILING_MICROS = limit.micros(limit.NEGOTIATION_READ_LIMIT_USD)
 #: The characters one batch may carry, its index and what is known of its matters included: what the read
 #: ceiling buys (batches.py ``budget``).
 BATCH_CHARS = batches.budget(READ_CEILING_MICROS)
-#: The job's own cap (kind.toml ``[cost]``), where the sitting passes no ``cap_left_micros``.
-JOB_CAP_MICROS = 10_000_000
+#: The task's own cap (kind.toml ``[cost]``), where the sitting passes no ``cap_left_micros``.
+TASK_CAP_MICROS = limit.micros(limit.NEGOTIATION_TASK_LIMIT_USD)
 OVER_CAP = "over_cap"
 READ_TIMEOUT_S = 3600
 WORK_FAILED = "work_failed"
@@ -80,7 +81,7 @@ def _task(ctx: Ctx) -> str:
 
 def _cap_left(ctx: Ctx) -> int:
     left = ctx.inputs().get("cap_left_micros")
-    return left if type(left) is int and left > 0 else JOB_CAP_MICROS
+    return left if type(left) is int and left > 0 else TASK_CAP_MICROS
 
 
 def _about(about: dict[str, Any], index: list[dict[str, Any]]) -> dict[str, Any]:

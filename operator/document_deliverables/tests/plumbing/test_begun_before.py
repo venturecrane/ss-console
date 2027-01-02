@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from document_deliverables import coordinator
+from document_deliverables.coordinator import coordinator
 from document_deliverables.finish import Route
 from document_deliverables.plumbing import take
 from document_deliverables.runs.core import store

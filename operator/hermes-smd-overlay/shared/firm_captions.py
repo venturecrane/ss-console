@@ -22,7 +22,7 @@ reply or a draft to that person (the trust plugin's draft and send gates,
   (``shared.request_index``) holds a row only for an internal, rostered,
   non-automated sender, so an outside sender's email exempts nothing;
 * its subject, its own words, its whole body as received (the quoted thread
-  under it, ``shared.inbound_bodies``), and every other firm request indexed in
+  under it, ``core.gatekeeper.inbound_bodies``), and every other firm request indexed in
   the same email thread.
 
 Only CAPTIONS, harvested by the citation filter's own case-name patterns
@@ -57,7 +57,9 @@ import threading
 from collections import OrderedDict
 from collections.abc import Iterable
 
-from shared import inbound, inbound_bodies, provenance, reply_text, request_index
+from core.gatekeeper import inbound, inbound_bodies
+
+from shared import provenance, reply_text, request_index
 from shared.identifier_filter import (
     MONEY_RE,
     IdentifierHit,

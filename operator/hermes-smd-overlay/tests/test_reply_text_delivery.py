@@ -17,8 +17,9 @@ every other test here that expects a send. The plugin also has no
 from __future__ import annotations
 
 import pytest
+from core.gatekeeper import inbound
 
-from shared import answered_messages, inbound, tool_gate
+from shared import answered_messages, tool_gate
 from shared.pending_acts import PENDING_ACTS
 from tests.conftest import load_plugin, load_wall
 from tests.test_couples_email import (  # noqa: F401 - fixture reuse

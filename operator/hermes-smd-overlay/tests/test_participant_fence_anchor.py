@@ -14,8 +14,9 @@ import ast
 from pathlib import Path
 
 import pytest
+from core.gatekeeper import inbound
 
-from shared import inbound, rule_dispatch, send_anchor, send_dispatch
+from shared import rule_dispatch, send_anchor, send_dispatch
 from shared.outbound_recipient import send_recipients
 from shared.pending_send import PENDING_SEND
 from shared.turn_sources import TURN_SOURCES

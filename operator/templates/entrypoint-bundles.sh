@@ -19,7 +19,7 @@
 #
 # Anything failing leaves the image's copy in place with one loud line. What runs
 # is written to /run/smd-bundles/<name> ("<version>" or "image"; fresh tmpfs each
-# boot) for the heartbeat's `bundles` field (overlay shared/fleet_facts.py).
+# boot) for the heartbeat's `bundles` field (core/caretaker/fleet_facts.py).
 # shellcheck shell=bash
 
 # The seat's folder layout (operator/contracts/seat-layout.yaml, generated beside

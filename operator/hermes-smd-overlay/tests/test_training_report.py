@@ -302,7 +302,7 @@ def test_every_authored_training_line_clears_the_reply_checks() -> None:
 def test_every_sentence_the_tools_and_the_welcome_return_clears_the_reply_checks(
     tmp_path, monkeypatch
 ) -> None:
-    from shared import sender_enrollment as se
+    from core.gatekeeper import sender_enrollment as se
 
     plugin = load_plugin("hermes-smd-training")
     cur = _cur()

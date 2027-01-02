@@ -18,7 +18,8 @@ import pytest
 from bin.lib import work_health
 from bin.lib import work_health_workspace_eight as health
 
-from document_deliverables import coordinator, record, supervisor
+from document_deliverables import record, supervisor
+from document_deliverables.coordinator import coordinator
 from document_deliverables.plumbing import ready_made, take
 from document_deliverables.seat.reads import ROSTER
 from document_deliverables.record import Record

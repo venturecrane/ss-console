@@ -40,9 +40,9 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from core.caretaker.settings import atomic_write
 from core.recorder.ids import iso_utc
 
-from config_applier.applier import atomic_write
 from establish_intake import gates
 from establish_intake.intake import EstablishIntake
 from shared import seat_layout

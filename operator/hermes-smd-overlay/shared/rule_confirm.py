@@ -16,7 +16,8 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from shared.inbound import UNTRUSTED_EMAIL_DELIMITER
+from core.gatekeeper.inbound import UNTRUSTED_EMAIL_DELIMITER
+
 from shared.reply_text import header_field, quote_header, split_reply
 
 #: The tag the Operator puts in the readback: eight lowercase hex, in brackets.

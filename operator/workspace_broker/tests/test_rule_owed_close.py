@@ -278,7 +278,7 @@ def test_a_duplicate_that_folds_does_not_count(tmp_path: Path, specs: Path) -> N
 
 
 def test_the_ceiling_is_the_appliers_own_and_its_lines_are_read() -> None:
-    applier = pytest.importorskip("spec_applier.applier")
+    applier = pytest.importorskip("core.caretaker.firm_forms")
     assert rule_store_read.adjustment_cap() == applier.MAX_ADJUSTMENTS
     body = applier.render_spec("Body.", [{"id": "1a2b3c4d", "instructed_by": "a@x.example", "at": "t", "text": "w"}])
     assert rule_store_read._RULE_LINE.findall(body) == ["1a2b3c4d"]

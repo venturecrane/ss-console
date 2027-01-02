@@ -1,7 +1,7 @@
 """The rep desk on a guide seat (ss-console #3946, slice 3), through the real pieces.
 
 A ``customer.yaml`` read by ``CustomerConfig``; the broker's enrolled list read
-by ``shared.sender_enrollment``; the webhook router's own origin derivation and
+by ``core.gatekeeper.sender_enrollment``; the webhook router's own origin derivation and
 the inbound plugin's real ``pre_llm_call`` bind on an agent thread (helpers
 shared with ``test_record_store_partition.py``); the desk plugin's real
 ``register`` and ``reminder_set`` handler called the way Hermes'
@@ -30,12 +30,12 @@ from textwrap import dedent
 from typing import Any
 
 import pytest
+from core.gatekeeper import inbound
 
 from shared import (
     cost_breaker,
     gap_report,
     identifier_filter,
-    inbound,
     person_digest,
     pre_run_handoff,
     prerendered_dispatch,
@@ -891,7 +891,8 @@ def _purge_cli():
     root = str(OVERLAY.parent)
     if root not in sys.path:
         sys.path.append(root)
-    from workspace_broker import person_purge, sender_enrollment_cli
+    from core.gatekeeper import enrollment_cli as sender_enrollment_cli
+    from workspace_broker import person_purge
 
     return person_purge, sender_enrollment_cli
 

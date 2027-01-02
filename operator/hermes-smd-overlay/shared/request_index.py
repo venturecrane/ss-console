@@ -550,7 +550,7 @@ def bare_sender(value: object) -> str | None:
 
     ``"Chris Price <Chris@Example.com>"`` and ``"chris@example.com"`` are the
     same person. The intake writers store ``InboundMessage.from_addr``, which
-    ``shared.inbound_message`` already reduces to this form for both msgraph and
+    ``core.gatekeeper.inbound_message`` already reduces to this form for both msgraph and
     AgentMail; the help pointer (ss-console#3423) normalizes again on both sides
     of every comparison so a writer that ever stored a display-name form could
     not split one person into two."""

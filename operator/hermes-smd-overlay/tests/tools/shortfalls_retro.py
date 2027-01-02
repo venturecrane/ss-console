@@ -57,7 +57,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from shared.heartbeat import SHORTFALL_WINDOW_HOURS, count_shortfalls  # noqa: E402
+from core.caretaker.heartbeat import SHORTFALL_WINDOW_HOURS, count_shortfalls  # noqa: E402
 
 
 def _parse_day(value: str) -> date:

@@ -15,9 +15,9 @@ establishment flow must still be exempt, or "never exempt" would pass too.
 from __future__ import annotations
 
 import pytest
+from core.gatekeeper.inbound import SESSION_INBOUND_ORIGIN
 
 from shared import matter_binding, matter_gate
-from shared.inbound import SESSION_INBOUND_ORIGIN
 from tests.conftest import load_plugin
 
 SID = "s-est-exempt"

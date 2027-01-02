@@ -35,9 +35,10 @@ import logging
 import time
 from typing import Any
 
+from core.gatekeeper import inbound
+
 from shared import (
     answered_messages,
-    inbound,
     matter_gate,
     reply_could_not,
     request_index,

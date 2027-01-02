@@ -16,16 +16,13 @@ from __future__ import annotations
 import base64
 import hashlib
 import hmac
-import importlib.util
 import os
-import sys
 import time
-from pathlib import Path
 from types import ModuleType, SimpleNamespace
 
 import pytest
+from core.gatekeeper import forward_signature, hop
 
-from shared import forward_signature
 from tests.guard_needs import HERMES_PROVIDE, require
 
 SECRET = "route-secret"
@@ -34,17 +31,6 @@ BODY = b'{"source":"handoff","task":"x"}'
 # secret has this shape, and the gate re-signs the hop with it).
 WHSEC_KEY = b"\x01\x02smd-test-key-bytes\xfe"
 WHSEC = "whsec_" + base64.b64encode(WHSEC_KEY).decode()
-
-
-def _router_verify() -> ModuleType:
-    root = Path(__file__).parent.parent
-    path = root / "plugins" / "hermes-smd-webhook-router" / "verify.py"
-    spec = importlib.util.spec_from_file_location("router_verify_for_forward_test", path)
-    assert spec is not None and spec.loader is not None
-    mod = importlib.util.module_from_spec(spec)
-    sys.modules[spec.name] = mod
-    spec.loader.exec_module(mod)
-    return mod
 
 
 class _Headers(dict):
@@ -185,25 +171,22 @@ def test_a_forward_whose_body_changed_is_refused(adapter) -> None:
 
 @pytest.mark.parametrize("secret", [SECRET, WHSEC], ids=["raw", "whsec"])
 def test_the_router_plugin_verifies_what_the_forwarders_send(secret) -> None:
-    verify = _router_verify()
     headers = forward_signature.forward_headers(BODY, secret, request_id="evt-1")
-    verify.verify_headers(secret=secret, raw_body=BODY, header=lambda n: headers.get(n, ""))
+    hop.verify_headers(secret=secret, raw_body=BODY, header=lambda n: headers.get(n, ""))
 
 
 def test_the_router_plugin_refuses_a_tampered_forward() -> None:
-    verify = _router_verify()
     headers = forward_signature.forward_headers(BODY, SECRET, request_id="evt-1")
     headers["webhook-id"] = "evt-2"  # the id is signed: changing it breaks the signature
-    with pytest.raises(verify.WebhookVerificationError):
-        verify.verify_headers(secret=SECRET, raw_body=BODY, header=lambda n: headers.get(n, ""))
+    with pytest.raises(hop.WebhookVerificationError):
+        hop.verify_headers(secret=SECRET, raw_body=BODY, header=lambda n: headers.get(n, ""))
 
 
 def test_the_router_plugin_still_reads_v2_when_no_standard_header_is_present() -> None:
-    verify = _router_verify()
     ts = str(int(time.time()))
-    sig = verify.compute_signature(SECRET, BODY, ts)
+    sig = hop.compute_signature(SECRET, BODY, ts)
     headers = {"x-webhook-signature-v2": sig, "x-webhook-timestamp": ts}
-    verify.verify_headers(secret=SECRET, raw_body=BODY, header=lambda n: headers.get(n, ""))
+    hop.verify_headers(secret=SECRET, raw_body=BODY, header=lambda n: headers.get(n, ""))
     stale = {"x-webhook-signature-v2": sig, "x-webhook-timestamp": ""}
-    with pytest.raises(verify.WebhookVerificationError):
-        verify.verify_headers(secret=SECRET, raw_body=BODY, header=lambda n: stale.get(n, ""))
+    with pytest.raises(hop.WebhookVerificationError):
+        hop.verify_headers(secret=SECRET, raw_body=BODY, header=lambda n: stale.get(n, ""))

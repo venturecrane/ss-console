@@ -3,7 +3,7 @@
 These three assertions were the load-bearing half of ``test_inbound_envelope.py``
 until 2026-09-11. That file tested ``adapter/inbound_envelope.py``, a copy of the
 inbound envelope that nothing in this repo imported; the running boundary is the
-overlay's ``shared/inbound.py`` and its ``hermes-smd-inbound`` plugin, tested
+overlay's ``core/gatekeeper/inbound.py`` and its ``hermes-smd-inbound`` plugin, tested
 there. The copy is gone (same call as the in-tree YAML validator, #1045). What
 stays is the part that tests THIS repo's code: the wall is ``enforce()``, the
 fence is defense-in-depth, and an instruction smuggled in inbound text asking

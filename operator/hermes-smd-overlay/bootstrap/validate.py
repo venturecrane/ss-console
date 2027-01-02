@@ -183,7 +183,7 @@ MSGRAPH_SECRET_REF_PATTERN = re.compile(r"^fly-secret:[A-Za-z_][A-Za-z0-9_]*$")
 ACCEPTED_SEND_PROVIDERS = {"agentmail", "msgraph"}
 
 # The Email-connector adapters that HAVE an inbound seam normalizer
-# (shared.inbound_message.NORMALIZERS). Structural D3: an Email channel bound for
+# (core.gatekeeper.inbound_message.NORMALIZERS). Structural D3: an Email channel bound for
 # inbound must be a member — "a channel that cannot be fenced cannot be bound".
 EMAIL_SEAM_ADAPTERS = {"agentmail", MSGRAPH_ADAPTER}
 
@@ -1578,7 +1578,7 @@ def _validate_email_seam(cfg: dict[str, Any], errors: list[str]) -> None:
     inbound trust spine is the only door.
 
     An Email connector wired to carry inbound agent turns MUST bind an adapter
-    that has a seam normalizer (``shared.inbound_message.NORMALIZERS``) — "a
+    that has a seam normalizer (``core.gatekeeper.inbound_message.NORMALIZERS``) — "a
     channel that cannot be fenced cannot be bound". Scope: EMAIL only (Telegram
     and other channels are tracked separately).
 

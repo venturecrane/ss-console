@@ -19,8 +19,8 @@ Run::
 """
 
 import pytest
+from core.gatekeeper import inbound
 
-from shared import inbound
 from shared.action_classes import TOOL_ACTION_CLASS_MAP, ActionClass
 from tests.conftest import load_plugin, load_wall
 

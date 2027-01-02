@@ -70,7 +70,7 @@ Record the decision on the request in `/admin/operator/requests`: acknowledge, r
 
 You ask an agent; the agent edits the client's configuration file (`operator/customers/<slug>/customer.yaml`), opens a pull request, and merges it when the checks pass. What happens next depends on what changed:
 
-- **Some settings apply within about 15 seconds of the merge**, with no restart: routine levels and permissions, who may email the Operator, the Operator's administrators, escalation contacts, and similar. The exact list is the overlay's `config_applier/safety.py`; if a change mixes live and non-live settings, none of it applies live.
+- **Some settings apply within about 15 seconds of the merge**, with no restart: routine levels and permissions, who may email the Operator, the Operator's administrators, escalation contacts, and similar. The exact list is `operator/core/caretaker/settings_safety.py`; if a change mixes live and non-live settings, none of it applies live.
 - **Everything else needs a rebuild of the seat**: which client systems it connects to, the AI model, memory, the seat's role, people and spaces, and more. The agent rebuilds the seat and reports the result; it first checks that no task is running or held.
 - **A new or changed skill** goes out as a skills release, with no restart. **A change to the Operator's code** goes out as a release, ring by ring across the fleet ([Deployment & Release](/admin/playbook/deployment-release)).
 

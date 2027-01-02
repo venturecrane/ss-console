@@ -26,9 +26,11 @@ from textwrap import dedent
 
 import pytest
 import yaml
+from core.gatekeeper import enrollment_redeem, inbound
+from core.gatekeeper import sender_enrollment as se
+from core.gatekeeper.admission import Sender
 
-from shared import champion, inbound, person_digest, provenance, training_report
-from shared import sender_enrollment as se
+from shared import champion, person_digest, provenance, training_report
 from shared.customer_config import CustomerConfig
 from tests import test_sender_enrollment as te
 from tests.conftest import load_plugin
@@ -434,7 +436,9 @@ def test_a_champion_redeem_sends_the_champion_welcome_and_starts_no_training(
 ) -> None:
     mod, _fake, broker, _tmp = router
     started: list[str] = []
-    monkeypatch.setattr(mod, "_start_training", lambda _cfg, addr: started.append(addr) or True)
+    monkeypatch.setattr(
+        enrollment_redeem, "start_training", lambda _cfg, addr: started.append(addr) or True
+    )
     real = broker.redeem
 
     def redeem(**kw):  # the broker writes the enrolled entry before it answers
@@ -458,7 +462,9 @@ def test_a_champion_redeem_sends_the_champion_welcome_and_starts_no_training(
 def test_a_representative_redeem_still_starts_training(router, monkeypatch) -> None:  # noqa: F811 - fixture reuse
     mod, _fake, broker, _tmp = router
     started: list[str] = []
-    monkeypatch.setattr(mod, "_start_training", lambda _cfg, addr: started.append(addr) or False)
+    monkeypatch.setattr(
+        enrollment_redeem, "start_training", lambda _cfg, addr: started.append(addr) or False
+    )
     te._dispatch(mod, te._mail(te.REP, f"my code {te.CODE}"))
     assert started == [te.REP]
     assert "The code's label is x." in broker.sends[0]["text"]
@@ -475,7 +481,9 @@ def test_an_already_enrolled_representative_keeps_the_label_on_file(
     mod, _fake, broker, tmp = router
     _enroll(enrolled_file, (te.REP, "admin-issued"))
     started: list[str] = []
-    monkeypatch.setattr(mod, "_start_training", lambda _cfg, addr: started.append(addr) or False)
+    monkeypatch.setattr(
+        enrollment_redeem, "start_training", lambda _cfg, addr: started.append(addr) or False
+    )
     real = broker.redeem
 
     def redeem(**kw):
@@ -486,10 +494,10 @@ def test_an_already_enrolled_representative_keeps_the_label_on_file(
     monkeypatch.setattr(se, "redeem", redeem)
     # The router answers a listed sender as listed, so this is reached only when
     # the gateway's roster read raced the broker's write: drive the redeem itself.
-    from shared import inbound_message
-
-    dto = inbound_message.normalize_inbound("agentmail", te._mail(te.REP, f"my code {te.CODE}"))
-    mod._redeem_enrollment(CustomerConfig.from_volume(str(tmp / "customer.yaml")), dto, te.CODE)
+    sender = Sender("agentmail", te._mail(te.REP, f"my code {te.CODE}"))
+    enrollment_redeem.redeem(
+        CustomerConfig.from_volume(str(tmp / "customer.yaml")), sender, sender.message, te.CODE
+    )
     [(_mid, text, _anchor)] = broker.replies
     assert text == se.welcome_text(None)
     assert started == [te.REP]

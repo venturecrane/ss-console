@@ -29,9 +29,10 @@ from __future__ import annotations
 import json
 
 import pytest
+from core.gatekeeper import inbound
+from core.gatekeeper.inbound import SESSION_TAINT
 
-from shared import inbound, msgraph_broker
-from shared.inbound import SESSION_TAINT
+from shared import msgraph_broker
 from shared.outbound_recipient import DRAFT_RECIPIENTS
 from shared.pending_send import PENDING_SEND
 from tests.conftest import load_plugin, load_wall

@@ -6,7 +6,7 @@ and either gives the same answer: who really sent it, its ids, when it arrived, 
 
 WHO REALLY SENT IT. A Microsoft tenant vouches for the sender. An AgentMail ``From`` is only a claim, and an email with
 a forged one is logged arriving too, so the provider's own verdicts must back it, by the rule the seat's router uses
-(``shared.sender_auth``). Both refuse an email this mailbox sent itself, and one that asks for replies elsewhere.
+(``core.gatekeeper.sender_auth``). Both refuse an email this mailbox sent itself, and one that asks for replies elsewhere.
 
 THE NEW WORDS ONLY. Microsoft's ``uniqueBody`` (``body`` when it gives none), or AgentMail's extracted copy, which the
 provider makes without the quoted history. AgentMail's full ``text`` and ``html`` hold the quotes and are never read.
@@ -75,7 +75,7 @@ def _microsoft(ops: MsGraphOps, gid: str) -> dict[str, Any]:
 
 def _agentmail(ops: AgentMailOps, message_id: str) -> dict[str, Any]:
     # Imported here: only an AgentMail seat needs the overlay's module, and without it no email is taken as real.
-    from shared import sender_auth  # pyright: ignore[reportMissingImports]
+    from core.gatekeeper import sender_auth
 
     if not _AGENTMAIL_ID.match(message_id):
         raise RecordRefused("message_id must be the email's AgentMail id (the requests index's vendor_message_id)")

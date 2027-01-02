@@ -9,8 +9,8 @@ sends the STORED payload, is single-use (consumes), and fails safe.
 from __future__ import annotations
 
 import pytest
+from core.gatekeeper.inbound import SESSION_TAINT, TRUST_CLASS_UNKNOWN_EXTERNAL
 
-from shared.inbound import SESSION_TAINT, TRUST_CLASS_UNKNOWN_EXTERNAL
 from shared.outbound_recipient import DRAFT_RECIPIENTS
 from shared.pending_send import PENDING_SEND
 from tests.conftest import load_wall

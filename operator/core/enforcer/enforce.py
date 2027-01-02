@@ -55,6 +55,13 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from types import MappingProxyType
 
+from core.gatekeeper.inbound import (
+    SESSION_INBOUND_ORIGIN,
+    SESSION_TAINT,
+    TRUST_CLASS_INTERNAL,
+    TRUST_CLASS_WEB_DERIVED,
+)
+
 # The wall's steps live in evaluate_steps, but its names stay bound here too:
 # tests read them as enforce.<name>, and the decision corpus resolves every name
 # the wall calls in this module's globals (tests/decisions/tables.py, WALL).
@@ -82,12 +89,6 @@ from shared.action_classes import (
 )
 from shared.casework_acts import CASEWORK_ACTS
 from shared.customer_config import CustomerConfigMissingError
-from shared.inbound import (
-    SESSION_INBOUND_ORIGIN,
-    SESSION_TAINT,
-    TRUST_CLASS_INTERNAL,
-    TRUST_CLASS_WEB_DERIVED,
-)
 from shared.pending_acts import PENDING_ACTS
 from shared.pending_send import PENDING_SEND
 from shared.trust_decision import (

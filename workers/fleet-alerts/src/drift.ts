@@ -24,10 +24,10 @@
  *           operator/bin/lib/fleet/ids.py, ported below.
  *
  *   config  The seat's `config_digest` is sha256 of the bytes of its root-owned
- *           customer.yaml (overlay shared/fleet_facts.py read_config_digest),
+ *           customer.yaml (core/caretaker/fleet_facts.py read_config_digest),
  *           and those bytes are exactly R2 `vaults/<slug>/customer.yaml`: the
  *           entrypoint copies the object on every boot and the config applier
- *           writes the fetched bytes verbatim (overlay config_applier/applier.py
+ *           writes the fetched bytes verbatim (core/caretaker/settings.py
  *           apply, atomic_write(volume, new_bytes)). So the authored digest is
  *           sha256 of that object, computed here from the same bucket binding
  *           the web Worker uses. A mismatch past the grace window means a live

@@ -212,7 +212,7 @@ def test_the_internal_kinds_have_one_home():
     from workspace_broker import smd_owed
 
     assert owed_wh.INTERNAL_KINDS is smd_owed.INTERNAL_KINDS
-    source = Path(__file__).resolve().parents[2] / "hermes-smd-overlay" / "shared" / "heartbeat.py"
+    source = Path(__file__).resolve().parents[2] / "core" / "caretaker" / "heartbeat.py"
     (node,) = [
         n
         for n in ast.parse(source.read_text("utf-8")).body

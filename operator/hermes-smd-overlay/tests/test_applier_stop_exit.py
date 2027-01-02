@@ -11,9 +11,10 @@ import os
 import signal
 from pathlib import Path
 
-import config_applier.__main__ as config_main
+from core.caretaker import firm_files_loop as spec_main
+from core.caretaker import settings_loop as config_main
+
 import establish_intake.__main__ as intake_main
-import spec_applier.__main__ as spec_main
 
 
 class _SignalLoop:

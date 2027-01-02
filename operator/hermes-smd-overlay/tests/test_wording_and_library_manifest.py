@@ -1,7 +1,7 @@
 """Two root writers share one manifest, and neither drops the other's record.
 
 The spec install writes ``wordings`` and ``wording_schema`` (shared/wording_rules.py)
-and carries the library's keys forward (spec_applier/library.py ``carried_keys``);
+and carries the library's keys forward (core/caretaker/firm_library.py ``carried_keys``);
 the library install rewrites the manifest through its own writer, which keeps
 every key it does not own. Each direction is proven by reading the installed
 store back through its own reader. Names are made up.
@@ -12,10 +12,11 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from core.caretaker import firm_library as lib
+from core.caretaker.firm_forms import apply as apply_specs
+
 from shared import library_ledger as L
 from shared import wording_rules_store
-from spec_applier import library as lib
-from spec_applier.applier import apply as apply_specs
 from tests.library_fixtures import FakeVault, docx, p, sha
 
 SLUG = "example-firm"

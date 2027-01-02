@@ -23,10 +23,10 @@ from __future__ import annotations
 import json
 
 import pytest
+from core.gatekeeper.inbound import SESSION_INBOUND_ORIGIN, SESSION_TAINT, InboundOrigin
 
 from shared import read_capture, rules_by_hand, stated_rules
 from shared.action_classes import ActionClass, classify_tool
-from shared.inbound import SESSION_INBOUND_ORIGIN, SESSION_TAINT, InboundOrigin
 from tests.conftest import load_plugin
 from tests.email_turn import email_arrived, turn_of
 
@@ -921,7 +921,7 @@ def test_capture_survives_the_v0204_hook_order(admin_session):
     document reads and every establishment stage refused.
 
     Falsifier: run this against the pre-fix plugin. It must raise/record nothing
-    — if it passes without shared.inbound.unwrap_inbound in the parse path, the
+    — if it passes without shared.result_unwrap.unwrap_inbound in the parse path, the
     test is not exercising the fence.
     """
     plugin, _ = admin_session

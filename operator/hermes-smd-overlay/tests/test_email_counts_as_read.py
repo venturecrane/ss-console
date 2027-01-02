@@ -13,8 +13,9 @@ import json
 from datetime import datetime, timedelta, timezone
 
 import pytest
+from core.gatekeeper import inbound, inbound_bodies
 
-from shared import inbound, inbound_bodies, provenance, request_index
+from shared import provenance, request_index
 from tests.conftest import load_wall
 
 SENDER, SID, MID = "dana@whitfield.example", "s-1", "msg-1"

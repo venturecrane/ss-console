@@ -10,10 +10,11 @@ from __future__ import annotations
 import json
 
 import pytest
+from core.gatekeeper import inbound
+from core.gatekeeper.inbound import SESSION_TAINT, TRUST_CLASS_UNKNOWN_EXTERNAL
 
-from shared import inbound, provenance
+from shared import provenance
 from shared.action_classes import TOOL_ACTION_CLASS_MAP, ActionClass
-from shared.inbound import SESSION_TAINT, TRUST_CLASS_UNKNOWN_EXTERNAL
 from tests.conftest import load_plugin, load_wall
 
 ADMIN = "admin@firm.example"

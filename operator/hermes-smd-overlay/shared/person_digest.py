@@ -94,7 +94,8 @@ def people(cfg: Any) -> list[str]:
     guide seat), in a fixed order: by the person's partition directory name.
     A client champion (``shared.champion``) is never one of them: the digest
     and the library-change notice are representatives' mail."""
-    from shared import sender_enrollment
+    from core.gatekeeper import sender_enrollment
+
     from shared.person_prefs import normalize_person_address, person_slug
 
     out: dict[str, str] = {}

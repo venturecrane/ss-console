@@ -12,8 +12,8 @@ Covers the overlay changes that close, on the agent side:
 """
 
 import pytest
+from core.gatekeeper import inbound
 
-from shared import inbound
 from shared.action_classes import ActionClass, classify_tool
 from tests.conftest import load_plugin, load_wall
 

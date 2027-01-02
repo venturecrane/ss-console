@@ -14,9 +14,10 @@ from typing import Any
 
 import pytest
 
-from document_deliverables import agents, coordinator, save
+from document_deliverables import agents, save
+from document_deliverables.coordinator import coordinator
 from document_deliverables.matter_file import files
-from document_deliverables.plumbing import cost, take, thread
+from document_deliverables.plumbing import firm, take, thread
 from document_deliverables.record import Place, Record
 from document_deliverables.tests.plumbing.fake_seat import ROW, FakeSeat
 from document_deliverables.tests.test_strip import word
@@ -130,7 +131,7 @@ class Stand:
         monkeypatch.setattr(agents, "launch", self.launch)
         monkeypatch.setattr(save.time, "sleep", lambda _s: None)
         self.settings: dict[str, Any] = {"repo": str(REPO), "seat_app": APP, "ready_made": [], "limit_usd": 50.0}
-        monkeypatch.setattr(cost, "settings", lambda _repo, _app: self.settings)
+        monkeypatch.setattr(firm, "settings", lambda _repo, _app: self.settings)
         self.door: Any = self.seat  # what the Coordinator reaches it through
         self.place = Place(self.repo, APP, "model-x", self.home)
         assert take.take(self.seat, self.row_home, self.settings) == take.TAKEN

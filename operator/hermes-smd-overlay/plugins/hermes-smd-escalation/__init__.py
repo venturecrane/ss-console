@@ -43,9 +43,10 @@ from collections import OrderedDict
 from dataclasses import asdict
 from typing import Any
 
+from core.gatekeeper import inbound
 from core.recorder.contract import sender_key
 
-from shared import broker_socket, capabilities, escalation_ledger, inbound, provenance, seat_doc
+from shared import broker_socket, capabilities, escalation_ledger, provenance, seat_doc
 from shared.customer_config import CustomerConfig
 from shared.tool_registration import register_wrapped_tool
 
@@ -70,7 +71,7 @@ def _verified_acker(session_id: str) -> dict[str, str] | None:
     attacker-controlled on any inbound.
 
     The one source that is neither guessable nor spoofable is
-    :data:`shared.inbound.SESSION_INBOUND_ORIGIN`, whose entries come only from
+    :data:`core.gatekeeper.inbound.SESSION_INBOUND_ORIGIN`, whose entries come only from
     Svix-verified From headers, bound to this turn. The NAME then comes from the
     firm's own authored ``users[]`` — never from the wire.
 

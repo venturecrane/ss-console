@@ -222,5 +222,5 @@ def test_a_run_the_broker_never_spooled_is_a_definite_unknown(broker):
 
 
 def test_the_copy_ceiling_is_the_appliers_own():
-    got = _in_overlay("import json; from spec_applier import library as L; print(json.dumps(L.MAX_COPY_BYTES))")
+    got = _in_overlay("import json; from core.caretaker import firm_library as L; print(json.dumps(L.MAX_COPY_BYTES))")
     assert got == V.MAX_COPY_BYTES and V.max_bytes() <= V.MAX_COPY_BYTES

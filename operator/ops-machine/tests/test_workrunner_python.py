@@ -200,9 +200,9 @@ def _claim_on_the_old_venv(root: Path) -> Path:
     at the old place, with the real launcher, kind check and executor. Returns the old venv."""
     repo, venv, fake = _venv_repo(root)
     op = repo / "operator"
-    for part in ("core", "ports"):
-        real = BIN.parents[1] / "document_deliverables" / "runs" / part
-        shutil.copytree(real, op / "document_deliverables" / "runs" / part, dirs_exist_ok=True)
+    for part in ("runs/core", "runs/ports", "coordinator"):  # the executor, and the table its amounts are in
+        real = BIN.parents[1] / "document_deliverables" / part
+        shutil.copytree(real, op / "document_deliverables" / part, dirs_exist_ok=True)
     (op / "document_deliverables/support/seat_task.py").write_text(FIRST_STEP.replace("{out}", str(root / "step")))
     (op / "document_deliverables/support/worker_cli.py").write_text("no_subscription\n")
     old = op / "runners" / "tasks" / ".venv"

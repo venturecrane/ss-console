@@ -818,11 +818,11 @@ def _scan_approved_send(rec: Any, payload: dict, session_id: str) -> str | None:
                     notice_to.append(address)
     told = ""
     if notice_to:
-        subject = payload.get("subject") if isinstance(payload.get("subject"), str) else ""
+        subject = payload.get("subject")
         result = outbound._send_withheld_notice(
             to=notice_to,
             cc=[],
-            subject=subject,  # pyright: ignore[reportArgumentType]
+            subject=subject if isinstance(subject, str) else "",
             rules=outbound.send_checklist_rules(rec.tool_name, payload, session_id),
             session_id=session_id,
         )
@@ -1116,7 +1116,8 @@ def _dispatch_internal_message(
                 recipients=recipients,
                 attachment_refused=True,
             )
-    code_fixed = False
+    # Passed only when verified, so every other sender's call is the call it always was.
+    verified: dict[str, Any] = {}
     if code_fixed_recipients is not None:
         if not (
             isinstance(code_fixed_recipients, CodeFixedRecipients)
@@ -1128,7 +1129,7 @@ def _dispatch_internal_message(
                 reason="the recipients differ from the ones code fixed for this send",
                 recipients=recipients,
             )
-        code_fixed = True
+        verified = {"code_fixed_recipients": True}
     payload: dict[str, Any] = {
         "to": list(recipients),
         "subject": subject,
@@ -1156,9 +1157,7 @@ def _dispatch_internal_message(
                 payload,
                 customer_slug,
                 session_id=session_id,
-                # Passed only when verified, so every other sender's call is the
-                # call it always was.
-                **({"code_fixed_recipients": True} if code_fixed else {}),  # pyright: ignore[reportArgumentType]
+                **verified,
             )
     except Exception as exc:
         logger.exception("hermes-smd-trust: out-of-turn send gate raised; NOT dispatching")
@@ -1185,7 +1184,7 @@ def _dispatch_internal_message(
             # when it was verified above (see outbound.code_fixed_scope), and
             # this send's own anchor and lane (send_anchor.dispatch_scope).
             with (
-                outbound.code_fixed_scope(code_fixed_recipients if code_fixed else None),
+                outbound.code_fixed_scope(code_fixed_recipients if verified else None),
                 send_anchor.dispatch_scope(anchor, lane),
             ):
                 scan_block = outbound_check(tool_name=_SEND_TOOL_NAME, args=payload, session_id=gate_session)
@@ -1231,7 +1230,7 @@ def _dispatch_internal_message(
     send_audit_extra.pop("attachment_sha256", None)
     if validated_attachments:
         send_audit_extra["attachment_sha256"] = ",".join(d["sha256"] for d, _ in validated_attachments)
-    if code_fixed and enforce.session_is_tainted(session_id):
+    if verified and enforce.session_is_tainted(session_id):
         # The gate allowed this only because code fixed the recipients
         # (Captain decision 2026-09-28). Say so on the send's own row.
         send_audit_extra["taint_exempt"] = enforce.TAINT_EXEMPT_CODE_FIXED

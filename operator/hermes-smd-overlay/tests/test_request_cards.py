@@ -22,9 +22,9 @@ from pathlib import Path
 from textwrap import dedent
 
 import pytest
+from core.caretaker import heartbeat as hb
 from core.recorder.table import CREATE_TABLE_SQL
 
-from shared import heartbeat as hb
 from shared import request_cards as rc
 from shared import request_index as ri
 from shared.connector_check import ConnectorCheck

@@ -58,7 +58,7 @@ from .layout_keys import LAYOUT_KEYS, layout_problems as _layout_problems
 
 
 ENV_DIR = "TASKS_SPEC_DIR"
-#: The spec applier's install dir (``spec_applier/__main__.py``).
+#: The spec applier's install dir (``core/caretaker/firm_files_loop.py``).
 DEFAULT_DIR = seat_layout.SPECS
 LEDGER = "rule-reads.jsonl"
 #: Where a resolved "more space" stays on the seat's volume (entrypoint-drafting.sh).

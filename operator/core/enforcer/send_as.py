@@ -33,8 +33,9 @@ from __future__ import annotations
 import logging
 from typing import Any
 
+from core.gatekeeper.inbound import SESSION_INBOUND_ORIGIN, SESSION_TAINT, TRUST_CLASS_INTERNAL
+
 from shared import matter_binding, matter_gate, msgraph_broker
-from shared.inbound import SESSION_INBOUND_ORIGIN, SESSION_TAINT, TRUST_CLASS_INTERNAL
 
 from . import outbound
 

@@ -1,6 +1,7 @@
 """The hard limits on the size of the Coordinator and what it calls: small enough to be read whole. The folders
 beside it have none here: what a measured recipe runs on, the tools a request is worked with, the pickup, the reading
-of a matter's files, and the calls to the seat with what a seat is shipped of them."""
+of a matter's files, the calls to the seat with what a seat is shipped of them, and the table of cost limits, shipped
+there too."""
 
 from __future__ import annotations
 
@@ -15,6 +16,7 @@ BESIDE = (
     "runs",
     "support",
     "pickup",
+    "coordinator/limit",
     "matter_file/papers",
     "matter_file/paid",
     "matter_file/stages",

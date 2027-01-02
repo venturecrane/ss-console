@@ -13,8 +13,7 @@ from pathlib import Path
 
 import pytest
 import yaml
-
-from skills_applier import sync
+from core.caretaker import skills_volume as sync
 
 
 def _skill(root: Path, name: str, body: str = "x", extra: dict | None = None) -> None:

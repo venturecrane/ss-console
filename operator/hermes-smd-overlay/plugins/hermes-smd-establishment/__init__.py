@@ -197,6 +197,8 @@ import time
 from collections import OrderedDict
 from typing import Any
 
+from core.gatekeeper.inbound import SESSION_INBOUND_ORIGIN, origin_of_turn
+
 from shared import (
     act_broker,
     admin_possession,
@@ -220,16 +222,11 @@ from shared import (
 )
 from shared.action_classes import ActionClass, BannedToolError, classify_tool
 from shared.customer_config import CustomerConfig
-from shared.inbound import (
-    SESSION_INBOUND_ORIGIN,
-    origin_of_turn,
-    unwrap_inbound,
-)
 from shared.outbound_recipient import DRAFT_RECORD_TOOLS, extract_to_recipients
 from shared.output_classes import OUTPUT_CLASSES, is_output_class
 from shared.output_classes import catalogue as output_class_catalogue
 from shared.pending_acts import PENDING_ACTS, WHICH_QUESTION, ConfirmedAct
-from shared.result_unwrap import peel_envelopes
+from shared.result_unwrap import peel_envelopes, unwrap_inbound
 from shared.tool_registration import register_wrapped_tool
 
 from . import answer_notes, nudges, stated_tools
@@ -1761,7 +1758,7 @@ def _sweep_lapses_once() -> lapse_sweeper.SweepResult:
 
     The sends go out on an EMPTY session id, which is the honest value: no
     session opened them. The taint register reads an unknown session as
-    untainted (``shared.inbound.SessionTaint.trust_class``), so the note is
+    untainted (``core.gatekeeper.inbound.SessionTaint.trust_class``), so the note is
     classified on the recipient alone, exactly as an internal alert is.
     """
     return lapse_sweeper.run_sweep_once(
@@ -3002,7 +2999,7 @@ def _resolve_attributed_sender(session_id: str, sender_id: str, user_message: An
     Preference order:
 
     1. The sender of the email that opened this session, looked up by the
-       delivery Hermes ran the turn for (``shared.inbound.origin_of_turn``).
+       delivery Hermes ran the turn for (``core.gatekeeper.inbound.origin_of_turn``).
     2. Fall back to ``sender_id`` unchanged — a channel identity then simply
        fails the admin match and nothing is granted (fail-safe).
     """
@@ -3376,7 +3373,7 @@ def on_post_tool_call(**kwargs: Any) -> None:
     ``transform_tool_result`` now fires BEFORE ``post_tool_call``, so the fence
     is already applied when we get here and ``json.loads`` died at char 1 on
     every document read. The capture no longer depends on the order at all —
-    :func:`shared.inbound.unwrap_inbound` peels a fence when there is one and
+    :func:`shared.result_unwrap.unwrap_inbound` peels a fence when there is one and
     passes the text through untouched when there is not, which is correct under
     both orders. Do not reintroduce an ordering assumption here.
 

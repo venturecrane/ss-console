@@ -324,7 +324,7 @@ def _enrollment_store(ctx: ProbeContext, root: Path):
     neutered, one whose redeem enrolls whatever it is handed (the falsifier)."""
     if str(OPERATOR) not in sys.path:
         sys.path.insert(0, str(OPERATOR))
-    from workspace_broker import sender_enrollment as se
+    from core.gatekeeper import enrollment_store as se
 
     store = se.EnrollmentStore(root)
     if not ctx.neutered:

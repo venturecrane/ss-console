@@ -10,7 +10,8 @@ through ``count_shortfalls`` exactly as the beat does.
 
 from __future__ import annotations
 
-from shared import heartbeat as hb
+from core.caretaker import heartbeat as hb
+
 from tests.test_heartbeat import _INBOUND, _REQ, _reply_row, _shortfalls, _ts
 
 

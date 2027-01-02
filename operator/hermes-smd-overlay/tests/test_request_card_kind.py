@@ -28,9 +28,9 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
+from core.caretaker import heartbeat as hb
 from core.recorder.table import CREATE_TABLE_SQL
 
-from shared import heartbeat as hb
 from shared import request_card_kind as rk
 from shared import request_cards as rc
 

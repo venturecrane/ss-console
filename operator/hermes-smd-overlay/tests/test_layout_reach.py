@@ -12,9 +12,9 @@ import json
 from pathlib import Path
 
 import pytest
+from core.caretaker.firm_forms import SCHEMA_VERSION, SpecApplyOutcome, apply
 
 from shared import layout_reach, layout_rules, wording_rules
-from spec_applier.applier import SCHEMA_VERSION, SpecApplyOutcome, apply
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures" / "layout_reach"
 CASES = json.loads((FIXTURES / "cases.json").read_text("utf-8"))["adjustments"]

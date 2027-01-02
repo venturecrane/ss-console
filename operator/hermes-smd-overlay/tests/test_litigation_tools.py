@@ -11,9 +11,10 @@ from __future__ import annotations
 import json
 
 import pytest
+from core.gatekeeper import inbound
 from core.recorder import call_facts
 
-from shared import inbound, provenance
+from shared import provenance
 from shared.action_classes import ActionClass, classify_tool
 from shared.tasks_client import TasksBrokerError
 from tests.email_turn import email_arrived, open_email

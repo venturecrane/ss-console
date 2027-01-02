@@ -14,8 +14,9 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
+from core.gatekeeper import inbound
 
-from shared import inbound, matter_file_facts, matter_file_reply, provenance, send_policy
+from shared import matter_file_facts, matter_file_reply, provenance, send_policy
 from shared.recipient_classifier import RecipientClass
 from tests.conftest import load_plugin
 

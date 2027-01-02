@@ -11,9 +11,10 @@ import os
 import sqlite3
 
 import pytest
+from core.gatekeeper import gate_inbound_cap
 
 import webhook_gate
-from shared import cost_breaker, gate_inbound_cap
+from shared import cost_breaker
 from tests.conftest import load_plugin, load_wall
 
 _TRUST = load_wall()

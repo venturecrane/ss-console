@@ -41,10 +41,11 @@ from packs.law_ca.chronology import provider_merge as PM
 from packs.law_ca.chronology.provider_titles import _printed, _words, titles
 from records_contract import exhibits as EX
 from records_contract import providers as PR
+import document_deliverables.coordinator.limit as limit
 from document_deliverables.runs.api import Ctx, Done, NeedHelp, Outcome
 
 #: The step's one agent run: the provider groups of the job's exhibited files, with their printed evidence.
-GROUP_CEILING_MICROS = 3_000_000
+GROUP_CEILING_MICROS = limit.micros(limit.CHRONOLOGY_GROUP_LIMIT_USD)
 GROUP_TIMEOUT_S = 1800
 #: What the run is shown of each file: this many of its cited pages, each cut to this many characters.
 SHOWN_PAGES, SHOWN_CHARS = 2, 1200

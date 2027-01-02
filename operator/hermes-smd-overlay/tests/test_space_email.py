@@ -13,10 +13,12 @@ Each falsifier names the line whose removal makes it fail.
 from __future__ import annotations
 
 import pytest
+from core.gatekeeper import inbound
+from core.gatekeeper.inbound import SESSION_INBOUND_ORIGIN, InboundOrigin
+from core.gatekeeper.inbound_message import InboundMessage
+from core.gatekeeper.origin import origin_of
 
-from shared import inbound, space
-from shared.inbound import SESSION_INBOUND_ORIGIN, InboundOrigin
-from shared.inbound_message import InboundMessage
+from shared import space
 from tests.conftest import load_plugin
 from tests.couples_fixtures import (
     A_EMAIL,
@@ -100,7 +102,6 @@ def test_an_email_only_to_the_seat_is_the_senders_space(seat, monkeypatch):
 def test_spoofed_text_naming_the_partner_does_not_make_it_shared(seat, monkeypatch):
     """Recipients come off the verified DTO, never the body. A body that writes
     'Cc: ben@' changes nothing."""
-    router = load_plugin("hermes-smd-webhook-router")
     dto = InboundMessage(
         provider="agentmail",
         mailbox="couples@agentmail.to",
@@ -114,10 +115,10 @@ def test_spoofed_text_naming_the_partner_does_not_make_it_shared(seat, monkeypat
         received_at="2026-10-17T00:00:00Z",
         provider_refs={"inbox_id": "couples@agentmail.to"},
     )
-    origin = router._origin_from_dto(dto, content=dto.body_text)
+    origin = origin_of(dto, dto.body_text)
     assert origin.recipients == ("couples@agentmail.to",)
     joint_dto = InboundMessage(**{**dto.__dict__, "cc": [B_EMAIL]})
-    assert B_EMAIL in router._origin_from_dto(joint_dto, content="").recipients
+    assert B_EMAIL in origin_of(joint_dto, "").recipients
     email_arrived(origin)
     clear_turn(monkeypatch)
     open_email("sp", origin.message_id, _prompt(origin.message_id))

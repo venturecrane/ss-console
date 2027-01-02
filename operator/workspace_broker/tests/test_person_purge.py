@@ -26,8 +26,8 @@ from types import ModuleType
 import pytest
 
 from workspace_broker import person_orphans, person_purge
-from workspace_broker import sender_enrollment as se
-from workspace_broker.sender_enrollment_cli import main as cli_main
+from core.gatekeeper import enrollment_store as se
+from core.gatekeeper.enrollment_cli import main as cli_main
 
 OVERLAY = Path(__file__).resolve().parents[2] / "hermes-smd-overlay"
 A = "rep-a@example.test"
@@ -115,7 +115,8 @@ def _leave_traces(seat: dict, person: str, mark: str) -> None:
     assert help_state.record(help_state.KIND_POINTER, person, path=data / "smd" / "help_state.db")
     from core.recorder import contract as audit_contract
 
-    daily = _overlay("plugins/hermes-smd-webhook-router/daily_limit.py", "_purge_daily_limit")
+    from core.gatekeeper import daily_limit as daily
+
     key = audit_contract.sender_key(person)
     assert daily.decide(key, 5, path=data / "smd" / "sender_daily.db").admit
     d1 = _overlay("shared/d1_client.py", "_purge_d1")

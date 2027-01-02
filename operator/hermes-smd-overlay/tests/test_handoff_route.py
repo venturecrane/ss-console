@@ -8,9 +8,9 @@ from __future__ import annotations
 import json
 
 import pytest
+from core.gatekeeper import inbound
 
 from bootstrap import translate as _wh
-from shared import inbound
 from tests.conftest import FakePluginContext, load_plugin
 
 # ---------------------------------------------------------------------------

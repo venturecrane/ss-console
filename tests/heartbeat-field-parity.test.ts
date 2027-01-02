@@ -20,7 +20,7 @@
  *     can fail, so a green run means something (Law 12).
  *
  *  2. A field the emitter writes that the manifest does not name. The emitter is
- *     operator/hermes-smd-overlay/shared/heartbeat.py in this tree (one
+ *     operator/core/caretaker/heartbeat.py in this tree (one
  *     repository since the 2026-10-22 fold, ADR 0095), so the emitted key set is
  *     extracted from build_payload on every run, in CI too, and the manifest
  *     must be a superset of it. Before the fold this half ran only on a laptop
@@ -400,7 +400,7 @@ describe('heartbeat field parity — every emitted field has a reader (ss#2287)'
  */
 describe('heartbeat field parity vs the overlay source', () => {
   it('the manifest covers every key build_payload emits', () => {
-    const source = overlaySource('shared/heartbeat.py')
+    const source = readFileSync(path.join(overlayRoot, '../core/caretaker/heartbeat.py'), 'utf8')
     const emitted = new Set(
       [...source.matchAll(/^\s*payload\["([a-z_]+)"\]\s*=/gm)].map((m) => m[1])
     )

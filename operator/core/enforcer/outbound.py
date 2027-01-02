@@ -1149,10 +1149,9 @@ def _fix_dashes(args: dict | None) -> None:
     is what is delivered. A dash once refused the last warning about a court date
     (2026-08-19) and a partner's first message (2026-10-25); it is never a reason
     to refuse. The subject is left: it may be the thread's own."""
-    for key in _BODY_ARG_KEYS if isinstance(args, dict) else ():
-        value = args.get(key)  # pyright: ignore[reportOptionalMemberAccess]
-        if isinstance(value, str) and value:
-            args[key] = report_render.normalize_dashes(value)  # pyright: ignore[reportOptionalSubscript]
+    if isinstance(args, dict):
+        said = {key: args.get(key) for key in _BODY_ARG_KEYS}
+        args.update({k: report_render.normalize_dashes(v) for k, v in said.items() if isinstance(v, str) and v})
 
 
 def _is_gated_send_tool(tool_name: str) -> bool:
@@ -1626,7 +1625,7 @@ def _check_checklist(
     noun, verb = _NOUNS.get(surface, ("message", "sent"))
     detail = output_checklist.describe(blocking)
     if exhausted:
-        plain = ", ".join(_RULE_PLAIN.get(v.rule, v.rule) for v in blocking)  # pyright: ignore[reportCallIssue, reportArgumentType]
+        plain = ", ".join(_RULE_PLAIN[v.rule] if v.rule in _RULE_PLAIN else v.rule for v in blocking)
         told = ""
         suppressed = getattr(_NOTICE_GUARD, "suppressed", False)
         if notice and first_exhaustion and notice.get("to") and not suppressed:

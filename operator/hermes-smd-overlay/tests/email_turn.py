@@ -1,7 +1,7 @@
 """An email's turn as Hermes runs it, for a unit test with no gateway.
 
 The gateway names each webhook delivery and its turn
-(``shared.inbound.delivery_of_turn``); ``tests_e2e/test_untrusted_mark.py`` runs the
+(``core.gatekeeper.inbound.delivery_of_turn``); ``tests_e2e/test_untrusted_mark.py`` runs the
 real one. Here a delivery is named by its email's message id.
 """
 
@@ -13,7 +13,7 @@ from collections.abc import Iterator
 from contextlib import AbstractContextManager, contextmanager, nullcontext
 from unittest.mock import patch
 
-from shared import inbound
+from core.gatekeeper import inbound
 
 
 def chat_id(delivery: str, route: str = "msgraph") -> str:

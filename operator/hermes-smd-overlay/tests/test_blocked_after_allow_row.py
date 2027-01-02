@@ -24,8 +24,9 @@ import json
 import sqlite3
 
 import pytest
+from core.caretaker import heartbeat
 
-from shared import heartbeat, matter_binding
+from shared import matter_binding
 from shared.trust_decision import TRUST_DECISIONS
 from tests.conftest import load_plugin, load_wall
 from tests.test_audit_emit import FakeD1Client

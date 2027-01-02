@@ -14,7 +14,9 @@ import sys
 from types import ModuleType
 from typing import Any
 
-from shared import inbound, matter_file_reply, matter_file_review, review_answered
+from core.gatekeeper import inbound
+
+from shared import matter_file_reply, matter_file_review, review_answered
 
 from . import working_drafts
 

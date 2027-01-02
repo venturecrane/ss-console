@@ -11,9 +11,9 @@ Each falsifier names the line whose removal makes it fail.
 from __future__ import annotations
 
 import pytest
+from core.gatekeeper.inbound import SESSION_TAINT
 
 from shared import turn_principal
-from shared.inbound import SESSION_TAINT
 from shared.outbound_recipient import DRAFT_RECIPIENTS
 from shared.pending_send import PENDING_SEND, PendingSendRegister
 from shared.turn_principal import UNBOUND, Principal

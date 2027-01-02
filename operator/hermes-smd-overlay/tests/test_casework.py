@@ -17,8 +17,9 @@ import json
 from datetime import datetime, timezone
 
 import pytest
+from core.gatekeeper import inbound
 
-from shared import casework_acts, casework_ledger, inbound, sent_lines
+from shared import casework_acts, casework_ledger, sent_lines
 from shared.casework_acts import CASEWORK_ACTS, TaskWrite
 from tests.conftest import load_plugin, load_wall
 

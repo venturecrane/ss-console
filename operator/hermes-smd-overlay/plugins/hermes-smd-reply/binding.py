@@ -36,9 +36,10 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
+from core.gatekeeper import inbound
 from records_contract import both_names
 
-from shared import firm_captions, inbound, msgraph_broker
+from shared import firm_captions, msgraph_broker
 from shared.tool_registration import register_wrapped_tool
 from shared.turn_sources import (
     HANDOFF_SENDER,

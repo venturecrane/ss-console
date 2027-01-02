@@ -20,6 +20,8 @@ import dataclasses
 import logging
 from typing import TYPE_CHECKING, Any, TypedDict
 
+from core.gatekeeper.inbound import SESSION_TAINT, TRUST_CLASS_INTERNAL, TRUST_CLASS_WEB_DERIVED
+
 from shared import (
     act_broker,
     matter_gate,
@@ -30,7 +32,6 @@ from shared import (
     turn_principal,
 )
 from shared.action_classes import ActionClass, BannedToolError, ToolClassification
-from shared.inbound import SESSION_TAINT, TRUST_CLASS_INTERNAL, TRUST_CLASS_WEB_DERIVED
 from shared.pending_acts import PENDING_ACTS
 from shared.pending_send import PENDING_SEND
 from shared.trust_decision import ACTION_CLASS_BANNED

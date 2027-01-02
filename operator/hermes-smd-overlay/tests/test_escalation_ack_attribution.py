@@ -29,8 +29,9 @@ from __future__ import annotations
 import json
 
 import pytest
+from core.gatekeeper import inbound
 
-from shared import escalation_ledger, inbound
+from shared import escalation_ledger
 from tests.conftest import load_plugin
 
 ADDRESS = "dana@firm.example"

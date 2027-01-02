@@ -15,10 +15,11 @@ import os
 import time
 
 import pytest
+from core.gatekeeper import inbound
 
 import webhook_gate as gate
 from bootstrap import translate
-from shared import inbound, mcp_result_store, mcp_thread_store
+from shared import mcp_result_store, mcp_thread_store
 from tests.conftest import load_plugin
 
 

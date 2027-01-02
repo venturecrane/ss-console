@@ -36,7 +36,7 @@ Until 2026-09-02 the ladder had two more rungs, `WARN` and `SOFT_STOP`. Neither 
 ## What a stop does
 
 - The trust plugin's `pre_tool_call` refuses every tool call (`_paused_hard()` in `core/enforcer/wall.py`, re-read every 2 seconds).
-- The webhook gate (`webhook_gate.py`) answers 503 "operator paused" and parks inbound wakes (`shared/gate_inbound_cap.py`).
+- The webhook gate (`operator/core/gatekeeper/listener.py`) answers 503 "operator paused" and parks inbound wakes (`operator/core/gatekeeper/gate_inbound_cap.py`).
 - Queued tasks stop: the task daemon holds its tasks until the clear (`operator/runners/tasks/tasks/daemon.py`).
 - The heartbeat reports `sticky_stop_level` and the cause, the fleet alert `hard_stop` fires, and the admin portal shows the level and the clear form.
 

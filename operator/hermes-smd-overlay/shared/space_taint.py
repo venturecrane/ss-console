@@ -1,7 +1,7 @@
 """What a tainted turn may still keep, on a seat several people share (ss-console #3283).
 
 WHY. Every read of outside content (``web_search``, a fenced inbound) marks the
-session tainted (``shared.inbound.SESSION_TAINT``), and a tainted session may
+session tainted (``core.gatekeeper.inbound.SESSION_TAINT``), and a tainted session may
 write nothing to a record store or to memory for the rest of the conversation.
 That is the injection defense: a page cannot plant something a later turn
 trusts. On a couples seat it also breaks the job. A price watch cannot keep

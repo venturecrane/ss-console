@@ -32,6 +32,7 @@ import json
 from pathlib import Path
 
 import pytest
+from core.caretaker.firm_forms import MAX_ADJUSTMENTS, render_spec
 
 from establish_intake import gates
 from establish_intake.intake import (
@@ -41,7 +42,6 @@ from establish_intake.intake import (
     EstablishIntake,
     spec_object_key,
 )
-from spec_applier.applier import MAX_ADJUSTMENTS, render_spec
 from tests.test_establish_intake import FakeRunner
 
 BUCKET = "smd-customer-config"

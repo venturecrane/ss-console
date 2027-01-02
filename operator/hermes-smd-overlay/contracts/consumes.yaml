@@ -152,7 +152,7 @@ vars:
     requirement: optional
     consumed_by: [bootstrap-translate, webhook-gate]
     note: "the mcp channel's HMAC secret. Read as a literal by translate (route materialization, fail-closed/omitted when unset) and via the WEBHOOK_SECRET_<ROUTE> family by the gate's loopback-forward signing. Also the console-proxy bearer for the console-sole door (ADR 0057 amendment): the gate's /mcp/turn and /webhooks/handoff require Bearer WEBHOOK_SECRET_MCP. Gates the webhook-gate launch in bootstrap.sh (AGENTMAIL or MCP secret)."
-  # ---- ADR 0023 Wave 1: Machine → control-plane heartbeat (shared/heartbeat.py, in the gate) ----
+  # ---- ADR 0023 Wave 1: Machine → control-plane heartbeat (core/caretaker/heartbeat.py, in the gate) ----
   MACHINE_HEARTBEAT_KEY:
     discovery: static
     stage: agent
@@ -236,7 +236,7 @@ vars:
     stage: agent
     requirement: optional
     consumed_by: [webhook-router]
-    note: "test/dev override for the Machine-local per-sender daily count; defaults to /opt/data/smd/sender_daily.db (plugins/hermes-smd-webhook-router/daily_limit.py). Read and written only on a guide seat that authors sender_enrollment.daily_limit. One row per sender and UTC day: the sha256 sender_key, the count answered, whether the over-limit notice went. Rows older than three days are deleted on every write; a person's purge deletes their rows."
+    note: "test/dev override for the Machine-local per-sender daily count; defaults to /opt/data/smd/sender_daily.db (core/gatekeeper/daily_limit.py). Read and written only on a guide seat that authors sender_enrollment.daily_limit. One row per sender and UTC day: the sha256 sender_key, the count answered, whether the over-limit notice went. Rows older than three days are deleted on every write; a person's purge deletes their rows."
   # ---- ss-console #3946: the library gap counter on a guide seat's rep desk ----
   SMD_GAP_COUNTS_DB_PATH:
     discovery: indirect
@@ -249,7 +249,7 @@ vars:
     stage: agent
     requirement: optional
     consumed_by: [webhook-gate]
-    note: "test/dev override for the gate-owned inbound wake counter; defaults to /opt/data/smd-gate/wake_counter.db (shared/gate_inbound_cap.py). Root-owned; counts verified routed wakes per UTC day against the authored safety.sticky_stop.inbound_daily_cap (platform default 200)."
+    note: "test/dev override for the gate-owned inbound wake counter; defaults to /opt/data/smd-gate/wake_counter.db (core/gatekeeper/gate_inbound_cap.py). Root-owned; counts verified routed wakes per UTC day against the authored safety.sticky_stop.inbound_daily_cap (platform default 200)."
   HEARTBEAT_INGEST_URL:
     discovery: static
     stage: agent
@@ -418,6 +418,61 @@ vars:
     requirement: optional
     consumed_by: [escalation]
     note: "override for the casework-ledger twin path read by reply_verdicts (plugins/hermes-smd-escalation/casework.py); unset => the Machine default /opt/data/audit/casework-ledger.jsonl. Tests set it to a tmp file."
+  # ---- The Caretaker's installers: read by their own root processes, never by the agent or the gate ----
+  R2_BUCKET_CONFIG:
+    discovery: static
+    stage: root
+    requirement: required
+    consumed_by: [caretaker]
+    note: "the vault the settings, routines and firm files are fetched from (core/caretaker/loop.py)"
+  SMD_AUTHORED_KINDS:
+    discovery: static
+    stage: root
+    requirement: optional
+    consumed_by: [caretaker]
+    note: "the kinds of work this Operator authors, a comma list the boot sets; the firm-inputs installer fetches for these (core/caretaker/firm_inputs_loop.py)"
+  SMD_BUNDLE_LOG_LEVEL:
+    discovery: static
+    stage: root
+    requirement: optional
+    consumed_by: [caretaker]
+    note: "log level of the task-bundle installer at boot; INFO when unset (core/caretaker/bundle_boot.py)"
+  SMD_FIRM_INPUTS_CONFIG_DIR:
+    discovery: static
+    stage: root
+    requirement: optional
+    consumed_by: [caretaker]
+    note: "test/dev override for where firm inputs are installed (core/caretaker/firm_inputs_loop.py)"
+  SMD_FIRM_INPUTS_STATE_DIR:
+    discovery: static
+    stage: root
+    requirement: optional
+    consumed_by: [caretaker]
+    note: "test/dev override for the firm-inputs installer's own state (core/caretaker/firm_inputs_loop.py)"
+  SMD_KIND_INPUTS_STATE_DIR:
+    discovery: static
+    stage: root
+    requirement: optional
+    consumed_by: [caretaker]
+    note: "where the state of each kind's fetched inputs is kept (core/caretaker/firm_inputs_loop.py)"
+  SMD_FIRM_INPUTS_VALIDATOR_PYTHON:
+    discovery: static
+    stage: root
+    requirement: optional
+    consumed_by: [caretaker]
+    note: "test/dev override for the interpreter the firm-inputs check runs in (core/caretaker/firm_inputs_loop.py)"
+  SMD_SKILLS_ROOT:
+    discovery: static
+    stage: root
+    requirement: optional
+    consumed_by: [caretaker]
+    note: "test/dev override for where routines are installed (core/caretaker/skills_loop.py)"
+  SMD_SKILLS_SYNC_USER:
+    discovery: static
+    stage: root
+    requirement: optional
+    consumed_by: [caretaker]
+    note: "the user the routines are copied to the profile homes as; hermes when unset (core/caretaker/skills_loop.py)"
   R2_ENDPOINT_URL:
     discovery: static
     stage: agent
@@ -502,7 +557,7 @@ vars:
     stage: agent
     requirement: optional
     consumed_by: [webhook-gate]
-    note: "audit D1 path fallback when SMD_D1_AUDIT_BINDING does not resolve; read via os.environ.get(fallback_env) in webhook_gate._db_path_from_binding (#1355 export kinds generalized the resolver)"
+    note: "audit D1 path fallback when SMD_D1_AUDIT_BINDING does not resolve; read via os.environ.get(fallback_env) in core/gatekeeper/console.py (#1355 export kinds generalized the resolver)"
   OPERATOR_RUNTIME_READ_KEY:
     discovery: static
     stage: agent
@@ -600,17 +655,17 @@ vars:
     stage: agent
     requirement: optional
     consumed_by: [webhook-gate]
-    note: "read via _db_path_from_binding('SMD_D1_OBSERVATIONS_BINDING') (webhook_gate.py _observations_db_path): the persona_observations runtime read (ADR 0016); its writer plugin was removed 2026-11-10, so it is unset on every seat"
+    note: "read via _db_path_from_binding('SMD_D1_OBSERVATIONS_BINDING') (core/gatekeeper/console.py observations_db_path): the persona_observations runtime read (ADR 0016); its writer plugin was removed 2026-11-10, so it is unset on every seat"
 
 # Names CONSTRUCTED or INDIRECTED at runtime — no single literal name, so they
 # cannot be a `vars` key. Documented here so a NEW such site is a reviewable
 # diff, and so the conformance scan can legitimately ignore the indirection
 # plumbing (it reads only names already declared above, or per-route names).
 dynamic_reads:
-  - site: webhook_gate.py::_route_secret
+  - site: core/gatekeeper/listener.py::_route_secret
     family: WEBHOOK_SECRET_<ROUTE>
     note: per-route inbound-webhook HMAC secret; the suffix is the adapter slug, constructed at runtime
   - site: shared/secrets.py::get_secret / require
     note: the single env accessor; reads the literal names its callers pass (every such literal is declared in `vars`)
-  - sites: [shared/d1_client.py, webhook_gate.py::_audit_db_path, hooks/smd-overlay-activation/handler.py]
+  - sites: [shared/d1_client.py, core/gatekeeper/console.py::audit_db_path, hooks/smd-overlay-activation/handler.py]
     note: binding indirection — reads the env var NAMED BY the value of SMD_D1_AUDIT_BINDING when that value is a var name rather than a path

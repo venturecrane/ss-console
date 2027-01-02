@@ -80,11 +80,11 @@ import logging
 import os
 from typing import Any
 
+from core.gatekeeper.inbound import SESSION_INBOUND_ORIGIN, SESSION_TAINT, TRUST_CLASS_INTERNAL
 from core.recorder.contract import agent_event_params
 from core.recorder.table import INSERT_SQL as _INSERT_SQL
 
 from shared import broker_socket
-from shared.inbound import SESSION_INBOUND_ORIGIN, SESSION_TAINT, TRUST_CLASS_INTERNAL
 from shared.tool_registration import register_wrapped_tool
 
 logger = logging.getLogger(__name__)

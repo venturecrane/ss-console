@@ -9,13 +9,13 @@
     "as long as it had existed. Nothing could have caught it: the two halves live",
     "in different repos and no test asserted they agree.",
     "",
-    "WHAT IT IS. Every field the PINNED overlay's shared/heartbeat.py build_payload",
+    "WHAT IT IS. Every field the built image's core/caretaker/heartbeat.py build_payload",
     "can put on the wire, paired with the fleet_status column ss-console stores it",
     "in and a sample value. tests/heartbeat-field-parity.test.ts posts each sample",
     "at the real ingest handler and fails if the column stays NULL -- so a field",
     "listed here without a reader is a failing test, not a silent drop.",
     "",
-    "The emitter is operator/hermes-smd-overlay/shared/heartbeat.py in this tree",
+    "The emitter is operator/core/caretaker/heartbeat.py in this tree",
     "(one repository since the 2026-10-22 fold, ADR 0095), so the parity test reads",
     "build_payload directly, in CI too, and fails when it emits a key this list",
     "does not name. There is no pin to re-stamp. Read the limits of that in the",
@@ -342,7 +342,7 @@
       "sample": { "jobs": "202610311200-abcdef12" }
     },
     {
-      "_comment": "Migration 0149 (firm inputs adopt live). Which version of each lane's firm inputs the seat runs, from the root firm_inputs_applier's /run/smd-firm-inputs/state.json (overlay shared/fleet_facts.py read_firm_inputs): {lane: {etag8, verdict, applied_at[, rejected_etag8]}}, lanes demand|drafting|litigation|medchron, etag8 the first 8 hex of the marker object's ETag, verdict fetched|rejected. Validated whole by parseFirmInputs, else NULL. Plain overwrite including NULL. Read back by fleet status (operator/bin/lib/fleet/status.py).",
+      "_comment": "Migration 0149 (firm inputs adopt live). Which version of each lane's firm inputs the seat runs, from the root firm_inputs_applier's /run/smd-firm-inputs/state.json (core/caretaker/fleet_facts.py read_firm_inputs): {lane: {etag8, verdict, applied_at[, rejected_etag8]}}, lanes demand|drafting|litigation|medchron, etag8 the first 8 hex of the marker object's ETag, verdict fetched|rejected. Validated whole by parseFirmInputs, else NULL. Plain overwrite including NULL. Read back by fleet status (operator/bin/lib/fleet/status.py).",
       "name": "firm_inputs",
       "column": "firm_inputs_json",
       "sample": {
@@ -354,7 +354,7 @@
       }
     },
     {
-      "_comment": "Migration 0151 (ADR 0106, invite-code enrollment). A guide seat that switches sender_enrollment on ships {enrolled, failed_24h, locked} from its audit ledger (overlay shared/heartbeat.py read_sender_enrollment): the enrolled count, SENDER_ENROLLMENT_ATTEMPT rows in the trailing day whose outcome is in the broker's FAILURES set, and whether the trailing hour holds the broker's seat-wide limit (20). Absent on every other seat and when the ledger cannot be read. Validated whole by parseSenderEnrollment, else NULL. Plain overwrite including NULL. Paged by the fleet-alerts enrollment_guessing condition (migration 0152).",
+      "_comment": "Migration 0151 (ADR 0106, invite-code enrollment). A guide seat that switches sender_enrollment on ships {enrolled, failed_24h, locked} from its audit ledger (core/caretaker/heartbeat.py read_sender_enrollment): the enrolled count, SENDER_ENROLLMENT_ATTEMPT rows in the trailing day whose outcome is in the broker's FAILURES set, and whether the trailing hour holds the broker's seat-wide limit (20). Absent on every other seat and when the ledger cannot be read. Validated whole by parseSenderEnrollment, else NULL. Plain overwrite including NULL. Paged by the fleet-alerts enrollment_guessing condition (migration 0152).",
       "name": "sender_enrollment",
       "column": "sender_enrollment_json",
       "sample": { "enrolled": 2, "failed_24h": 0, "locked": false }

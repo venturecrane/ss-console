@@ -12,8 +12,9 @@ from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
+from core.gatekeeper import forward_signature
 
-from shared import forward_signature, msgraph_poller
+from shared import msgraph_poller
 from tests_e2e.test_email_exactly_once import ADMIN, SECRET, STAFF, _Rig
 from webhook_gate import _stamp_source
 

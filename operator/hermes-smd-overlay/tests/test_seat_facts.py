@@ -1350,7 +1350,7 @@ def _capture_build(monkeypatch, plugin) -> dict:
 def _email_turn(session: str, sender: str, message_id: str) -> None:
     """One verified inbound recorded, bound and named by this turn's prompt,
     through the real registry (the path hermes-smd-inbound drives)."""
-    from shared.inbound import SESSION_INBOUND_ORIGIN, InboundOrigin
+    from core.gatekeeper.inbound import SESSION_INBOUND_ORIGIN, InboundOrigin
 
     email_arrived(InboundOrigin(sender_address=sender, message_id=message_id, inbox_id="op@x"))
     SESSION_INBOUND_ORIGIN.note_turn_prompt(session, message_id)
@@ -1380,7 +1380,7 @@ def test_handler_never_answers_for_the_sessions_opener(monkeypatch, opener, curr
     opener; the help list must not be decided for them. FALSIFIER: resolve via
     SESSION_INBOUND_ORIGIN.get and a paralegal is offered the partner's demand
     request (or a partner's list is cut to a paralegal's)."""
-    from shared.inbound import SESSION_INBOUND_ORIGIN, InboundOrigin
+    from core.gatekeeper.inbound import SESSION_INBOUND_ORIGIN, InboundOrigin
 
     plugin = load_plugin("hermes-smd-initiation")
     seen = _capture_build(monkeypatch, plugin)

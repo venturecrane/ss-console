@@ -7,11 +7,11 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
+from core.caretaker import firm_library as lib
 
 from establish_intake import library_accept as LA
 from establish_intake import library_retire as R
 from shared import library_ledger as L
-from spec_applier import library as lib
 from tests.library_fixtures import FakeVault, sha
 from tests.test_library_stock import SLUG, _ledger, _vault
 

@@ -7,9 +7,8 @@ non-writable.
 """
 
 import pytest
-
-from config_applier import safety
-from config_applier.safety import (
+from core.caretaker import settings_safety as safety
+from core.caretaker.settings_safety import (
     changed_paths,
     floor_preserving,
     live_writable,
@@ -171,7 +170,7 @@ def test_live_writable_allows_allow_list(path):
 def test_rebuild_class_labels_only_the_never_list():
     """ss #1931: rejection reasons must distinguish "re-provision required"
     (never-list) from "not on the allow-list" (an allow-list decision)."""
-    from config_applier.safety import rebuild_class
+    from core.caretaker.settings_safety import rebuild_class
 
     assert rebuild_class("connectors.Email.backend") is True
     assert rebuild_class("personas.0.oauth.scopes") is True

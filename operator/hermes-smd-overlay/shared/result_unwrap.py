@@ -15,7 +15,7 @@ The audit plugin's outcome inference is the third consumer. It read neither
 wrapper, so every fenced or enveloped result — a refusal, an unreadable scan, a
 spent allowance — scored ``ok`` (ss-console shortfall notifications).
 
-``shared.inbound.unwrap_inbound`` and the establishment plugin's
+``core.gatekeeper.inbound.unwrap_inbound`` and the establishment plugin's
 ``_unwrap_read_result`` delegate here, so the behaviour they had is the
 behaviour this has; nothing about either changed in the move.
 """

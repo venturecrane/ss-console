@@ -26,10 +26,10 @@ import json
 from dataclasses import replace
 
 import pytest
+from core.gatekeeper.inbound import SESSION_INBOUND_ORIGIN, SESSION_TAINT, InboundOrigin
 
 from shared import act_broker, customer_config, smd_owed
 from shared.action_classes import ActionClass, classify_tool
-from shared.inbound import SESSION_INBOUND_ORIGIN, SESSION_TAINT, InboundOrigin
 from shared.pending_acts import PENDING_ACTS, ConfirmedAct
 from shared.pending_send import PENDING_SEND
 from tests.conftest import load_wall

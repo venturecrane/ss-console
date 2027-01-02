@@ -25,7 +25,9 @@ from dataclasses import dataclass, field
 from email.utils import parseaddr
 from typing import Any
 
-from shared import agentmail_broker, content_floor, inbound, msgraph_broker, outbound_gate
+from core.gatekeeper import inbound
+
+from shared import agentmail_broker, content_floor, msgraph_broker, outbound_gate
 from shared import send_policy as send_policy_mod
 from shared.workspace_broker import BrokerError, send_outcome_unknown
 
@@ -644,7 +646,7 @@ def authored_digest(body: str) -> str:
     """SHA-256 hex over exactly the UTF-8 bytes of ``body``. "" for no body.
 
     Deliberately the same primitive the rest of the ledger uses
-    (:func:`shared.inbound.content_digest`), because a second hash
+    (:func:`core.gatekeeper.inbound.content_digest`), because a second hash
     implementation is a second thing that can disagree.
 
     An ABSENT body digests to "" rather than to the SHA-256 of the empty string.

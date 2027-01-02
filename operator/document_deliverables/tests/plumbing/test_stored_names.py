@@ -9,7 +9,7 @@ from typing import Any
 
 import pytest
 
-from document_deliverables.plumbing import cost
+from document_deliverables.plumbing import firm
 from document_deliverables.seat import ops
 from document_deliverables.tests.plumbing.fake_seat import ROW, FakeSeat
 
@@ -53,7 +53,7 @@ def test_a_handed_request_reads_the_same_in_either_spelling(said: Any) -> None:
     today = _read(lambda row: row)
     assert today["ok"] and "demand" in [t["work_kind"] for t in today["row"]["tasks"]]
     assert _read(said) == today
-    assert cost.by_task(_read(said)["row"]) == cost.by_task(today["row"])
+    assert firm.by_task(_read(said)["row"]) == firm.by_task(today["row"])
 
 
 def test_a_refusal_is_the_seats_own() -> None:

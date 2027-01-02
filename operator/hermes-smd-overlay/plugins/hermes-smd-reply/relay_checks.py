@@ -30,12 +30,13 @@ import sys
 from types import ModuleType
 from typing import Any
 
+from core.gatekeeper import inbound
+
 from shared import (
     advertising_gate,
     champion,
     champion_audience,
     firm_captions,
-    inbound,
     matter_file_facts,
     matter_file_reply,
     matter_gate,
