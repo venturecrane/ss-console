@@ -265,9 +265,10 @@ A mistake on a real request is fixed in a page. Code changes only for the five.
 
 ## Where the code is
 
-`coordinator.py` is the Coordinator and `supervisor.py` the Supervisor. Notes in
-the code number them 2 and 6 and say "the eight components": that is the older
-count, which also held the Operator and the User Profile. `finish.py` is
+`coordinator/coordinator.py` is the Coordinator and `supervisor.py` the
+Supervisor. Notes in the code number them 2 and 6 and say "the eight
+components": that is the older count, which also held the Operator and the User
+Profile. Every cost limit is in `coordinator/limit`. `finish.py` is
 how they reach the client's file, the money and the ready-made runs, and it
 readies the work: `matter_file/strip.py` takes hidden data out, `save.py` saves once and
 `reply.py` replies once or closes a request that needs no reply. What they ask
@@ -317,7 +318,7 @@ Each is an entry of `eight.ready_made` in `ops-machine/workspaces.json`, read by
   run is given.
 - `work_waits`: true when the work needs what it makes. The next agent is not
   started while it goes on.
-- `limit_usd`, `limit_for`, `limit_not_for`, optional: `plumbing/cost.py` `limit`.
+- `limit_usd`, `limit_for`, `limit_not_for`, optional: `plumbing/firm.py` `request_limit`.
 - `work_kind`: the kind of work (`contracts/work-kinds.yaml`) it does, for the
   report of what a request cost and, for a routine, for the rules it is given.
 - `routine`: the kind of scheduled run it is for. The Coordinator alone starts it,

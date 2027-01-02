@@ -6,6 +6,7 @@ import os
 import sys
 from pathlib import Path
 
+from document_deliverables.coordinator import limit
 from document_deliverables.runs.ports.worker import WorkerReply
 from document_deliverables.support.worker_cli import CliWorker
 
@@ -121,7 +122,7 @@ def test_a_metered_runs_command_is_unchanged(tmp_path: Path) -> None:
         argv = worker_cli.default_command(_task(tmp_path, **limits))  # type: ignore[arg-type]
         assert argv[argv.index("--max-budget-usd") + 1] == "2.50"
     walled = worker_cli.metered_walled_command(_task(tmp_path, max_cost_micros=0, budget_micros=900_000_000))  # type: ignore[arg-type]
-    assert walled[-2] == f"{worker_cli.WALLED_MAX_USD:.2f}"  # the wrapper's own ceiling still caps it
+    assert walled[-2] == f"{limit.WALLED_AGENT_LIMIT_USD:.2f}"  # the wrapper's own ceiling still caps it
 
 
 def test_a_task_that_names_its_model_runs_on_it_in_every_command(

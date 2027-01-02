@@ -29,7 +29,7 @@ runs on is the installed wrapper's, read from ``--accounts``
   billing"): the wrapper answers with its metered usage line, so the run is
   ``metered``: the runner reserves from the task's cap, passes the run's own
   spending bound as a dollar budget (``metered_walled_command``, at most
-  ``WALLED_MAX_USD``), the wrapper runs the agent on the client's own key under
+  ``limit.WALLED_AGENT_LIMIT_USD``), the wrapper runs the agent on the client's own key under
   ``--max-budget-usd`` and the run's reported cost is counted;
 - a Machine with no client key: SMD's Claude subscription (one of the
   Machine's lettered accounts, named on the command line; the wrapper hands the
@@ -75,6 +75,7 @@ from pathlib import Path
 from typing import Any, cast
 
 from workspace_broker.model_call import KEY_ENV
+from document_deliverables.coordinator import limit
 from document_deliverables.runs.ports.worker import RESUME_NOTE, WorkerReply, WorkTask
 from document_deliverables.support.accounts import METERED, SUBSCRIPTION, UNKNOWN, Accounts, WallAccounts
 
@@ -87,8 +88,6 @@ Builder = Callable[[WorkTask], list[str]]
 PROGRAM = ("claude", "-p")
 WALLED_AGENT = ("sudo", "-n", "/opt/ops/bin/walled-agent")
 WALLED_GRACE_S = 180
-#: The pre-subscription wrapper's own ceiling on the budget it is given (``metered_walled_command``).
-WALLED_MAX_USD = 50.0
 #: The least time left in which an agent run is started: 20 minutes, the shortest real run measured on
 #: real matters on 2026-12-06 (a check took 1,092 s, a draft 1,505 s or longer), rounded up. Less than
 #: that, the run would be cut before it could finish and its spend would buy nothing.
@@ -210,7 +209,7 @@ def metered_walled_command(task: WorkTask) -> list[str]:
     """The command line of the metered wrapper: the agent on the client's own key, under the run's dollar
     budget. A client workspace's wrapper answers this way (2026-12-11: it reads the key itself, as root); so
     did every wrapper before 2026-12-07 (the key handed through sudo)."""
-    budget = budget_usd(task, WALLED_MAX_USD)
+    budget = budget_usd(task, limit.WALLED_AGENT_LIMIT_USD)
     timeout = str(task["limits"]["timeout_s"])
     return [*WALLED_AGENT, task["inputs_dir"], task["out_dir"], f"{budget:.2f}", timeout, *_walled_model(task)]
 

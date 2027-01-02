@@ -11,7 +11,8 @@ from typing import Any
 import pytest
 
 from document_deliverables import finish, supervisor
-from document_deliverables.plumbing import AWAITING, NOTHING_SENT, cost, ready_made
+from document_deliverables.coordinator import limit
+from document_deliverables.plumbing import AWAITING, NOTHING_SENT, ready_made
 from document_deliverables.record import Record
 from document_deliverables.tests.plumbing.fake_seat import ROW
 from document_deliverables.tests.stand import LATER, Stand
@@ -30,7 +31,7 @@ def waits(own: Stand, door: Door, looks: Looks, times: int) -> None:
         assert looks.look() == "" and looks.started == started
         assert asked(own, "handover_row") == read + 1
     assert own.steps() == [] and own.replies() == [] and own.sent() == [] and smd_told(own) == []
-    assert not (own.row_home / cost.RUNS).exists() and looks.shown == []
+    assert not (own.row_home / limit.RUNS).exists() and looks.shown == []
     assert own.rec.state["restarts"] == 0 and own.place.open_rows() == [ROW]
     assert listed(own) == f"stopped:{AWAITING}"
 
@@ -133,7 +134,7 @@ def test_every_paid_run_is_written_beside_the_step_it_was_set_aside_in(own: Stan
     """A ready-made run too, which an agent's own command sets aside."""
 
     def works() -> None:
-        assert cost.reserve(own.row_home, "recipe", 0.1)
+        assert limit.give(own.row_home, "recipe", 0.1)
         own.back("new_document", "It is there.", {"path": own.work(), "folder_name": "Work"})
 
     own.does["worker"] = works
@@ -211,7 +212,7 @@ def test_the_coordinator_reports_at_its_end_whatever_that_was(own: Stand, monkey
     monkeypatch.setattr(ready_made, "report", lambda *a: told.append(a))
     monkeypatch.setattr(finish.Route, "open_seat", staticmethod(lambda _rec: own.seat))
     line = [ROW, "--seat-app", "hermes-one", "--repo", str(own.repo), "--model", "m"]
-    from document_deliverables import coordinator
+    from document_deliverables.coordinator import coordinator
 
     own.makes()
     assert coordinator.main(line) == 0 and told == [(own.repo, "hermes-one", own.home)]
@@ -224,7 +225,7 @@ def test_the_coordinator_reports_at_its_end_whatever_that_was(own: Stand, monkey
 
 def test_a_closed_request_with_a_broken_record_is_off(own: Stand, capsys: pytest.CaptureFixture[str]) -> None:
     """Whether it is open is asked first. FALSIFIER: read its record before that, and it ends in a traceback."""
-    from document_deliverables import coordinator
+    from document_deliverables.coordinator import coordinator
 
     for task in (own.home / "inbox").glob("task-monitor-*.md"):
         task.unlink()

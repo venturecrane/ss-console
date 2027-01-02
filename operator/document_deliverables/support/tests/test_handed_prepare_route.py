@@ -13,6 +13,7 @@ import pytest
 
 from records_contract import first_copy
 
+from document_deliverables.coordinator import limit
 from document_deliverables.support import handed_task, row_home, row_tools
 from workspace_broker import handed, handed_chron
 
@@ -51,7 +52,7 @@ def test_a_request_is_handed_to_its_lead_at_once_with_nothing_pulled_or_prepared
     assert handed_task.to_monitor(seat, home, _row(conversation_id="conv-invented-1")) == "to_monitor"
     assert "pull_matter" not in seat.ops and not (home / "prepared").exists()
     assert "mediation brief" in (home / "inputs" / "request" / handed_task.flow.REQUEST_FILES[0]).read_text()
-    assert (home / "cap_usd").read_text().strip() == f"{handed_task.DEFAULT_CAP_USD:.2f}"
+    assert (home / "cap_usd").read_text().strip() == f"{limit.REQUEST_LIMIT_USD:.2f}"
     key = (home / handed_task.CONVERSATION).read_text().strip()
     assert key == handed_task.conversation_key({"conversation_id": "conv-invented-1"}) and len(key) == 20
 
@@ -75,7 +76,7 @@ def test_two_rows_of_one_conversation_share_its_key_and_a_row_with_none_has_its_
 
 def test_the_runaway_stop_raises_lower_kind_caps_and_keeps_the_chronologys(tmp_path) -> None:
     pack = Path(handed_task.__file__).resolve().parents[2] / "packs" / "law_ca"
-    assert handed_task.kind_cap_usd(_row(), pack) == handed_task.DEFAULT_CAP_USD == 200.0
+    assert handed_task.kind_cap_usd(_row(), pack) == limit.REQUEST_LIMIT_USD == 200.0
     assert handed_task.kind_cap_usd(_row(envelope={"work_kind": "medchron"}), pack) == 450.0
     assert handed_task.kind_cap_usd({"envelope": {"work_kind": "an_invented_lane"}}, pack) == 200.0
 

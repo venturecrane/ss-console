@@ -21,7 +21,8 @@ from document_deliverables.support.tests import test_result_bar as bar
 
 from bin.lib import work_health_workspace_eight
 
-from document_deliverables import coordinator, finish, record, save, supervisor
+from document_deliverables import finish, record, save, supervisor
+from document_deliverables.coordinator import coordinator
 from document_deliverables.agents import PAGES
 from document_deliverables.plumbing import ready_made, take, thread
 from document_deliverables.seat import door as plumbing_seat

@@ -23,6 +23,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from document_deliverables.coordinator import limit
 from document_deliverables.runs.core import kept, spend
 from document_deliverables.runs.ports.errors import NotSupported
 from document_deliverables.support import doc_pages, form_sets
@@ -131,7 +132,7 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--out", required=True, help="an empty folder: the matter laid out, and what is filed")
     ap.add_argument("--state", required=True, help="an empty folder for the runner's state")
     ap.add_argument("--worker-cmd", default=None, help="run this instead of the default agent command")
-    ap.add_argument("--cap-usd", type=float, default=20.0, help="the task's cost cap")
+    ap.add_argument("--cap-usd", type=float, default=limit.REHEARSAL_LIMIT_USD, help="the task's cost cap")
     ap.add_argument("--timeout-s", type=float, default=6 * 3600.0)
     return ap
 

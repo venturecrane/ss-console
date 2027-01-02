@@ -21,7 +21,8 @@ from pathlib import Path
 from typing import Any
 
 from document_deliverables import save
-from document_deliverables.plumbing import LIBRARY, PAUSED, cost, library, ready_made, take
+from document_deliverables.coordinator import limit
+from document_deliverables.plumbing import LIBRARY, PAUSED, firm, library, ready_made, take
 from document_deliverables.plumbing.thread import ROW_ID, read_json, text_of, whole
 
 ROW = re.compile(ROW_ID.pattern + "$")
@@ -45,7 +46,7 @@ class Place:
     def switch(self) -> bool:
         """Whether ``monitor.eight`` for this seat in workspaces.json is ``standalone``. Any other word is off: a request
         not taken here is not started, and the hourly health check says so once it has not moved for two hours."""
-        return cost.firm(self.repo, self.seat_app, "monitor").get("eight") == take.STANDALONE
+        return firm.block(self.repo, self.seat_app, "monitor").get("eight") == take.STANDALONE
 
     def tasks(self) -> list[tuple[str, Path]]:
         """Every open request's id and its task, oldest first."""
@@ -87,7 +88,7 @@ class Record:
     def save(self, **now: Any) -> None:
         """``steps``: each paid run and the step open when it was set aside, for the report of what a request cost."""
         if self.state["step"] and "steps" in self.state:
-            for run in (self.home / cost.RUNS).glob("*.given"):
+            for run in (self.home / limit.RUNS).glob("*.given"):
                 self.state["steps"].setdefault(run.stem, self.state["step"])
         self.state.update(now, at=time.time())
         whole(self.dir / "state.json", json.dumps(self.state, indent=1))

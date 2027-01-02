@@ -34,6 +34,7 @@ from typing import Any
 
 from packs.general.handed import flow
 from records_contract import first_copy
+from document_deliverables.coordinator import limit
 from document_deliverables.support import handed
 from document_deliverables.support.row_home import DEMAND_SLOT, DEMAND_VARIANTS, KIND_OF, TASK_KINDS, row_kind
 from document_deliverables.support.row_home import chronology_now as chronology_now
@@ -49,10 +50,6 @@ from document_deliverables.support.sitting_end import unreached
 WALL_S = 3600
 DELIVER_MARGIN_S = 300
 
-#: The runaway stop on one request's lead session, everything in it (the Captain, 2026-12-15: "no one cares about
-#: spend limits. we need a working product first."). A kind's own cap below it is raised to it; above it (the
-#: chronology's) is kept.
-DEFAULT_CAP_USD = 200.0
 #: In ``inputs/delivered``: the earlier drafts a request naming no listed document could not be given.
 UNREAD = "UNREAD.txt"
 #: In ``inputs/request``: the kinds this email asked for that the firm has not switched on.
@@ -320,18 +317,18 @@ def read_request(seat: SeatCall, row: dict[str, Any]) -> tuple[str, str]:
 
 def kind_cap_usd(row: dict[str, Any], pack: Path) -> float:
     """The row's runaway stop: its kind's own cap (kind.toml ``[cost] cap_micros``) when above
-    :data:`DEFAULT_CAP_USD`, else that."""
+    ``limit.REQUEST_LIMIT_USD``, else that."""
     import tomllib
 
     work_kind = str((row.get("envelope") or {}).get("work_kind") or "")
     kind = TASK_KINDS.get(work_kind) or row_kind(row)
     if not kind:
-        return DEFAULT_CAP_USD
+        return limit.REQUEST_LIMIT_USD
     try:
         cost = tomllib.loads((pack / "kinds" / kind / "kind.toml").read_text(encoding="utf-8")).get("cost") or {}
-        return max(int(cost["cap_micros"]) / 1_000_000, DEFAULT_CAP_USD)
+        return max(int(cost["cap_micros"]) / 1_000_000, limit.REQUEST_LIMIT_USD)
     except (OSError, ValueError, KeyError, TypeError):
-        return DEFAULT_CAP_USD
+        return limit.REQUEST_LIMIT_USD
 
 
 #: The row's conversation, as the lead for it is keyed (bin/ops-supervisor): a safe name for the email conversation
