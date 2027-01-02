@@ -23,6 +23,7 @@ from pathlib import Path
 import pytest
 
 from bin.lib import work_kinds, work_kind_fingerprints, seat_config
+from bin.lib.work_kind_fingerprints import seat_shipped
 
 SCRIPT = Path(__file__).resolve().parents[3] / "scripts" / "ci-publish-bundle.sh"
 
@@ -74,6 +75,10 @@ echo 3.13.9 > "$out/python"
 ask="$(printf '%s\\n' "$prev" | grep ' > /out/settings-names$' | sed "s#/out/#$out/#")"
 SMD_LAYOUT_TASKS_PYTHON="$PYTHON" PYTHONPATH="$RUNNER" sh -c "$ask"
 cp "$out/kind-fingerprints.json" "$tree/tasks/kind-fingerprints.json"
+for f in $BESIDE; do
+  mkdir -p "$tree/tasks/.venv/lib/python3.13/site-packages/$(dirname "$f")"
+  echo x > "$tree/tasks/.venv/lib/python3.13/site-packages/$f"
+done
 [ -z "$TAMPER_PRINTS" ] || echo '{}' > "$tree/tasks/kind-fingerprints.json"
 [ -z "$SKIP_ENTRY" ] || rm "$tree/$SKIP_ENTRY"
 tar -C "$tree" -cf "$out/bundle.tar" tasks connectors/smokeball
@@ -107,7 +112,9 @@ fi
 """
 
 
-def _publish(tmp_path: Path, **env: str) -> tuple[subprocess.CompletedProcess[str], Path, list[str]]:
+def _publish(
+    tmp_path: Path, tree: Path | None = None, **env: str
+) -> tuple[subprocess.CompletedProcess[str], Path, list[str]]:
     for tool in ("zstd", "sha256sum", "tar"):
         if shutil.which(tool) is None:
             pytest.skip(f"{tool} not on PATH")
@@ -125,8 +132,9 @@ def _publish(tmp_path: Path, **env: str) -> tuple[subprocess.CompletedProcess[st
     (repo / "operator" / "bin" / "lib").mkdir()
     shutil.copy(real / "operator/bin/lib/work_kind_fingerprints.py", repo / "operator/bin/lib")
     (repo / "operator" / "templates" / "tasks-runtime.sh").symlink_to(real / "operator/templates/tasks-runtime.sh")
-    for part in ("runners", "connectors", "requirements", "contracts", "adapter"):
-        (repo / "operator" / part).symlink_to(real / "operator" / part)
+    for part in ("runners", "connectors", "requirements", "contracts", "adapter", *seat_shipped.SHIPPED):
+        (repo / "operator" / part).symlink_to((tree or real) / "operator" / part)
+    beside = " ".join([*seat_shipped.walk((tree or real) / "operator").files, "packs/__pycache__/a.pyc"])
     # The real home (r2, r2_uri), with only the credential derivation stubbed,
     # so the script's aws calls are the ones a CI run makes, without a network.
     (repo / "scripts" / "lib" / "r2-creds.sh").write_text(
@@ -150,6 +158,7 @@ def _publish(tmp_path: Path, **env: str) -> tuple[subprocess.CompletedProcess[st
         "EVENTS": str(events),
         "BASH_ENV": str(shim),
         "PYTHON": sys.executable,
+        "BESIDE": beside,
         "RUNNER": str(real / "operator" / "runners" / "tasks"),
         **env,
     }
@@ -227,6 +236,54 @@ def test_a_tarball_missing_a_guaranteed_entry_publishes_nothing(tmp_path: Path, 
     proc, prefix, events = _publish(tmp_path, SKIP_ENTRY=entry)
     assert proc.returncode != 0
     assert f"the tarball holds no {entry}" in proc.stdout + proc.stderr
+    assert events == [] and not list(prefix.glob("*.json"))
+
+
+def _tree_that_ships(at: Path) -> Path:
+    """This tree, its runner importing one module of document_deliverables."""
+    for part in ("connectors", "requirements", "contracts", "adapter", "packs"):
+        (at / "operator").mkdir(parents=True, exist_ok=True)
+        (at / "operator" / part).symlink_to(SCRIPT.parents[1] / "operator" / part)
+    (at / "operator/runners").mkdir()
+    shutil.copytree(
+        SCRIPT.parents[1] / "operator/runners/tasks",
+        at / "operator/runners/tasks",
+        ignore=shutil.ignore_patterns("__pycache__", ".venv", "tests"),
+    )
+    made = at / "operator/document_deliverables"
+    (made / "limits").mkdir(parents=True)
+    (made / "__init__.py").write_text("")
+    (made / "limits/__init__.py").write_text("")
+    (made / "limits/hours.py").write_text("")
+    with (at / "operator/runners/tasks/tasks/child.py").open("a") as fh:
+        fh.write("\n\ndef _late():\n    from document_deliverables.limits import hours\n\n    return hours\n")
+    return at
+
+
+@pytest.mark.parametrize(
+    ("beside", "why"),
+    [
+        (None, ""),
+        ("document_deliverables/__init__.py document_deliverables/limits/__init__.py", "< document_deliverables/limits/hours.py"),
+        (
+            "document_deliverables/__init__.py document_deliverables/limits/__init__.py"
+            " document_deliverables/limits/hours.py document_deliverables/tool.py",
+            "> document_deliverables/tool.py",
+        ),
+    ],
+    ids=["as the walk says", "one file short", "one file over"],
+)  # fmt: skip
+def test_the_bundle_holds_what_the_runner_imports_beside_it_and_no_more(
+    tmp_path: Path, beside: str | None, why: str
+) -> None:
+    """FALSIFIER: the two cases that publish nothing. A seat would stop at the import, or hold workspace code."""
+    given = {} if beside is None else {"BESIDE": beside}
+    proc, prefix, events = _publish(tmp_path, _tree_that_ships(tmp_path / "ships"), **given)
+    said = proc.stdout + proc.stderr
+    if not why:
+        assert proc.returncode == 0 and "beside the runner: 3 files" in said, said
+        return
+    assert proc.returncode != 0 and why in said, said
     assert events == [] and not list(prefix.glob("*.json"))
 
 

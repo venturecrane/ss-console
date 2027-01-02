@@ -12,7 +12,7 @@ and a step runs in a child that sees only that python's own site-packages (docum
 CHILD_ENV), so whatever the kind imports must be installed there. Each module is imported, not only found,
 so an older install that lacks a module fails here, before anything is taken.
 
-OUR OWN PACKAGES (``jobs``, ``smokeball_connector``, ``records_contract``) must resolve inside this checkout:
+OUR OWN PACKAGES (``OURS``) must resolve inside this checkout:
 an install that COPIED them (not editable) goes stale at the next pull while the checkout moves on, and a task
 then runs one version of the pack against another of the contract. Such a copy is reported as stale like a
 missing module, so the run refreshes the venv (editable) once before it would hold the task.
@@ -48,8 +48,9 @@ OPERATOR = Path(__file__).resolve().parents[2]
 #: The pin file the venv was installed from (ops-tasks-venv), and where the venv keeps its sha256.
 PINS = OPERATOR / "requirements" / "jobs.txt"
 PINS_STAMP = ".jobs-pins.sha256"
-#: Our own packages: never a copy installed beside the checkout.
-OURS = ("tasks", "smokeball_connector", "records_contract")
+#: Our own packages: never a copy installed beside the checkout. The last two are this folder and its packs, which the task
+#: runner imports too: a wheel of it holds copies of them (runners/tasks/seat_shipped.py), an editable install none.
+OURS = ("tasks", "smokeball_connector", "records_contract", "document_deliverables", "packs")
 #: The runner itself, as a step's child imports it (PYTHONPATH the operator tree): read from the checkout.
 FRAME = ("document_deliverables.runs", "document_deliverables.support")
 #: Where this checkout's distributables declare their packages: the operator project and each runner and

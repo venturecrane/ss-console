@@ -9,6 +9,9 @@ Each side is its version's own code: the seat's start-up (the folder move of ``e
 links, its tables), its runner and its broker; the workspace's seat calls. Only the network, Smokeball and the
 mailbox are made up (``workspace_cross_version_seat.py``).
 
+A seat may also swap its tasks bundle alone, on the image it has: then its runner is the new version's, and its Broker,
+its start-up and its folders the old one's (``new_bundle_on_old_image``).
+
 The old version is the tree ``$TASKS_CROSS_VERSION_AS_RELEASED`` names (``bin/goldens/cross-version-hosts.py``);
 unset, both are this tree and one case checks the instrument."""
 
@@ -34,6 +37,10 @@ NEW = TESTS.parents[2]
 OLD = Path(os.environ.get(OLD_ENV) or NEW)
 ROOTS = ("runners/tasks", "runners/tasks/tests", "connectors/_sdk", "connectors/_contract",
          "connectors/smokeball", "hermes-smd-overlay", "")  # fmt: skip
+#: What a tasks bundle brings a seat: the runner's wheel, with what it takes from the two folders beside it, and ours that
+#: it is installed with. Everything else of ``ROOTS`` comes with the seat's image.
+BUNDLE = ("runners/tasks", "runners/tasks/tests", "runners/tasks/beside", "connectors/_sdk", "connectors/_contract",
+          "connectors/smokeball")  # fmt: skip
 SEAT = TESTS / "workspace_cross_version_seat.py"
 
 #: The volume block of a version's entrypoint, as written, under a test root; a bind mount is a link here.
@@ -91,6 +98,13 @@ def _path(tree: Path) -> str:
     return os.pathsep.join(str(tree / r) for r in ROOTS)
 
 
+def _seat_path(image: Path, bundle: Path) -> str:
+    """Where a seat's tasks python finds our code, its bundle first."""
+    if image == bundle:
+        return _path(image)
+    return os.pathsep.join([*(str(bundle / r) for r in BUNDLE), *(str(image / r) for r in ROOTS if r not in BUNDLE)])
+
+
 @functools.cache
 def _asks(tree: Path, program: str) -> bool:
     """What a version says of itself: the one before has a name or a word until the release that changed it is that one."""
@@ -120,8 +134,9 @@ class Pair:
         assert done.returncode == 0, done.stdout[-2000:] + done.stderr[-4000:]
         return done.stdout
 
-    def now(self, workspace: Path, seat: Path) -> None:
-        """The workspace on one version and the seat started on another, over the same volume."""
+    def now(self, workspace: Path, seat: Path, bundle: Path | None = None) -> None:
+        """The workspace on one version and the seat started on another, over the same volume; its tasks ``bundle`` is its
+        image's own unless named."""
         self.workspace, self.seat = workspace, seat
         templates = seat / "templates"
         said = self._run(["bash", "-c", BOOT, "boot", str(self.root), str(templates)], seat)
@@ -137,7 +152,7 @@ class Pair:
             self._run(["rm", "-rf", f"{self.root}/opt/{old}"], seat)
         python = self.root / "opt" / found[1] / ".venv/bin/python"
         python.parent.mkdir(parents=True)
-        python.write_text(f'#!/bin/sh\nexport PYTHONPATH={shlex.quote(_path(seat))}\n'
+        python.write_text(f'#!/bin/sh\nexport PYTHONPATH={shlex.quote(_seat_path(seat, bundle or seat))}\n'
                           f'exec {shlex.quote(sys.executable)} -P {shlex.quote(str(SEAT))} python "$@"\n')  # fmt: skip
         python.chmod(0o755)
         if found[2]:
@@ -177,6 +192,7 @@ CASES = {
     "release_seat_first": [(OLD, OLD), (OLD, NEW), (NEW, NEW)],
     "roll_back_seat_first": [(NEW, NEW), (NEW, OLD), (OLD, OLD)],
     "roll_back_workspace_first": [(NEW, NEW), (OLD, NEW), (OLD, OLD)],
+    "new_bundle_on_old_image": [(NEW, OLD), (NEW, OLD, NEW), (NEW, OLD, NEW)],
 }
 
 

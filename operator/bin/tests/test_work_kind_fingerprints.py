@@ -34,7 +34,7 @@ def _copy(dest: Path, *, reverse: bool = False) -> Path:
             out = dest / p.relative_to(REPO)
             out.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(p, out)
-    for rel in (*lf.SHARED_FILES, lf.WORK_KIND_TABLE):
+    for rel in (*lf.SHARED_FILES, lf.WORK_KIND_TABLE, *(f"operator/{f}" for f in lf.beside(REPO / "operator"))):
         (dest / rel).parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(REPO / rel, dest / rel)
     return dest
@@ -68,7 +68,7 @@ def test_a_drafting_change_moves_drafting_and_only_the_work_kinds_that_run_it(ba
     chronology resumes on code it runs that changed."""
     tree, before, reaches, units = base
     after = _mutated(tree, tmp_path, f"{lf.PKG}/{rel}")
-    module_of = {p.relative_to(tree / lf.PKG).as_posix(): n for n, p in lf.module_index(tree / lf.PKG).items()}
+    module_of = {lf.rel_of(p, tree / lf.PKG): n for n, p in lf.module_index(tree / lf.PKG).items()}
     expected = {
         work_kind: work_kind == "drafting" or lf.hashed(rel, r, units, module_of) for work_kind, r in reaches.items()
     }
@@ -181,3 +181,40 @@ def test_two_parsers_with_one_variable_name_keep_their_own_handlers(tmp_path: Pa
     path.write_text(src)
     assert lf.parse_module("tasks.m", path, "one", frozenset()).imports == {"tasks.x"}
     assert lf.parse_module("tasks.m", path, "two", frozenset()).imports == {"tasks.y"}
+
+
+@pytest.mark.parametrize(
+    ("was", "home"),
+    [
+        ("textcache.py", "document_deliverables/matter_file/textcache.py"),
+        ("drafting/outcome.py", "document_deliverables/kinds/drafting/outcome.py"),
+    ],
+)
+def test_a_module_moved_beside_the_package_moves_the_kinds_it_moved_before(
+    base, tmp_path: Path, was: str, home: str
+) -> None:
+    """A change to the moved file holds back the same kinds' running tasks as one to it where it was. FALSIFIER: an index of
+    the runner's own folder alone, where a change to the moved file moves no kind."""
+    tree, before, _reaches, _units = base
+    at_first = _mutated(tree, tmp_path / "first", f"{lf.PKG}/{was}")
+    there = tmp_path / "there"
+    shutil.copytree(tree, there)
+    old, new = there / lf.PKG / was, there / "operator" / home
+    new.parent.mkdir(parents=True)
+    name = home.removesuffix(".py").replace("/", ".")
+    body, package = old.read_text(encoding="utf-8"), ["tasks", *was.split("/")[:-1]]
+    for dots in range(len(package), 0, -1):
+        body = re.sub(rf"^(\s*from ){re.escape('.' * dots)}(?=[\w ])(?! )", rf"\1{'.'.join(package[:len(package) - dots + 1])}.", body, flags=re.M)  # fmt: skip
+        body = re.sub(rf"^(\s*from ){re.escape('.' * dots)} import", rf"\1{'.'.join(package[:len(package) - dots + 1])} import", body, flags=re.M)  # fmt: skip
+    new.write_text(body, encoding="utf-8")
+    for folder in new.parents:
+        if folder == there / "operator":
+            break
+        (folder / "__init__.py").touch()
+    old.write_text(
+        f'import importlib\nimport sys\n\nsys.modules[__name__] = importlib.import_module("{name}")\n', encoding="utf-8"
+    )
+    moved = lf.compute(there)[0]
+    assert {k for k in before if before[k] != moved[k]} >= {k for k in before if before[k] != at_first[k]}
+    after = _mutated(there, tmp_path / "after", f"operator/{home}")
+    assert {k for k in moved if moved[k] != after[k]} == {k for k in before if before[k] != at_first[k]} != set()

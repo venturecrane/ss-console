@@ -7,6 +7,7 @@ harmless. Each test names its falsifier.
 
 from __future__ import annotations
 
+import os
 import importlib.util
 import subprocess
 from pathlib import Path
@@ -230,8 +231,10 @@ def test_the_child_imports_from_every_root_the_seats_tasks_venv_installs() -> No
     r2.objects["vaults/ap-staging/litigation/litigation-firm.yaml"] = GOOD
     WorkKindValidator(spy, REPO, r2).validates("ap-staging", "litigation", _head())
     child = next(a for a in spy.argvs if "-c" in a)
-    path = child[child.index("-c") + 2]
+    path = [Path(p).as_posix().partition("/src/")[2] for p in child[child.index("-c") + 2].split(os.pathsep)]
     archive = next(a for a in spy.argvs if "archive" in a)
     for root in ("operator/runners/tasks", "operator/connectors/_sdk", "operator/connectors/_contract"):
         assert root in archive, root
         assert path.count(root) == 1, root
+    assert len(path) == len(set(path)), path
+    print("the child's path:", path)

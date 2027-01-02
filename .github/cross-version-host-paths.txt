@@ -28,6 +28,9 @@ operator/runners/tasks/tests/host_cross_version_wording.py
 operator/runners/tasks/tests/conftest.py
 operator/runners/tasks/tests/goldens/host_matrix/**
 operator/runners/tasks/pyproject.toml
+# What the runner's wheel holds of document_deliverables and packs; each folder it prints needs a line here too.
+operator/runners/tasks/seat_shipped.py
+operator/runners/tasks/hatch_build.py
 operator/workspace_broker/**
 # What the broker runs that has moved to its component's home (its Record).
 operator/core/recorder/**

@@ -87,7 +87,10 @@ case_python() { choose 2>/dev/null; [ -n "${OPS_PY:-}" ] || [ -x "$PY" ] || PY=p
 # Whether the venv already is what this would make: its pins the checkout's, our packages read from the checkout, and
 # every module any kind imports importable, the pinned third-party ones too (tasks_python.py's NEEDED, so they have one
 # home), and no copy of a package of ours installed in it: a venv that lost a module or holds a copy is repaired here,
-# never reported current. "From the checkout" is tasks_python.in_checkout: this venv lives inside the operator tree, so
+# never reported current. document_deliverables and packs, which the task runner imports, are installed in no venv of a
+# workspace: an editable install of the runner carries neither (operator/runners/tasks/hatch_build.py), so each program
+# here puts the operator tree on the path, and so does this check, last, where a copy in the venv would be read before it
+# and be seen. "From the checkout" is tasks_python.in_checkout: this venv lives inside the operator tree, so
 # a copy installed in it is inside the tree too and is still not the checkout. The copy check runs every time the pins
 # match; when they do not, the refresh below looks for copies before it installs.
 healthy() {
@@ -100,8 +103,9 @@ import importlib.util
 spec = importlib.util.spec_from_file_location("tasks_python", sys.argv[2])
 tasks_python = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(tasks_python)
-import tasks, smokeball_connector, records_contract, operator_connector_sdk
-for m in (tasks, smokeball_connector, records_contract, operator_connector_sdk):
+sys.path.append(str(root))
+import tasks, smokeball_connector, records_contract, operator_connector_sdk, document_deliverables, packs
+for m in (tasks, smokeball_connector, records_contract, operator_connector_sdk, document_deliverables, packs):
     if not tasks_python.in_checkout(Path(m.__file__)):
         sys.exit(1)
 sys.exit(tasks_python.main(["--check-all"]))
@@ -173,7 +177,7 @@ case "$name" in
   candidates) exec python3 "$op/document_deliverables/pickup/candidates.py" "$@" ;;
   case-class) case_python; module document_deliverables.support.case_class "$@" ;;
   case-argv) case_python; cd "$op" && exec "$PY" bin/miss-collect.py --replay-argv "$@" ;;
-  case-replay) case_python; cd "$home" && exec "$PY" "$@" ;;
+  case-replay) case_python; cd "$home" && PYTHONPATH="$op" exec "$PY" "$@" ;;
   tasks-venv) tasks_venv ;;
   ready) ready ;;
   # Of the python the task is about to run with (choose), which is its steps' python too: a step's child is its driver's own

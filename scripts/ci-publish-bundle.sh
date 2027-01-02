@@ -110,11 +110,14 @@ docker pull --quiet --platform linux/amd64 "$BASE_IMAGE" >/dev/null
 # `uv pip install` may write build files beside its source. The runner's path is
 # the merge's own generated seat layout (operator/contracts/seat-layout.yaml),
 # read inside the build from the mounted tree: the base image may predate it.
+# document_deliverables and packs lie beside the runner because the runner's wheel
+# takes from them what it imports (operator/runners/tasks/hatch_build.py).
 docker run --rm --platform linux/amd64 --user 0 --entrypoint /bin/sh \
   -v "${REPO_ROOT}/operator:/src:ro" -v "${work}/out:/out" "$BASE_IMAGE" -c '
     set -eu
     mkdir -p /tmp/src
-    cp -R /src/connectors /src/runners /src/requirements /src/templates /tmp/src/
+    cp -R /src/connectors /src/runners /src/requirements /src/templates \
+      /src/document_deliverables /src/packs /tmp/src/
     . /src/templates/_seat-layout.generated.sh
     rm -rf "$SMD_LAYOUT_TASKS_BUNDLE" /opt/connectors/smokeball
     export SRC=/tmp/src
@@ -145,6 +148,16 @@ for entry in "${guaranteed[@]}"; do
          grep -F "$(basename "${entry}")" "${work}/listing.txt" | head -5 || true
          exit 1; }
 done
+# What the runner's wheel carries beside it is what this tree's walk says, no file more or fewer:
+# one missing stops a task on a seat, and one more is code no seat is meant to hold.
+python3 "${REPO_ROOT}/operator/runners/tasks/seat_shipped.py" "${REPO_ROOT}/operator" | LC_ALL=C sort > "${work}/shipped.txt"
+sed -nE 's#^tasks/\.venv/lib/python[0-9.]+/site-packages/((document_deliverables|packs)/.*[^/])$#\1#p' "${work}/listing.txt" \
+  | { grep -v '/__pycache__/' || true; } | LC_ALL=C sort > "${work}/carried.txt"
+cmp -s "${work}/shipped.txt" "${work}/carried.txt" \
+  || { echo "::error::the tarball does not hold what the runner imports of document_deliverables and packs (< missing, > extra)"
+       diff "${work}/shipped.txt" "${work}/carried.txt" | grep '^[<>]' | head -10 || true
+       exit 1; }
+echo "beside the runner: $(wc -l < "${work}/shipped.txt" | tr -d ' ') files of document_deliverables and packs"
 # The fingerprint file rides inside the bundle: the bytes the manifest carries.
 grep -qxF "tasks/kind-fingerprints.json" "${work}/listing.txt" \
   || { echo "::error::the tarball holds no tasks/kind-fingerprints.json"; exit 1; }

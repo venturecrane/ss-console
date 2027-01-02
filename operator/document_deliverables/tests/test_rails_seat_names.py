@@ -40,9 +40,27 @@ ROOTS = {
     "smokeball_connector": "connectors/smokeball",
     "records_contract": "connectors/_contract",
     "operator_connector_sdk": "connectors/_sdk",
+    "document_deliverables": "",
+    "packs": "",
+    "core": "",
 }
+#: Of those, what the workspace runs from its own checkout too. A name of theirs counts as said to a seat unless it is said
+#: to the workspace's own python (``_HERE``), or lies in a file no seat reads a line of (``OWN``). A seat on a release from
+#: before 2027-01-01 has none of the three, ``core`` among them, which no workspace program runs.
+BOTH = ("document_deliverables", "packs")
 _OURS = rf"(?:{'|'.join(ROOTS)})(?:\.\w+)*"
 _RUN = re.compile(rf"-m[\"',\s]+({_OURS})\b")
+#: The workspace's own python before a ``-m``: bare, or the venv of its checkout. A seat's is said by its whole path.
+_HERE = re.compile(
+    rf"(?:(?<![\w/.}}])python3?|runners/tasks/\.venv/bin/python|{{python}})[ \t]+-m[ \t]+(?:{'|'.join(BOTH)})\b"
+)
+#: The workspace's settings for its agents and its programs, and the task host's check of its own image.
+OWN = (
+    "document_deliverables/settings.json",
+    "ops-machine/run",
+    "ops-machine/workspaces.json",
+    "document_deliverables/runs/reference/",
+)
 _IMPORT = re.compile(r"(?:^|[;:\n\"'])[ \t]*import[ \t]+([^\n;\"']+)")
 _FROM = re.compile(rf"(?:^|[;:\n\"'])[ \t]*from[ \t]+({_OURS})[ \t]+import[ \t]+(?:\(([^)]*)\)|([^\n;#\"']+))")
 
@@ -50,6 +68,7 @@ _FROM = re.compile(rf"(?:^|[;:\n\"'])[ \t]*from[ \t]+({_OURS})[ \t]+import[ \t]+
 def in_text(text: str) -> Iterator[str]:
     """What a program, or a command line, kept as text says: ``-m <module>``, ``<module>:`` for one imported whole,
     ``<module>:<name>`` for a name taken from it, and ``<module>:<name>.<its own>`` for what it uses of that one."""
+    text = _HERE.sub("", text)
     yield from (f"-m {m}" for m in _RUN.findall(text))
     taken = [(f"{one.split()[0]}:", one) for got in _IMPORT.findall(text) for one in got.split(",") if one.strip()]
     for module, wrapped, plain in _FROM.findall(text):
@@ -90,8 +109,11 @@ def said_now() -> dict[str, list[str]]:
         else:  # a shell program's own imports are the workspace's
             text = "\n".join(x for x in text.splitlines() if not x.lstrip().startswith("#"))
             names = (f"-m {m}" for m in _RUN.findall(text))
+        rel = at.relative_to(OPERATOR).as_posix()
         for name in names:
-            out.setdefault(name, set()).add(at.relative_to(OPERATOR).as_posix())
+            if rel.startswith(OWN) and re.match(rf"(?:-m )?(?:{'|'.join(BOTH)})\b", name):
+                continue
+            out.setdefault(name, set()).add(rel)
     return {k: sorted(v) for k, v in sorted(out.items())}
 
 
@@ -130,6 +152,29 @@ def test_nothing_is_said_to_a_seat_that_is_not_on_the_list() -> None:
     now = said_now()
     assert {k: v for k, v in now.items() if k not in NAMES} == {}, "a seat released before this change has no such name"
     assert sorted(set(NAMES) - set(now)) == [], "on the list and said by nothing: take it off"
+
+
+@pytest.mark.parametrize(
+    ("source", "said"),
+    [
+        (
+            "x = '/opt/tasks/.venv/bin/python -m document_deliverables.limits.hours'",
+            ["-m document_deliverables.limits.hours"],
+        ),
+        ("x = [SEAT_PYTHON, '-m', 'document_deliverables.limits.hours']", ["-m document_deliverables.limits.hours"]),
+        ("ask(module='packs.law_ca.exhibits')", ["-m packs.law_ca.exhibits"]),
+        ("x = 'from core.recorder import ledger'", ["core.recorder:ledger"]),
+        ("x = 'python -m core.recorder.status'", ["-m core.recorder.status"]),
+        ("x = 'python -m document_deliverables.tool'", []),
+        ("x = '{python} -m document_deliverables.tool <verb>'", []),
+        ("x = [sys.executable, '-m', 'document_deliverables.tool']", []),
+    ],
+)
+def test_a_name_no_released_seat_has_is_seen_when_it_is_said_to_one(source: str, said: list[str]) -> None:
+    """FALSIFIER: the first five. None is on the list, so each, said anywhere here, fails the test above. The last three run
+    on the workspace's own python."""
+    assert list(in_python(source)) == said
+    assert not set(said) & set(NAMES)
 
 
 if __name__ == "__main__":

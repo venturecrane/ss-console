@@ -256,10 +256,14 @@ def _venv_repo(tmp: Path, *, outside: str = "", uv_rc: int = 0) -> tuple[Path, P
     shutil.copy2(tasks_python.__file__, op / "document_deliverables" / "support" / "tasks_python.py")
     (repo / "operator" / "ops-machine").mkdir(parents=True, exist_ok=True)
     shutil.copy2(BIN.parent / "run", repo / "operator" / "ops-machine")  # every checkout holds its launcher
+    (op / "packs").mkdir()
+    (op / "packs" / "__init__.py").write_text("")
     ours = {"tasks": "runners/tasks", "smokeball_connector": "connectors/smokeball",
             "records_contract": "connectors/_contract", "operator_connector_sdk": "connectors/_sdk"}  # fmt: skip
     paths = [str(site)]
-    (op / "pyproject.toml").write_text('[tool.hatch.build.targets.wheel]\npackages = ["document_deliverables"]\n')
+    (op / "pyproject.toml").write_text(
+        '[tool.hatch.build.targets.wheel]\npackages = ["document_deliverables", "packs"]\n'
+    )
     for pkg, where in ours.items():
         (op / where).mkdir(parents=True, exist_ok=True)  # each project declares its package, as a checkout does
         (op / where / "pyproject.toml").write_text(f'[tool.hatch.build.targets.wheel]\npackages = ["{pkg}"]\n')
@@ -331,6 +335,28 @@ def test_a_healthy_venv_is_never_touched_and_a_changed_pin_or_a_copy_is_refreshe
     )
     assert "tasks venv ready" in _tasks_venv(repo2, venv2, fake2)
     assert "-e" in (tmp_path / "b" / "uv.log").read_text()
+
+
+def test_a_copy_of_what_the_runner_takes_from_beside_it_is_not_current(tmp_path: Path) -> None:
+    """A plain install of the runner leaves its own copy of document_deliverables in the venv, which a program with no path
+    set would run after the next pull. FALSIFIER: the same venv before the copy is current."""
+    repo, venv, fake = _venv_repo(tmp_path)
+    _stamped(repo, venv)
+    assert "tasks venv current" in _tasks_venv(repo, venv, fake)
+    copy = next((venv / "lib").glob("python3*/site-packages")) / "document_deliverables"
+    copy.mkdir()
+    (copy / "__init__.py").write_text("")
+    assert "tasks venv ready" in _tasks_venv(repo, venv, fake)
+    assert not copy.exists()
+
+
+def test_a_saved_case_is_replayed_with_what_the_runner_takes_from_beside_it(tmp_path: Path) -> None:
+    """``run case-replay`` starts in the runner's own folder. FALSIFIER: take PYTHONPATH from its line in ``run``."""
+    repo, _venv, _fake = _venv_repo(tmp_path)
+    (repo / "operator/document_deliverables/hours.py").write_text("print('found')\n")
+    env = {"PATH": "/usr/bin:/bin", "OPS_REPO": str(repo), "OPS_PY": sys.executable, "HOME": str(tmp_path)}
+    argv = [str(BIN.parent / "run"), "case-replay", "-S", "-c", "import document_deliverables.hours"]
+    assert subprocess.run(argv, env=env, capture_output=True, text=True, check=True).stdout == "found\n"  # noqa: S603 - the checkout's own launcher
 
 
 def test_the_venv_lock_is_ignored_so_it_never_reads_as_a_change_in_the_checkout(tmp_path: Path) -> None:
