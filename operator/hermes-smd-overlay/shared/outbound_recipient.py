@@ -154,7 +154,7 @@ class DraftRecipientRegistry:
     """Per-session ``draft_id → recipient set`` map, populated at draft creation.
 
     Bounded (FIFO eviction) so a long-lived single-tenant Machine cannot leak
-    unboundedly across sessions/drafts. Mirrors :class:`shared.inbound.SessionTaint`.
+    unboundedly across sessions/drafts. Mirrors :class:`core.gatekeeper.inbound.SessionTaint`.
     Keyed by ``(session_id, draft_id)`` flattened to one bounded store.
     """
 

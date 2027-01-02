@@ -162,7 +162,7 @@ names are the procedure.
   An invite code is a credential: only its salted hash is kept, in the broker-owned store on
   the seat's volume (`/opt/data/sender-enrollment/private/codes.db`), never in git, Infisical
   or a log; the plain code exists once, in the email to the administrator who asked for it or
-  in the output of `operator/workspace_broker/sender_enrollment_cli.py issue`. A code is
+  in the output of `operator/core/gatekeeper/enrollment_cli.py issue`. A code is
   stopped with that command's `revoke`, and an enrolled person removed with `remove`. The `smdurgan@venturecrane.com` address that can appear in session
   context belongs to a different venture and must never be used in SMD code, config, or
   content.

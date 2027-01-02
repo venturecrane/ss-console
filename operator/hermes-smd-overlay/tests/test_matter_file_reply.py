@@ -15,12 +15,13 @@ import json
 from pathlib import Path
 
 import pytest
+from core.gatekeeper import inbound
+from core.gatekeeper.inbound import SESSION_TAINT
 from pypdf import PdfWriter
 from pypdf.actions import JavaScript
 
-from shared import inbound, matter_binding
+from shared import matter_binding
 from shared import matter_file_reply as mfr
-from shared.inbound import SESSION_TAINT
 from tests.conftest import load_plugin
 
 MATTER = "11111111-2222-3333-4444-555555555555"

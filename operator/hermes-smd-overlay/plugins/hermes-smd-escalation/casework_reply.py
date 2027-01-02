@@ -20,7 +20,9 @@ import os
 from collections.abc import Callable
 from typing import Any
 
-from shared import casework_ledger, digest_reply_ref, escalation_ledger, inbound, sent_lines
+from core.gatekeeper import inbound
+
+from shared import casework_ledger, digest_reply_ref, escalation_ledger, sent_lines
 from shared.casework_acts import CASEWORK_ACTS, CaseworkActs, Outcome, TaskWrite
 from shared.reply_reader import UNCLEAR
 

@@ -17,13 +17,13 @@ import types
 from pathlib import Path
 
 import pytest
+from core.gatekeeper import inbound
 from workspace_broker import seat_note
 
 from shared import (
     action_classes,
     answered_messages,
     hook_worker,
-    inbound,
     own_state_writes,
     pending_acts,
     rule_confirm,

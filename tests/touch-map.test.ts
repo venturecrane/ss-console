@@ -99,7 +99,7 @@ describe('touch map: single paths', () => {
     ['operator/core/caretaker/__init__.py', 'client-work'],
     ['operator/core/pyproject.toml', 'client-work'],
     ['operator/core/tests/test_package.py', 'none'],
-    ['operator/hermes-smd-overlay/shared/heartbeat.py', 'client-work'],
+    ['operator/core/caretaker/heartbeat.py', 'client-work'],
     ['operator/packs/law_ca/documents/format_strict.py', 'client-work'],
     ['operator/document_deliverables/runs/core/work.py', 'client-work'],
     ['operator/document_deliverables/support/chron_layout.py', 'client-work'],

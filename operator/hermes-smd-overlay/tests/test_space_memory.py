@@ -12,10 +12,10 @@ from __future__ import annotations
 import json
 
 import pytest
+from core.gatekeeper.inbound import SESSION_INBOUND_ORIGIN, SESSION_TAINT, InboundOrigin
 
 from shared import rule_reading, space
 from shared.d1_client import D1Client
-from shared.inbound import SESSION_INBOUND_ORIGIN, SESSION_TAINT, InboundOrigin
 from tests.conftest import load_plugin
 from tests.couples_fixtures import (
     A_EMAIL,

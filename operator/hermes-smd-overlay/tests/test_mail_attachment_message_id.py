@@ -124,7 +124,7 @@ B_ID = "AAMkADEyOWU0MzEzLWZmMjctAAAAAAEMAABMDdTCAa5HR7muUjCUH-vUAAAp6AuBAAA="
 
 def _graph_turn(session: str, message_id: str) -> None:
     """One verified email recorded, bound and named by THIS turn's prompt."""
-    from shared.inbound import SESSION_INBOUND_ORIGIN, InboundOrigin
+    from core.gatekeeper.inbound import SESSION_INBOUND_ORIGIN, InboundOrigin
 
     email_arrived(InboundOrigin(sender_address="admin@firm.example", message_id=message_id))
     SESSION_INBOUND_ORIGIN.note_turn_prompt(session, message_id)

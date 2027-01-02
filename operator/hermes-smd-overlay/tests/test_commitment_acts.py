@@ -32,10 +32,10 @@ from __future__ import annotations
 import json
 
 import pytest
+from core.gatekeeper.inbound import SESSION_INBOUND_ORIGIN, SESSION_TAINT, InboundOrigin
 
 from shared import act_broker, customer_config, rule_confirm
 from shared.action_classes import ActionClass, classify_tool
-from shared.inbound import SESSION_INBOUND_ORIGIN, SESSION_TAINT, InboundOrigin
 from shared.pending_acts import PENDING_ACTS, ConfirmedAct
 from shared.pending_send import PENDING_SEND
 from tests.conftest import load_plugin

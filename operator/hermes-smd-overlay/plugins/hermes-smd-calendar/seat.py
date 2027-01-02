@@ -221,7 +221,7 @@ def _turn_sender(session_id: str) -> str:
     if not sid:
         return ""
     try:
-        from shared.inbound import SESSION_INBOUND_ORIGIN
+        from core.gatekeeper.inbound import SESSION_INBOUND_ORIGIN
     except Exception:  # noqa: BLE001 - no register, no verified sender
         return ""
     origin = SESSION_INBOUND_ORIGIN.get(sid)

@@ -9,8 +9,9 @@ FALSIFIER: on the parent commit every case under "is read" here is refused. Ever
 from __future__ import annotations
 
 import pytest
+from core.gatekeeper import inbound, inbound_bodies
 
-from shared import inbound, inbound_bodies, outbound_gate, request_index, thread_recent
+from shared import outbound_gate, request_index, thread_recent
 from tests.conftest import load_plugin
 from tests.email_turn import email_arrived, turn_for
 from tests.test_email_counts_as_read import (

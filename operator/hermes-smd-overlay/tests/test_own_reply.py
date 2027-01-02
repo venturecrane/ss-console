@@ -16,9 +16,10 @@ from pathlib import Path
 from unittest import mock
 
 import pytest
+from core.gatekeeper import inbound_bodies
+from core.gatekeeper.inbound import InboundOrigin
 
 from shared import (
-    inbound_bodies,
     own_reply,
     person_notes,
     reply_reader,
@@ -28,7 +29,6 @@ from shared import (
     smd_owed,
     stated_rules,
 )
-from shared.inbound import InboundOrigin
 from shared.recipient_classifier import RecipientClass
 from tests.conftest import load_plugin
 

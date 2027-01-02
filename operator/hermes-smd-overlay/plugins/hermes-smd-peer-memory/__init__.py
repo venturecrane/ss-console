@@ -50,24 +50,18 @@ import os
 from collections import OrderedDict
 from typing import Any
 
-from shared import (
-    inbound,
-    person_notes,
-    provenance,
-    rule_confirm,
-    rule_reading,
-    rules_by_hand,
-    seat_config,
-)
-from shared import space as space_mod
-from shared.customer_config import CustomerConfig, peer_memory_enabled
-from shared.d1_client import D1Client
-from shared.inbound import (
+from core.gatekeeper import inbound
+from core.gatekeeper.inbound import (
     SESSION_INBOUND_ORIGIN,
     SESSION_TAINT,
     bind_turn,
     origin_of_turn,
 )
+
+from shared import person_notes, provenance, rule_confirm, rule_reading, rules_by_hand, seat_config
+from shared import space as space_mod
+from shared.customer_config import CustomerConfig, peer_memory_enabled
+from shared.d1_client import D1Client
 from shared.tool_registration import register_wrapped_tool
 
 from . import schemas, space_memory, store  # noqa: F401 — surface module imports for tests
@@ -189,7 +183,7 @@ def _resolve_peer(session_id: str, sender_id: str, user_message: Any = None) -> 
     Svix-verified sender of the inbound (``SESSION_INBOUND_ORIGIN``, the reply
     channel's recipient-lock anchor) — prefer that address; it is verified
     attribution, never content-derived. The turn finds it by the delivery Hermes
-    ran it for (``shared.inbound.origin_of_turn``), and a turn with none keeps the
+    ran it for (``core.gatekeeper.inbound.origin_of_turn``), and a turn with none keeps the
     channel identity rather than ever guessing a person. Channels that thread a real per-user id (Telegram) have
     no recorded origin and keep their ``sender_id`` unchanged.
     """

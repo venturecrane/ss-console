@@ -27,7 +27,7 @@ def _watched(overlay: str, name: str) -> Any:
         hook = module.on_pre_llm_call
 
         def watched(**kwargs: Any) -> Any:
-            from shared import inbound
+            from core.gatekeeper import inbound
 
             now = time.monotonic
             if CFG.get("late"):

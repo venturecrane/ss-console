@@ -22,7 +22,9 @@ import json
 import logging
 from typing import Any
 
-from shared import inbound, whole_email, work_kind_proofs
+from core.gatekeeper import inbound
+
+from shared import whole_email, work_kind_proofs
 from shared.tasks_client import TasksBrokerClient, TasksBrokerError
 
 from . import allowance
@@ -32,7 +34,7 @@ logger = logging.getLogger(__name__)
 STRING = {"type": "string"}
 
 
-#: This tool call's session and this turn's email id: the one reader in ``shared.inbound``.
+#: This tool call's session and this turn's email id: the one reader in ``core.gatekeeper.inbound``.
 _turn_session = inbound.turn_session
 
 

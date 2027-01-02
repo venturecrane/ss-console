@@ -14,9 +14,9 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from core.gatekeeper.inbound import SESSION_INBOUND_ORIGIN, InboundOrigin
 
 from shared import act_broker, broker_socket, smd_owed
-from shared.inbound import SESSION_INBOUND_ORIGIN, InboundOrigin
 from shared.pending_acts import PENDING_ACTS
 from tests.conftest import load_plugin
 from tests.test_event_deletion_act import (  # noqa: F401 - the fixture is used by name

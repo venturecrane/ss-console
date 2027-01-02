@@ -17,11 +17,11 @@ from __future__ import annotations
 import json
 
 import pytest
+from core.gatekeeper import inbound
 
 from shared import (
     escalation_ledger,
     identifier_filter,
-    inbound,
     prerendered_dispatch,
     provenance,
     send_dispatch,

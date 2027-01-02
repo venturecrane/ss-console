@@ -1,5 +1,5 @@
 """An AgentMail From is the sender only when an aligned DMARC or DKIM pass says
-so (shared/sender_auth.py).
+so (core/gatekeeper/sender_auth.py).
 
 The router half is the security property: a forged ``From:`` naming an authored
 admin used to be treated as that admin, because the Svix signature proves who
@@ -18,8 +18,8 @@ from textwrap import dedent
 from types import SimpleNamespace
 
 import pytest
+from core.gatekeeper import inbound, inbound_message, sender_auth
 
-from shared import inbound, inbound_message, sender_auth
 from tests.test_inbound import _clear_pending, _load_router_with_table, _signed_kwargs  # noqa: F401
 
 # ---------------------------------------------------------------------------

@@ -16,7 +16,7 @@ On a 2xx that started a turn the file is renamed ``<file>.replayed`` so the
 recovery is visible and idempotent; on anything else the file is left untouched.
 A 2xx is not by itself a delivery: the adapter answers HTTP 200
 ``{"status":"duplicate"}`` when a delivery under the same request id (the signed
-``webhook-id``, ``shared/forward_signature.py``) is already committed in its
+``webhook-id``, ``core/gatekeeper/forward_signature.py``) is already committed in its
 durable admission ledger, and HTTP 200 ``{"status":"ignored"}`` for a filtered event.
 Both dropped the item, so both exit 1 with the file left in place. A replay enters the
 model ONLY through the same fenced webhook door as live mail — this tool grants
@@ -46,13 +46,9 @@ import sys
 import time
 from collections.abc import Callable
 
-from shared import (
-    forward_signature,
-    msgraph_automatic,
-    msgraph_client,
-    msgraph_held,
-    rewake_outcome,
-)
+from core.gatekeeper import forward_signature
+
+from shared import msgraph_automatic, msgraph_client, msgraph_held, rewake_outcome
 from shared.msgraph_poller import (
     EVENT_TYPE,
     SOURCE,

@@ -27,6 +27,7 @@ import threading
 from collections.abc import Callable, Iterator
 
 import pytest
+from core.gatekeeper.inbound import SESSION_TAINT
 
 from shared import (
     agentmail_broker,
@@ -36,7 +37,6 @@ from shared import (
     unknown_sends,
     workspace_broker,
 )
-from shared.inbound import SESSION_TAINT
 from shared.outbound_recipient import DRAFT_RECIPIENTS
 from shared.pending_send import PENDING_SEND
 from shared.send_dispatch import DispatchResult

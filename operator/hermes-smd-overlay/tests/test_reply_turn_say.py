@@ -14,8 +14,9 @@ import json
 from typing import Any
 
 import pytest
+from core.gatekeeper import inbound
 
-from shared import inbound, provenance
+from shared import provenance
 from tests.conftest import load_plugin
 from tests.email_turn import email_arrived, open_email
 from tests.test_relay_steps import _Cfg, _held, mod  # noqa: F401 - the fixture

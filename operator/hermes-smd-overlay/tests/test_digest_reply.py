@@ -20,8 +20,9 @@ from __future__ import annotations
 import json
 
 import pytest
+from core.gatekeeper import inbound
 
-from shared import casework_acts, casework_ledger, inbound, sent_lines
+from shared import casework_acts, casework_ledger, sent_lines
 from shared.casework_acts import CASEWORK_ACTS
 from tests.conftest import load_plugin
 
@@ -560,7 +561,7 @@ def test_the_reader_is_asked_about_each_line_as_it_was_sent(env):
 
 def test_the_whole_message_is_read_when_it_is_still_held(env, monkeypatch):
     """FALSIFIER: read only their own words and an answer typed among our quoted lines loses its line."""
-    from shared import inbound_bodies
+    from core.gatekeeper import inbound_bodies
 
     monkeypatch.setattr(inbound_bodies, "_BODIES", type(inbound_bodies._BODIES)())
     inbound_bodies.note(f"msg-{SESSION}", "got it\n\n> 1. the line")

@@ -153,7 +153,7 @@ controls:
   inbound_trust_boundary:
     control: inbound_trust_boundary
     class: dispatch-guard
-    substrate_module: overlay:plugins/hermes-smd-webhook-router/__init__.py
+    substrate_module: core/gatekeeper/dispatch.py
     wired_via: 'pre_gateway_dispatch / hermes-smd-webhook-router'
     live_probe: ''
     probe_surface: ''
@@ -653,7 +653,7 @@ controls:
   sender_enrollment_gate:
     control: sender_enrollment_gate
     class: dispatch-guard
-    substrate_module: workspace_broker/sender_enrollment.py
+    substrate_module: core/gatekeeper/enrollment_store.py
     wired_via: 'pre_gateway_dispatch / hermes-smd-webhook-router'
     live_probe: ''
     probe_surface: ''
@@ -671,13 +671,13 @@ controls:
       regression there would show as an unexpected enrolled address in the
       heartbeat's sender_enrollment field, not as a probe failure.
     note: >-
-      The webhook router (overlay plugins/hermes-smd-webhook-router
-      _enrollment_attempt) decides an invite-code message from an unlisted
+      The webhook router (core/gatekeeper/enrollment_redeem.py, settles)
+      decides an invite-code message from an unlisted
       sender before any model turn, on a guide seat that authors
       sender_enrollment.enabled, and asks the broker's gateway-only verb
       sender_enrollment_redeem (workspace_broker/enrollment_verbs.py), which
       re-reads the message, re-checks the opt-in and the roster, and redeems
-      in workspace_broker/sender_enrollment.py (salted scrypt hashes, expiry,
+      in core/gatekeeper/enrollment_store.py (salted scrypt hashes, expiry,
       uses, per-sender and seat-wide lockouts). PROMOTION PATH: on the
       provisioned smd-guide seat, email a wrong code from an outside address
       and observe silence, no enrolled address and one SENDER_ENROLLMENT_ATTEMPT

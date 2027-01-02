@@ -2,7 +2,7 @@
 
 RENDERED BY CODE, FROM THE PROGRESS STORE ONLY. The ``rep-training`` skill's
 scheduled job runs this module from its ``pre_run.py``. It reads the enrolled
-list (``shared.sender_enrollment``), and for each person their progress record
+list (``core.gatekeeper.sender_enrollment``), and for each person their progress record
 in the managed progress store (:data:`shared.training.PROGRESS_STORE`, through
 ``record_store.code_read``), computes readiness with
 :func:`shared.training.readiness`, and renders one email to the seat's
@@ -121,7 +121,7 @@ def render(
 
 
 def _label(address: str) -> str:
-    from shared import sender_enrollment
+    from core.gatekeeper import sender_enrollment
 
     name = sender_enrollment.enrolled_name(address)
     return f"{name} ({address})" if name else address
@@ -133,7 +133,7 @@ def gather(
     """Every enrolled person, with their progress read from the progress store
     only. Sorted by address so the report is stable week to week. A client
     champion is not a representative in training and is never listed."""
-    from shared import sender_enrollment
+    from core.gatekeeper import sender_enrollment
 
     return [
         (_label(address), training.read_progress(address, cur, config=config))
@@ -251,7 +251,7 @@ def run(
     body = render(cur, people, gaps, gaps_read=gaps is not None)
     now = clock() if callable(clock) else datetime.now(timezone.utc)
     stamp = now.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
-    from shared import sender_enrollment
+    from core.gatekeeper import sender_enrollment
 
     envelope = build_envelope(admins, body, stamp, sender_enrollment.enrolled_addresses())
     write_envelope(envelope)

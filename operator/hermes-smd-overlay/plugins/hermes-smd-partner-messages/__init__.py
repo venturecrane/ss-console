@@ -86,7 +86,7 @@ def _turn(session_id: str) -> tuple[space_mod.SpaceConfig, space_mod.Space] | st
 
 def _tainted(session_id: str) -> bool:
     try:
-        from shared.inbound import SESSION_TAINT
+        from core.gatekeeper.inbound import SESSION_TAINT
 
         return SESSION_TAINT.is_tainted(session_id)
     except Exception:  # noqa: BLE001 — unknown taint reads as tainted
@@ -104,7 +104,7 @@ def _speaker(
     if current.source == space_mod.SOURCE_TELEGRAM_GROUP:
         return cfg.person_for_telegram(user_id)
     if current.source == space_mod.SOURCE_EMAIL_JOINT:
-        from shared.inbound import SESSION_INBOUND_ORIGIN
+        from core.gatekeeper.inbound import SESSION_INBOUND_ORIGIN
 
         origin = SESSION_INBOUND_ORIGIN.get(session_id)
         return cfg.person_for_email(origin.sender_address) if origin is not None else None

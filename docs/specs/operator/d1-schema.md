@@ -41,6 +41,6 @@ CREATE TABLE IF NOT EXISTS audit_log (
 
 ## The rest of the original design
 
-Tables 2 to 11 of the first design (`memory_rules`, `person_mappings`, `skill_state`, `draft_queue`, `cost_telemetry`, `captain_time_events`, `invariant_boot_checks`, `voice_samples`, `recipient_cohorts`, `sent_folder_state`, `escalation_events`) were only ever SQL files that nothing applied, deleted on 2027-01-01. Do not design against them. Where a seat needs that kind of state today, it keeps its own SQLite file on the volume under the code that owns it (for example `shared/sticky_stop.py` and `shared/gate_inbound_cap.py`).
+Tables 2 to 11 of the first design (`memory_rules`, `person_mappings`, `skill_state`, `draft_queue`, `cost_telemetry`, `captain_time_events`, `invariant_boot_checks`, `voice_samples`, `recipient_cohorts`, `sent_folder_state`, `escalation_events`) were only ever SQL files that nothing applied, deleted on 2027-01-01. Do not design against them. Where a seat needs that kind of state today, it keeps its own SQLite file on the volume under the code that owns it (for example `shared/sticky_stop.py` and `operator/core/gatekeeper/gate_inbound_cap.py`).
 
 The binding-layer isolation check, the `PRAGMA user_version` migration check, the 50 ms write batching and the tests this page once named (`tests/operator/d1-*.test.ts`) were never built. Isolation between clients is one Machine and one volume per seat (ADR 0007), not a database binding.

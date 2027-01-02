@@ -13,8 +13,9 @@ from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
+from core.gatekeeper import inbound
 
-from shared import inbound, msgraph_poller
+from shared import msgraph_poller
 from tests_e2e.test_email_exactly_once import ADMIN, SEAT, STAFF
 from tests_e2e.test_untrusted_mark import STRANGER, Watched
 

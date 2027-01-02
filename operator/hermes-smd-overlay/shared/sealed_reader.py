@@ -6,7 +6,7 @@ channel's public YouTube RSS feed), then a bounded fetch of the result pages.
 ONE Anthropic Messages call, with NO tools and a fixed system prompt, turns what
 was read into a short list of items ``{title, date, summary, source_url}``.
 Code then validates every item and drops what fails. The agent sees only the
-validated items. The session is marked ``web_derived`` (``shared.inbound``),
+validated items. The session is marked ``web_derived`` (``core.gatekeeper.inbound``),
 which the trust gate reads: on such a turn every sensitive action stays refused
 except a staff email to the seat's authored admins.
 

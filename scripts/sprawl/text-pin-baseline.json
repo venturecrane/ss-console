@@ -34,7 +34,6 @@
   "operator/hermes-smd-overlay/tests/test_calendar_tools.py": 1,
   "operator/hermes-smd-overlay/tests/test_couples_surface.py": 2,
   "operator/hermes-smd-overlay/tests/test_dispatch_body_stamp.py": 7,
-  "operator/hermes-smd-overlay/tests/test_heartbeat.py": 1,
   "operator/hermes-smd-overlay/tests/test_no_real_addresses_in_source.py": 1,
   "operator/hermes-smd-overlay/tests/test_rep_desk.py": 1,
   "operator/hermes-smd-overlay/tests/test_root_pollers.py": 6,

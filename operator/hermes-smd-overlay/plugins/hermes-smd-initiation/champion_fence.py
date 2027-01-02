@@ -180,7 +180,7 @@ def on_turn_start(**kwargs: Any) -> dict[str, str] | None:
     prompt by ``hermes-smd-inbound``, which registers earlier), never a channel
     identity, so it holds whatever ``sender_id`` the gateway passed. Never raises."""
     try:
-        from shared.inbound import SESSION_INBOUND_ORIGIN
+        from core.gatekeeper.inbound import SESSION_INBOUND_ORIGIN
 
         session_id = kwargs.get("session_id")
         sid = session_id if isinstance(session_id, str) else ""
@@ -225,7 +225,8 @@ def register(ctx: Any) -> None:
     config registers nothing: the relay's wall still decides what reaches a
     champion, and the mark's deadline still runs."""
     try:
-        from shared import sender_enrollment
+        from core.gatekeeper import sender_enrollment
+
         from shared.customer_config import CustomerConfig
 
         raw = CustomerConfig.from_volume().raw

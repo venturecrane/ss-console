@@ -51,7 +51,9 @@ from collections.abc import Callable
 from datetime import datetime, timezone
 from typing import Any
 
-from shared import forward_signature, msgraph_automatic, msgraph_client, msgraph_held, release_hold
+from core.gatekeeper import forward_signature
+
+from shared import msgraph_automatic, msgraph_client, msgraph_held, release_hold
 from shared.customer_config import CustomerConfig, CustomerConfigError
 
 logger = logging.getLogger("hermes-smd-msgraph-poller")
@@ -331,7 +333,7 @@ def _post_forward(
     """POST a stamped webhook to the Hermes adapter loopback; return (status, body).
 
     Mirrors the gate's own forward (``_drive_agent_turn`` / ``_handle_handoff``):
-    Standard Webhooks signing with the route secret (``shared/forward_signature.py``),
+    Standard Webhooks signing with the route secret (``core/gatekeeper/forward_signature.py``),
     ``webhook-id`` = *request_id*, sha256 of the Graph message id. The adapter keys
     the delivery on that signed id, so a retry re-signed at a later timestamp is
     the same delivery. Raises on a transport failure; the caller is exception-safe.
@@ -356,8 +358,7 @@ def _post_forward(
             },
         )
         resp = conn.getresponse()
-        payload = resp.read()
-        return resp.status, payload
+        return resp.status, resp.read()
     finally:
         conn.close()
 
@@ -373,7 +374,7 @@ def _default_forward(*, body: bytes, signature: str, timestamp: str, request_id:
     usual cause is a lost 202; holding the cursor would then hold the message
     forever behind a delivery that already happened. The retry is re-signed with
     a fresh timestamp, so this rests on the signed ``webhook-id`` being the
-    adapter's key (``shared/forward_signature.py``)."""
+    adapter's key (``core/gatekeeper/forward_signature.py``)."""
     status, _ = _post_forward(
         body=body, signature=signature, timestamp=timestamp, request_id=request_id
     )

@@ -288,9 +288,9 @@ def old_package_names(operator: Path, pointers: list[Pointer]) -> list[tuple[str
     out: list[tuple[str, str, str, str]] = []
     for folder in sorted({p.path.parent for p in pointers}):
         init = folder / "__init__.py"
-        if not init.is_file():
-            continue
         package = _dotted(init, operator)
+        if not init.is_file() or not package:  # a root of the path is no package, whatever file it holds
+            continue
         for node in _without_docstring(ast.parse(init.read_text(encoding="utf-8"))):
             if not isinstance(node, ast.ImportFrom) or node.module == "__future__":
                 continue

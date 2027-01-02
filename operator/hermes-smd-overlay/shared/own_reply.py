@@ -34,8 +34,9 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from core.gatekeeper import inbound_bodies
+
 from shared import (
-    inbound_bodies,
     person_notes,
     reply_reader,
     reply_text,

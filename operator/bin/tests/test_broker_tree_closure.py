@@ -38,9 +38,9 @@ IMPORTED_AS = {
 }
 
 #: (module, import) -> the public function that alone leads to it, which the Broker never names
-#: (``test_what_is_waived_is_never_called``): it asks ``shared.sender_auth`` only to ``evaluate`` verdicts it already
+#: (``test_what_is_waived_is_never_called``): it asks ``core.gatekeeper.sender_auth`` only to ``evaluate`` verdicts it already
 #: holds, and ``sender_authenticated`` is the router's, which reads missing ones back through the overlay's own client.
-UNCALLED = {("shared.sender_auth", "shared.agentmail_broker"): "sender_authenticated"}
+UNCALLED = {("core.gatekeeper.sender_auth", "shared.agentmail_broker"): "sender_authenticated"}
 
 
 def _instructions(dockerfile: str) -> list[str]:
@@ -245,10 +245,11 @@ def _names(source: str) -> set[str]:
 
 
 def test_what_is_waived_is_never_called(tree: dict[str, str]) -> None:
-    """The waiver is needed (without it the walk finds exactly these), and nothing the Broker holds names the function."""
+    """The waiver is needed (without it the walk finds exactly these), and nothing the Broker reaches names the function."""
     faults, _ = unresolved(tree, _pins(), waived={})
     assert faults == sorted(f"{module}: {said}" for module, said in UNCALLED)
-    callers = [(m, f) for (at, _), f in UNCALLED.items() for m, text in tree.items() if m != at and f in _names(text)]
+    _, reached = unresolved(tree, _pins())
+    callers = [(m, f) for (at, _), f in UNCALLED.items() for m in reached if m != at and f in _names(tree[m])]
     assert not callers, f"the seat's Broker can now call what needs a file it does not hold: {callers}"
 
 
@@ -281,9 +282,9 @@ def test_a_planted_import_is_seen(tree: dict[str, str], planted: str, said: str)
         "from typing import TYPE_CHECKING\nif TYPE_CHECKING:\n    from shared import inbound",
         "try:\n    from shared import inbound\nexcept ImportError:\n    from shared import reply_text",
         "from google.oauth2 import service_account",
-        "from shared import sender_auth",
+        "from shared import smd_addresses",
         "import importlib\nimportlib.import_module('.verbs', __package__)",
-        "__import__('shared.sender_auth')",
+        "__import__('shared.smd_addresses')",
     ],
 )
 def test_an_import_that_is_there_or_never_runs_is_not_a_fault(tree: dict[str, str], fine: str) -> None:

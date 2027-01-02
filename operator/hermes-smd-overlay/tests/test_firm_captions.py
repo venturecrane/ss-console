@@ -17,8 +17,9 @@ from __future__ import annotations
 import json
 
 import pytest
+from core.gatekeeper import inbound, inbound_bodies
 
-from shared import firm_captions, inbound, inbound_bodies, provenance, request_index
+from shared import firm_captions, provenance, request_index
 from tests.test_reply import _draft, relay_mod  # noqa: F401 - fixture reuse
 from tests.test_reply_binding import (  # noqa: F401 - fixture reuse
     ADMIN,

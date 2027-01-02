@@ -99,7 +99,7 @@ connectors:
 
 ### D6 — Sequencing (build order, not phases)
 
-Steps 1 to 4 are built: the connector (`operator/connectors/msgraph-mail/`), the config checks (`sections-connectors.ts`, `sections-personas-send-as.ts`, `bootstrap/validate.py`), the seam (`shared/inbound_message.py`) and the poller (`shared/msgraph_poller.py`, started by `webhook_gate.py`). The order as planned:
+Steps 1 to 4 are built: the connector (`operator/connectors/msgraph-mail/`), the config checks (`sections-connectors.ts`, `sections-personas-send-as.ts`, `bootstrap/validate.py`), the seam (`operator/core/gatekeeper/inbound_message.py`) and the poller (`shared/msgraph_poller.py`, started by `operator/core/gatekeeper/listener.py`). The order as planned:
 
 Work lands as normal PRs in dependency order, each live-tested on the `smdopslab` sandbox seat as it lands (the sandbox is where the system runs while being built; A&P's tenant is not a dev environment):
 
