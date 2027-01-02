@@ -39,9 +39,9 @@ operator/requirements/jobs.txt
 operator/requirements/medchron.txt
 operator/requirements/connector-smokeball.txt
 
-# The Document Deliverables System's workspace code (2026-12-05, docs/plans/document-deliverables/piece-1-frame.md). It ships to
-# no seat until piece 2 gives it a publisher: listing it here keeps a change to it
-# from building a seat image meanwhile. The Dockerfile must not COPY it;
+# The Document Deliverables System (docs/handbook/product-definition.md). A workspace runs it from its checkout; a seat gets
+# only what the runner imports of it, inside the tasks bundle (operator/runners/tasks/seat_shipped.py; those folders are in
+# operator-bundle-paths.txt too). Listed here so a change to it builds no seat image. The Dockerfile must not COPY it;
 # test_every_file_the_seat_image_copies_is_on_the_image_path_list would not catch
 # that, because an artifact path is allowed as a COPY source.
 operator/document_deliverables/**

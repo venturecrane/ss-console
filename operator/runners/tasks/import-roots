@@ -1,9 +1,18 @@
 # The source roots a task-runner module imports from, one repo-relative path a line.
-# The seat's tasks venv installs these same three (operator/templates/tasks-runtime.sh:
+# The seat's tasks venv installs the first three (operator/templates/tasks-runtime.sh:
 # --no-deps _sdk, _contract, then the runner), so every check that imports a kind module
 # off the seat puts exactly these on its path: operator/bin/lib/publish-firm-inputs.sh
-# (staging a firm's inputs) and operator/bin/lib/fleet/work_kind_validate.py (a release's
-# preflight). A new library the runner imports is added here once.
+# (staging a firm's inputs), scripts/lib/kind-proofs-publish.sh and
+# operator/bin/lib/fleet/work_kind_validate.py (a release's preflight, which takes each
+# path named here out of the release, and no other). A new library the runner imports is added here once.
+#
+# The runner's wheel also holds what it imports of document_deliverables and packs
+# (seat_shipped.py). beside/ gives those two their full names and no other folder of
+# operator/: with the whole folder on the path a kind that imports workspace_broker would
+# pass here and fail on the seat. The last two lines bring their files out of a release.
 operator/runners/tasks
 operator/connectors/_sdk
 operator/connectors/_contract
+operator/runners/tasks/beside
+operator/document_deliverables
+operator/packs

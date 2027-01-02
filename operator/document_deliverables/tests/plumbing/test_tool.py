@@ -405,7 +405,7 @@ def _asks_for_the_system(path: Path) -> bool:
 
 
 def test_an_agent_is_told_the_python_the_launcher_makes_and_the_settings_allow() -> None:
-    """FALSIFIER: name another venv in bin/lib/full_name.py."""
+    """FALSIFIER: name another venv in the package's own PYTHON."""
     launcher = [str(ROOT.parent / "ops-machine" / "run"), "path", "venv"]
     venv = subprocess.run(launcher, capture_output=True, text=True, check=True, env={"PATH": os.environ["PATH"]}).stdout  # noqa: S603 - this tree's launcher
     assert venv.strip() == str(ROOT.parent.resolve() / coordinator.PYTHON.removesuffix("/bin/python"))
