@@ -118,20 +118,20 @@ def _ident(obj: Any) -> Any:
     return id(obj)
 
 
-def _is_helper(obj: Any, package: Path, library: tuple[str, ...]) -> bool:
+def _is_helper(obj: Any, folder: str, library: tuple[str, ...]) -> bool:
     if not isinstance(obj, types.FunctionType):
         return False
     try:
         src = Path(inspect.getsourcefile(obj) or "").resolve()
     except TypeError:
         return False
-    return src.parent == package and src.name not in library
+    return tables.called(src) == f"{folder}/{src.name}" and src.name not in library
 
 
 def walk(decision: tables.Decision, fn: types.FunctionType) -> Walk:
     """The decision function's call sites in source order, helpers spliced in."""
     out = Walk()
-    package = tables.where(decision.file).parent
+    folder = decision.file.rpartition("/")[0]
     wrap = set(decision.wrap)
     local = {n for n, _ in decision.local}
     unwrapped = {n for n, _ in decision.unwrapped}
@@ -197,7 +197,7 @@ def walk(decision: tables.Decision, fn: types.FunctionType) -> Walk:
                 same = canon.get(_ident(obj)) if obj is not None else None
                 if same is not None:
                     out.sites.append(site("wrap", same))
-                elif _is_helper(obj, package, decision.library):
+                elif _is_helper(obj, folder, decision.library):
                     visit(obj)
                 else:
                     out.problems.append(

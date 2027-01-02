@@ -15,6 +15,7 @@ the census follows into). A name starting ``@`` is absolute: a module in
 from __future__ import annotations
 
 from dataclasses import dataclass
+from importlib.util import find_spec
 from pathlib import Path
 
 OVERLAY = Path(__file__).resolve().parents[2]
@@ -26,9 +27,13 @@ def where(file: str) -> Path:
 
 
 def called(path: str | Path) -> str:
-    """The name a table gives the file at ``path``: :func:`where` the other way round."""
+    """The name a table gives the file at ``path``: :func:`where` the other way round. ``core`` is a package, so it may
+    be the one installed beside the tests' other packages and not the one in ``operator/``."""
     at = Path(path).resolve()
-    root = next((r for r in (OVERLAY, OVERLAY.parent) if at.is_relative_to(r)), None)
+    roots = [OVERLAY, OVERLAY.parent]
+    if (core := find_spec("core")) and core.submodule_search_locations:
+        roots += [Path(folder).resolve().parent for folder in core.submodule_search_locations]
+    root = next((r for r in roots if at.is_relative_to(r)), None)
     return at.relative_to(root).as_posix() if root else str(path)
 
 
@@ -421,7 +426,6 @@ WALL = Decision(
         "send_as.py",
         "voice_gate.py",
         "wall.py",
-        "ask.py",
         "pause.py",
         "pause_state.py",
         "permissions.py",

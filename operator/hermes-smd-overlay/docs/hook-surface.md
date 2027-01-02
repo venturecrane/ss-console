@@ -59,9 +59,9 @@ hooks:
 | `session_id` | `str` | per-session identifier |
 | `tool_call_id` | `str` | per-call identifier |
 
-**One registration for every check.** The overlay's loader (`__init__.py`) collects each plugin's `pre_tool_call` callback in load order into one Enforcer (`operator/core/enforcer/ask.py`) and registers that once. It asks every check, even after one has refused, and returns the first refusal. The checks by name and in order are `checksBeforeAnAct` in `operator/contracts/overlay-hook-surface.json`, held by `tests/test_hook_parity.py`. Hermes's 30 s callback limit (`hermes_cli/plugins_dispatch.py:211`, `_HOOK_CALLBACK_TIMEOUT_SECS`; no seat sets another) is now one limit for all the checks together.
+**Every check is its own callback.** Hermes asks them in load order, runs them all even after one has refused, and answers with the first refusal. The checks by name and in order are `checksBeforeAnAct` in `operator/contracts/overlay-hook-surface.json`, held by `tests/test_hook_parity.py`. They are not joined into one callback because Hermes's limits are per callback (`hermes_cli/plugins_dispatch.py`, `_run_hook_callback_bounded`): 30 seconds each (no seat sets another), after which that check alone refuses, and goes on refusing for 60 seconds, while the others run and answer. `tests/test_each_check_has_its_own_time.py` holds this against the pinned source.
 
-**A check that raises refuses.** At the pin `_run_hook_callbacks` (`hermes_cli/plugins_dispatch.py:351`) reports the exception, puts a block in that callback's place in the order (`_policy_error_block_directive`, :109) because `pre_tool_call` is in the fail-closed set, and runs the rest. The Enforcer does the same for each check; `tests/test_enforcer_at_the_pinned_hermes.py` holds the two equal against the pinned source.
+**A check that raises refuses.** At the pin `_run_hook_callbacks` puts a block in that callback's place in the order (`_policy_error_block_directive`), because `pre_tool_call` is in the fail-closed set, and runs the rest.
 
 **Return-value semantics:** First callback returning `{"action": "block", "message": "<non-empty str>"}` wins; the tool short-circuits with a JSON error. Other return shapes are ignored — observer plugins remain safe. (`hermes_cli/plugins.py:1331-1348` at v1.0.1)
 

@@ -8,9 +8,9 @@ answer and the Record rows with ``answer_key.json``. Nothing here re-implements 
 THE SEAM. Everything goes through two functions; a later piece repoints the body of one and changes
 nothing else here:
 
-* ``ask(seat, act, turn)`` -> ``Answer(ending, reason, check)``. The one ``pre_tool_call`` callback Hermes
-  holds is called as Hermes calls it, and the ``Decision`` of the Enforcer behind it
-  (``core/enforcer/ask.py``) is put into an ``Answer``. A home that cannot say which check refused returns
+* ``ask(seat, act, turn)`` -> ``Answer(ending, reason, check)``. Every registered ``pre_tool_call``
+  callback in order, the first block wins (``docs/hook-surface.md``); each callback says which check it
+  is (``check_name``, set by the overlay's loader). A home that cannot say which check refused returns
   ``check=None``, and that field alone is then not compared.
 * ``record(seat, how, facts)``. Today: ``how`` is a Hermes hook name (the gateway's path), or one of the
   two writers, ``overlay_writer`` (the audit plugin's ``AuditLogWriter``) and ``adapter_writer``
@@ -129,21 +129,16 @@ def _check(row: str) -> str:
 def ask(seat: Seat, act: tuple[str, dict[str, Any]], turn: dict[str, Any]) -> Answer:
     """One act, before it happens. See the module docstring."""
     tool, args = act
-    [callback] = seat.hooks["pre_tool_call"]
-    enforcer = callback.__wrapped__.__self__
-    decided = []
-    with pytest.MonkeyPatch.context() as patch:
-        real = enforcer.ask
-        patch.setattr(enforcer, "ask", lambda *asked: decided.append(real(*asked)) or decided[-1])
-        told = callback(tool_name=tool, args=args, **turn)
-    [decision] = decided
-    assert told is decision.refusal
-    if decision.allowed:
-        return Answer("allowed")
-    check = _check(decision.row)
-    held = TRUST_DECISIONS.peek(turn["tool_call_id"], tool) if check == "trust" else None
-    asks = held is not None and held.audit_action == "await_approval"
-    return Answer("asks" if asks else "refused", seat.text(told["message"]), check)
+    answers = [
+        (_check(fn.check_name), fn(tool_name=tool, args=args, **turn))
+        for fn in seat.hooks["pre_tool_call"]
+    ]
+    for check, said in answers:
+        if isinstance(said, dict) and said.get("action") == "block" and said.get("message"):
+            held = TRUST_DECISIONS.peek(turn["tool_call_id"], tool) if check == "trust" else None
+            asks = held is not None and held.audit_action == "await_approval"
+            return Answer("asks" if asks else "refused", seat.text(said["message"]), check)
+    return Answer("allowed")
 
 
 def record(seat: Seat, how: str, facts: dict[str, Any]) -> None:

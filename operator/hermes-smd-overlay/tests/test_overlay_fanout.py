@@ -132,12 +132,11 @@ def _fake_overlay(root: Path, **plugins: str) -> Path:
 
 
 def _rows(ctx: RecordingCtx) -> list[str]:
-    """The checks behind the one callback Hermes was given."""
-    [callback] = ctx.hooks["pre_tool_call"]
-    return [row.name for row in callback.__wrapped__.__self__.rows]
+    """The checks Hermes was given, in order."""
+    return [callback.check_name for callback in ctx.hooks["pre_tool_call"]]
 
 
-def test_the_checks_before_an_act_reach_hermes_as_one_callback_in_load_order(tmp_path):
+def test_the_checks_before_an_act_reach_hermes_by_name_in_load_order(tmp_path):
     hook = "ctx.register_hook('pre_tool_call', {})".format
     base = _fake_overlay(
         tmp_path,
@@ -156,11 +155,4 @@ def test_the_checks_before_an_act_reach_hermes_as_one_callback_in_load_order(tmp
         ]
         # A plugin that failed part-way keeps the check it had registered: it goes on refusing.
         assert _rows(ctx) == ["smd-two/quiet", "smd-two/no", "smd-broken/no", "smd-last/no"]
-    [callback] = ctx.hooks["pre_tool_call"]
-    assert callback(tool_name="mcp__a__b", args={})["message"] == "mcp_a_b"
-
-
-def test_an_overlay_with_no_check_gives_hermes_none(tmp_path):
-    ctx = RecordingCtx()
-    _load_umbrella().load_and_register_subplugins(ctx, _fake_overlay(tmp_path, smd_none="pass"))
-    assert "pre_tool_call" not in ctx.hooks
+    assert ctx.hooks["pre_tool_call"][-1](tool_name="mcp__a__b", args={})["message"] == "mcp_a_b"

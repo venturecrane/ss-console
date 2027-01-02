@@ -7,7 +7,7 @@
     "operator/connectors/smokeball/smokeball_connector/server.py": 837,
     "operator/core/enforcer/enforce.py": 823,
     "operator/core/enforcer/outbound.py": 1009,
-    "operator/core/enforcer/wall.py": 729,
+    "operator/core/enforcer/wall.py": 727,
     "operator/customers/pilot-smokeball/seed/seed_data.py": 590,
     "operator/hermes-smd-overlay/bootstrap/translate.py": 1378,
     "operator/hermes-smd-overlay/bootstrap/validate.py": 1185,

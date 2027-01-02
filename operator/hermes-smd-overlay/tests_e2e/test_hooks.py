@@ -117,10 +117,10 @@ def _plugin_yaml_order() -> list[str]:
 
 
 def test_pre_tool_call_gates_register_in_plugin_yaml_order(harness):
-    """The Enforcer Hermes holds asks the checks in the order they registered and
-    the first refusal wins, so the order in ``plugin.yaml`` is a policy decision
-    (space-gate's refusal is given before trust's). This pins that the order
-    of the checks Hermes was given is the order the manifest declares."""
+    """Hermes consults ``pre_tool_call`` callbacks in registration order and the
+    first block wins, so the order in ``plugin.yaml`` is a policy decision
+    (space-gate refuses before trust spends work). This pins that the order
+    Hermes actually recorded is the order the manifest declares."""
     declared = _plugin_yaml_order()
     registered = [
         owner for owner in harness.hooks.registration_order("pre_tool_call") if owner in declared

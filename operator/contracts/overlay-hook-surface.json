@@ -34,8 +34,8 @@
     "means the in-repo expectation is coherent, NOT that the overlay actually registered them;",
     "that final proof is test_invariant_8's runtime check on a live Machine.",
     "",
-    "checksBeforeAnAct. Hermes holds one pre_tool_call callback, the Enforcer (operator/core/enforcer/ask.py), and",
-    "these are the checks behind it, in the order they are asked: <plugin folder>/<file>.<function>. The first refusal",
+    "checksBeforeAnAct. The Enforcer's checks: each is a pre_tool_call callback of its own, and Hermes asks them",
+    "in this order: <plugin folder>/<file>.<function>. Every one runs, and the first refusal",
     "is the answer. The list is what a seat with every check in use registers; the overlay's",
     "tests/test_hook_parity.py loads one and fails when a check appears, goes or moves."
   ],

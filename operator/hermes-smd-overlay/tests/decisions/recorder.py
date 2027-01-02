@@ -344,8 +344,10 @@ _ALIASES: dict[int, tuple[int, Any, list[tuple[Any, str]]]] = {}
 @functools.cache
 def _ours(path: str) -> bool:
     """A module of the overlay, or of the folder the wall is in."""
-    homes = (OVERLAY, tables.where(tables.WALL.file).parent)
-    return bool(path) and any(Path(path).resolve().is_relative_to(home) for home in homes)
+    if not path:
+        return False
+    wall = Path(tables.WALL.file).parent.as_posix() + "/"
+    return Path(path).resolve().is_relative_to(OVERLAY) or tables.called(path).startswith(wall)
 
 
 def aliases(fn: Any) -> list[tuple[Any, str]]:

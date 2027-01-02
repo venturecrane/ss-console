@@ -35,8 +35,6 @@ from pathlib import Path
 from typing import Any
 
 import yaml
-from core.enforcer.ask import HOOK as BEFORE_THE_ACT
-from core.enforcer.ask import Enforcer
 
 from shared.mcp_tool_names import canonical_tool_name
 
@@ -138,10 +136,21 @@ def _canonicalizing_callback(callback: Any) -> Any:
     return wrapped
 
 
+def _check_name(plugin: str, check: Any) -> str:
+    """``<plugin folder>/<file in it>.<function>``, with no file for a check in the plugin's
+    ``__init__.py`` or from outside the folder."""
+    package = "hermes_plugins." + plugin.replace("-", "_") + "."
+    module = getattr(check, "__module__", None) or ""
+    inside = module.removeprefix(package) + "." if module.startswith(package) else ""
+    return f"{plugin}/{inside}{getattr(check, '__name__', repr(check))}"
+
+
 class _CanonicalizingCtx:
-    """``PluginContext`` proxy that canonicalizes tool names for tool hooks, and keeps
-    each check a plugin registers for before the act instead of handing it to Hermes:
-    :func:`load_and_register_subplugins` registers the one Enforcer that holds them.
+    """``PluginContext`` proxy that canonicalizes tool names for tool hooks, and names
+    each check a plugin registers for before the act (``check_name`` on the callback).
+
+    Each check stays a callback of its own: Hermes gives every callback its own time
+    limit, so one that hangs costs only its own answer and the rest still run.
 
     Everything else on the context (``register_system_prompt_section``,
     ``register_tool``, attributes the plugins read) is forwarded untouched via
@@ -150,16 +159,16 @@ class _CanonicalizingCtx:
 
     def __init__(self, inner: Any) -> None:
         self._inner = inner
-        manifest = getattr(inner, "manifest", None)
-        owner = getattr(inner, "plugin_id", None) or getattr(manifest, "name", None)
-        self.enforcer = Enforcer(owner if isinstance(owner, str) else "")
+        self.checks: list[str] = []
         self.plugin = ""  # the folder being registered, which names its checks
 
     def register_hook(self, hook_name: str, callback: Any) -> Any:
-        if hook_name == BEFORE_THE_ACT:
-            return self.enforcer.add(self.plugin, callback)
+        name = _check_name(self.plugin, callback) if hook_name == "pre_tool_call" else ""
         if hook_name in _TOOL_NAME_HOOKS:
             callback = _canonicalizing_callback(callback)
+        if name:
+            callback.check_name = name
+            self.checks.append(name)
         return self._inner.register_hook(hook_name, callback)
 
     def __getattr__(self, item: str) -> Any:
@@ -189,13 +198,7 @@ def load_and_register_subplugins(ctx: Any, base: Path | None = None) -> list[str
             logger.info("overlay fan-out: registered %s", name)
         except Exception:  # noqa: BLE001 — one bad sub-plugin must not abort the rest
             logger.exception("overlay fan-out: %s failed to register", name)
-    if wrapped_ctx.enforcer.rows:
-        asked = _canonicalizing_callback(wrapped_ctx.enforcer.on_pre_tool_call)
-        ctx.register_hook(BEFORE_THE_ACT, asked)
-        logger.info(
-            "overlay fan-out: before the act, %s",
-            ", ".join(row.name for row in wrapped_ctx.enforcer.rows),
-        )
+    logger.info("overlay fan-out: before the act, %s", ", ".join(wrapped_ctx.checks))
     return registered
 
 

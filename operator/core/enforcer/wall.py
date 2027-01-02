@@ -24,7 +24,6 @@ from shared import (
     matter_binding,
     matter_gate,
     outbound_attachment,
-    output_checklist,
     policy_profile,
     pre_run_handoff,
     prerendered_dispatch,
@@ -1498,8 +1497,9 @@ def on_pre_llm_call(**kwargs: Any) -> dict | None:
 
 def start_again() -> None:
     """For a load of the plugin: read the seat's slug once, so that sending an agreed email does not read a secret each
-    turn, and forget what an earlier load kept: its reading of the pause, the sessions it seeded, its
-    connection to the Record (made once, so a failure to make it would otherwise outlive the load) and its counts."""
+    turn, and forget what an earlier load kept: its reading of the pause, the sessions it seeded and its
+    connection to the Record (made once, so a failure to make it would otherwise outlive the load). How often a message
+    was refused is kept: a reload is not a fresh start for the message."""
     global _AUDIT_CUSTOMER_SLUG
     try:
         _AUDIT_CUSTOMER_SLUG = get_secret("SMD_CUSTOMER_SLUG")
@@ -1516,4 +1516,3 @@ def start_again() -> None:
         gate._AUDIT_CLIENT = gate._AUDIT_CUSTOMER_SLUG = None
         gate._AUDIT_WIRED = False
         gate._NO_AUDIT_WARNER = NoAuditWarner()
-    outbound._CHECKLIST_COUNTER = output_checklist.RefusalCounter()
