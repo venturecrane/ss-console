@@ -7,7 +7,7 @@ so the attorney could get two messages, the seat's and the workspace lead's. A s
 with no task, kept the seat's turn reading the matter's documents for 26 minutes; the no-reply handed request
 (``shared.no_reply_handed``) waits for a turn to END, so nothing reached the workspace while it read.
 
-WHAT THIS HOLDS, in code, per email turn, keyed by the email that opened the turn (``shared.inbound``
+WHAT THIS HOLDS, in code, per email turn, keyed by the email that opened the turn (``core.gatekeeper.inbound``
 ``turn_prompt_id``: turns of different emails interleave on a seat, so never by order):
 
 * **With the workspace.** Set when a kind's submit answers handed with ``whole_email`` (the seat's switch,
@@ -74,11 +74,12 @@ from dataclasses import dataclass
 from email.utils import parseaddr
 from typing import Any
 
+from core.gatekeeper import inbound
+
 from shared import (
     answered_messages,
     fenced_reads,
     hook_worker,
-    inbound,
     outbound_recipient,
     own_state_writes,
     silence,

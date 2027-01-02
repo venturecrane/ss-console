@@ -72,6 +72,9 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from core.caretaker import firm_library as lib
+from core.caretaker.firm_forms import SpecApplyError
+
 from establish_intake import blank_form
 from establish_intake.intake import (
     STATUS_ACCEPTED_PENDING,
@@ -81,8 +84,6 @@ from establish_intake.intake import (
 )
 from shared import library_ledger as L
 from shared import logic_in_code
-from spec_applier import library as lib
-from spec_applier.applier import SpecApplyError
 
 SCOPE = "library_accept"
 EXAMPLES_HELD = "this seat does not accept examples yet (logic_in_code.library_examples is off); nothing written"

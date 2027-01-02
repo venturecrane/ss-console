@@ -36,8 +36,8 @@ import hashlib
 import json
 
 import pytest
+from core.gatekeeper import inbound
 
-from shared import inbound
 from tests.conftest import load_plugin
 
 _MOD = load_plugin("hermes-smd-reply")

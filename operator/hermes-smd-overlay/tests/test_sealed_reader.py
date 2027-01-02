@@ -15,10 +15,10 @@ import json
 import time
 
 import pytest
+from core.gatekeeper.inbound import SESSION_TAINT, TRUST_CLASS_WEB_DERIVED
 
 from shared import safe_fetch as sf
 from shared import sealed_reader as sr
-from shared.inbound import SESSION_TAINT, TRUST_CLASS_WEB_DERIVED
 from tests.conftest import load_plugin
 
 PUBLIC_IP = "93.184.215.14"

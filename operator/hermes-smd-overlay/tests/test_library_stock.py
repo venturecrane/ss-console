@@ -8,10 +8,11 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from core.caretaker import firm_library as lib
+
 from establish_intake import library_accept as LA
 from establish_intake import library_stock as S
 from shared import library_ledger as L
-from spec_applier import library as lib
 from tests.library_fixtures import FIXED, FakeVault, docx, p, sha
 
 SLUG = "example-firm"

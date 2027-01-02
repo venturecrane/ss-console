@@ -21,7 +21,9 @@ import json
 import logging
 from typing import Any
 
-from shared import inbound_bodies, reply_reader
+from core.gatekeeper import inbound_bodies
+
+from shared import reply_reader
 from shared.tasks_client import TasksBrokerClient, TasksBrokerError
 
 from .demand import STRING, _origin, _refuse, _schema

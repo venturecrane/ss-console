@@ -54,9 +54,10 @@ import logging
 import os
 from typing import Any
 
+from core.gatekeeper.inbound import SESSION_TAINT
+
 from shared import calendar_store, provenance
 from shared.customer_config import CustomerConfig, CustomerConfigError
-from shared.inbound import SESSION_TAINT
 from shared.tool_registration import register_wrapped_tool
 
 from . import ingest, tools

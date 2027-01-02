@@ -283,7 +283,7 @@ def seat_facts(customer_path: Path) -> SeatFacts:
     )
     inbound_exact, inbound_domains = split_authored(scope.get("inbound_allow_from"))
     # ADR 0106: an enrolled sender is where an authored roster address is.
-    from .sender_enrollment import enrolled_for_policy  # local: it imports recipient_policy
+    from core.gatekeeper.enrollment_store import enrolled_for_policy  # local: it imports recipient_policy
 
     inbound_exact |= enrolled_for_policy(data)
     admins, _ = split_authored(scope.get("admins"))

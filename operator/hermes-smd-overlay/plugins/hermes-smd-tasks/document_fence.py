@@ -29,7 +29,9 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-from shared import inbound, silence, work_kind_proofs
+from core.gatekeeper import inbound
+
+from shared import silence, work_kind_proofs
 
 logger = logging.getLogger(__name__)
 

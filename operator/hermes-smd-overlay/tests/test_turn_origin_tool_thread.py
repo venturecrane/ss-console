@@ -33,8 +33,10 @@ import threading
 from typing import Any
 
 import pytest
+from core.gatekeeper import inbound, inbound_message
+from core.gatekeeper.origin import origin_of
 
-from shared import inbound, inbound_message, provenance
+from shared import provenance
 from tests.email_turn import email_arrived, turn_for
 
 ADMIN = "admin@firm.example"
@@ -157,14 +159,14 @@ def _cron_turn() -> None:
     _on_thread(provenance.note_session, CRON_SESSION)
 
 
-def _email_arrives(router) -> str:
+def _email_arrives() -> str:
     """The router's own origin derivation, recorded under the EMPTY dispatch
     session the live Graph path carries; returns the prompt Hermes dispatches."""
     from bootstrap.translate import _INBOUND_EMAIL_PROMPT_MSGRAPH
 
     payload = _graph_payload()
     dto = inbound_message.normalize_inbound("msgraph", payload)
-    origin = router._origin_from_dto(dto, content=REQUEST)
+    origin = origin_of(dto, REQUEST)
     assert origin is not None and origin.message_id == GRAPH_ID
     email_arrived(origin)
     return _hermes_render(_INBOUND_EMAIL_PROMPT_MSGRAPH, payload)
@@ -208,7 +210,7 @@ def test_the_prompt_binds_the_graph_origin_at_pre_llm_call(seat) -> None:
     """The bind is not the defect: the Graph id survives the router, the
     template and the prompt parse, and the session is bound to that email."""
     _cron_turn()
-    prompt = _email_arrives(seat["router"])
+    prompt = _email_arrives()
     assert f"message_id: {GRAPH_ID}\n" in prompt
     _agent_turn(seat, prompt)
     bound = inbound.SESSION_INBOUND_ORIGIN.bound_this_turn(SESSION)
@@ -220,7 +222,7 @@ def test_a_tool_thread_cannot_resolve_the_turn_without_its_id(seat) -> None:
     threads, a fresh tool thread resolving with NO id gets ``ambiguous``. Any
     tool that drops the session id Hermes hands it is blind on a live seat."""
     _cron_turn()
-    _agent_turn(seat, _email_arrives(seat["router"]))
+    _agent_turn(seat, _email_arrives())
     assert _on_thread(provenance.resolve_session_with_mode, None) == ("", provenance.MODE_AMBIGUOUS)
     assert _on_thread(provenance.resolve_session_with_mode, SESSION) == (
         SESSION,
@@ -232,7 +234,7 @@ def test_an_emailed_draft_request_queues_after_a_cron_turn(seat) -> None:
     """The live defect, end to end: refused on origin/main because the tool's
     worker thread resolved ``ambiguous`` instead of the turn's own session."""
     _cron_turn()
-    _agent_turn(seat, _email_arrives(seat["router"]))
+    _agent_turn(seat, _email_arrives())
     out = _call_tool(seat["tools"], "drafting_task_submit", MATTER)
     assert out["accepted"] is True, out
     env = seat["client"].drafting[0]
@@ -243,7 +245,7 @@ def test_an_emailed_draft_request_queues_after_a_cron_turn(seat) -> None:
 
 def test_an_emailed_chronology_request_carries_its_requester(seat) -> None:
     _cron_turn()
-    _agent_turn(seat, _email_arrives(seat["router"]))
+    _agent_turn(seat, _email_arrives())
     out = _call_tool(
         seat["tools"],
         "medchron_task_submit",
@@ -258,7 +260,7 @@ def test_an_emailed_chronology_request_carries_its_requester(seat) -> None:
 def test_the_tool_never_borrows_another_sessions_email(seat) -> None:
     """Keyed resolution must not widen anything: a tool call on a session the
     email did not open (a concurrent cron turn) still submits nothing."""
-    _agent_turn(seat, _email_arrives(seat["router"]))
+    _agent_turn(seat, _email_arrives())
     out = _call_tool(seat["tools"], "drafting_task_submit", MATTER, session=CRON_SESSION)
     assert out["accepted"] is False
     assert seat["client"].drafting == []
@@ -267,7 +269,7 @@ def test_the_tool_never_borrows_another_sessions_email(seat) -> None:
 def test_a_later_wake_turn_on_the_email_session_submits_nothing(seat) -> None:
     """Never a sticky origin: a turn of the same session whose prompt carried
     no email (a task wake) does not inherit the earlier email's authority."""
-    _agent_turn(seat, _email_arrives(seat["router"]))
+    _agent_turn(seat, _email_arrives())
     _on_thread(_pre_llm_call, seat["inbound"], "A task was handed to you asynchronously.")
     out = _call_tool(seat["tools"], "drafting_task_submit", MATTER)
     assert out["accepted"] is False

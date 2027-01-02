@@ -21,7 +21,9 @@ import sys
 from types import ModuleType
 from typing import Any
 
-from shared import inbound, matter_file_reply, own_reply, reply_could_not, reply_sent, request_index
+from core.gatekeeper import inbound
+
+from shared import matter_file_reply, own_reply, reply_could_not, reply_sent, request_index
 
 from . import notice, relay
 

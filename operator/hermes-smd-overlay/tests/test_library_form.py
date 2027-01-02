@@ -1,7 +1,7 @@
 """A firm's own served court form in its document library (2026-12-13): the ledger's
 ``court_form`` contract (``shared/library_ledger.py``), its root writer
 (``establish_intake/library_form.py``) and the seat's copy of it
-(``spec_applier/library.py``). The tests that matter: a court form is kept and its
+(``core/caretaker/firm_library.py``). The tests that matter: a court form is kept and its
 copy laid down, but no base or example reader ever returns it; a file that is
 not a whole PDF of a known form is refused with nothing written; retiring one
 prunes its copy from the seat. Every name, id and byte is made up."""
@@ -14,12 +14,12 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
+from core.caretaker import firm_library as lib
 
 from establish_intake import library_accept as LA
 from establish_intake import library_form as F
 from establish_intake import library_retire as R
 from shared import library_ledger as L
-from spec_applier import library as lib
 from tests.library_fixtures import FIXED, FakeVault, docx, p, sha
 from tests.test_library_stock import NOW, SLUG, _ledger, _vault
 

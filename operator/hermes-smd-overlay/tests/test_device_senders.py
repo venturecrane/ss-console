@@ -26,11 +26,12 @@ from pathlib import Path
 from textwrap import dedent
 
 import pytest
+from core.gatekeeper import inbound
+from core.gatekeeper.inbound import SESSION_TAINT, TRUST_CLASS_UNKNOWN_EXTERNAL
 
 from bootstrap.validate import validate_customer_yaml
-from shared import inbound, msgraph_broker
+from shared import msgraph_broker
 from shared.customer_config import CustomerConfig
-from shared.inbound import SESSION_TAINT, TRUST_CLASS_UNKNOWN_EXTERNAL
 from shared.send_policy import SendPolicy
 from tests.conftest import load_plugin
 

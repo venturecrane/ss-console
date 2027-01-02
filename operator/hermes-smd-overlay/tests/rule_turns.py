@@ -7,7 +7,7 @@ real object, so a test drives the path the seat drives. Names and ids are invent
 
 from __future__ import annotations
 
-from shared.inbound import SESSION_INBOUND_ORIGIN, InboundOrigin
+from core.gatekeeper.inbound import SESSION_INBOUND_ORIGIN, InboundOrigin
 
 
 def bound_turn(session: str, sender: str, message_id: str, inbox: str = "op@x") -> None:

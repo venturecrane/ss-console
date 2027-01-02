@@ -24,7 +24,9 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-from shared import inbound, provenance, request_index, smd_owed, turn_says
+from core.gatekeeper import inbound
+
+from shared import provenance, request_index, smd_owed, turn_says
 
 logger = logging.getLogger(__name__)
 

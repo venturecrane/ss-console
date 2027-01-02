@@ -22,8 +22,8 @@ import sys
 from pathlib import Path
 
 import pytest
+from core.gatekeeper import inbound
 
-from shared import inbound
 from shared import smd_owed as owed_client
 from tests.conftest import load_plugin
 

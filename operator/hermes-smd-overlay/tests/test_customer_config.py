@@ -321,7 +321,8 @@ def test_the_validator_and_the_readers_name_the_same_switches():
 def test_a_logic_in_code_switch_is_never_live_writable():
     """Unlisted in the applier, so a change arrives with a release, behind the
     busy gate, and a door is never opened by a live edit."""
-    from config_applier import safety
+    from core.caretaker import settings_safety as safety
+
     from shared import logic_in_code
 
     for key in logic_in_code.KEYS:

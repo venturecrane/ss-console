@@ -28,11 +28,11 @@
 # THE LAYOUT (ADR 0103). A bundle's venvs carry absolute paths, so a bundle runs
 # only at the mount paths it was built for; LAYOUT names them (1: medchron/ at
 # /opt/medchron, every manifest before the key; 2: jobs/ at /opt/jobs; 3: tasks/ at /opt/tasks). It must
-# equal the seat installer's BundleSpec.layout (bundle_installer/manifest.py;
+# equal the seat installer's BundleSpec.layout (core/caretaker/bundle_manifest.py;
 # operator/bin/tests/test_ci_publish_bundle.py pins the two). layout-<n>/latest.json
 # is written LAST, after the D1 record, so it only ever names a recorded release:
 # a seat whose pointer names another layout's bundle boots this one instead
-# (bundle_installer.decide), which is what lets an image and its bundle change
+# (core.caretaker.bundle.decide), which is what lets an image and its bundle change
 # layout in one release.
 #
 # work_kind_fingerprints is {"<kind>": "<sha256>"} for each kind of work that runs a task

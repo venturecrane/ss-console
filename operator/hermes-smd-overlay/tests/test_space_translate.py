@@ -14,9 +14,9 @@ from __future__ import annotations
 
 import pytest
 import yaml
+from core.caretaker.settings_safety import live_writable, rebuild_class
 
 from bootstrap.translate import translate_customer_yaml
-from config_applier.safety import live_writable, rebuild_class
 from tests.test_bootstrap_translate import VALID_YAML, _seed_repo
 
 PEOPLE = """

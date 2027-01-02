@@ -27,7 +27,7 @@ nothing a person types, moves a turn between spaces. The resolver reads only:
    A DM from a person's Telegram id is that person's space; a message in the
    authored shared group is ``shared``; any other chat is unresolved;
 3. an email turn: the Svix-verified sender the webhook router recorded for the
-   session (``shared.inbound.SESSION_INBOUND_ORIGIN``), mapped to a person by
+   session (``core.gatekeeper.inbound.SESSION_INBOUND_ORIGIN``), mapped to a person by
    their authored address. When that message's own verified To/Cc also
    includes ANOTHER person's address it is a joint thread, ``shared``
    (source ``email_joint``); otherwise it is the sender's space;
@@ -395,7 +395,7 @@ def _resolve_email(cfg: SpaceConfig, session_id: str) -> Space | None:
     if not session_id:
         return None
     try:
-        from shared.inbound import SESSION_INBOUND_ORIGIN
+        from core.gatekeeper.inbound import SESSION_INBOUND_ORIGIN
     except Exception:  # noqa: BLE001 — no register, no verified sender
         return None
     origin = SESSION_INBOUND_ORIGIN.get(session_id)

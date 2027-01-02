@@ -15,8 +15,9 @@ Run::
 """
 
 import pytest
+from core.gatekeeper import inbound
 
-from shared import inbound, provenance
+from shared import provenance
 from shared.action_classes import (
     BANNED_TOOLS,
     TOOL_ACTION_CLASS_MAP,

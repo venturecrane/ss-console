@@ -14,8 +14,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 import pytest
+from core.caretaker import heartbeat as hb
 
-from shared import heartbeat as hb
 from shared import selftest_check as sc
 from tests.test_heartbeat import _emitter
 

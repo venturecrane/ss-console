@@ -2,7 +2,7 @@
 
 **Status:** current, checked against the code 2026-12-15.
 
-_ADR 0027. The envelope is `operator/hermes-smd-overlay/shared/inbound.py`, applied by the overlay's `hermes-smd-inbound` and `hermes-smd-webhook-router` plugins. The ss-console copy of the envelope module (`operator/adapter/inbound_envelope.py`) was retired 2026-09-11._
+_ADR 0027. The envelope is `operator/core/gatekeeper/inbound.py`, applied by the overlay's `hermes-smd-inbound` and `hermes-smd-webhook-router` plugins. The ss-console copy of the envelope module (`operator/adapter/inbound_envelope.py`) was retired 2026-09-11._
 
 ## Purpose
 
@@ -16,11 +16,11 @@ Untrusted external content (email bodies, webhook payloads, connector/MCP result
 - **Separation has two chokepoints** in `plugins/hermes-smd-inbound/__init__.py`:
   - `pre_llm_call` drains the session's pending items (queued by the webhook router for pushed mail and webhooks) and wraps each in a nonce-fenced block. It fires on every model call, skill-triggered runs included.
   - `transform_tool_result` wraps the result of a read tool that returns outside content (mail bodies, documents, web fetches, practice-management records; the list is `_FENCED_READ_TOOLS`) and marks the session tainted. Internal reads are not fenced.
-- **Taint is the wall's input.** `SessionTaint` in `shared/inbound.py` records the least trusted content a session has seen, and it never goes back down. The trust gate reads it and withholds autonomous sensitive actions on a tainted turn. A fourth, session-only class, `web_derived`, is set only by the sealed web reader (ADR 0099); no envelope may carry it.
+- **Taint is the wall's input.** `SessionTaint` in `operator/core/gatekeeper/inbound.py` records the least trusted content a session has seen, and it never goes back down. The trust gate reads it and withholds autonomous sensitive actions on a tainted turn. A fourth, session-only class, `web_derived`, is set only by the sealed web reader (ADR 0099); no envelope may carry it.
 
 ## The envelope
 
-`InboundEnvelope` (frozen dataclass; Python source of truth in the overlay's `shared/inbound.py`):
+`InboundEnvelope` (frozen dataclass; Python source of truth in `operator/core/gatekeeper/inbound.py`):
 
 | field                 | meaning                                                                                  |
 | --------------------- | ---------------------------------------------------------------------------------------- |

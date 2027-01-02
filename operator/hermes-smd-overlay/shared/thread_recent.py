@@ -30,7 +30,9 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-from shared import firm_captions, inbound
+from core.gatekeeper import inbound
+
+from shared import firm_captions
 from shared.silence import HAND_OVER
 from shared.tasks_client import TasksBrokerClient
 

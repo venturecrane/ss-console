@@ -651,8 +651,9 @@ def verified_person(session_id: Any, *, config: Any = None) -> str | None:
     roster now, else None. Keyed by the handler's session id; a scheduled turn
     (a cron session id) has none. The same rule as the partitioned store's own
     handlers."""
+    from core.gatekeeper.inbound import SESSION_INBOUND_ORIGIN
+
     from shared.cron_attribution import parse_cron_session
-    from shared.inbound import SESSION_INBOUND_ORIGIN
 
     sid = session_id if isinstance(session_id, str) else ""
     if not sid or parse_cron_session(sid):

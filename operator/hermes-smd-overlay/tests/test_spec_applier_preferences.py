@@ -13,15 +13,15 @@ import io
 import json
 
 import pytest
-
-from shared.person_prefs import PREFS_MANIFEST_NAME, PREFS_SUBDIR, person_slug
-from spec_applier.applier import SpecApplyError, SpecApplyOutcome
-from spec_applier.preferences import (
+from core.caretaker.firm_forms import SpecApplyError, SpecApplyOutcome
+from core.caretaker.firm_preferences import (
     apply_preferences,
     list_pref_keys,
     person_pref_key,
     previous_person_pref_key,
 )
+
+from shared.person_prefs import PREFS_MANIFEST_NAME, PREFS_SUBDIR, person_slug
 
 BUCKET = "smd-customer-config"
 SLUG = "pilot-smokeball"

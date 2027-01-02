@@ -56,7 +56,7 @@ class _Vault:
         return {"Body": io.BytesIO(self.objects[Key])}
 
     def put_object(self, *, Bucket: str, Key: str, Body: bytes, **_kw: Any) -> None:
-        from spec_applier.applier import apply, spec_object_key
+        from core.caretaker.firm_forms import apply, spec_object_key
 
         self.puts.append(Key)
         self.objects[Key] = bytes(Body)

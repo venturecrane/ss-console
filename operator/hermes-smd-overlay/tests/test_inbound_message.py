@@ -1,6 +1,6 @@
 """Tests for the normalized inbound-mail seam (ADR 0078 / email-channel-seam D2).
 
-Covers the ``shared.inbound_message`` DTO + provider normalizer registry:
+Covers the ``core.gatekeeper.inbound_message`` DTO + provider normalizer registry:
 
   * AgentMail normalization from a Svix-shaped payload (adapter #1) — the same
     field extraction the live router used, now producing the DTO.
@@ -11,7 +11,8 @@ Covers the ``shared.inbound_message`` DTO + provider normalizer registry:
 
 from __future__ import annotations
 
-from shared import inbound_message as im
+from core.gatekeeper import inbound_message as im
+from core.gatekeeper.origin import origin_of
 
 # ---------------------------------------------------------------------------
 # AgentMail adapter (#1)
@@ -348,14 +349,11 @@ def test_msgraph_reply_fields_accepted_and_strict() -> None:
 
 
 def test_router_origin_carries_the_reply_fields() -> None:
-    from tests.conftest import load_plugin
-
-    router = load_plugin("hermes-smd-webhook-router")
     dto = im.normalize_inbound(
         "agentmail",
         _agentmail(extracted_text="got it on 1", headers={"Auto-Submitted": "auto-replied"}),
     )
-    origin = router._origin_from_dto(dto, content="x")
+    origin = origin_of(dto, "x")
     assert origin.reply_text == "got it on 1"
     assert origin.auto_submitted is True
     assert origin.conversation_id == "thr_1"
@@ -364,10 +362,8 @@ def test_router_origin_carries_the_reply_fields() -> None:
 
 
 def test_the_router_notes_what_the_provider_says_is_new_and_only_where_it_says() -> None:
-    from shared import inbound_bodies
-    from tests.conftest import load_plugin
+    from core.gatekeeper import inbound_bodies
 
-    router = load_plugin("hermes-smd-webhook-router")
     said = im.normalize_inbound("agentmail", _agentmail(extracted_text="got it on 1"))
     cut = {
         "provider": "msgraph",
@@ -377,7 +373,7 @@ def test_the_router_notes_what_the_provider_says_is_new_and_only_where_it_says()
     }
     ours = im.normalize_inbound("msgraph", cut)
     for dto in (said, ours):
-        router._origin_from_dto(dto, content="x")
+        origin_of(dto, "x")
     assert inbound_bodies.new_text_for(said.message_id) == "got it on 1"
     assert inbound_bodies.new_text_for("g1") == ""
     inbound_bodies._reset_for_tests()

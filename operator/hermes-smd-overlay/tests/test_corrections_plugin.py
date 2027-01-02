@@ -37,9 +37,9 @@ import json
 from textwrap import dedent
 
 import pytest
+from core.gatekeeper.inbound import SESSION_INBOUND_ORIGIN, TRUST_CLASS_INTERNAL, InboundOrigin
 
 from shared.action_classes import ActionClass, classify_tool
-from shared.inbound import SESSION_INBOUND_ORIGIN, TRUST_CLASS_INTERNAL, InboundOrigin
 from tests.conftest import load_plugin
 
 #: The two authored addresses every gate test turns on. Both are

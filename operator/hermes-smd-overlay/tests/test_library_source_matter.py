@@ -92,7 +92,7 @@ def test_an_older_ledger_reads_and_dumps_byte_for_byte_the_same() -> None:
 def test_a_ledger_the_writer_wrote_before_round_trips(tmp_path: Path) -> None:
     fake = FakeVault()
     assert LA.accept_file(_acc(), _vault(tmp_path, fake)).status == "installed"
-    from spec_applier import library as lib
+    from core.caretaker import firm_library as lib
 
     raw = fake.objects[lib.ledger_key("example-firm")]
     assert b"source_matter_id" not in raw
@@ -111,7 +111,7 @@ OLD_READER_KEYS = frozenset(
 
 
 def _written_keys(fake: FakeVault) -> set[str]:
-    from spec_applier import library as lib
+    from core.caretaker import firm_library as lib
 
     doc = json.loads(fake.objects[lib.ledger_key("example-firm")])
     return {k for e in doc["entries"] + doc["superseded"] for k in e}
@@ -139,7 +139,7 @@ def test_an_entry_with_the_key_still_reads_and_round_trips() -> None:
 def test_a_copy_over_the_appliers_ceiling_is_refused_before_the_ledger(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from spec_applier import library as lib
+    from core.caretaker import firm_library as lib
 
     monkeypatch.setattr(lib, "MAX_COPY_BYTES", len(FINISHED) - 1)
     fake = FakeVault()

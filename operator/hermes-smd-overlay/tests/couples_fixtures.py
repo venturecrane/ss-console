@@ -13,9 +13,9 @@ from pathlib import Path
 from typing import Any
 
 import yaml
+from core.gatekeeper.inbound import SESSION_INBOUND_ORIGIN, InboundOrigin
 
 from shared import space
-from shared.inbound import SESSION_INBOUND_ORIGIN, InboundOrigin
 
 A_TG = "1001"
 B_TG = "2002"

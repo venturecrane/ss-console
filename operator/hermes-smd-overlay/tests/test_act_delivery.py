@@ -15,8 +15,8 @@ from __future__ import annotations
 import html
 
 import pytest
+from core.gatekeeper import inbound
 
-from shared import inbound
 from shared.pending_acts import PENDING_ACTS, ConfirmedAct
 from tests.conftest import load_plugin
 from tests.test_reply import _draft, _record_origin, relay_mod  # noqa: F401 - fixture reuse

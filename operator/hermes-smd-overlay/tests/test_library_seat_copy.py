@@ -1,4 +1,4 @@
-"""The seat's copy of each accepted library file, installed by root (spec_applier/library.py).
+"""The seat's copy of each accepted library file, installed by root (core/caretaker/firm_library.py).
 
 Every side effect is faked: a dict vault and ``tmp_path`` as the spec store.
 The tests that matter are the refusals and the prunes: a copy whose bytes do
@@ -13,11 +13,11 @@ import json
 from pathlib import Path
 
 import pytest
+from core.caretaker import firm_library as lib
+from core.caretaker.firm_forms import SpecApplyError, SpecApplyOutcome
+from core.caretaker.firm_forms import apply as apply_specs
 
 from shared import library_ledger as L
-from spec_applier import library as lib
-from spec_applier.applier import SpecApplyError, SpecApplyOutcome
-from spec_applier.applier import apply as apply_specs
 from tests.library_fixtures import FakeVault, docx, p, sha
 
 SLUG = "example-firm"
@@ -250,7 +250,7 @@ def test_a_slug_outside_the_charset_is_refused() -> None:
 def test_the_poll_tick_applies_the_library_and_caches_only_a_handled_signature(
     tmp_path: Path,
 ) -> None:
-    from spec_applier.__main__ import SpecPollLoop
+    from core.caretaker.firm_files_loop import SpecPollLoop
 
     vault = _vault((_entry("memo", A), A))
     loop = SpecPollLoop(s3_client=vault, bucket=vault.bucket, slug=SLUG, spec_dir=tmp_path)

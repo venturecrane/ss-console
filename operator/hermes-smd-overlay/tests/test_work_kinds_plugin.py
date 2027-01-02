@@ -10,9 +10,10 @@ import socket
 import threading
 
 import pytest
+from core.gatekeeper import inbound
 from core.recorder import call_facts
 
-from shared import capabilities, inbound, runtime_read
+from shared import capabilities, runtime_read
 from shared.action_classes import ActionClass, classify_tool
 from shared.tasks_client import SOCKET_ENV, TasksBrokerClient, TasksBrokerError
 from tests.conftest import FakePluginContext, load_plugin, sent, write_seat_yaml

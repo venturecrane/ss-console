@@ -16,6 +16,7 @@ from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
 import pytest
+from core.gatekeeper.inbound import SESSION_INBOUND_ORIGIN, SESSION_TAINT, InboundOrigin
 
 from shared import (
     couples_gate,
@@ -25,7 +26,6 @@ from shared import (
     send_dispatch,
     space,
 )
-from shared.inbound import SESSION_INBOUND_ORIGIN, SESSION_TAINT, InboundOrigin
 from shared.send_dispatch import DispatchResult
 from tests.conftest import load_plugin
 from tests.couples_fixtures import (

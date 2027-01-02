@@ -358,7 +358,8 @@ def hold(
     and returns how many it has had; past :data:`MAX_REDRAFTS` the detail is
     ``stop_detail``, which tells the model to hand the email over, or
     :data:`AT_CAP_ACT` when the reply is to ask about a held act."""
-    from shared.heartbeat import _is_smd_address
+    from core.caretaker.heartbeat import _is_smd_address
+
     from shared.turn_says import FORBID, html_lines
 
     if bound or vertical not in FIRM_VERTICALS or _is_smd_address(reply_to):

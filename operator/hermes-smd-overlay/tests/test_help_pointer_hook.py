@@ -29,9 +29,9 @@ What these pin, each with the harm it prevents:
 from __future__ import annotations
 
 import pytest
+from core.gatekeeper.inbound import InboundOrigin
 
 from shared import reply_sent, request_index
-from shared.inbound import InboundOrigin
 from tests.conftest import load_plugin
 from tests.email_turn import email_arrived, turn_for
 

@@ -29,7 +29,7 @@ what it was.
 WHAT IS AND IS NOT FENCED HERE. The directory is the fence; the CONTENT is the
 skill's business (the open-house skill keeps the agent's words verbatim and
 authors nothing about a visitor the agent did not say). The write refuses on a
-tainted session (``shared.inbound``): a turn that read untrusted content may
+tainted session (``core.gatekeeper.inbound``): a turn that read untrusted content may
 not put that content where an unfenced read will later find it, or the store
 would launder an injection into a trusted source.
 """

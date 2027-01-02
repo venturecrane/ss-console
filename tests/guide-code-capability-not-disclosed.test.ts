@@ -29,7 +29,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 
 const ROOT = resolve(process.env.GUARD_ROOT ?? '.')
-const PLUGIN = join(ROOT, 'operator/hermes-smd-overlay/plugins/hermes-smd-enrollment/__init__.py')
+const PLUGIN = join(ROOT, 'operator/core/gatekeeper/invite_codes.py')
 const SKILL = join(ROOT, 'operator/skills/product-guide/SKILL.md')
 const LIBRARY = join(ROOT, 'operator/skills/product-guide/references')
 const PRACTICE = join(ROOT, 'operator/skills/pitch-practice')

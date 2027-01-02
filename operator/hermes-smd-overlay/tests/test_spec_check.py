@@ -10,7 +10,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from shared import heartbeat as hb
+from core.caretaker import heartbeat as hb
+
 from shared.spec_check import STALE_SECONDS, read_spec
 
 NOW = 1_800_000_000.0

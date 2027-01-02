@@ -3,7 +3,7 @@
 The identifier-integrity gate (``shared.identifier_filter``) decides whether an
 identifier in an outbound draft was actually READ from a source this session.
 That requires a per-session record of what the agent read — this module is it,
-the runtime analogue of ``shared.inbound.PENDING``.
+the runtime analogue of ``core.gatekeeper.inbound.PENDING``.
 
 Two collaborating points in ``hermes-smd-trust``:
 

@@ -26,9 +26,10 @@ import json
 
 import pytest
 import yaml
+from core.gatekeeper import inbound
 from core.recorder.table import COLUMNS
 
-from shared import inbound, matter_binding
+from shared import matter_binding
 from tests.conftest import load_plugin
 from tests.email_turn import email_arrived, open_email
 

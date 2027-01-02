@@ -1,5 +1,5 @@
 """Whose a webhook turn is when the process running it never dispatched it, and what
-no turn may borrow (the router's ``recovered.py``, ``shared.inbound.bind_turn``).
+no turn may borrow (the router's ``recovered.py``, ``core.gatekeeper.inbound.bind_turn``).
 The restart itself is ``tests_e2e/test_resumed_turn.py``."""
 
 from __future__ import annotations
@@ -11,8 +11,8 @@ import uuid
 from types import SimpleNamespace
 
 import pytest
+from core.gatekeeper import inbound
 
-from shared import inbound
 from shared import request_index as ri
 from tests.conftest import load_plugin
 from tests.email_turn import chat_id, email_arrived, turn_of
@@ -38,7 +38,6 @@ class Seat:
         self.router = load_plugin("hermes-smd-webhook-router")
         self.router.register(ctx)
         monkeypatch.setattr(self.router, "_SIGNING_SECRET", "test")
-        monkeypatch.setattr(self.router, "_verification_failure", lambda *_a: None)
         self.plugin = load_plugin("hermes-smd-inbound")
 
     def arrives(self, delivery: str, sender: str, message_id: str = "") -> None:
@@ -53,7 +52,12 @@ class Seat:
             "reply_text": WORDS,
             "provider_refs": {"internet_message_id": f"<{delivery}@firm.example>"},
         }
-        payload = {"source": "msgraph", "event_type": "x", "inbound_message": dto}
+        payload = {
+            "source": "msgraph",
+            "event_type": "x",
+            "event_id": delivery,
+            "inbound_message": dto,
+        }
         source = SimpleNamespace(chat_id=chat_id(delivery))
         event = SimpleNamespace(
             raw_message=payload, source=source, message_id=delivery, text=prompt(delivery)

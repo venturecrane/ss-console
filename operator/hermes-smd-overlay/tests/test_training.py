@@ -2,7 +2,7 @@
 
 Drives the REAL pieces on the seat's path: a ``customer.yaml`` read by
 ``CustomerConfig``, the broker's enrolled list read by
-``shared.sender_enrollment``, the webhook router's origin derivation and the
+``core.gatekeeper.sender_enrollment``, the webhook router's origin derivation and the
 inbound plugin's real ``pre_llm_call`` bind on an agent thread (so the tools
 read the representative's own words from the verified email), the record
 store's managed partition, the training plugin's real handlers called the way
@@ -22,8 +22,10 @@ from typing import Any
 
 import pytest
 import yaml
+from core.gatekeeper import enrollment_redeem, inbound, inbound_message
+from core.gatekeeper.origin import origin_of
 
-from shared import inbound, inbound_message, provenance, record_store, training
+from shared import provenance, record_store, training
 from shared.person_prefs import person_slug
 from tests.conftest import FakePluginContext, load_plugin
 from tests.email_turn import email_arrived, turn_for
@@ -151,7 +153,7 @@ def _email(
         },
     }
     dto = inbound_message.normalize_inbound("agentmail", payload)
-    origin = seat["router"]._origin_from_dto(dto, content=body)
+    origin = origin_of(dto, body)
     email_arrived(origin)
     prompt = _hermes_render(_INBOUND_EMAIL_PROMPT, payload)
 
@@ -525,7 +527,7 @@ def test_a_person_removed_is_refused(seat) -> None:
 def test_the_training_welcome_is_the_guides_own_introduction() -> None:
     """The Captain's text (2026-11-10): first person, the start-training path,
     no privacy paragraph, nothing about codes, email or the library."""
-    from shared import sender_enrollment as se
+    from core.gatekeeper import sender_enrollment as se
 
     text = se.welcome_text("Avery Example", training=True)
     assert text.startswith("Hi Avery,\n\nI'm the SMD Services guide.")
@@ -543,13 +545,13 @@ def test_enrollment_creates_the_progress_record_by_code(seat) -> None:
     c = "rep-c@example.test"
     _enroll(seat["enrolled"], (A, None), (B, None), (c, "Casey Example"))
     cfg = CustomerConfig.from_volume(str(seat["yaml"]))
-    assert seat["router"]._start_training(cfg, c) is True
+    assert enrollment_redeem.start_training(cfg, c) is True
     assert _record(seat, c) == training.new_progress()
     # A second enrollment keeps what is there.
     p = _record(seat, c)
     p["lessons_complete"] = ["l01"]
     training.write_progress(c, p, config=cfg)
-    assert seat["router"]._start_training(cfg, c) is True
+    assert enrollment_redeem.start_training(cfg, c) is True
     assert _record(seat, c)["lessons_complete"] == ["l01"]
 
 
@@ -559,7 +561,7 @@ def test_a_seat_without_training_gets_the_old_welcome_and_writes_nothing(seat, t
     path = tmp_path / "no-training.yaml"
     path.write_text(yaml.safe_dump(_seat_doc(seat["volume"], skill=False)), encoding="utf-8")
     cfg = CustomerConfig.from_volume(str(path))
-    assert seat["router"]._start_training(cfg, A) is False
+    assert enrollment_redeem.start_training(cfg, A) is False
     assert not seat["progress"].exists()
 
 

@@ -9,12 +9,12 @@ as "the rule is absent".
 
 A firm rule is in the store when its id (the proposal id) is an installed
 adjustment of a property's body (each renders as one ``- [rule <id>] (...)``
-line, ``spec_applier.applier.render_spec``) or a rule of ``wording.json``. The
+line, ``core.caretaker.firm_forms.render_spec``) or a rule of ``wording.json``. The
 body is the test that covers every rule: a rule with no document kinds is never
 written to ``wording.json`` (overlay ``shared/wording_rules.py`` ``_rule``), so
 its absence there says nothing.
 
-THE CEILING. ``spec_applier.applier.MAX_ADJUSTMENTS`` is how many adjustments one
+THE CEILING. ``core.caretaker.firm_forms.MAX_ADJUSTMENTS`` is how many adjustments one
 property may carry; one more refuses the whole spec document. The broker runs in
 its own venv and cannot import the overlay, so :func:`adjustment_cap` reads the
 number from that module's source (the seat's installed copy first, this repo's
@@ -40,10 +40,10 @@ ABSENT = "absent"
 UNUSABLE = "unusable"
 
 WORDING_REL = "classes/work_product/wording.json"
-#: Where the ceiling lives: the applier module, by its name and the constant's.
-CAP_MODULE = ("spec_applier", "applier.py")
+#: Where the ceiling lives, by file and by the constant's name.
+CAP_MODULE = "core/caretaker/firm_forms.py"
 CAP_NAME = "MAX_ADJUSTMENTS"
-#: One kept rule, whichever word the applier names it by: ``rule``, or ``learned`` (``spec_applier.render``).
+#: One kept rule, whichever word the applier names it by: ``rule``, or ``learned`` (``core/caretaker/firm_render.py``).
 _RULE_LINE = re.compile(r"^- \[(?:rule|learned) ([0-9a-f]{8})\] \(", re.MULTILINE)
 
 
@@ -141,9 +141,8 @@ def read_store(root: str | Path | None = None) -> Store:
 
 
 def _cap_sources() -> list[Path]:
-    module, name = CAP_MODULE
-    seat = sorted(Path(seat_layout.HERMES_VENV).glob(f"lib/python*/site-packages/{module}/{name}"))
-    repo = Path(__file__).resolve().parents[1] / "hermes-smd-overlay" / module / name
+    seat = sorted(Path(seat_layout.HERMES_VENV).glob(f"lib/python*/site-packages/{CAP_MODULE}"))
+    repo = Path(__file__).resolve().parents[1] / CAP_MODULE
     return [*seat, repo]
 
 

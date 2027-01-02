@@ -8,7 +8,7 @@ import threading
 import time
 from pathlib import Path
 
-from root_pollers import __main__ as rp
+from core.caretaker import root_loop as rp
 
 OVERLAY = Path(__file__).resolve().parents[1]
 TEMPLATES = OVERLAY.parent / "templates"
@@ -66,11 +66,12 @@ def test_one_loop_that_crashes_restarts_and_the_others_keep_running(monkeypatch)
 
 
 def test_the_table_is_the_five_root_loops_and_each_one_imports() -> None:
-    from config_applier import __main__ as config_main
+    from core.caretaker import firm_files_loop as spec_main
+    from core.caretaker import firm_inputs_loop as firm_inputs_main
+    from core.caretaker import settings_loop as config_main
+    from core.caretaker import skills_loop as skills_main
+
     from establish_intake import __main__ as intake_main
-    from firm_inputs_applier import __main__ as firm_inputs_main
-    from skills_applier import __main__ as skills_main
-    from spec_applier import __main__ as spec_main
 
     assert set(rp.POLLERS) == {
         "config_applier",

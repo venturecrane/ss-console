@@ -11,10 +11,11 @@ from __future__ import annotations
 import json
 
 import pytest
+from core.gatekeeper import inbound
 from records_contract import batches as contract_batches
 from records_contract import review_row
 
-from shared import capabilities, inbound, provenance
+from shared import capabilities, provenance
 from shared import matter_file_review as rev
 from shared.action_classes import ActionClass, classify_tool
 from shared.reply_text import strip_quoted_reply

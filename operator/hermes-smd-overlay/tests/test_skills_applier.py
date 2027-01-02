@@ -17,10 +17,12 @@ import stat
 from pathlib import Path
 
 import pytest
-
-from skills_applier import __main__ as entry
-from skills_applier import applier as ap
-from skills_applier import manifest as mf
+from core.caretaker import disk
+from core.caretaker import skills as ap
+from core.caretaker import skills_loop as entry
+from core.caretaker import skills_manifest as mf
+from core.caretaker.fetch import Fault, Missing
+from core.caretaker.loop import EXIT_STOPPED
 
 SLUG = "acme"
 BUCKET = "cfg"
@@ -93,7 +95,7 @@ def _stage(s3, root, **kw):
 def _apply(s3, root, **kw):
     result = _stage(s3, root, **kw)
     if result.outcome is ap.Outcome.APPLIED:
-        ap.commit(root, result.version)
+        disk.commit(root, result.version)
     return result
 
 
@@ -129,7 +131,7 @@ def test_happy_path_installs_and_commits(root):
     assert stat.S_IMODE(os.stat(cur / "skills/beta/tools/run.py").st_mode) == 0o755
     assert stat.S_IMODE(os.stat(cur / "skills/alpha/SKILL.md").st_mode) == 0o644
     assert stat.S_IMODE(os.stat(cur / "skills/beta/tools").st_mode) == 0o755
-    assert ap.read_current_version(root) == "v1"
+    assert disk.current_version(root) == "v1"
 
 
 def test_same_version_is_unchanged_and_fetches_nothing_more(root):
@@ -256,7 +258,7 @@ def test_bad_pointer_rejected(root):
 
 
 def test_missing_pointer_raises_pointer_missing(root):
-    with pytest.raises(ap.PointerMissing):
+    with pytest.raises(Missing):
         _stage(FakeS3(), root)
 
 
@@ -331,39 +333,39 @@ def test_stage_does_not_move_current_and_version_is_written_last(root, monkeypat
     _apply(s3, root)
     publish(s3, "v2", {**V1, "alpha/SKILL.md": b"alpha v2\n"})
     order: list[str] = []
-    real = ap._write_new
+    real = disk.write_new
 
     def spy(path, data, mode):
         order.append(Path(path).name)
         real(path, data, mode)
 
-    monkeypatch.setattr(ap, "_write_new", spy)
+    monkeypatch.setattr(ap, "write_new", spy)
     result = _stage(s3, root)
     assert result.outcome is ap.Outcome.APPLIED
     assert order[-1] == "VERSION"
     assert os.readlink(root / "current") == "v1"  # staged, not committed
-    ap.commit(root, "v2")
+    disk.commit(root, "v2")
     assert os.readlink(root / "current") == "v2"
 
 
 def test_commit_refuses_an_incomplete_version_dir(root):
     (root / "v9/skills").mkdir(parents=True)
-    with pytest.raises(ap.SkillsApplyError):
-        ap.commit(root, "v9")
+    with pytest.raises(Fault):
+        disk.commit(root, "v9")
 
 
 def test_crash_before_version_leaves_no_installed_dir(root, monkeypatch):
     s3 = FakeS3()
     publish(s3, "v1", V1)
-    real = ap._write_new
+    real = disk.write_new
 
     def fail_on_version(path, data, mode):
         if Path(path).name == "VERSION":
             raise OSError("disk full")
         real(path, data, mode)
 
-    monkeypatch.setattr(ap, "_write_new", fail_on_version)
-    with pytest.raises(ap.SkillsApplyError):
+    monkeypatch.setattr(ap, "write_new", fail_on_version)
+    with pytest.raises(Fault):
         _stage(s3, root)
     assert not (root / "v1").exists()
     assert not (root / "current").exists()
@@ -375,7 +377,7 @@ def test_prune_keeps_current_and_previous(root):
     for v in ("v1", "v2", "v3"):
         publish(s3, v, {**V1, "alpha/SKILL.md": f"alpha {v}\n".encode()})
         result = _apply(s3, root)
-        ap.prune(root, {result.version, result.previous or result.version})
+        disk.prune(root, {result.version, result.previous or result.version})
     assert sorted(p.name for p in root.iterdir()) == ["current", "v2", "v3"]
 
 
@@ -406,7 +408,7 @@ def test_loop_syncs_before_committing(root, tmp_path):
 
     def runner(args):
         seen["args"] = args
-        seen["current_at_sync"] = ap.read_current_version(root)
+        seen["current_at_sync"] = disk.current_version(root)
         return 0
 
     loop = _loop(s3, root, tmp_path, runner)
@@ -489,7 +491,7 @@ def test_main_exits_130_on_sigterm(root, tmp_path):
             while not stop():
                 pass
 
-    assert entry.main([], loop_factory=lambda with_audit: StopLoop()) == entry.EXIT_STOPPED
+    assert entry.main([], loop_factory=lambda with_audit: StopLoop()) == EXIT_STOPPED
 
 
 def test_main_once_returns_zero_even_when_startup_fails():

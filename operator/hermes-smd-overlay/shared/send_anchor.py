@@ -37,7 +37,9 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from typing import Any
 
-from shared import inbound, provenance
+from core.gatekeeper import inbound
+
+from shared import provenance
 from shared.turn_sources import TURN_SOURCES
 
 logger = logging.getLogger(__name__)

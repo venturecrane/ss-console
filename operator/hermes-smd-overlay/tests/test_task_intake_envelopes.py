@@ -14,8 +14,8 @@ import sys
 from pathlib import Path
 
 import pytest
+from core.gatekeeper import inbound
 
-from shared import inbound
 from tests.conftest import load_plugin
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))

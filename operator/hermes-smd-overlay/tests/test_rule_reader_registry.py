@@ -24,7 +24,7 @@ _SPEC_STORE_READS = re.compile(
     r"\bseat_layout\.SPECS\b"
 )
 
-#: The spec applier's install dir (``spec_applier/__main__.py``), as the seat
+#: The spec applier's install dir (``core/caretaker/firm_files_loop.py``), as the seat
 #: layout declares it (operator/contracts/seat-layout.yaml ``specs``).
 _SPEC_DIR_DEFAULT = "/var/lib/smd-config/specs"
 #: How each reader spells its default since the seat-layout migration.
@@ -70,7 +70,7 @@ def test_the_tasks_runner_reads_the_spec_store_only_through_its_two_readers():
     for output_class in layout_rules.LAYOUT_RULE_CLASSES:
         assert f'LAYOUT_REL = "classes/{output_class}/layout.json"' in store
     assert f"DEFAULT_DIR = {_SPEC_DIR_CONSTANT}" in reader
-    applier_main = Path(__file__).resolve().parents[1] / "spec_applier" / "__main__.py"
+    applier_main = Path(__file__).resolve().parents[2] / "core" / "caretaker" / "firm_files_loop.py"
     assert f"_DEFAULT_SPEC_DIR = {_SPEC_DIR_CONSTANT}" in applier_main.read_text("utf-8")
     # The constant both sides name resolves to the one install dir, in each
     # tree's generated copy (the tasks bundle and the overlay never share one).

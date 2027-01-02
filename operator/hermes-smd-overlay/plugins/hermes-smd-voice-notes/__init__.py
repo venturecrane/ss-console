@@ -52,7 +52,9 @@ import shutil
 from pathlib import Path
 from typing import Any
 
-from shared import agentmail_broker, attachment_spool, email_adapter, sender_auth
+from core.gatekeeper import sender_auth
+
+from shared import agentmail_broker, attachment_spool, email_adapter
 from shared.customer_config import CustomerConfig, CustomerConfigError
 from shared.tool_registration import register_wrapped_tool
 
@@ -173,7 +175,7 @@ def _sender_is_rostered(message_id: str) -> str:
 
     The vendor's ``from`` is a header anyone can write, so it is checked against
     the same message's sender-authentication verdicts first, by the rule the
-    webhook router applies before it records an origin (shared/sender_auth.py):
+    webhook router applies before it records an origin (core/gatekeeper/sender_auth.py):
     an aligned DMARC or named, aligned DKIM pass. A forged From naming a
     rostered address gets no transcription. Read faults refuse.
     """

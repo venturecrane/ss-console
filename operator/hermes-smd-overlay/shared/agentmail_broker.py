@@ -382,7 +382,7 @@ def message_sender(message_id: str) -> str:
 def message_authentication(message_id: str) -> dict[str, Any]:
     """The vendor's sender-authentication verdicts for one message.
 
-    Read for ONE purpose: ``shared.sender_auth`` asks whether the message's
+    Read for ONE purpose: ``core.gatekeeper.sender_auth`` asks whether the message's
     ``From`` is the sender or only a claim, and reads the verdicts back here
     when the webhook payload did not carry them. Returns the
     ``authentication_results`` object (``{}`` when the vendor holds none, as it

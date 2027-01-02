@@ -16,9 +16,9 @@ from __future__ import annotations
 import json
 
 import pytest
+from core.gatekeeper.inbound import SESSION_TAINT
 
 from shared import matter_binding, provenance, search_egress
-from shared.inbound import SESSION_TAINT
 from tests.conftest import load_plugin
 
 trust = load_plugin("hermes-smd-trust")

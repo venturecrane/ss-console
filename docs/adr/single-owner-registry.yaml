@@ -91,7 +91,7 @@ entries:
     allowed:
       - path: src/lib/operator/mcp/**
         why: the console door, which authenticates and reads the grant
-      - path: operator/hermes-smd-overlay/webhook_gate.py
+      - path: operator/core/gatekeeper/listener.py
         why: the Machine's /mcp/turn endpoint behind the console-proxy bearer; its direct /mcp answers 410
       - path: operator/connectors/_sdk/**
         why: the stdio server every author-built connector runs inside the seat; no public route
@@ -172,7 +172,7 @@ entries:
         why: the publish validator, which reads through that copy
       - path: operator/bin/lib/publish-firm-inputs.sh
         why: the publisher, which moves the bytes and never parses them
-      - path: operator/hermes-smd-overlay/firm_inputs_applier/applier.py
+      - path: operator/core/caretaker/firm_inputs.py
         why: the seat's installer, which moves the bytes and never parses them
       - path: operator/runners/tasks/tools/draft_attorney_roster.py
         why: the tool that drafts a roster for review in the engagements repo

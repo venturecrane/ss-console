@@ -8,8 +8,9 @@ from __future__ import annotations
 import json
 
 import pytest
+from core.gatekeeper import inbound
 
-from shared import inbound, provenance, request_index
+from shared import provenance, request_index
 from shared.action_classes import ActionClass, classify_tool
 from tests.email_turn import email_arrived, open_email
 

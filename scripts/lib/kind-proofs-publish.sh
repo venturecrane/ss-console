@@ -7,7 +7,7 @@
 # Needs r2, r2_uri and r2_bucket (scripts/lib/r2-creds.sh) and uv.
 #
 # The seat adopts the object live: the root config applier's poll loop
-# (operator/hermes-smd-overlay/config_applier/work_kind_proofs.py) HEADs it every
+# (operator/core/caretaker/kind_proofs.py) HEADs it every
 # tick and installs a changed copy root-owned 0644 at
 # <TASKS_DATA_DIR>/kind-proofs.yaml, where the proof gate reads it on every
 # claim. Before 2026-12-09 only the provisioner wrote the object, so a merged
@@ -23,7 +23,7 @@ _LANE_PROOFS_REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 kind_proofs_key() { printf 'vaults/%s/kind-proofs.yaml' "$1"; }
 
 # The seat adopter's cap (MAX_BYTES in
-# operator/hermes-smd-overlay/config_applier/work_kind_proofs.py). A file over it is
+# operator/core/caretaker/kind_proofs.py). A file over it is
 # refused here, so the vault never holds bytes every seat would refuse.
 KIND_PROOFS_MAX_BYTES=262144
 

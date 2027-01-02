@@ -14,12 +14,12 @@ import time
 from pathlib import Path
 
 import pytest
+from core.gatekeeper import inbound
 
 from shared import (
     answered_messages,
     fenced_reads,
     hook_worker,
-    inbound,
     matter_binding,
     pending_acts,
     request_index,
