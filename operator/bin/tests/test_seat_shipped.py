@@ -21,6 +21,7 @@ from bin.lib.fleet.runner import CommandRunner
 from bin.lib.fleet.work_kind_validate import WorkKindValidator
 from bin.lib.work_kind_fingerprints import seat_shipped
 from bin.tests.fleet_fakes import FakeR2
+from document_deliverables.support.tasks_python import PINS
 
 OPERATOR = Path(__file__).resolve().parents[2]
 REPO = OPERATOR.parent
@@ -44,7 +45,7 @@ FROM_A_SKILL = {("tasks.library_setup.stock", "establish_intake")}
 
 
 def pins() -> set[str]:
-    lines = WORKFLOWS["load_patterns"](OPERATOR / "requirements/jobs.txt")
+    lines = WORKFLOWS["load_patterns"](PINS)
     names = {x.partition("==")[0].partition("[")[0].lower() for x in lines if "==" in x}
     return {IMPORTED_AS.get(n, n.replace("-", "_")) for n in names}
 
