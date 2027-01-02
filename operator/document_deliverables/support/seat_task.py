@@ -35,6 +35,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from document_deliverables.coordinator import limit
 from document_deliverables.runs.core import store
 from document_deliverables.runs.core.registry import Registry
 from document_deliverables.runs.ports.worker import Worker
@@ -65,7 +66,6 @@ NEGOTIATION = "negotiation_offers"
 LITIGATION = "litigation_status"
 #: Beside a task's inputs: the attorney its files and rules were chosen for (library_choice.Whose).
 WHOSE = "whose.json"
-DEFAULT_CAP_USD = 30.0
 SHA256 = re.compile(r"[0-9a-f]{64}")
 #: The claim's wall clock (bin/ops-coordinator-take ``WR_WALL``, the same setting), at which
 #: bin/ops-coordinator-run stops this process; the runner stops taking steps this long before it, so the
@@ -272,7 +272,7 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--seat-app", required=True)
     ap.add_argument("--repo", required=True, help="this workspace's checkout")
     ap.add_argument("--home", required=True, help="where each task's inputs and runner state are kept")
-    ap.add_argument("--cap-usd", type=float, default=DEFAULT_CAP_USD)
+    ap.add_argument("--cap-usd", type=float, default=limit.CLAIMED_TASK_LIMIT_USD)
     return ap
 
 

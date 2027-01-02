@@ -8,7 +8,8 @@ from typing import Any
 
 import pytest
 
-from document_deliverables.plumbing import cost, take
+from document_deliverables.coordinator import limit
+from document_deliverables.plumbing import take
 from document_deliverables.tests.plumbing.fake_seat import ROW, FakeSeat, killed_everywhere
 
 OTHER = "01HZZZZZZZZZZZZZZZZZZZZZZ2"
@@ -23,7 +24,7 @@ def test_a_request_is_taken_with_its_limit_its_conversation_and_its_route(home: 
     seat = FakeSeat()
     assert take.route(home) == ""
     assert take.take(seat, home, {"limit_usd": 90}) == "to_monitor"
-    assert take.route(home) == take.STANDALONE and cost.left(home) == 90
+    assert take.route(home) == take.STANDALONE and limit.left(home) == 90
     assert (home / take.MATTER).read_text() == "1001"
     assert [c.op for c in seat.calls] == ["handover_row"]
 
@@ -55,12 +56,12 @@ def test_taken_again_it_learns_its_conversation_and_keeps_its_limit(home: Path) 
     take.take(seat, home, {"limit_usd": 90})
     alone = take.conversation(home)
     seat.rows[ROW]["conversation_id"] = "conv-1"
-    (home / cost.RUNS).mkdir()  # its own agents have run by now
+    (home / limit.RUNS).mkdir()  # its own agents have run by now
     assert take.take(seat, home, {"limit_usd": 500}) == "to_monitor"
-    assert take.conversation(home) != alone and cost.left(home) == 90
+    assert take.conversation(home) != alone and limit.left(home) == 90
 
 
-@pytest.mark.parametrize("left", ["finish", "staged", cost.RUNS])
+@pytest.mark.parametrize("left", ["finish", "staged", limit.RUNS])
 def test_one_with_no_route_is_taken_whatever_lies_in_its_home(home: Path, left: str) -> None:
     (home / left).mkdir(parents=True)
     assert take.take(FakeSeat(), home, {}) == "to_monitor" and take.route(home) == take.STANDALONE
@@ -108,7 +109,7 @@ def test_cut_short_anywhere_it_is_taken_whole_the_next_time(tmp_path: Path) -> N
         return FakeSeat(), tmp_path / str(len(made)) / "workrunner" / ROW
 
     def whole(got: tuple[FakeSeat, Path]) -> None:
-        assert take.route(got[1]) == take.STANDALONE and cost.left(got[1]) == 200
+        assert take.route(got[1]) == take.STANDALONE and limit.left(got[1]) == 200
 
     assert killed_everywhere(fresh, lambda g: take.take(g[0], g[1], {}), lambda g: g[0], whole) >= 3
 

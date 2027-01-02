@@ -1,5 +1,5 @@
 """One agent run: the claude shim under ops-job on the client's key, as bin/ops-supervisor starts its lead.
-A request's runs are reserved and counted with its other paid runs, from one limit (plumbing/cost.py). Each may spend
+A request's runs are reserved and counted with its other paid runs, from one limit (coordinator/limit). Each may spend
 half of what is left, so it and the paid runs it starts never pass the limit together."""
 
 from __future__ import annotations
@@ -14,14 +14,15 @@ import uuid
 from pathlib import Path
 from typing import Any
 
-from document_deliverables.plumbing import SEAT_APP, cost
+from document_deliverables.coordinator import limit
+from document_deliverables.plumbing import SEAT_APP
 from tasks import ledger
 from document_deliverables.seat.wire.seat_env import SEAT_TOKEN
 from document_deliverables.record import Place, Record
 
 PAGES = Path(__file__).resolve().parent / "pages"
 OPS_TASK, CLAUDE, SETTINGS = "/opt/ops/bin/ops-job", "/opt/ops/bin/claude", "operator/document_deliverables/settings.json"  # fmt: skip
-LEAST_USD = 0.50  # bin/ops-supervisor's runaway stop: with less than this left, nothing is started
+PRICES = Path(__file__).resolve().parents[1] / "adapter/cost_telemetry/anthropic_pricing.json"
 
 
 class CostLimit(Exception):
@@ -32,13 +33,13 @@ class Stopped(Exception):
     """A step stopped without finishing: the Supervisor may start it again, once."""
 
 
-def launch(place: Place, message: str, limit: float, sid: str, out: Path, lock: int | None = None,
+def launch(place: Place, message: str, usd: float, sid: str, out: Path, lock: int | None = None,
            seconds: float | None = None) -> None:  # fmt: skip
     """The run, its words in ``out``. ``seconds``: past it the run is killed, all of it, and :class:`Stopped` raised."""
     env = {k: v for k, v in os.environ.items() if k != SEAT_TOKEN}
     env.update({"OPS_LEAD": "1", SEAT_APP: place.seat_app})  # document_deliverables.tool reads the second
     cmd = [OPS_TASK, CLAUDE, "-p", message, "--session-id", sid, "--model", place.model, "--settings", str(place.repo / SETTINGS),
-           "--max-budget-usd", f"{limit:.2f}", "--permission-mode", "auto", "--output-format", "json"]  # fmt: skip
+           "--max-budget-usd", f"{usd:.2f}", "--permission-mode", "auto", "--output-format", "json"]  # fmt: skip
     with out.open("w", encoding="utf-8") as said:
         run = subprocess.Popen(  # noqa: S603 - no shell: the fixed shim path, our own words as one argument
             cmd, cwd=place.repo, env=env, stdin=subprocess.DEVNULL, stdout=said,
@@ -88,16 +89,16 @@ def run(rec: Record, step: str, message: str, once: bool = False) -> str:
     if last.get("step") == step and (once or not last.get("taken")):
         out = Path(last["out"])
         if (got := answer(out)) is None:
-            cost.settle_agent(out, last["sid"])
+            limit.settle(out, ledger.session_usd(PRICES, last["sid"]))
         rec.save(run={**last, "taken": True})
         with contextlib.suppress(*[] if once else [Stopped]):
             return all_said(rec, last, got)
-    if (money := cost.reserve(rec.home, "eight", 0.5, least=LEAST_USD)) is None:
+    if (money := limit.give(rec.home, "eight", 0.5, least=limit.AGENT_START_LIMIT_USD)) is None:
         raise CostLimit
-    (out, limit), sid = money, str(uuid.uuid4())
+    (out, usd), sid = money, str(uuid.uuid4())
     since = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
     rec.save(run={"step": step, "sid": sid, "out": str(out), "since": since})
-    launch(rec.place, message, limit, sid, out, rec.lock)
+    launch(rec.place, message, usd, sid, out, rec.lock)
     if (got := answer(out)) is not None:
         rec.save(run={**rec.state["run"], "taken": True})
     return all_said(rec, rec.state["run"], got)

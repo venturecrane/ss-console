@@ -14,7 +14,8 @@ from document_deliverables.support import handed_task, seat_task
 from document_deliverables.support.result_bar import CHRONOLOGY_KIND
 from document_deliverables.support.tasks_python import OPERATOR
 
-from document_deliverables.plumbing import cost, take
+from document_deliverables.coordinator import limit
+from document_deliverables.plumbing import firm, take
 from document_deliverables.tests.plumbing import fake_seat
 
 TEXT, COMMAND, SHARE, USD, YES_NO, WHICH = "text", "command", "share", "usd", "yes_no", "which"
@@ -37,7 +38,7 @@ NEEDS = {
 }
 FILLED = {"python", "repo", "seat_app", "home_root", "row", "words"}
 WORK_KINDS = set(yaml.safe_load((OPERATOR / "contracts" / "work-kinds.yaml").read_text(encoding="utf-8"))["work_kinds"])
-#: The kind of work, as the settings may say it: today's name and the one before, which cost.py hears both of.
+#: The kind of work, as the settings may say it: today's name and the one before, which firm.py hears both of.
 WORK_KIND = ("envelope.work_kind", "envelope.lane")
 ROW_FIELDS = set(fake_seat.FakeSeat().rows[fake_seat.ROW]) - {"closed", "taker", "staged_at"}  # what the seat shows
 
@@ -194,14 +195,14 @@ def today(work_kind: str, named: str) -> float:
 def unlike_today(eight: dict[str, Any]) -> list[str]:
     """Each kind of work and class whose limit under these settings is not the one a request has today."""
     pairs = [(work_kind, named) for work_kind in ("", *sorted(WORK_KINDS)) for named in sorted(CLASSES)]
-    ours = {(a, b): cost.limit(eight, {"document_class": b, "envelope": {"work_kind": a}}) for a, b in pairs}
+    ours = {(a, b): firm.request_limit(eight, {"document_class": b, "envelope": {"work_kind": a}}) for a, b in pairs}
     return [f"{a}/{b}: {ours[a, b]}, today {today(a, b)}" for a, b in pairs if ours[a, b] != today(a, b)]
 
 
 def test_the_settings_can_say_todays_limit_for_every_work_kind_and_class() -> None:
     """The block a firm needs: one run whose own limit is for the kinds of work and the classes that have a higher one
     today."""
-    usual = cost.DEFAULT_LIMIT_USD
+    usual = limit.REQUEST_LIMIT_USD
     work_kinds, classes = (
         [x for x in sorted(WORK_KINDS) if today(x, "") > usual],
         [x for x in CLASSES if today("", x) > usual],

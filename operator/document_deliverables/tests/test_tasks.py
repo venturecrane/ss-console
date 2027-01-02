@@ -12,7 +12,8 @@ import pytest
 
 from document_deliverables import save
 from document_deliverables.matter_file import files
-from document_deliverables.plumbing import cost, thread
+from document_deliverables.coordinator import limit
+from document_deliverables.plumbing import firm, thread
 from document_deliverables.seat import ops
 from document_deliverables.tests.plumbing.fake_seat import AFTER, BEFORE, MATTER, ROW, sha
 from document_deliverables.tests.stand import Stand, stand
@@ -334,7 +335,7 @@ def test_the_limit_is_the_largest_of_the_tasks_own_and_never_their_sum(
         {"id": str(n), "work_kind": work_kind, "matter_id": None, "envelope": {}}
         for n, work_kind in enumerate(work_kinds)
     ]
-    assert cost.limit({"limit_usd": 50, "ready_made": RUNS}, raw) == most
+    assert firm.request_limit({"limit_usd": 50, "ready_made": RUNS}, raw) == most
 
 
 @pytest.mark.parametrize(
@@ -349,15 +350,15 @@ def test_a_task_no_agent_can_make_here_never_raises_the_limit(
     memo = {"id": MEMO, "work_kind": "", "matter_id": on, "envelope": {}}
     raw = {"matter_id": on, "envelope": {"work_kind": ""}}
     raw["tasks"] = [memo, {"id": BRIEF, "work_kind": work_kind, "matter_id": matter, "envelope": envelope}]
-    assert cost.limit({"limit_usd": 50, "ready_made": RUNS}, raw) == (most if on else 90)
+    assert firm.request_limit({"limit_usd": 50, "ready_made": RUNS}, raw) == (most if on else 90)
 
 
 def test_a_task_that_joins_later_never_changes_the_limit_the_request_was_taken_with(two: Stand) -> None:
     two.judged(0, "{}")
     two.settings["ready_made"][0] |= {k: v for k, v in RUNS[1].items() if k != "name"}
-    before = (two.row_home / cost.LIMIT).read_text()
+    before = (two.row_home / limit.LIMIT).read_text()
     two.seat.ask(ROW, BRIEF, MATTER, "longer")
     row = ops.handed_row(two.seat, owed_id=ROW)["row"]
-    assert float(before) == 50 < cost.limit(two.settings, row)  # taken again now, it would be another
+    assert float(before) == 50 < firm.request_limit(two.settings, row)  # taken again now, it would be another
     hands(two, MEMO)
-    assert two.go() == "filed" and (two.row_home / cost.LIMIT).read_text() == before
+    assert two.go() == "filed" and (two.row_home / limit.LIMIT).read_text() == before

@@ -16,7 +16,8 @@ from records_contract import first_copy
 from document_deliverables import agents, reply, save, tool
 from document_deliverables.finish import Route
 from document_deliverables.matter_file import files
-from document_deliverables.plumbing import LISTING, cost, ready_made, thread
+from document_deliverables.coordinator import limit
+from document_deliverables.plumbing import LISTING, ready_made, thread
 from document_deliverables.tests.plumbing.fake_seat import AFTER, BEFORE, FOLDER, MATTER, ROW, Killed, killed_everywhere
 from document_deliverables.tests.stand import LATER, Stand
 from document_deliverables.tests.stand import stand as own
@@ -295,7 +296,7 @@ def test_with_too_little_left_no_look_is_started_and_the_reply_goes(own: Stand) 
 
     def spent() -> None:
         own.seat.add_file("Answer.pdf", b"answer")
-        (own.row_home / cost.LIMIT).write_text("0.10")
+        (own.row_home / limit.LIMIT).write_text("0.10")
 
     during(own, "send_file", spent)
     went_as_written(own, "cost_limit")

@@ -14,6 +14,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+import document_deliverables.coordinator.limit as limit
 from document_deliverables.runs.core import states
 
 TOP_KEYS = frozenset(
@@ -77,7 +78,11 @@ TABLES_OF_TEXT = ("questions", "reasons", "stops", "effects")
 DEFAULT_RETRY_BACKOFF_S = 30
 DEFAULT_HELP = {"max_round_trips": 2, "time_limit_s": 86_400, "step_in_limit_s": 172_800}
 # The second agent's defaults: rounds per step and generation, one consult's ceiling and its time limit.
-DEFAULT_SECOND = {"second_rounds": 2, "second_cost_micros": 1_500_000, "second_timeout_s": 900}
+DEFAULT_SECOND = {
+    "second_rounds": 2,
+    "second_cost_micros": limit.micros(limit.SECOND_AGENT_LIMIT_USD),
+    "second_timeout_s": 900,
+}
 
 
 class DeclarationError(ValueError):

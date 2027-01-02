@@ -41,13 +41,13 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Optional
 
+from document_deliverables.coordinator import limit
 from bin.lib.miss_signature import NEW_SUB, Miss, Registry
 
 MODES = ("off", "on", "recorded")
 #: No default model: whoever turns the classifier on names it (``--model``), and
 #: a model with no row in the pricing file is refused before any call.
 DEFAULT_MODEL = ""
-DEFAULT_CAP_USD = 1.00
 MAX_ANSWER_TOKENS = 12
 CHARS_PER_TOKEN = 3
 PRICING = Path(__file__).resolve().parents[2] / "hermes-smd-overlay" / "shared" / "anthropic_pricing.json"
@@ -61,7 +61,7 @@ Caller = Callable[[str, str], tuple[str, int, int]]
 class Settings:
     mode: str = "off"
     model: str = DEFAULT_MODEL
-    cap_usd: float = DEFAULT_CAP_USD
+    cap_usd: float = limit.MISS_SORTER_LIMIT_USD
     answers: Optional[Path] = None
 
 

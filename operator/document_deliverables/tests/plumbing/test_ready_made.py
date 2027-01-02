@@ -12,7 +12,8 @@ from typing import Any
 
 import pytest
 
-from document_deliverables.plumbing import cost, ready_made
+from document_deliverables.coordinator import limit
+from document_deliverables.plumbing import ready_made
 
 #: Reports its pid, then waits for the file "go"; settles what it was told to and ends as told.
 PROGRAM = """
@@ -50,7 +51,7 @@ def firm(tmp: Path, *entries: dict[str, Any]) -> dict[str, Any]:
 def home(tmp_path: Path) -> Path:
     at = tmp_path / "homes" / "row"
     at.mkdir(parents=True)
-    (at / cost.LIMIT).write_text("100")
+    (at / limit.LIMIT).write_text("100")
     return at
 
 
@@ -84,14 +85,14 @@ def test_the_runs_are_the_settings_own(home: Path, tmp_path: Path) -> None:
     for words in (["other", "start"], ["sorter"], ["sorter", "stop"], ["sorter", "status", "x"]):
         ok, said = ask(home, firm(tmp_path, entry()), *words)
         assert not ok and "sorter" in said
-    assert not ready_made.running(home) and not (home / cost.RUNS).exists()
+    assert not ready_made.running(home) and not (home / limit.RUNS).exists()
 
 
 def test_one_is_started_goes_on_alone_and_is_paid_for(home: Path, tmp_path: Path) -> None:
     settings = firm(tmp_path, entry(), entry(name="other"))
     assert ask(home, settings, "sorter", "status") == (True, "sorter has not been started on this request.")
     ok, said = ask(home, settings, "sorter", "start", "Dana", "{row}; touch x")
-    assert ok and "has started" in said and cost.left(home) == 50
+    assert ok and "has started" in said and limit.left(home) == 50
     until(lambda: bool(started(home)))
     assert started(home) == [["sorter-1", ["Dana", "{row}; touch x"]]]  # the agent's words, as they are, to no shell
     ok, said = ask(home, settings, "sorter", "start", "Dana", "{row}; touch x")
@@ -106,7 +107,7 @@ def test_one_is_started_goes_on_alone_and_is_paid_for(home: Path, tmp_path: Path
     assert not ready_made.awaited(home, settings)
     ok, said = ask(home, settings, "sorter", "status")
     assert ok and said == "sorter has finished. It says: made it in out/one.txt"
-    assert cost.left(home) == 98 and len(started(home)) == 1
+    assert limit.left(home) == 98 and len(started(home)) == 1
 
 
 def test_a_run_going_whose_name_has_left_the_settings_is_waited_for(home: Path, tmp_path: Path) -> None:
@@ -143,13 +144,13 @@ def test_a_killed_run_frees_its_place_and_counts_at_all_it_was_given(home: Path,
     until(lambda: (home / "pid").exists() and bool((home / "pid").read_text()))
     os.killpg(os.getpgid(int((home / "pid").read_text())), signal.SIGKILL)
     until(lambda: not ready_made.running(home))
-    assert cost.left(home) == 50
+    assert limit.left(home) == 50
     ok, said = ask(home, settings, "sorter", "status")
     assert not ok and "without finishing" in said
     (home / "go").write_text("0")
     assert ask(home, settings, "sorter", "start")[0]
     until(lambda: not ready_made.running(home))
-    assert [run for run, _ in started(home)] == ["sorter-1", "sorter-2"] and cost.left(home) == 48
+    assert [run for run, _ in started(home)] == ["sorter-1", "sorter-2"] and limit.left(home) == 48
 
 
 def test_a_starter_killed_before_the_run_leaves_the_place_free_and_the_money_counted(
@@ -162,7 +163,7 @@ def test_a_starter_killed_before_the_run_leaves_the_place_free_and_the_money_cou
     with monkeypatch.context() as m, pytest.raises(KeyboardInterrupt):
         m.setattr(ready_made.subprocess, "Popen", dies)
         ask(home, settings, "sorter", "start")
-    assert not ready_made.running(home) and cost.left(home) == 50
+    assert not ready_made.running(home) and limit.left(home) == 50
     (home / "go").write_text("0")
     assert ask(home, settings, "sorter", "start")[0]
     until(lambda: not ready_made.running(home))
@@ -171,7 +172,7 @@ def test_a_starter_killed_before_the_run_leaves_the_place_free_and_the_money_cou
 
 def test_nothing_starts_with_no_money_left(home: Path, tmp_path: Path) -> None:
     settings = firm(tmp_path, entry())
-    (home / cost.LIMIT).write_text("0")
+    (home / limit.LIMIT).write_text("0")
     ok, said = ask(home, settings, "sorter", "start")
     assert not ok and "cost limit" in said and not started(home)
 

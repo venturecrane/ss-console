@@ -15,6 +15,8 @@ from dataclasses import dataclass, field
 from itertools import chain, zip_longest
 from typing import Any
 
+import document_deliverables.coordinator.limit as limit
+
 from . import messages
 
 #: What one email's look is given of its own text, newest message first, its history included (measured
@@ -28,8 +30,8 @@ FOR_NOW = "fetch_failed"
 #: The earlier emails nobody ever looked at (``scan.Matter.back``): the most one matter and one run ask about, inside
 #: ``MOST`` and after the new ones; and the most short papers saved beside them that go with one matter's.
 BACK_EACH, BACK_MOST, BACK_NEAR = 40, 100, 6
-#: What one day's looks may cost, in micros: $7 (the Captain, 2026-12-30).
-DAY_MICROS = 7_000_000
+#: What one day's looks may cost, in micros.
+DAY_MICROS = limit.micros(limit.NEGOTIATION_DAY_LIMIT_USD)
 #: The runs in a row a new email is left unasked before SMD is told: two days of three.
 WAITS = 6
 

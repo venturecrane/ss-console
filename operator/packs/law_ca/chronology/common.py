@@ -7,6 +7,8 @@ import tomllib
 from pathlib import Path
 from typing import Any
 
+import document_deliverables.coordinator.limit as limit
+
 #: The brief version a job is planned with; recorded in the ``pages`` result and used for the whole job,
 #: so a release that adds a brief never changes a running job's requests (named risk 2).
 #: v5 (2026-12-11): the form run writes form.json alone; the compose run writes only the narrative.
@@ -24,25 +26,25 @@ BRIEF_DIR = Path(__file__).resolve().parent / "briefs"
 #: One read batch's own ceiling (about 150 text pages or 40 image pages): it reserves this, never the
 #: job's whole room. A walled agent's image read was measured at about 5 cents a page (2026-12-07), so
 #: 40 image pages is about 2 dollars; the ceiling leaves room for writing the batch's entries.
-READ_CEILING_MICROS = 8_000_000
+READ_CEILING_MICROS = limit.micros(limit.CHRONOLOGY_READ_LIMIT_USD)
 #: One sort run: about 20 files, at most 40 first pages.
-SORT_CEILING_MICROS = 4_000_000
+SORT_CEILING_MICROS = limit.micros(limit.CHRONOLOGY_SORT_LIMIT_USD)
 SORT_TIMEOUT_S = 1800
 #: One image-read run of about 20 cited pages (about 1 dollar measured), returning only the values each shows.
-IMAGE_CEILING_MICROS = 3_000_000
+IMAGE_CEILING_MICROS = limit.micros(limit.CHRONOLOGY_IMAGE_LIMIT_USD)
 
 #: The visit-facts method's runs: a label run of 10 pages, a transcription of about 20 page pictures, a facts or
 #: gap run of at most 12 pages, one entry's write, repair or shorten, the page check's repair, the firm's form.
-LABEL_CEILING_MICROS = 3_000_000
-TRANSCRIBE_CEILING_MICROS = 4_000_000
-FACTS_CEILING_MICROS = 4_000_000
-VISIT_WRITE_CEILING_MICROS = 4_000_000
-REPAIR_CEILING_MICROS = 4_000_000
-FORM_CEILING_MICROS = 6_000_000
+LABEL_CEILING_MICROS = limit.micros(limit.CHRONOLOGY_LABEL_LIMIT_USD)
+TRANSCRIBE_CEILING_MICROS = limit.micros(limit.CHRONOLOGY_TRANSCRIBE_LIMIT_USD)
+FACTS_CEILING_MICROS = limit.micros(limit.CHRONOLOGY_FACTS_LIMIT_USD)
+VISIT_WRITE_CEILING_MICROS = limit.micros(limit.CHRONOLOGY_WRITE_LIMIT_USD)
+REPAIR_CEILING_MICROS = limit.micros(limit.CHRONOLOGY_REPAIR_LIMIT_USD)
+FORM_CEILING_MICROS = limit.micros(limit.CHRONOLOGY_FORM_LIMIT_USD)
 #: One run of the bar's measure (``measure.py``): one chunk of at most 12 pages and one entry, structured values only.
-MEASURE_CEILING_MICROS = 3_000_000
+MEASURE_CEILING_MICROS = limit.micros(limit.CHRONOLOGY_MEASURE_LIMIT_USD)
 #: The short-form chronology composed from the library (``compose.py``): the whole document, one run, or its repair.
-COMPOSE_CEILING_MICROS = 12_000_000
+COMPOSE_CEILING_MICROS = limit.micros(limit.CHRONOLOGY_COMPOSE_LIMIT_USD)
 
 READ_TIMEOUT_S = 3600
 IMAGE_TIMEOUT_S = 1800

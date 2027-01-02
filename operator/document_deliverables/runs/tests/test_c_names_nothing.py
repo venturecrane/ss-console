@@ -194,6 +194,7 @@ def allowed_prefixes(rel: str) -> tuple[str, ...] | None:
         extra = {
             "core/child.py": ("document_deliverables.runs.api",),
             "core/cli.py": ("document_deliverables.runs.standins",),
+            "core/declaration.py": ("document_deliverables.coordinator.limit",),  # the one table of what may be spent
         }.get(rel, ())
         return ("document_deliverables.runs.core", "document_deliverables.runs.ports", *extra)
     if rel.startswith("standins/"):

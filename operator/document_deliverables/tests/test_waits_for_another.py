@@ -8,7 +8,8 @@ from collections.abc import Callable
 import pytest
 
 from bin.lib import work_health_workspace_eight as hourly
-from document_deliverables import coordinator, record
+from document_deliverables import record
+from document_deliverables.coordinator import coordinator
 from document_deliverables.matter_file import files
 from document_deliverables.tests.plumbing.fake_seat import MATTER, ROW
 from document_deliverables.tests.stand import Stand
