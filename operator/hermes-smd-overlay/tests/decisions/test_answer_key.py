@@ -8,10 +8,10 @@ answer and the Record rows with ``answer_key.json``. Nothing here re-implements 
 THE SEAM. Everything goes through two functions; a later piece repoints the body of one and changes
 nothing else here:
 
-* ``ask(seat, act, turn)`` -> ``Answer(ending, reason, check)``. Today: every registered
-  ``pre_tool_call`` callback in order, the first block wins (``docs/hook-surface.md``). The Enforcer's
-  home becomes ``return enforcer.ask(act, context)`` put into an ``Answer``. A home that cannot say which
-  check refused returns ``check=None``, and that field alone is then not compared.
+* ``ask(seat, act, turn)`` -> ``Answer(ending, reason, check)``. Every registered ``pre_tool_call``
+  callback in order, the first block wins (``docs/hook-surface.md``); each callback says which check it
+  is (``check_name``, set by the overlay's loader). A home that cannot say which check refused returns
+  ``check=None``, and that field alone is then not compared.
 * ``record(seat, how, facts)``. Today: ``how`` is a Hermes hook name (the gateway's path), or one of the
   two writers, ``overlay_writer`` (the audit plugin's ``AuditLogWriter``) and ``adapter_writer``
   (``operator/adapter/audit_log.py``; ``wake_writer`` is its schedule-check helper). The Recorder's home
@@ -89,7 +89,7 @@ class Seat:
     hooks: dict[str, list[Callable[..., Any]]]
 
     def fire(self, hook: str, **facts: Any) -> list[tuple[str, Any]]:
-        return [(_owner(fn), fn(**facts)) for fn in self.hooks.get(hook, [])]
+        return [(hook, fn(**facts)) for fn in self.hooks.get(hook, [])]
 
     def rows(self) -> list[dict[str, Any]]:
         conn = sqlite3.connect(self.home / "audit.db")
@@ -116,9 +116,11 @@ class Seat:
         )
 
 
-def _owner(fn: Callable[..., Any]) -> str:
-    module = getattr(fn, "__wrapped__", fn).__module__.split(".")
-    return ".".join(module[1:]).replace("hermes_smd_", "")
+def _check(row: str) -> str:
+    """``record_store.path_fence`` for ``hermes-smd-record-store/path_fence.on_pre_tool_call``."""
+    folder, _, function = row.partition("/")
+    plugin = folder.removeprefix("hermes-smd-").replace("-", "_")
+    return ".".join([plugin, *function.split(".")[:-1]])
 
 
 # --- the seam ---------------------------------------------------------------------------------------
@@ -127,7 +129,10 @@ def _owner(fn: Callable[..., Any]) -> str:
 def ask(seat: Seat, act: tuple[str, dict[str, Any]], turn: dict[str, Any]) -> Answer:
     """One act, before it happens. See the module docstring."""
     tool, args = act
-    answers = seat.fire("pre_tool_call", tool_name=tool, args=args, **turn)
+    answers = [
+        (_check(fn.check_name), fn(tool_name=tool, args=args, **turn))
+        for fn in seat.hooks["pre_tool_call"]
+    ]
     for check, said in answers:
         if isinstance(said, dict) and said.get("action") == "block" and said.get("message"):
             held = TRUST_DECISIONS.peek(turn["tool_call_id"], tool) if check == "trust" else None

@@ -22,9 +22,9 @@ per-skill scalar (``ceiling``) and ``skill_name`` are not inputs to it (ADR 0056
 from __future__ import annotations
 
 from shared.action_classes import ActionClass
-from tests.conftest import load_plugin
+from tests.conftest import load_wall
 
-_TRUST = load_plugin("hermes-smd-trust").enforce
+_TRUST = load_wall().enforce
 Ceiling, enforce = _TRUST.Ceiling, _TRUST.enforce
 
 INTERNAL = ActionClass.EXTERNAL_SEND_INTERNAL

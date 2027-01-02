@@ -33,7 +33,7 @@ from bootstrap.validate import validate_customer_yaml
 from shared import msgraph_broker
 from shared.customer_config import CustomerConfig
 from shared.send_policy import SendPolicy
-from tests.conftest import load_plugin
+from tests.conftest import load_plugin, load_wall
 
 DEVICE = "scanner@firm.example"
 PERSON = "office@firm.example"
@@ -538,7 +538,7 @@ def test_the_trust_gate_allows_the_redirected_draft_on_a_tainted_turn(monkeypatc
     class. The redirect must therefore live in the reply lane, and the draft it
     rides on must still pass: this pins that a draft addressed to the person,
     not the device, is allowed on exactly such a turn."""
-    trust = load_plugin("hermes-smd-trust")
+    trust = load_wall()
     enforce = trust.enforce
     monkeypatch.setattr(
         enforce,

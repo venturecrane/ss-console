@@ -18,7 +18,7 @@ import io
 import pytest
 
 from shared import outbound_attachment, provenance
-from tests.conftest import load_plugin
+from tests.conftest import load_wall
 from tests.pdf_samples import make_pdf, pdf_descriptor
 from tests.test_attachment_scan import descriptor as xlsx_descriptor
 from tests.test_attachment_scan import gate  # noqa: F401 - the shared gate fixture
@@ -319,7 +319,7 @@ def test_falsifier_the_same_pdf_passes_once_its_date_was_read(gate):  # noqa: F8
 
 
 def _outbound_send():
-    return load_plugin("hermes-smd-trust").outbound_send
+    return load_wall().outbound_send
 
 
 def _capture(captured: list):
@@ -509,7 +509,7 @@ def _arm(monkeypatch, trust, adapter):
 
 
 def test_two_pdfs_reach_the_agentmail_broker_scanned_and_stamped(monkeypatch):
-    trust = load_plugin("hermes-smd-trust")
+    trust = load_wall()
     am, graph = _arm(monkeypatch, trust, "agentmail")
     scanned: list[str] = []
     monkeypatch.setattr(
@@ -533,7 +533,7 @@ def test_two_pdfs_reach_the_agentmail_broker_scanned_and_stamped(monkeypatch):
 
 
 def test_one_refused_pdf_refuses_the_whole_send(monkeypatch):
-    trust = load_plugin("hermes-smd-trust")
+    trust = load_wall()
     am, _graph = _arm(monkeypatch, trust, "agentmail")
     monkeypatch.setattr(
         trust.outbound,
@@ -556,7 +556,7 @@ def test_one_refused_pdf_refuses_the_whole_send(monkeypatch):
 def test_two_pdfs_reach_the_graph_broker_scanned_and_stamped(monkeypatch):
     """The A&P shape: a Graph seat sends matter PDFs through the same gate and
     the same stamp as an AgentMail seat, and nothing reaches AgentMail."""
-    trust = load_plugin("hermes-smd-trust")
+    trust = load_wall()
     am, graph = _arm(monkeypatch, trust, "msgraph")
     scanned: list[str] = []
     monkeypatch.setattr(
@@ -580,7 +580,7 @@ def test_two_pdfs_reach_the_graph_broker_scanned_and_stamped(monkeypatch):
 
 
 def test_one_refused_pdf_refuses_the_whole_graph_send(monkeypatch):
-    trust = load_plugin("hermes-smd-trust")
+    trust = load_wall()
     am, graph = _arm(monkeypatch, trust, "msgraph")
     monkeypatch.setattr(
         trust.outbound,
@@ -602,7 +602,7 @@ def test_one_refused_pdf_refuses_the_whole_graph_send(monkeypatch):
 
 
 def test_a_set_over_the_graph_total_on_a_graph_seat_is_an_attachment_refusal(monkeypatch):
-    trust = load_plugin("hermes-smd-trust")
+    trust = load_wall()
     am, graph = _arm(monkeypatch, trust, "msgraph")
     monkeypatch.setattr(trust.outbound, "check_outbound_attachment", lambda text, **k: None)
     monkeypatch.setattr(trust.outbound_attachment, "extract_text", lambda d, data: "text")

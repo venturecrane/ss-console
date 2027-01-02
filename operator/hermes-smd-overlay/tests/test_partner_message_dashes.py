@@ -14,7 +14,7 @@ from __future__ import annotations
 import pytest
 
 from shared import provenance
-from tests.conftest import load_plugin
+from tests.conftest import load_wall
 
 EM = "—"
 
@@ -22,7 +22,7 @@ EM = "—"
 @pytest.fixture
 def gate(monkeypatch):
     monkeypatch.delenv("SMD_IDENTIFIER_GATE_MODE", raising=False)
-    plugin = load_plugin("hermes-smd-trust")
+    plugin = load_wall()
     provenance._reset_for_tests()
     yield plugin
     provenance._reset_for_tests()

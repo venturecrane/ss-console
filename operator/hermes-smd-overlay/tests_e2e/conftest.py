@@ -236,7 +236,9 @@ def _install_recorders(hooks: HookRecorder, dispatches: DispatchRecorder, owners
     original_register_hook = hplugins.PluginContext.register_hook
 
     def register_hook(self: Any, hook_name: str, callback: Any) -> Any:
-        hooks.registered.append((hook_name, _callback_owner(callback)))
+        check = getattr(callback, "check_name", None)  # a check's code may live outside its plugin
+        owner = check.partition("/")[0] if check else _callback_owner(callback)
+        hooks.registered.append((hook_name, owner))
         return original_register_hook(self, hook_name, callback)
 
     hplugins.PluginContext.register_hook = register_hook  # type: ignore[method-assign]

@@ -20,7 +20,7 @@ from pathlib import Path
 import pytest
 
 from shared import outbound_attachment, provenance
-from tests.conftest import load_plugin
+from tests.conftest import load_wall
 
 _FIXTURE = Path(__file__).parent / "fixtures" / "attachments" / "statute_watch_sample.xlsx.b64"
 FILE_NUMBER = "2026-PI-106"  # mirrors make_statute_watch_sample.py
@@ -225,7 +225,7 @@ class _FakeD1:
 
 @pytest.fixture
 def gate(monkeypatch, tmp_path):
-    trust = load_plugin("hermes-smd-trust")
+    trust = load_wall()
     ob = trust.outbound
     ob._AUDIT_CLIENT = _FakeD1()
     ob._AUDIT_CUSTOMER_SLUG = "acme"
@@ -297,7 +297,7 @@ def _arm_sender(monkeypatch, trust, captured, adapter="msgraph"):
 
 
 def test_a_passing_attachment_reaches_the_broker_as_a_separate_key(monkeypatch):
-    trust = load_plugin("hermes-smd-trust")
+    trust = load_wall()
     captured: list[dict] = []
     _arm_sender(monkeypatch, trust, captured)
     monkeypatch.setattr(trust.outbound, "check_outbound_attachment", lambda text, **k: None)
@@ -318,7 +318,7 @@ def test_a_passing_attachment_reaches_the_broker_as_a_separate_key(monkeypatch):
 
 
 def test_the_scan_reads_the_extracted_workbook_text(monkeypatch):
-    trust = load_plugin("hermes-smd-trust")
+    trust = load_wall()
     captured: list[dict] = []
     _arm_sender(monkeypatch, trust, captured)
     seen: list[str] = []
@@ -338,7 +338,7 @@ def test_the_scan_reads_the_extracted_workbook_text(monkeypatch):
 
 
 def test_a_refused_attachment_refuses_the_send_and_says_why(monkeypatch):
-    trust = load_plugin("hermes-smd-trust")
+    trust = load_wall()
     captured: list[dict] = []
     _arm_sender(monkeypatch, trust, captured)
     monkeypatch.setattr(
@@ -358,7 +358,7 @@ def test_a_refused_attachment_refuses_the_send_and_says_why(monkeypatch):
 
 
 def test_a_raising_attachment_scan_fails_closed(monkeypatch):
-    trust = load_plugin("hermes-smd-trust")
+    trust = load_wall()
     captured: list[dict] = []
     _arm_sender(monkeypatch, trust, captured)
 
@@ -379,7 +379,7 @@ def test_a_raising_attachment_scan_fails_closed(monkeypatch):
 def test_a_body_refusal_is_not_an_attachment_refusal(monkeypatch):
     """Rung 2 exists for the attachment alone. A refused BODY must reach the
     skeleton, not a resend of the same body without its workbook."""
-    trust = load_plugin("hermes-smd-trust")
+    trust = load_wall()
     captured: list[dict] = []
     _arm_sender(monkeypatch, trust, captured)
     monkeypatch.setattr(
@@ -401,7 +401,7 @@ def test_a_body_refusal_is_not_an_attachment_refusal(monkeypatch):
 
 
 def test_an_invalid_attachment_handed_to_the_sender_refuses(monkeypatch):
-    trust = load_plugin("hermes-smd-trust")
+    trust = load_wall()
     captured: list[dict] = []
     _arm_sender(monkeypatch, trust, captured)
     result = trust._dispatch_internal_message(
@@ -416,7 +416,7 @@ def test_an_invalid_attachment_handed_to_the_sender_refuses(monkeypatch):
 
 def test_agentmail_seat_carries_the_attachment(monkeypatch):
     """Was refused on AgentMail (the verb carried none); now carried, stamped."""
-    trust = load_plugin("hermes-smd-trust")
+    trust = load_wall()
     captured: list[dict] = []
     _arm_sender(monkeypatch, trust, captured, adapter="agentmail")
     monkeypatch.setattr(trust.outbound, "check_outbound_attachment", lambda text, **k: None)
@@ -443,7 +443,7 @@ def test_agentmail_seat_carries_the_attachment(monkeypatch):
 def test_agentmail_seat_broker_refusal_of_the_attachment_is_an_attachment_refusal(monkeypatch):
     from shared import agentmail_broker
 
-    trust = load_plugin("hermes-smd-trust")
+    trust = load_wall()
     captured: list[dict] = []
     _arm_sender(monkeypatch, trust, captured, adapter="agentmail")
     monkeypatch.setattr(trust.outbound, "check_outbound_attachment", lambda text, **k: None)
@@ -465,7 +465,7 @@ def test_agentmail_seat_broker_refusal_of_the_attachment_is_an_attachment_refusa
 
 
 def test_no_attachment_keeps_the_transport_call_unchanged(monkeypatch):
-    trust = load_plugin("hermes-smd-trust")
+    trust = load_wall()
     captured: list[dict] = []
     _arm_sender(monkeypatch, trust, captured)
     result = trust._dispatch_internal_message(
@@ -487,7 +487,7 @@ def _wire_end_to_end(monkeypatch, tmp_path, gate):
     from shared import prerendered_dispatch, send_dispatch
     from tests import test_prerendered_dispatch as tpd
 
-    trust = load_plugin("hermes-smd-trust")
+    trust = load_wall()
     monkeypatch.setattr(trust.outbound, "_AUDIT_CLIENT", gate._AUDIT_CLIENT)
     monkeypatch.setattr(trust.outbound, "_AUDIT_WIRED", True)
     monkeypatch.setattr(trust.enforce, "evaluate_tool_call", lambda *a, **k: None)

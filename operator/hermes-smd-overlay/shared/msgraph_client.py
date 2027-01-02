@@ -8,7 +8,7 @@ surface; these overlay paths run OUTSIDE the model's tool path (a scheduled poll
 an out-of-band governed reply/send) and must not shell into the MCP server, so
 they mint their own token and call Graph over stdlib ``urllib`` — the same
 posture the AgentMail transports (``hermes-smd-reply/relay.py`` /
-``hermes-smd-trust/outbound_send.py``) already use.
+``core/enforcer/outbound_send.py``) already use.
 
 Auth is app-only client credentials (Microsoft identity platform): mint a bearer
 at ``.../oauth2/v2.0/token`` with ``grant_type=client_credentials`` +

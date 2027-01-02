@@ -6,7 +6,7 @@ import pytest
 
 from shared.action_classes import ActionClass, classify_tool
 from shared.workspace_broker import GRANT_ARG
-from tests.conftest import load_plugin
+from tests.conftest import load_plugin, load_wall
 
 WORKSPACE_CLASSES = {
     "workspace_gmail_search": ActionClass.READ,
@@ -147,7 +147,7 @@ def test_handler_refuses_an_undeclared_key_without_calling_the_broker(monkeypatc
 
 
 def test_trust_hook_mints_grant_only_after_ceiling_allows(monkeypatch) -> None:
-    plugin = load_plugin("hermes-smd-trust")
+    plugin = load_wall()
     args = {"title": "Test"}
     monkeypatch.setattr(plugin.enforce, "evaluate_tool_call", lambda *_, **__: None)
     monkeypatch.setattr(plugin.outbound, "check_outbound_draft", lambda **_: None)
@@ -173,7 +173,7 @@ def test_trust_hook_mints_grant_only_after_ceiling_allows(monkeypatch) -> None:
 
 
 def test_trust_hook_fails_closed_when_broker_is_unavailable(monkeypatch) -> None:
-    plugin = load_plugin("hermes-smd-trust")
+    plugin = load_wall()
     monkeypatch.setattr(plugin.enforce, "evaluate_tool_call", lambda *_, **__: None)
     monkeypatch.setattr(plugin, "authorize", lambda *_, **__: (_ for _ in ()).throw(OSError()))
 

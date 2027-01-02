@@ -8,7 +8,7 @@ A boot check proves the code still has the rule. For most invariants the rule it
 
 | #   | Rule                                                | Enforced at run time by                                                                                    | Boot check                                     |
 | --- | --------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- | ---------------------------------------------- |
-| 1   | No destructive action without current-turn approval | `plugins/hermes-smd-trust/enforce.py`                                                                      | `test_invariant_1_*`                           |
+| 1   | No destructive action without current-turn approval | `core/enforcer/enforce.py`                                                                                 | `test_invariant_1_*`                           |
 | 2   | No outside send without its authored posture        | `enforce.py`                                                                                               | `test_invariant_2_*`                           |
 | 3   | No commitment the Operator makes on its own         | `enforce.py`                                                                                               | `test_invariant_3_*`                           |
 | 4   | The stop survives compaction and restart            | `core/enforcer/pause.py` ([sticky-stop.md](sticky-stop.md))                                                | `test_invariant_4_*`                           |

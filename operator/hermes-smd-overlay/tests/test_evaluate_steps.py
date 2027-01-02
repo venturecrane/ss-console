@@ -1,4 +1,4 @@
-"""The trust wall's steps (``plugins/hermes-smd-trust/evaluate_steps.py``), one
+"""The trust wall's steps (``core/enforcer/evaluate_steps.py``), one
 test per step.
 
 ``enforce._evaluate_tool_call`` is the ordered spine; these test each step on
@@ -27,9 +27,9 @@ from shared import (
 from shared.action_classes import ActionClass, ToolClassification
 from shared.pending_acts import PENDING_ACTS
 from shared.pending_send import PENDING_SEND
-from tests.conftest import load_plugin
+from tests.conftest import load_wall
 
-trust = load_plugin("hermes-smd-trust")
+trust = load_wall()
 enforce = trust.enforce
 steps = enforce._steps  # the steps module the wall calls
 Ceiling = enforce.Ceiling

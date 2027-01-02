@@ -14,7 +14,7 @@ Covers:
 
 import pytest
 
-from tests.conftest import load_plugin
+from tests.conftest import load_plugin, load_wall
 
 # ---------------------------------------------------------------------------
 # Module loaders — bypass package-import-by-hyphen issues
@@ -22,7 +22,7 @@ from tests.conftest import load_plugin
 
 
 def _load_trust_module(submodule: str = ""):
-    plugin = load_plugin("hermes-smd-trust")
+    plugin = load_wall()
     if not submodule:
         return plugin
     return getattr(plugin, submodule)
@@ -511,7 +511,7 @@ def test_evaluate_tool_call_empty_name_is_passthrough() -> None:
 
 
 def test_on_pre_tool_call_fails_closed_on_internal_exceptions(monkeypatch) -> None:
-    plugin = load_plugin("hermes-smd-trust")
+    plugin = load_wall()
 
     def boom(*_args, **_kwargs):
         raise RuntimeError("synthetic policy failure")
@@ -558,7 +558,7 @@ def test_evaluate_tool_call_allows_read_on_exposure_error(monkeypatch) -> None:
 def test_on_pre_tool_call_returns_block_directive_shape(monkeypatch) -> None:
     """Refusals come back as the canonical block-directive shape. Empty exposure
     → a sensitive internal_write is refused."""
-    plugin = load_plugin("hermes-smd-trust")
+    plugin = load_wall()
     monkeypatch.setattr(plugin.enforce, "_resolve_persona_exposure", lambda slug="": {})
     monkeypatch.setenv("HERMES_ACTIVE_PROFILE", "marcus")
     result = plugin.on_pre_tool_call(
@@ -574,7 +574,7 @@ def test_on_pre_tool_call_returns_block_directive_shape(monkeypatch) -> None:
 
 
 def test_on_pre_tool_call_allow_returns_none(monkeypatch) -> None:
-    plugin = load_plugin("hermes-smd-trust")
+    plugin = load_wall()
     monkeypatch.setattr(plugin.enforce, "_resolve_persona_exposure", lambda slug="": {})
     monkeypatch.setenv("HERMES_ACTIVE_PROFILE", "marcus")
     result = plugin.on_pre_tool_call(
@@ -958,7 +958,7 @@ def test_mixed_case_code_execution_blocked_via_evaluate(monkeypatch) -> None:
 def test_on_pre_tool_call_refuses_everything_while_paused(tmp_path, monkeypatch) -> None:
     from shared.cost_breaker import pin_hard_stops
 
-    plugin = load_plugin("hermes-smd-trust")
+    plugin = load_wall()
     db = str(tmp_path / "sticky_stop.db")
     monkeypatch.setenv("SMD_STICKY_STOP_DB_PATH", db)
     pin_hard_stops(actor_id="portal-admin", reason="client pause", path=db)
@@ -980,7 +980,7 @@ def test_on_pre_tool_call_refuses_everything_while_paused(tmp_path, monkeypatch)
 def test_on_pre_tool_call_pause_wall_fails_open_on_read_error(tmp_path, monkeypatch) -> None:
     """A broken level read must not brick a healthy Machine — the wall is an
     ADDITIONAL chokepoint; primary stop enforcement lives at the gate/jobs."""
-    plugin = load_plugin("hermes-smd-trust")
+    plugin = load_wall()
     monkeypatch.setenv("SMD_STICKY_STOP_DB_PATH", str(tmp_path / "nonexistent" / "x.db"))
     plugin._pause_cache["at"] = 0.0
     result = plugin.on_pre_tool_call(

@@ -111,7 +111,7 @@ class TrustCeilingEnforcer(Protocol):
     ) -> EnforcementDecision: ...
 ```
 
-`DefaultTrustCeilingEnforcer` was the v1 implementation; it and the adapter rule it wrapped (`operator/adapter/trust_ceiling.py`) were removed on 2026-11-12. The live rule is `enforce()` in `operator/hermes-smd-overlay/plugins/hermes-smd-trust/enforce.py`, called by the overlay's `pre_tool_call` hook. As first built it wrapped the adapter's `enforce()` (PR #812) and accepts the PRD-shape arguments. A future fork-side implementation can subclass or replace it without changing the hook surface.
+`DefaultTrustCeilingEnforcer` was the v1 implementation; it and the adapter rule it wrapped (`operator/adapter/trust_ceiling.py`) were removed on 2026-11-12. The live rule is `enforce()` in `operator/core/enforcer/enforce.py`, called by the overlay's `pre_tool_call` hook. As first built it wrapped the adapter's `enforce()` (PR #812) and accepts the PRD-shape arguments. A future fork-side implementation can subclass or replace it without changing the hook surface.
 
 ## 4. `register()` contract
 
@@ -188,7 +188,7 @@ These are filed as separate issues against ADR 0015's overlay-implementation wor
 Issue #841 acceptance criteria:
 
 - [x] `aie_adapter.register()` actually hooks into Hermes' `agent/tool_guardrails.py` dispatch - `register()` installs four hooks against a `HookRegistry` typed to mirror that seam. The fork-side overlay (separate PR) plugs the registry into the actual `tool_guardrails.py` dispatch path.
-- [x] Every tool call routes through `trust_ceiling.enforce()` before execution - the pre-tool hook calls `TrustCeilingEnforcer.enforce()` for every dispatch; the default enforcer wrapped the adapter's `enforce()` (removed 2026-11-12; the live rule is `operator/hermes-smd-overlay/plugins/hermes-smd-trust/enforce.py`).
+- [x] Every tool call routes through `trust_ceiling.enforce()` before execution - the pre-tool hook calls `TrustCeilingEnforcer.enforce()` for every dispatch; the default enforcer wrapped the adapter's `enforce()` (removed 2026-11-12; the live rule is `operator/core/enforcer/enforce.py`).
 - [x] Refusals + draft-routed actions logged to per-customer audit log - the post-tool hook emits `per_tool_audit` rows for every outcome; the refusal hook delegates to `RefusalHandler.handle()` which writes the canonical decision + notification rows.
 - [x] Compaction event re-injects pinned slots (invariant #4) - the compaction hook reads the `PinnedSlots` snapshot; v1 logs the slot set, fork-side overlay handles the actual context-injection.
 - [x] Integration test confirms a forbidden action is actually blocked at runtime - `test_forbidden_action_is_blocked_audit_row_records_outcome_blocked` asserts the tool function never ran.

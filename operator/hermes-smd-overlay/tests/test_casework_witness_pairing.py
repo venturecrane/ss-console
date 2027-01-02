@@ -19,7 +19,7 @@ import json
 
 from shared import casework_acts, casework_ledger, provenance
 from shared.casework_acts import CASEWORK_ACTS, TaskWrite
-from tests.conftest import load_plugin
+from tests.conftest import load_plugin, load_wall
 
 RAW = "raw-hook-session"
 RESOLVED = "resolved-session"
@@ -27,7 +27,7 @@ RESOLVED = "resolved-session"
 
 def test_the_completed_row_names_the_session_the_audit_row_names(monkeypatch):
     audit = load_plugin("hermes-smd-audit")
-    trust = load_plugin("hermes-smd-trust")
+    trust = load_wall()
     written: list = []
 
     class Writer:

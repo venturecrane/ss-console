@@ -190,9 +190,7 @@ def _emit_voice_gate_audit(
     audit review can tell a no-samples seat from a transform-skipped turn."""
     client, slug = _audit_client()
     if client is None or slug is None:
-        _NO_AUDIT_WARNER.warn(
-            logger, f"VOICE_GATE_TRIGGERED on tool={tool_name} (reason={reason}) not recorded"
-        )
+        _NO_AUDIT_WARNER.warn(logger, f"VOICE_GATE_TRIGGERED on tool={tool_name} (reason={reason}) not recorded")
         return
     try:
         metadata: dict = {
@@ -280,10 +278,9 @@ def _check_spec_regime(
         reason = _spec_fail_reason(output_class)
         if reason is None:
             return None
-    except Exception:  # noqa: BLE001 — a bound-seat evaluation fault fails closed
+    except Exception:
         logger.exception(
-            "voice gate: spec-regime evaluation failed for %s (%s); failing toward draft "
-            "(ADR 0028 §4)",
+            "voice gate: spec-regime evaluation failed for %s (%s); failing toward draft (ADR 0028 §4)",
             tool_name,
             output_class,
         )

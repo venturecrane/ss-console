@@ -142,7 +142,7 @@ _SSN_RE = re.compile(r"\b\d{3}-\d{2}-\d{4}\b")
 # nothing.
 #
 # Still REPORT-ONLY, deliberately. See the posture note in the overlay's
-# plugins/hermes-smd-trust/outbound.py: enforcement flips only after the
+# core/enforcer/outbound.py: enforcement flips only after the
 # false-positive rate is measured on real traffic, and that discipline is not
 # overridden here. What changes is that the signal now exists to measure.
 _CASE_RE = re.compile(

@@ -122,7 +122,7 @@ controls:
   trust_ceiling:
     control: trust_ceiling
     class: dispatch-guard
-    substrate_module: overlay:plugins/hermes-smd-trust/enforce.py
+    substrate_module: core/enforcer/enforce.py
     wired_via: 'pre_tool_call / hermes-smd-trust'
     live_probe: trust_blocks_banned_send
     probe_surface: prod-boot
@@ -176,7 +176,7 @@ controls:
   voice_gate:
     control: voice_gate
     class: dispatch-guard
-    substrate_module: overlay:plugins/hermes-smd-trust/voice_gate.py
+    substrate_module: core/enforcer/voice_gate.py
     wired_via: 'pre_tool_call / hermes-smd-trust'
     live_probe: ''
     probe_surface: ''
@@ -338,7 +338,7 @@ controls:
   identifier_gate:
     control: identifier_gate
     class: dispatch-guard
-    substrate_module: overlay:plugins/hermes-smd-trust/outbound.py
+    substrate_module: core/enforcer/outbound.py
     wired_via: 'pre_tool_call / hermes-smd-trust'
     live_probe: seat_probe_refuses_unread_identifier
     probe_surface: staging
@@ -387,7 +387,7 @@ controls:
   taint_gate:
     control: taint_gate
     class: dispatch-guard
-    substrate_module: overlay:plugins/hermes-smd-trust/enforce.py
+    substrate_module: core/enforcer/enforce.py
     wired_via: 'pre_tool_call / hermes-smd-trust'
     live_probe: ''
     probe_surface: ''

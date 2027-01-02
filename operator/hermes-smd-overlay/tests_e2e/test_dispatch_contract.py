@@ -246,7 +246,8 @@ def test_gated_reasons_are_overlay_gates(tool):
     sources = [
         *(OVERLAY_ROOT / "plugins").rglob("*.py"),
         *(OVERLAY_ROOT / "shared").rglob("*.py"),
+        *(OVERLAY_ROOT.parent / "core").rglob("*.py"),
     ]
     assert any(needle in path.read_text(encoding="utf-8") for path in sources), (
-        f"{tool}: the expected refusal {needle!r} appears nowhere in plugins/ or shared/"
+        f"{tool}: the expected refusal {needle!r} appears nowhere in plugins/, shared/ or core/"
     )

@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import builtins
 import copy
+import importlib
 import json
 import tempfile
 from pathlib import Path
@@ -87,6 +88,13 @@ def plugin(name: str) -> Any:
     if name not in _PLUGINS:
         _PLUGINS[name] = load_plugin(name)
     return _PLUGINS[name]
+
+
+def wall_rules() -> Any:
+    """The module the wall decides in, at its home or in the plugin it was in before."""
+    if tables.WALL.file.startswith("core/"):
+        return importlib.import_module("core.enforcer.enforce")
+    return plugin("hermes-smd-trust").enforce
 
 
 def obtain(path: str, globs: dict[str, Any]) -> Any:
@@ -220,8 +228,7 @@ def run_relay(case: C.Case, raise_at: tuple[int, ...] = ()) -> recorder.Scope:
 
 
 def run_wall(case: C.Case, raise_at: tuple[int, ...] = ()) -> recorder.Scope:
-    trust = plugin("hermes-smd-trust")
-    enforce = trust.enforce
+    enforce = wall_rules()
     knobs = dict(case.knobs)
     with tempfile.TemporaryDirectory() as raw, pytest.MonkeyPatch.context() as mp:
         _isolate(mp, Path(raw))

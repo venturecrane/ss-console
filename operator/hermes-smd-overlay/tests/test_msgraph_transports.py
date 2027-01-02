@@ -35,7 +35,7 @@ from core.gatekeeper.inbound import SESSION_TAINT
 from shared import msgraph_broker
 from shared.outbound_recipient import DRAFT_RECIPIENTS
 from shared.pending_send import PENDING_SEND
-from tests.conftest import load_plugin
+from tests.conftest import load_plugin, load_wall
 
 _MSGRAPH_ROSTERED_YAML = (
     "customer_id: acme\n"
@@ -339,7 +339,7 @@ def _capture_and_approve_msgraph(trust, body="the reviewed body", session="s1"):
 
 
 def test_confirm_dispatch_routes_msgraph_send_via_broker(monkeypatch):
-    trust = load_plugin("hermes-smd-trust")
+    trust = load_wall()
     _arm_msgraph(monkeypatch, trust)
     fake = _FakeGraphBroker()
     monkeypatch.setattr(trust.outbound_send.msgraph_broker, "send_message", fake.send_message)
@@ -359,7 +359,7 @@ def test_confirm_dispatch_msgraph_never_falls_back_to_agentmail(monkeypatch):
     default — and an msgraph seat quietly transmits through the other channel,
     from an inbox it does not own, past a fence built for a different roster.
     """
-    trust = load_plugin("hermes-smd-trust")
+    trust = load_wall()
     _arm_msgraph(monkeypatch, trust)
     agentmail_calls: list[dict] = []
 
@@ -381,7 +381,7 @@ def test_confirm_dispatch_msgraph_never_falls_back_to_agentmail(monkeypatch):
 
 
 def test_confirm_dispatch_msgraph_fails_closed_without_broker(monkeypatch):
-    trust = load_plugin("hermes-smd-trust")
+    trust = load_wall()
     _arm_msgraph(monkeypatch, trust)
 
     def _unavailable(_payload, **_kwargs):
@@ -395,7 +395,7 @@ def test_confirm_dispatch_msgraph_fails_closed_without_broker(monkeypatch):
 
 
 def test_send_via_msgraph_forwards_a_closed_allowlist(monkeypatch):
-    trust = load_plugin("hermes-smd-trust")
+    trust = load_wall()
     fake = _FakeGraphBroker()
     monkeypatch.setattr(trust.outbound_send.msgraph_broker, "send_message", fake.send_message)
     trust.outbound_send.send_via_msgraph(
@@ -421,7 +421,7 @@ def test_send_via_msgraph_forwards_a_closed_allowlist(monkeypatch):
 
 
 def test_send_via_msgraph_refuses_without_a_recipient(monkeypatch):
-    trust = load_plugin("hermes-smd-trust")
+    trust = load_wall()
     fake = _FakeGraphBroker()
     monkeypatch.setattr(trust.outbound_send.msgraph_broker, "send_message", fake.send_message)
     with pytest.raises(trust.outbound_send.MsGraphSendError):
@@ -477,7 +477,7 @@ _SEND_ARGS = {"to": [_TO], "subject": "S", "text": "B"}
 
 
 def test_send_tool_routes_by_authored_adapter_msgraph(monkeypatch, tmp_path):
-    trust = load_plugin("hermes-smd-trust")
+    trust = load_wall()
     _seat_yaml(monkeypatch, tmp_path, _MSGRAPH_ROSTERED_YAML)
     graph, agentmail = _both_transports(monkeypatch, trust)
     trust._smd_send_message(dict(_SEND_ARGS))
@@ -488,7 +488,7 @@ def test_send_tool_routes_by_authored_adapter_msgraph(monkeypatch, tmp_path):
 
 
 def test_send_tool_routes_by_authored_adapter_agentmail(monkeypatch, tmp_path):
-    trust = load_plugin("hermes-smd-trust")
+    trust = load_wall()
     _seat_yaml(monkeypatch, tmp_path, _AGENTMAIL_SEAT_YAML)
     graph, agentmail = _both_transports(monkeypatch, trust)
     trust._smd_send_message(dict(_SEND_ARGS))
@@ -514,7 +514,7 @@ def test_send_tool_refuses_when_the_seat_authors_no_email_connector(monkeypatch,
     ashton-price and smd author no Email connector today, so this is the live
     shape, not a hypothetical.
     """
-    trust = load_plugin("hermes-smd-trust")
+    trust = load_wall()
     _seat_yaml(monkeypatch, tmp_path, "customer_id: acme\nvertical: law-firm\nconnectors: {}\n")
     graph, agentmail = _both_transports(monkeypatch, trust)
 
@@ -532,7 +532,7 @@ def test_send_tool_still_sends_when_the_config_cannot_be_read(monkeypatch, tmp_p
     fault is a different condition and keeps the pre-existing agentmail default,
     so a config blip on a healthy seat does not silently stop its mail.
     """
-    trust = load_plugin("hermes-smd-trust")
+    trust = load_wall()
     _seat_yaml(monkeypatch, tmp_path, _AGENTMAIL_SEAT_YAML)
     graph, agentmail = _both_transports(monkeypatch, trust)
 
@@ -563,7 +563,7 @@ def test_confirm_dispatch_routes_by_adapter_when_the_tool_is_the_shared_one(monk
     is False, and without the adapter read the approved send would have gone out
     through AgentMail — a different inbox, a different fence.
     """
-    trust = load_plugin("hermes-smd-trust")
+    trust = load_wall()
     _arm_msgraph(monkeypatch, trust)
     _seat_yaml(monkeypatch, tmp_path, _MSGRAPH_ROSTERED_YAML)
     graph, agentmail = _both_transports(monkeypatch, trust)
@@ -581,7 +581,7 @@ def test_confirm_dispatch_routes_by_adapter_when_the_tool_is_the_shared_one(monk
 
 
 def test_send_via_msgraph_surfaces_a_broker_refusal(monkeypatch):
-    trust = load_plugin("hermes-smd-trust")
+    trust = load_wall()
 
     def _refuse(_payload, **_kwargs):
         raise trust.outbound_send.msgraph_broker.BrokerError(
@@ -608,7 +608,7 @@ def test_send_via_msgraph_surfaces_a_broker_refusal(monkeypatch):
 
 
 def test_a_send_row_names_the_message_the_broker_resolved(monkeypatch):
-    trust = load_plugin("hermes-smd-trust")
+    trust = load_wall()
     fake = _FakeGraphBroker()
     fake.vendor_id = "<abc@firm.example>"
     monkeypatch.setattr(trust.outbound_send.msgraph_broker, "send_message", fake.send_message)
@@ -620,7 +620,7 @@ def test_a_send_the_broker_could_not_locate_still_says_so(monkeypatch):
     """The placeholder is honest HERE and only here. The broker's own row records
     why the lookup failed; manufacturing an id would name a message the mailbox
     does not contain, which reads as an answer and is not one."""
-    trust = load_plugin("hermes-smd-trust")
+    trust = load_wall()
     fake = _FakeGraphBroker()
     monkeypatch.setattr(trust.outbound_send.msgraph_broker, "send_message", fake.send_message)
     out = trust.outbound_send.send_via_msgraph({"to": ["a@x.example"], "body_text": "B"})
@@ -686,7 +686,7 @@ def _att():
 
 
 def test_send_via_msgraph_forwards_an_attachment_passed_by_keyword(monkeypatch):
-    trust = load_plugin("hermes-smd-trust")
+    trust = load_wall()
     fake = _FakeGraphBroker()
     monkeypatch.setattr(trust.outbound_send.msgraph_broker, "send_message", fake.send_message)
     att = {**_att(), "smuggled": "dropped"}
@@ -704,7 +704,7 @@ def test_send_via_msgraph_forwards_an_attachment_passed_by_keyword(monkeypatch):
 def test_a_payload_attachments_field_is_never_forwarded(monkeypatch):
     """A model's tool-call args carrying ``attachments`` do not reach the broker:
     the key is not in the closed allowlist, and only the keyword attaches."""
-    trust = load_plugin("hermes-smd-trust")
+    trust = load_wall()
     fake = _FakeGraphBroker()
     monkeypatch.setattr(trust.outbound_send.msgraph_broker, "send_message", fake.send_message)
     assert "attachments" not in trust.outbound_send._MSGRAPH_SEND_FIELDS
@@ -716,7 +716,7 @@ def test_a_payload_attachments_field_is_never_forwarded(monkeypatch):
 
 
 def test_send_via_msgraph_refuses_an_invalid_attachment_before_the_broker(monkeypatch):
-    trust = load_plugin("hermes-smd-trust")
+    trust = load_wall()
     fake = _FakeGraphBroker()
     monkeypatch.setattr(trust.outbound_send.msgraph_broker, "send_message", fake.send_message)
     with pytest.raises(trust.outbound_send.MsGraphAttachmentError):
@@ -732,7 +732,7 @@ def test_send_via_msgraph_refuses_an_invalid_attachment_before_the_broker(monkey
 
 
 def test_a_broker_refusal_naming_the_attachment_is_an_attachment_error(monkeypatch):
-    trust = load_plugin("hermes-smd-trust")
+    trust = load_wall()
 
     def _refuse(_payload, **_kwargs):
         raise trust.outbound_send.msgraph_broker.BrokerError(
@@ -748,7 +748,7 @@ def test_a_broker_refusal_naming_the_attachment_is_an_attachment_error(monkeypat
 
 def test_other_broker_refusals_with_an_attachment_stay_plain_send_errors(monkeypatch):
     """A recipient refusal must not read as "retry without the workbook"."""
-    trust = load_plugin("hermes-smd-trust")
+    trust = load_wall()
 
     def _refuse(_payload, **_kwargs):
         raise trust.outbound_send.msgraph_broker.BrokerError(
@@ -766,7 +766,7 @@ def test_other_broker_refusals_with_an_attachment_stay_plain_send_errors(monkeyp
 def test_an_unreachable_broker_with_an_attachment_is_not_retried_without_it(monkeypatch):
     """The broker may have transmitted before the socket dropped; a retry could
     deliver the message twice."""
-    trust = load_plugin("hermes-smd-trust")
+    trust = load_wall()
 
     def _down(_payload, **_kwargs):
         raise trust.outbound_send.msgraph_broker.MsGraphBrokerUnavailable("attachment timeout")

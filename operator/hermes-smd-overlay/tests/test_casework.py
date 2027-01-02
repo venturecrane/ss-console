@@ -21,7 +21,7 @@ from core.gatekeeper import inbound
 
 from shared import casework_acts, casework_ledger, sent_lines
 from shared.casework_acts import CASEWORK_ACTS, TaskWrite
-from tests.conftest import load_plugin
+from tests.conftest import load_plugin, load_wall
 
 plugin = load_plugin("hermes-smd-escalation")
 casework = plugin.casework
@@ -183,7 +183,7 @@ def test_a_malformed_write_is_never_queued(rows):
 # ---------------------------------------------------------------------------
 
 
-trust = load_plugin("hermes-smd-trust")
+trust = load_wall()
 enforce = trust.enforce
 
 

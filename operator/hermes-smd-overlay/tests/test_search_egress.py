@@ -19,9 +19,9 @@ import pytest
 from core.gatekeeper.inbound import SESSION_TAINT
 
 from shared import matter_binding, provenance, search_egress
-from tests.conftest import load_plugin
+from tests.conftest import load_plugin, load_wall
 
-trust = load_plugin("hermes-smd-trust")
+trust = load_wall()
 enforce = trust.enforce
 
 SID = "sess-egress"

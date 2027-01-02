@@ -29,7 +29,7 @@ from bootstrap.translate import (
     TranslateError,
     translate_customer_yaml,
 )
-from tests.conftest import load_plugin
+from tests.conftest import load_plugin, load_wall
 
 # ---------------------------------------------------------------------------
 # Fixture helpers
@@ -232,7 +232,7 @@ def test_saving_says_what_the_gate_does():
     """The gate is asked here, not assumed; a send at the same level keeps its own words."""
     from bootstrap.permission_words import permission_section
 
-    enforce = load_plugin("hermes-smd-trust").enforce
+    enforce = load_wall().enforce
     ran = enforce._enforce_resolved(
         action=enforce.ActionClass.INTERNAL_WRITE,
         effective=enforce.Ceiling.AUTONOMOUS,
@@ -1788,7 +1788,6 @@ def test_sending_is_relocated_not_removed():
 def test_the_broker_send_tool_is_actually_registered(fake_ctx):
     """A mapped-but-unregistered tool is inert — the failure that left the first
     escalation tools dead at runtime. Registration is the wiring; assert it."""
-    from tests.conftest import load_plugin
 
     load_plugin("hermes-smd-trust").register(fake_ctx)
     assert "smd_send_message" in fake_ctx.tools

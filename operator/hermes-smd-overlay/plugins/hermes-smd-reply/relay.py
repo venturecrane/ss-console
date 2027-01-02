@@ -347,7 +347,7 @@ def gate_body(
       Applies to EVERY reply, internal or not.
 
     ``allowed_case_names`` is the SAME provenance exemption the drafting path
-    passes (``hermes-smd-trust/outbound.py``): case captions the agent actually
+    passes (``core/enforcer/outbound.py``): case captions the agent actually
     READ from a system of record this session are quotable. Omitting it is what
     made the two channels disagree — the trust gate allowed a draft naming
     matters read from Smokeball, then this gate blocked the identical body as

@@ -15,7 +15,7 @@ import pytest
 
 from shared import output_checklist, provenance, send_dispatch, spec_gate
 from shared.spec_gate import TEMPLATED_BODY_ARG
-from tests.conftest import load_plugin
+from tests.conftest import load_wall
 
 _STAFF = "scott@smd.services"
 _CLIENT = "jane@gmail.example"
@@ -32,7 +32,7 @@ class _FakeD1Client:
 
 @pytest.fixture
 def trust_plugin(monkeypatch):
-    plugin = load_plugin("hermes-smd-trust")
+    plugin = load_wall()
     ob = plugin.outbound
     ob._AUDIT_CLIENT = None
     ob._AUDIT_CUSTOMER_SLUG = None
@@ -298,7 +298,7 @@ def test_an_exhausted_staff_send_tells_its_recipients_once(trust_plugin, rostere
 
 
 def test_the_notice_passes_the_staff_checklist_itself():
-    ob = load_plugin("hermes-smd-trust").outbound
+    ob = load_wall().outbound
     every_rule = list(ob._NOTICE_PLAIN)
     for rules in [every_rule, ["bare_clock"], ["internal_id", "pipe_table"]]:
         body = ob._notice_body(rules)
@@ -362,7 +362,7 @@ def test_a_client_send_withheld_sends_no_notice(trust_plugin, rostered, rows, no
 
 
 def test_a_notice_can_never_raise_a_notice(monkeypatch):
-    ob = load_plugin("hermes-smd-trust").outbound
+    ob = load_wall().outbound
     inner: list = []
 
     def reentrant(**kwargs):

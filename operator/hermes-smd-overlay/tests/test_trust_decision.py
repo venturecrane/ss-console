@@ -37,11 +37,11 @@ from shared.trust_decision import (
     TrustDecision,
     TrustDecisionRegister,
 )
-from tests.conftest import load_plugin
+from tests.conftest import load_plugin, load_wall
 
 
 def _trust():
-    return load_plugin("hermes-smd-trust")
+    return load_wall()
 
 
 def _audit():

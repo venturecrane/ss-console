@@ -362,7 +362,7 @@
     },
     "VOICE_GATE_TRIGGERED": {
       "side": "overlay",
-      "overlayProducer": "plugins/hermes-smd-trust/voice_gate.py",
+      "overlayProducer": "core/enforcer/voice_gate.py",
       "reason": "report-only voice-gate signal; distinct from VOICE_GATE_PASSED/NEAR_PASS/FAILED which have no emitter."
     },
     "CORRECTION_PROPOSED": {

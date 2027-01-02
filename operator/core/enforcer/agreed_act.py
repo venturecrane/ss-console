@@ -69,9 +69,7 @@ def _reference(answer: dict[str, Any]) -> str:
 def _result(status: Any, error_type: Any, answer: dict[str, Any], error: Any) -> str:
     """How an act's call ended. ``not_done`` opens the act again, so it takes a call that never
     reached its tool or a tool that says it did nothing; a failure may have come after the vendor acted."""
-    nothing = (
-        answer.get("status") in ("not_connected", "refused") or answer.get("accepted") is False
-    )
+    nothing = answer.get("status") in ("not_connected", "refused") or answer.get("accepted") is False
     if status == "blocked" or nothing:
         return "not_done"
     failed = tool_call_failed(status, error_type) or error
@@ -82,9 +80,7 @@ def _result(status: Any, error_type: Any, answer: dict[str, Any], error: Any) ->
 def _record(act: ConfirmedAct, result: str, ref: str) -> dict[str, Any]:
     """The broker's answer to how the run ended; ``{}`` when it could not be told."""
     try:
-        return act_broker.commit(
-            proposal_id=act.proposal_id, run_id=act.run_id, result=result, ref=ref
-        )
+        return act_broker.commit(proposal_id=act.proposal_id, run_id=act.run_id, result=result, ref=ref)
     except Exception:  # noqa: BLE001 - the act stays taken there, and its row without an outcome reaches SMD
         logger.warning("trust: how act %s ended was not recorded", act.proposal_id, exc_info=True)
         return {}
@@ -118,7 +114,7 @@ def finished(tool_name: str, session_id: str, kwargs: dict[str, Any]) -> None:
             )
         log = logger.info if recorded.get("ok") and result == "done" else logger.warning
         log("hermes-smd-trust: act %s ended %s (%s)", act.proposal_id, result, recorded)
-    except Exception:  # noqa: BLE001 - see above
+    except Exception:  # noqa: BLE001 - the act is over: a Record that cannot be written must not change its answer
         logger.warning("hermes-smd-trust: act outcome not recorded", exc_info=True)
 
 

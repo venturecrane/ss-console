@@ -20,6 +20,8 @@ import dataclasses
 import logging
 from typing import TYPE_CHECKING, Any, TypedDict
 
+from core.gatekeeper.inbound import SESSION_TAINT, TRUST_CLASS_INTERNAL, TRUST_CLASS_WEB_DERIVED
+
 from shared import (
     act_broker,
     matter_gate,
@@ -30,7 +32,6 @@ from shared import (
     turn_principal,
 )
 from shared.action_classes import ActionClass, BannedToolError, ToolClassification
-from shared.inbound import SESSION_TAINT, TRUST_CLASS_INTERNAL, TRUST_CLASS_WEB_DERIVED
 from shared.pending_acts import PENDING_ACTS
 from shared.pending_send import PENDING_SEND
 from shared.trust_decision import ACTION_CLASS_BANNED
@@ -121,9 +122,7 @@ def classify_or_refuse_banned(
         return {"action": "block", "message": f"Refused: {message}"}
 
 
-def mixing_fence(
-    tool_name: str, args: dict, tool_call_id: str, session_id: str, session_match: str
-) -> dict | None:
+def mixing_fence(tool_name: str, args: dict, tool_call_id: str, session_id: str, session_match: str) -> dict | None:
     """The matter-mixing fence (ss#2167): two clients' facts never meet in one
     composition. Ahead of exposure because no ceiling a firm authors may permit
     it, and at READ time because by send time the mixed draft already exists."""
@@ -170,9 +169,7 @@ def search_egress_fence(
     return None
 
 
-def read_volume_fence(
-    tool_name: str, tool_call_id: str, session_id: str, session_match: str
-) -> dict | None:
+def read_volume_fence(tool_name: str, tool_call_id: str, session_id: str, session_match: str) -> dict | None:
     """The read-volume gate (agreement §2.8): the authored threshold is a
     commercial term no ceiling overrides. Report mode records the crossing once
     as an allowed row and never blocks (the register carries that report onto
@@ -305,12 +302,8 @@ def resolve_call(
         # provenance is not tainted even when the turn is.
         session_taint != TRUST_CLASS_INTERNAL and not code_fixed_recipients and not web_admin_send,
     )
-    gate_trust_class = _wall._taint_gate_input(
-        session_taint, effective_action, code_fixed_recipients
-    )
-    is_send, send_recips, approved_replay = _replay_approved_send(
-        tool_name, args, session_id, effective_action
-    )
+    gate_trust_class = _wall._taint_gate_input(session_taint, effective_action, code_fixed_recipients)
+    is_send, send_recips, approved_replay = _replay_approved_send(tool_name, args, session_id, effective_action)
     is_commitment, confirmed_act, approved_replay = _replay_confirmed_act(
         tool_name, args, session_id, effective_action, approved_replay
     )
@@ -369,8 +362,7 @@ def fail_closed(
     inside the ``except``, so the log lines carry the exception."""
     if classification.action_class == ActionClass.READ:
         logger.warning(
-            "trust: exposure resolution failed for READ tool %r; allowing "
-            "(read is low-risk and always permitted)",
+            "trust: exposure resolution failed for READ tool %r; allowing (read is low-risk and always permitted)",
             tool_name,
             exc_info=True,
         )
@@ -387,8 +379,7 @@ def fail_closed(
         )
         return None
     logger.exception(
-        "trust: exposure resolution failed for sensitive tool %r (action=%s); "
-        "FAILING CLOSED — refusing the call",
+        "trust: exposure resolution failed for sensitive tool %r (action=%s); FAILING CLOSED — refusing the call",
         tool_name,
         classification.action_class,
     )
@@ -406,8 +397,7 @@ def fail_closed(
     return {
         "action": "block",
         "message": (
-            f"Refused: trust decision unavailable for this "
-            f"{classification.action_class} action; failing closed"
+            f"Refused: trust decision unavailable for this {classification.action_class} action; failing closed"
         ),
     }
 
@@ -444,9 +434,7 @@ def record_ceiling(
     )
 
 
-def capture_held_send(
-    tool_name: str, args: dict, session_id: str, call: Call, decision: EnforcementDecision
-) -> None:
+def capture_held_send(tool_name: str, args: dict, session_id: str, call: Call, decision: EnforcementDecision) -> None:
     """A send withheld at confirm is captured with the anchor and lane it was
     held under, bound to the person and chat that raised it (only they approve
     it), and to this session (the scans at approval judge what it read)."""
@@ -481,18 +469,12 @@ def proposal_exit(
         if decision.audit_action != "await_approval":
             return True, {"action": "block", "message": f"Refused: {decision.reason}"}
         return True, send_as.propose(tool_name, args, session_id, tool_call_id)
-    if (
-        call["is_commitment"]
-        and call["confirmed_act"] is None
-        and decision.audit_action == "await_approval"
-    ):
+    if call["is_commitment"] and call["confirmed_act"] is None and decision.audit_action == "await_approval":
         return True, _wall._propose_commitment_act(tool_name, session_id, args)
     return False, None
 
 
-def matter_identity(
-    args: dict, session_id: str, call: Call, decision: EnforcementDecision
-) -> dict | None:
+def matter_identity(args: dict, session_id: str, call: Call, decision: EnforcementDecision) -> dict | None:
     """Outbound matter identity and matter mixing (ss#2167), for allowed sends
     that leave the firm. Neither side is the model's word: the matters are the
     ones in the body, and membership comes from connector reads. A send that
@@ -590,9 +572,7 @@ def authored_spec(
     return None
 
 
-def release(
-    tool_name: str, session_id: str, call: Call, decision: EnforcementDecision
-) -> dict | None:
+def release(tool_name: str, session_id: str, call: Call, decision: EnforcementDecision) -> dict | None:
     """The last disposition: an allowed call proceeds, spending a replayed
     send's or a confirmed act's single-use approval now that it cleared every
     gate; anything else refuses."""

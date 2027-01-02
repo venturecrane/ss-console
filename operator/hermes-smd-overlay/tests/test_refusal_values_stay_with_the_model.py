@@ -24,6 +24,7 @@ from shared import (
 )
 from tests import couples_fixtures as cf
 from tests import test_written_messages as scheduled
+from tests.conftest import load_plugin
 from tests.test_blocked_after_allow_row import (
     CLIENT,
     SEND,
@@ -56,7 +57,7 @@ class _Hooks:
 def pre_hook():
     kept = send_dispatch._SENDER
     ctx = _Hooks()
-    trust.register(ctx)
+    load_plugin("hermes-smd-trust").register(ctx)
     send_dispatch.set_sender(kept)
     return ctx.hooks["pre_tool_call"]
 

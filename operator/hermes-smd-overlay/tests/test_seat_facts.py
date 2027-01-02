@@ -39,7 +39,7 @@ from pathlib import Path
 
 import pytest
 
-from tests.conftest import load_plugin
+from tests.conftest import load_plugin, load_wall
 from tests.email_turn import email_arrived, open_email
 
 # --------------------------------------------------------------------------- #
@@ -869,7 +869,7 @@ def test_send_posture_reports_the_runtime_override_the_gate_enforces(sf, tmp_pat
     assert posture == {"external_send": "draft_for_review", "external_send_client": "autonomous"}
 
     # Parity with the gate: the same inputs resolve the same posture there.
-    enforce = load_plugin("hermes-smd-trust").enforce
+    enforce = load_wall().enforce
     ent = raw["personas"][0]["entitlements"]
     gate = enforce._overlay_runtime_overrides(
         raw["personas"][0]["slug"],

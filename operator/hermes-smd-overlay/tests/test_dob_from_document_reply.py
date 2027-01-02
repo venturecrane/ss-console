@@ -17,7 +17,7 @@ import json
 import pytest
 
 from shared import provenance
-from tests.conftest import load_plugin
+from tests.conftest import load_wall
 
 # Synthetic: no client data. Two clients sharing a surname, a decoy third party.
 HEADER_PAGE = (
@@ -50,7 +50,7 @@ def _send(plugin, session: str, body: str) -> dict | None:
 
 @pytest.fixture
 def trust_plugin():
-    plugin = load_plugin("hermes-smd-trust")
+    plugin = load_wall()
     provenance._reset_for_tests()
     yield plugin
     provenance._reset_for_tests()

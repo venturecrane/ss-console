@@ -3594,59 +3594,6 @@
      "status": "executable",
      "tree": "bin"
     },
-    "operator/connectors/_sdk/operator_connector_sdk/seat_limit.py::_level": {
-     "behaviour": {
-      "block-malformed": "raise _Unread reads=1",
-      "block-malformed-deep": "return value:str e953ee97626b8f0f reads=1",
-      "block-missing": "raise _Unread reads=1",
-      "empty": "raise AttributeError reads=1",
-      "good": "return value:str e953ee97626b8f0f reads=1",
-      "missing": "raise FileNotFoundError reads=1",
-      "not-mapping": "raise AttributeError reads=1",
-      "real-0e29268fcb": "return value:str reads=1",
-      "real-5c81ccbc83": "return value:str reads=1",
-      "real-7380b64d88": "return value:str reads=1",
-      "real-87c9d88a05": "return value:str reads=1",
-      "real-9302036937": "return value:str reads=1",
-      "real-931453a391": "return value:str reads=1",
-      "real-b02aa60269": "return value:str reads=1",
-      "real-c388304bc1": "return value:str reads=1",
-      "real-c3de4c838e": "return value:str reads=1",
-      "real-d91ae216e0": "return value:str reads=1",
-      "undecodable": "raise UnicodeDecodeError reads=1",
-      "unreadable": "raise IsADirectoryError reads=1",
-      "yaml-syntax-error": "raise ParserError reads=1"
-     },
-     "calls": [
-      "seat_config.load(path, encoding=\"utf-8\", on_missing=\"raise\")"
-     ],
-     "kind": "function",
-     "modes": [
-      "fails-open-on-block-malformed-deep",
-      "raises-AttributeError-on-empty",
-      "raises-AttributeError-on-not-mapping",
-      "raises-FileNotFoundError-on-missing",
-      "raises-IsADirectoryError-on-unreadable",
-      "raises-ParserError-on-yaml-syntax-error",
-      "raises-UnicodeDecodeError-on-undecodable",
-      "raises-_Unread-on-block-malformed",
-      "raises-_Unread-on-block-missing",
-      "returns-as-good-on-block-malformed-deep"
-     ],
-     "observed_keys": [
-      "customer_id",
-      "personas",
-      "personas.[]",
-      "personas.[].entitlements",
-      "personas.[].entitlements.exposure",
-      "personas.[].entitlements.exposure.external_send",
-      "personas.[].entitlements.exposure_ceiling",
-      "personas.[].slug",
-      "personas.[].status"
-     ],
-     "status": "executable",
-     "tree": "connector"
-    },
     "operator/connectors/msgraph-mail/msgraph_mail_connector/staff_mailboxes.py::load_staff_mailboxes": {
      "behaviour": {
       "block-malformed": "return value:StaffMailboxes cf0dfd0b4247345b reads=1",
@@ -4848,6 +4795,59 @@
       "personas.[].slug",
       "personas.[].status",
       "personas.[].title"
+     ],
+     "status": "executable",
+     "tree": "core"
+    },
+    "operator/core/enforcer/permissions.py::_level": {
+     "behaviour": {
+      "block-malformed": "raise _Unread reads=1",
+      "block-malformed-deep": "return value:str e953ee97626b8f0f reads=1",
+      "block-missing": "raise _Unread reads=1",
+      "empty": "raise AttributeError reads=1",
+      "good": "return value:str e953ee97626b8f0f reads=1",
+      "missing": "raise FileNotFoundError reads=1",
+      "not-mapping": "raise AttributeError reads=1",
+      "real-0e29268fcb": "return value:str reads=1",
+      "real-5c81ccbc83": "return value:str reads=1",
+      "real-7380b64d88": "return value:str reads=1",
+      "real-87c9d88a05": "return value:str reads=1",
+      "real-9302036937": "return value:str reads=1",
+      "real-931453a391": "return value:str reads=1",
+      "real-b02aa60269": "return value:str reads=1",
+      "real-c388304bc1": "return value:str reads=1",
+      "real-c3de4c838e": "return value:str reads=1",
+      "real-d91ae216e0": "return value:str reads=1",
+      "undecodable": "raise UnicodeDecodeError reads=1",
+      "unreadable": "raise IsADirectoryError reads=1",
+      "yaml-syntax-error": "raise ParserError reads=1"
+     },
+     "calls": [
+      "seat_config.load(path, encoding=\"utf-8\", on_missing=\"raise\")"
+     ],
+     "kind": "function",
+     "modes": [
+      "fails-open-on-block-malformed-deep",
+      "raises-AttributeError-on-empty",
+      "raises-AttributeError-on-not-mapping",
+      "raises-FileNotFoundError-on-missing",
+      "raises-IsADirectoryError-on-unreadable",
+      "raises-ParserError-on-yaml-syntax-error",
+      "raises-UnicodeDecodeError-on-undecodable",
+      "raises-_Unread-on-block-malformed",
+      "raises-_Unread-on-block-missing",
+      "returns-as-good-on-block-malformed-deep"
+     ],
+     "observed_keys": [
+      "customer_id",
+      "personas",
+      "personas.[]",
+      "personas.[].entitlements",
+      "personas.[].entitlements.exposure",
+      "personas.[].entitlements.exposure.external_send",
+      "personas.[].entitlements.exposure_ceiling",
+      "personas.[].slug",
+      "personas.[].status"
      ],
      "status": "executable",
      "tree": "core"
@@ -8311,46 +8311,6 @@
      "status": "executable",
      "tree": "bin"
     },
-    "operator/connectors/_sdk/operator_connector_sdk/seat_limit.py::_level": {
-     "behaviour": {
-      "both": "return value:str 00c75c0d4691fe2b reads=1",
-      "empty": "return value:str e953ee97626b8f0f reads=1",
-      "padded": "return value:str 00c75c0d4691fe2b reads=1",
-      "unset": "return value:str e953ee97626b8f0f reads=1",
-      "valid": "return value:str e953ee97626b8f0f reads=1",
-      "whitespace": "return value:str 00c75c0d4691fe2b reads=1"
-     },
-     "calls": [
-      "seat_config.slug(on_missing=\"none\", alternate=\"first\")"
-     ],
-     "kind": "function",
-     "modes": [
-      "fails-open-on-empty",
-      "fails-open-on-unset",
-      "fails-open-on-whitespace",
-      "keeps-padding",
-      "returns-value-on-both",
-      "returns-value-on-empty",
-      "returns-value-on-padded",
-      "returns-value-on-unset",
-      "returns-value-on-valid",
-      "returns-value-on-whitespace"
-     ],
-     "slug_names_read": [
-      "CUSTOMER_SLUG",
-      "SMD_CUSTOMER_SLUG"
-     ],
-     "slug_values": {
-      "both": "draft_for_review",
-      "empty": "refused",
-      "padded": "draft_for_review",
-      "unset": "refused",
-      "valid": "refused",
-      "whitespace": "draft_for_review"
-     },
-     "status": "executable",
-     "tree": "connector"
-    },
     "operator/core/caretaker/bundle_boot.py::_decide": {
      "behaviour": {
       "both": "return value:Decision b5b985492e8cb074",
@@ -8443,6 +8403,46 @@
       "padded": " boot-harness\n",
       "valid": "boot-harness",
       "whitespace": "   "
+     },
+     "status": "executable",
+     "tree": "core"
+    },
+    "operator/core/enforcer/permissions.py::_level": {
+     "behaviour": {
+      "both": "return value:str 00c75c0d4691fe2b reads=1",
+      "empty": "return value:str e953ee97626b8f0f reads=1",
+      "padded": "return value:str 00c75c0d4691fe2b reads=1",
+      "unset": "return value:str e953ee97626b8f0f reads=1",
+      "valid": "return value:str e953ee97626b8f0f reads=1",
+      "whitespace": "return value:str 00c75c0d4691fe2b reads=1"
+     },
+     "calls": [
+      "seat_config.slug(on_missing=\"none\", alternate=\"first\")"
+     ],
+     "kind": "function",
+     "modes": [
+      "fails-open-on-empty",
+      "fails-open-on-unset",
+      "fails-open-on-whitespace",
+      "keeps-padding",
+      "returns-value-on-both",
+      "returns-value-on-empty",
+      "returns-value-on-padded",
+      "returns-value-on-unset",
+      "returns-value-on-valid",
+      "returns-value-on-whitespace"
+     ],
+     "slug_names_read": [
+      "CUSTOMER_SLUG",
+      "SMD_CUSTOMER_SLUG"
+     ],
+     "slug_values": {
+      "both": "draft_for_review",
+      "empty": "refused",
+      "padded": "draft_for_review",
+      "unset": "refused",
+      "valid": "refused",
+      "whitespace": "draft_for_review"
      },
      "status": "executable",
      "tree": "core"

@@ -341,16 +341,24 @@ def _wrapper(name: str, orig: Callable[..., Any], method: bool) -> Callable[...,
 _ALIASES: dict[int, tuple[int, Any, list[tuple[Any, str]]]] = {}
 
 
+@functools.cache
+def _ours(path: str) -> bool:
+    """A module of the overlay, or of the folder the wall is in."""
+    if not path:
+        return False
+    wall = Path(tables.WALL.file).parent.as_posix() + "/"
+    return Path(path).resolve().is_relative_to(OVERLAY) or tables.called(path).startswith(wall)
+
+
 def aliases(fn: Any) -> list[tuple[Any, str]]:
     """Every overlay module attribute bound to ``fn`` (``from x import y as z``)."""
     cached = _ALIASES.get(id(fn))
     if cached is not None and cached[1] is fn and cached[0] == len(sys.modules):
         return cached[2]
     hit = []
-    root = str(OVERLAY)
     for mod in list(sys.modules.values()):
         path = getattr(mod, "__file__", None) or ""
-        if not path.startswith(root) or "/tests/" in path:
+        if "/tests/" in path or not _ours(path):
             continue
         for k, v in list(vars(mod).items()):
             if v is fn:
@@ -630,10 +638,7 @@ def _positions(code: types.CodeType) -> list[tuple[Any, ...]]:
 
 @functools.lru_cache(maxsize=4096)
 def _rel(path: str) -> str:
-    try:
-        return Path(path).resolve().relative_to(OVERLAY).as_posix()
-    except ValueError:
-        return path
+    return tables.called(path)
 
 
 # --------------------------------------------------------------------------

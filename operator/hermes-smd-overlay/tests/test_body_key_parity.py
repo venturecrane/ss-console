@@ -17,7 +17,7 @@ deliberately NOT pinned to these — see the module note at the bottom.
 from __future__ import annotations
 
 from shared import matter_gate
-from tests.conftest import load_plugin
+from tests.conftest import load_wall
 
 
 def _parity_failure(gate_keys: tuple[str, ...], scan_keys: tuple[str, ...]) -> str:
@@ -40,7 +40,7 @@ def _parity_failure(gate_keys: tuple[str, ...], scan_keys: tuple[str, ...]) -> s
 
 
 def test_matter_gate_body_keys_match_the_send_scanner() -> None:
-    outbound = load_plugin("hermes-smd-trust").outbound
+    outbound = load_wall().outbound
     failure = _parity_failure(matter_gate._BODY_KEYS, outbound._SEND_SCAN_KEYS)
     assert not failure, (
         "matter_gate._BODY_KEYS has drifted from outbound._SEND_SCAN_KEYS "
@@ -51,7 +51,7 @@ def test_matter_gate_body_keys_match_the_send_scanner() -> None:
 
 def test_the_parity_check_catches_a_desynced_list() -> None:
     # Law 12: prove the instrument can fire before trusting its silence.
-    outbound = load_plugin("hermes-smd-trust").outbound
+    outbound = load_wall().outbound
     desynced = tuple(k for k in matter_gate._BODY_KEYS if k != "html_body")
     failure = _parity_failure(desynced, outbound._SEND_SCAN_KEYS)
     assert "html_body" in failure
@@ -86,7 +86,7 @@ def test_the_parity_check_catches_a_desynced_list() -> None:
 
 
 def test_the_neighbouring_lists_disagree_as_documented() -> None:
-    trust = load_plugin("hermes-smd-trust")
+    trust = load_wall()
     # ss#2297: the floor reads the html half. Removing this key returns the gap
     # where a benign subject beside sensitive html shipped autonomously.
     assert "html_body" in trust.enforce._SEND_BODY_ARG_KEYS

@@ -13,14 +13,14 @@ from core.gatekeeper.inbound import SESSION_TAINT, TRUST_CLASS_UNKNOWN_EXTERNAL
 
 from shared.outbound_recipient import DRAFT_RECIPIENTS
 from shared.pending_send import PENDING_SEND
-from tests.conftest import load_plugin
+from tests.conftest import load_wall
 
 ALLOWED = "7367659986"
 TO = "client@example.com"
 
 
 def _trust():
-    return load_plugin("hermes-smd-trust")
+    return load_wall()
 
 
 @pytest.fixture(autouse=True)

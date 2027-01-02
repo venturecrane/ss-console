@@ -28,12 +28,12 @@ from core.caretaker import heartbeat
 
 from shared import matter_binding
 from shared.trust_decision import TRUST_DECISIONS
-from tests.conftest import load_plugin
+from tests.conftest import load_plugin, load_wall
 from tests.test_audit_emit import FakeD1Client
 from tests.test_audit_shortfall import _ledger_from
 from tests.test_matter_gate_placement import AUTONOMOUS_YAML
 
-trust = load_plugin("hermes-smd-trust")
+trust = load_wall()
 audit = load_plugin("hermes-smd-audit")
 enforce = trust.enforce
 

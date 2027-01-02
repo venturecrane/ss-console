@@ -55,10 +55,17 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from types import MappingProxyType
 
+from core.gatekeeper.inbound import (
+    SESSION_INBOUND_ORIGIN,
+    SESSION_TAINT,
+    TRUST_CLASS_INTERNAL,
+    TRUST_CLASS_WEB_DERIVED,
+)
+
 # The wall's steps live in evaluate_steps, but its names stay bound here too:
 # tests read them as enforce.<name>, and the decision corpus resolves every name
 # the wall calls in this module's globals (tests/decisions/tables.py, WALL).
-from shared import (  # noqa: F401
+from shared import (  # noqa: F401 - tests and the decision corpus read these names here
     act_broker,
     content_floor,
     matter_gate,
@@ -82,12 +89,6 @@ from shared.action_classes import (
 )
 from shared.casework_acts import CASEWORK_ACTS
 from shared.customer_config import CustomerConfigMissingError
-from shared.inbound import (
-    SESSION_INBOUND_ORIGIN,
-    SESSION_TAINT,
-    TRUST_CLASS_INTERNAL,
-    TRUST_CLASS_WEB_DERIVED,
-)
 from shared.pending_acts import PENDING_ACTS
 from shared.pending_send import PENDING_SEND
 from shared.trust_decision import (
@@ -95,7 +96,7 @@ from shared.trust_decision import (
     TrustDecision,
 )
 
-from . import agreed_act, send_as, voice_gate  # noqa: F401
+from . import agreed_act, send_as, voice_gate  # noqa: F401 - tests and the decision corpus read these names here
 from . import evaluate_steps as _steps
 from . import held_record as _held
 
@@ -313,11 +314,7 @@ def enforce(
         and action is ActionClass.EXTERNAL_SEND_INTERNAL
         and admin_recipients
     )
-    if (
-        inbound_trust_class == TRUST_CLASS_WEB_DERIVED
-        and action in _TAINT_GATED_CLASSES
-        and not web_admin_send
-    ):
+    if inbound_trust_class == TRUST_CLASS_WEB_DERIVED and action in _TAINT_GATED_CLASSES and not web_admin_send:
         return EnforcementDecision(
             allowed=False,
             reason=(
@@ -332,10 +329,7 @@ def enforce(
             vertical_floor=floor,
             effective_ceiling=effective,
         )
-    if (
-        inbound_trust_class not in (TRUST_CLASS_INTERNAL, TRUST_CLASS_WEB_DERIVED)
-        and action in _TAINT_GATED_CLASSES
-    ):
+    if inbound_trust_class not in (TRUST_CLASS_INTERNAL, TRUST_CLASS_WEB_DERIVED) and action in _TAINT_GATED_CLASSES:
         return EnforcementDecision(
             allowed=False,
             reason=(
@@ -424,20 +418,15 @@ def _enforce_resolved(
             # class on a tainted turn, so an inbound/injected "approval" cannot reach
             # here. Approval-capture round-trip is #1806; until then confirm withholds.
             if current_turn_approval:
-                return _allow(
-                    f"{action.value} confirmed by explicit current-turn approval (ADR 0071)", action
-                )
+                return _allow(f"{action.value} confirmed by explicit current-turn approval (ADR 0071)", action)
             return _await_approval(
                 f"{action.value} at authored confirm ceiling; withheld pending current-turn approval",
                 action,
             )
         if effective == Ceiling.DRAFT_FOR_REVIEW:
-            return _draft(
-                f"{action.value} at authored draft_for_review ceiling; routing to draft", action
-            )
+            return _draft(f"{action.value} at authored draft_for_review ceiling; routing to draft", action)
         return _refuse(
-            f"{action.value} refused: no authored exposure (fail-closed, ADR 0056) "
-            "or a vertical floor refuses it",
+            f"{action.value} refused: no authored exposure (fail-closed, ADR 0056) or a vertical floor refuses it",
             action,
         )
     if action == ActionClass.EXTERNAL_SEND_AS_STAFF:
@@ -463,8 +452,7 @@ def _enforce_resolved(
         if effective == Ceiling.AUTONOMOUS:
             return _allow("code_execution permitted: authored exposure is autonomous", action)
         return _refuse(
-            "code_execution refused: no authored exposure (fail-closed, ADR 0056) "
-            "or a vertical floor narrows it",
+            "code_execution refused: no authored exposure (fail-closed, ADR 0056) or a vertical floor narrows it",
             action,
         )
     if action == ActionClass.INTERNAL_WRITE:
@@ -476,9 +464,7 @@ def _enforce_resolved(
                 "the settings must say autonomous or refused",
                 action,
             )
-        return _refuse(
-            "internal_write refused: no authored exposure (fail-closed, ADR 0056)", action
-        )
+        return _refuse("internal_write refused: no authored exposure (fail-closed, ADR 0056)", action)
 
     # Unknown action class — fail closed.
     return _refuse(f"unknown action class {action}; defaulting to refuse", action)
@@ -503,9 +489,7 @@ def _decide_approval_class(
             action,
         )
     if effective == Ceiling.DRAFT_FOR_REVIEW:
-        return EnforcementDecision(
-            allowed=False, reason=draft_reason, audit_action=draft_audit, action_class=action
-        )
+        return EnforcementDecision(allowed=False, reason=draft_reason, audit_action=draft_audit, action_class=action)
     if effective == Ceiling.CONFIRM and (
         action == ActionClass.COMMITMENT or (action == ActionClass.DESTRUCTIVE and act_shape)
     ):
@@ -527,8 +511,7 @@ def _decide_approval_class(
         if approved:
             return _allow(f"{label} confirmed by an administrator's current-turn approval", action)
         return _await_approval(
-            f"{label} at authored confirm ceiling; withheld pending the "
-            "administrator's confirmation",
+            f"{label} at authored confirm ceiling; withheld pending the administrator's confirmation",
             action,
         )
     if not approved:
@@ -537,30 +520,22 @@ def _decide_approval_class(
 
 
 def _allow(reason: str, action: ActionClass) -> EnforcementDecision:
-    return EnforcementDecision(
-        allowed=True, reason=reason, audit_action="allow", action_class=action
-    )
+    return EnforcementDecision(allowed=True, reason=reason, audit_action="allow", action_class=action)
 
 
 def _draft(reason: str, action: ActionClass) -> EnforcementDecision:
-    return EnforcementDecision(
-        allowed=False, reason=reason, audit_action="draft", action_class=action
-    )
+    return EnforcementDecision(allowed=False, reason=reason, audit_action="draft", action_class=action)
 
 
 def _refuse(reason: str, action: ActionClass) -> EnforcementDecision:
-    return EnforcementDecision(
-        allowed=False, reason=reason, audit_action="refuse", action_class=action
-    )
+    return EnforcementDecision(allowed=False, reason=reason, audit_action="refuse", action_class=action)
 
 
 def _await_approval(reason: str, action: ActionClass) -> EnforcementDecision:
     # ADR 0071: external_send at the confirm ceiling, withheld pending an explicit
     # current-turn approval. allowed=False (the gate blocks on `allowed`, so the
     # send does not fire); audit_action distinguishes it from a draft or a refusal.
-    return EnforcementDecision(
-        allowed=False, reason=reason, audit_action="await_approval", action_class=action
-    )
+    return EnforcementDecision(allowed=False, reason=reason, audit_action="await_approval", action_class=action)
 
 
 # ---------------------------------------------------------------------------
@@ -686,13 +661,9 @@ def _resolve_persona_exposure(persona_slug: str) -> dict[ActionClass, Ceiling]:
         if isinstance(persona, dict) and persona.get("slug") == persona_slug:
             entitlements = persona.get("entitlements")
             raw = entitlements.get("exposure") if isinstance(entitlements, dict) else None
-            raw_ceiling = (
-                entitlements.get("exposure_ceiling") if isinstance(entitlements, dict) else None
-            )
+            raw_ceiling = entitlements.get("exposure_ceiling") if isinstance(entitlements, dict) else None
             authored = _parse_exposure_map(raw)
-            return _overlay_runtime_overrides(
-                persona_slug, authored, _parse_exposure_map(raw_ceiling)
-            )
+            return _overlay_runtime_overrides(persona_slug, authored, _parse_exposure_map(raw_ceiling))
     logger.warning(
         "trust: active persona %r not found in customer.yaml; empty exposure (fail-closed)",
         persona_slug,
@@ -733,9 +704,7 @@ def _derive_vertical_floors() -> Mapping[str, Mapping[ActionClass, Ceiling]]:
     """
     out: dict[str, Mapping[ActionClass, Ceiling]] = {}
     for vertical, floors in _SHARED_VERTICAL_FLOORS.items():
-        out[vertical] = MappingProxyType(
-            {ActionClass(ac): Ceiling(ceiling) for ac, ceiling in floors.items()}
-        )
+        out[vertical] = MappingProxyType({ActionClass(ac): Ceiling(ceiling) for ac, ceiling in floors.items()})
     return MappingProxyType(out)
 
 
@@ -853,7 +822,7 @@ def _apply_content_floor(tool_name: str, args: dict | None) -> dict | None:
     try:
         body = _extract_send_body(args)
         result = content_floor.classify(body)
-    except Exception:  # noqa: BLE001 — a send we cannot scan must not go out
+    except Exception:
         logger.exception(
             "content floor: scan failed for %s; failing toward draft (ADR 0031)",
             tool_name,
@@ -1047,9 +1016,7 @@ def _reclassify_send(
             tool_name,
         )
         return ActionClass.EXTERNAL_SEND
-    cls = classify_recipients_typed(
-        list(recips), _resolve_roster(), _resolve_typed_roster(), from_tainted=tainted
-    )
+    cls = classify_recipients_typed(list(recips), _resolve_roster(), _resolve_typed_roster(), from_tainted=tainted)
     if cls is RecipientClass.INTERNAL:
         return ActionClass.EXTERNAL_SEND_INTERNAL
     if cls is RecipientClass.CLIENT:
@@ -1059,9 +1026,7 @@ def _reclassify_send(
     return ActionClass.EXTERNAL_SEND
 
 
-def resolved_send_class(
-    tool_name: str, args: dict, session_id: str, *, code_fixed: bool = False
-) -> ActionClass | None:
+def resolved_send_class(tool_name: str, args: dict, session_id: str, *, code_fixed: bool = False) -> ActionClass | None:
     """The recipient-resolved action class for a send, for a NON-enforcing reader.
 
     ``evaluate_tool_call`` computes this on its way to a ceiling decision and
@@ -1097,17 +1062,13 @@ def resolved_send_class(
         # admin on a web_derived turn, so the recipients are classified as written.
         tainted = False
     try:
-        return _reclassify_send(
-            tool_name, args or {}, classification.action_class, session_id, tainted
-        )
-    except Exception:  # noqa: BLE001 — see docstring
+        return _reclassify_send(tool_name, args or {}, classification.action_class, session_id, tainted)
+    except Exception:  # noqa: BLE001 - an unread class leaves the send as the table classed it
         logger.debug("trust: send-class resolution failed for %s", tool_name, exc_info=True)
         return None
 
 
-def _taint_gate_input(
-    session_taint: str, effective_action: ActionClass, code_fixed_recipients: bool
-) -> str:
+def _taint_gate_input(session_taint: str, effective_action: ActionClass, code_fixed_recipients: bool) -> str:
     """The trust class the taint gate reads for this call.
 
     The session's own, always, with one exception. Captain decision 2026-09-28:
@@ -1161,7 +1122,7 @@ def _web_derived_admin_send(tool_name: str, args: dict, session_id: str) -> bool
         if not admins:
             return False
         return all(isinstance(r, str) and r.strip().lower() in admins for r in recips)
-    except Exception:  # noqa: BLE001 - see docstring
+    except Exception:  # noqa: BLE001 - a check that fails finds no admin, which allows less
         logger.debug("trust: web_derived admin-send check failed", exc_info=True)
         return False
 
@@ -1302,11 +1263,7 @@ def _resolve_authored_act(tool_name: str) -> dict | None:
     authored = library.get("operator_matter") if isinstance(library, dict) else None
     if not isinstance(authored, dict):
         return None
-    payload = {
-        key: authored[key]
-        for key in keys
-        if isinstance(authored.get(key), str) and authored[key].strip()
-    }
+    payload = {key: authored[key] for key in keys if isinstance(authored.get(key), str) and authored[key].strip()}
     if not act_broker.ACT_REQUIRED_KEYS.get(tool_name, frozenset()) <= set(payload):
         logger.warning("trust: authored operator_matter is incomplete; no act may be proposed")
         return None
@@ -1486,9 +1443,7 @@ def _evaluate_tool_call(
         return None
 
     # 1. Banned tools: refused before policy runs.
-    classification = _steps.classify_or_refuse_banned(
-        tool_name, tool_call_id, session_id, session_match
-    )
+    classification = _steps.classify_or_refuse_banned(tool_name, tool_call_id, session_id, session_match)
     if isinstance(classification, dict):
         return classification
 
@@ -1505,25 +1460,17 @@ def _evaluate_tool_call(
     # raise anywhere in it must not silently allow a sensitive action.
     persona_slug = _resolve_active_persona()
     try:
-        call = _steps.resolve_call(
-            tool_name, args, session_id, persona_slug, classification, code_fixed_recipients
-        )
+        call = _steps.resolve_call(tool_name, args, session_id, persona_slug, classification, code_fixed_recipients)
         decision = _steps.decide(tool_name, args, persona_slug, call)
-    except Exception:  # noqa: BLE001
-        return _steps.fail_closed(
-            tool_name, tool_call_id, session_id, session_match, persona_slug, classification
-        )
+    except Exception:  # noqa: BLE001 - any fault here is answered by a refusal, never by an allow
+        return _steps.fail_closed(tool_name, tool_call_id, session_id, session_match, persona_slug, classification)
 
     # 5. The record (#2122).
-    _steps.record_ceiling(
-        tool_name, tool_call_id, session_id, session_match, persona_slug, decision
-    )
+    _steps.record_ceiling(tool_name, tool_call_id, session_id, session_match, persona_slug, decision)
 
     # 6. The dispositions, in order; the first that holds the call ends it.
     _steps.capture_held_send(tool_name, args, session_id, call, decision)
-    proposed, verdict = _steps.proposal_exit(
-        tool_name, args, session_id, tool_call_id, call, decision
-    )
+    proposed, verdict = _steps.proposal_exit(tool_name, args, session_id, tool_call_id, call, decision)
     if proposed:
         return verdict
     held = (
@@ -1536,9 +1483,7 @@ def _evaluate_tool_call(
     if held is None:
         return None
     # 7. A gate after the ceiling held the call: the register says so.
-    return _held.record_refused(
-        tool_name, tool_call_id, session_id, session_match, persona_slug, decision, held
-    )
+    return _held.record_refused(tool_name, tool_call_id, session_id, session_match, persona_slug, decision, held)
 
 
 __all__ = [

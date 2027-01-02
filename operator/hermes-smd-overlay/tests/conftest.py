@@ -158,6 +158,15 @@ def load_plugin(plugin_name: str) -> ModuleType:
     return module
 
 
+def load_wall() -> ModuleType:
+    """The trust wall, ``core.enforcer.wall``, loaded afresh: a test may set what it likes on it. The modules it is
+    made of (``.enforce``, ``.outbound``) stay as they are, as a plugin's own do when its folder is loaded again."""
+    import sys
+
+    sys.modules.pop("core.enforcer.wall", None)
+    return importlib.import_module("core.enforcer.wall")
+
+
 #: The timer threads a plugin's ``register`` starts. A live one runs every 30 seconds for the rest of the
 #: run with the module state and environment of whatever test is running then: the held-reply one sent a later
 #: test's approved review (CI 2026-12-10, ``test_matter_file_facts``), and the rule-lapse one sent
@@ -229,7 +238,7 @@ def voice_certified(monkeypatch):
     floor, the matter gate, send-as, the recipient class) states that the voice
     gate is not what it is testing by using this fixture; the voice gate's own
     behaviour is tested in test_voice_live_gate.py and test_voice_gate_spec_regime.py."""
-    plugin = load_plugin("hermes-smd-trust")
+    plugin = load_wall()
     monkeypatch.setattr(plugin.enforce.voice_gate, "check_voice_gate", lambda **_kw: None)
 
 

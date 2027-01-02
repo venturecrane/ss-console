@@ -221,6 +221,11 @@ OVERRIDES: dict[str, dict[str, Any]] = {
         "kwargs": lambda c, m: _with_folder(c, m, cfg=parsed(c)),
     },
     "operator/bin/webhook_reconcile.py::reconcile_all": {"kwargs": _state_in_scratch},
+    "operator/core/enforcer/permissions.py::_level": {
+        "env": _limit_changed,
+        "kwargs": lambda c, m: {"action_class": "external_send"},
+    },
+    # Where the same function was: the integrity job captures the tree before a change with this table.
     "operator/connectors/_sdk/operator_connector_sdk/seat_limit.py::_level": {
         "env": _limit_changed,
         "kwargs": lambda c, m: {"action_class": "external_send"},

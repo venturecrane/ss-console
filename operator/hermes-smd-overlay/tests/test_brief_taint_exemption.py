@@ -20,9 +20,9 @@ from core.gatekeeper.inbound import SESSION_TAINT, TRUST_CLASS_UNKNOWN_EXTERNAL
 
 from shared import send_dispatch, spec_gate
 from shared.casework_acts import CASEWORK_ACTS
-from tests.conftest import load_plugin
+from tests.conftest import load_wall
 
-trust = load_plugin("hermes-smd-trust")
+trust = load_wall()
 enforce = trust.enforce
 
 ATTORNEY = "atty@firm.example"

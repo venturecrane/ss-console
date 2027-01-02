@@ -12,7 +12,7 @@ case was refused as invented authority and nothing was sent.
 A caption the firm wrote to us is not one the model invented. This module is
 the one place that says which captions those are, for every gate that scans a
 reply or a draft to that person (the trust plugin's draft and send gates,
-``hermes-smd-trust/outbound.py``, and the reply relay,
+``core/enforcer/outbound.py``, and the reply relay,
 ``hermes-smd-reply/relay_checks.py``):
 
 * the email the session answers: the one that opened it

@@ -24,8 +24,6 @@ from typing import Any
 
 from tests.decisions import tables
 
-OVERLAY = Path(__file__).resolve().parents[2]
-
 
 @dataclass(frozen=True)
 class Site:
@@ -100,8 +98,7 @@ def _parse(fn: types.FunctionType) -> tuple[ast.FunctionDef, str, int, int]:
     node = tree.body[0]
     assert isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef)
     file = Path(inspect.getsourcefile(fn) or "").resolve()
-    rel = file.relative_to(OVERLAY).as_posix() if file.is_relative_to(OVERLAY) else str(file)
-    return node, rel, first - 1, indent  # type: ignore[return-value]
+    return node, tables.called(file), first - 1, indent  # type: ignore[return-value]
 
 
 def _resolve(name: str, globs: dict[str, Any]) -> Any:
@@ -121,20 +118,20 @@ def _ident(obj: Any) -> Any:
     return id(obj)
 
 
-def _is_helper(obj: Any, package: Path, library: tuple[str, ...]) -> bool:
+def _is_helper(obj: Any, folder: str, library: tuple[str, ...]) -> bool:
     if not isinstance(obj, types.FunctionType):
         return False
     try:
         src = Path(inspect.getsourcefile(obj) or "").resolve()
     except TypeError:
         return False
-    return src.parent == package and src.name not in library
+    return tables.called(src) == f"{folder}/{src.name}" and src.name not in library
 
 
 def walk(decision: tables.Decision, fn: types.FunctionType) -> Walk:
     """The decision function's call sites in source order, helpers spliced in."""
     out = Walk()
-    package = (OVERLAY / decision.file).resolve().parent
+    folder = decision.file.rpartition("/")[0]
     wrap = set(decision.wrap)
     local = {n for n, _ in decision.local}
     unwrapped = {n for n, _ in decision.unwrapped}
@@ -200,7 +197,7 @@ def walk(decision: tables.Decision, fn: types.FunctionType) -> Walk:
                 same = canon.get(_ident(obj)) if obj is not None else None
                 if same is not None:
                     out.sites.append(site("wrap", same))
-                elif _is_helper(obj, package, decision.library):
+                elif _is_helper(obj, folder, decision.library):
                     visit(obj)
                 else:
                     out.problems.append(
@@ -228,8 +225,7 @@ def branches(functions: list[types.FunctionType]) -> list[Branch]:
     out = []
     for f in functions:
         code = f.__code__
-        rel = Path(code.co_filename).resolve()
-        name = rel.relative_to(OVERLAY).as_posix() if rel.is_relative_to(OVERLAY) else str(rel)
+        name = tables.called(code.co_filename)
         for src, left, right in code.co_branches():  # type: ignore[attr-defined]
             text = branch_text(f, src).split(": ", 1)[-1]
             out += [Branch(name, src, left, "left", text), Branch(name, src, right, "right", text)]

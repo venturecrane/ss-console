@@ -37,7 +37,7 @@ import yaml
 
 from bootstrap import translate
 from shared import couples_surface, webhook_read_surface
-from tests.conftest import load_plugin
+from tests.conftest import load_wall
 from tests.test_couples_surface import resolve
 
 FIXTURE = Path(__file__).parent / "fixtures" / "roles" / "couples"
@@ -126,7 +126,7 @@ def test_FALSIFIER_ade63ad6s_disable_list_is_the_live_boot_failure(
 def _scheduled_send(tmp_path, monkeypatch, text: str, action_name: str):
     """Resolve the template persona's exposure via the trusted-config reader and
     decide one send on a scheduled turn: internal trust class, no approval."""
-    enforce = load_plugin("hermes-smd-trust").enforce
+    enforce = load_wall().enforce
     customer_yaml = tmp_path / "trusted-customer.yaml"
     customer_yaml.write_text(text)
     monkeypatch.setenv("SMD_CUSTOMER_YAML_PATH", str(customer_yaml))

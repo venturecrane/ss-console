@@ -24,7 +24,7 @@ from shared.action_classes import (
     ActionClass,
     classify_tool,
 )
-from tests.conftest import load_plugin
+from tests.conftest import load_plugin, load_wall
 
 READ_TOOL = "mcp_smokeball_read_attachment_text"
 STAGE_TOOL = "mcp_smokeball_stage_vendor_invoice"
@@ -152,7 +152,7 @@ def test_the_staging_write_is_body_optional_gated_and_its_args_pass() -> None:
     scan here could only refuse correct work. The controls on this write are
     the connector's: the attachment hash pin, the duplicate check, and the
     finalized=false read-back."""
-    ob = load_plugin("hermes-smd-trust").outbound
+    ob = load_wall().outbound
     assert STAGE_TOOL in ob.GATED_DRAFT_TOOLS
     assert not ob._body_is_required(STAGE_TOOL)
     args = {

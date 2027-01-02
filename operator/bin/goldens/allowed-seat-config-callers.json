@@ -1,5 +1,7 @@
 {
   "seat-config-callers": [
+    "concepts.customer-yaml.rows.operator/connectors/_sdk/operator_connector_sdk/seat_limit.py::_level -> operator/core/enforcer/permissions.py::_level",
+    "concepts.slug.rows.operator/connectors/_sdk/operator_connector_sdk/seat_limit.py::_level -> operator/core/enforcer/permissions.py::_level",
     "concepts.slug.rows.operator/hermes-smd-overlay/config_applier/__main__.py::_require_env -> operator/core/caretaker/loop.py::require_env",
     "concepts.slug.rows.operator/hermes-smd-overlay/firm_inputs_applier/__main__.py::_require_env -> operator/core/caretaker/loop.py::require_env",
     "concepts.slug.rows.operator/hermes-smd-overlay/skills_applier/__main__.py::_require_env -> operator/core/caretaker/loop.py::require_env",

@@ -100,9 +100,7 @@ def _registered_schema_takes_html(tool_name: str, args: dict) -> bool:
             return True
         refusal, _unknown, _valid = check_tool_args(entry, {**args, "html": ""})
     except Exception:  # noqa: BLE001 - a schema we cannot read must not block the send
-        logger.warning(
-            "hermes-smd-trust: could not read %s's schema; sending without html", tool_name
-        )
+        logger.warning("hermes-smd-trust: could not read %s's schema; sending without html", tool_name)
         return False
     return refusal is None
 

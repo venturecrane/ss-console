@@ -15,7 +15,7 @@ Two dangerous silent regressions this pins:
 from __future__ import annotations
 
 from shared.outbound_recipient import CLASSIFIED_SEND_TOOLS, DRAFT_RECORD_TOOLS, send_recipients
-from tests.conftest import load_plugin
+from tests.conftest import load_wall
 
 ROSTER = ["@firm.example", "scott@smd.services"]
 
@@ -24,11 +24,11 @@ _MSGRAPH_DRAFT = "mcp_msgraph_mail_create_draft"
 
 
 def _load_enforce():
-    return load_plugin("hermes-smd-trust").enforce
+    return load_wall().enforce
 
 
 def _load_outbound():
-    return load_plugin("hermes-smd-trust").outbound
+    return load_wall().outbound
 
 
 # ---------------------------------------------------------------------------

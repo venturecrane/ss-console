@@ -40,7 +40,7 @@ from pathlib import Path
 
 import pytest
 
-from tests.conftest import load_plugin
+from tests.conftest import load_wall
 
 _SNAPSHOT_PATH = (
     Path(__file__).resolve().parents[3]
@@ -63,7 +63,7 @@ _CLASSES: tuple[str | None, ...] = (
 
 
 def _voice_gate():
-    return load_plugin("hermes-smd-trust").enforce.voice_gate
+    return load_wall().enforce.voice_gate
 
 
 @pytest.fixture(scope="module")

@@ -16,7 +16,7 @@ import os
 
 import pytest
 
-from .conftest import load_plugin
+from .conftest import load_wall
 from .guard_needs import HERMES_PROVIDE, require
 
 SEND_TOOL = "mcp_agentmail_send_message"
@@ -65,7 +65,7 @@ def hermes_registry(monkeypatch):
 
 @pytest.fixture
 def mod():
-    return load_plugin("hermes-smd-trust")
+    return load_wall()
 
 
 def _closed(properties: dict) -> dict:

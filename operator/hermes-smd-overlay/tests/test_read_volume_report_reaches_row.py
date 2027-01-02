@@ -19,9 +19,9 @@ from shared.trust_decision import (
     TrustDecision,
     TrustDecisionRegister,
 )
-from tests.conftest import load_plugin
+from tests.conftest import load_wall
 
-trust = load_plugin("hermes-smd-trust")
+trust = load_wall()
 enforce = trust.enforce
 steps = enforce._steps  # the steps module the wall calls
 

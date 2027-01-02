@@ -15,9 +15,9 @@ from core.gatekeeper import gate_inbound_cap
 
 import webhook_gate
 from shared import cost_breaker
-from tests.conftest import load_plugin
+from tests.conftest import load_plugin, load_wall
 
-_TRUST = load_plugin("hermes-smd-trust")
+_TRUST = load_wall()
 _REPLY = load_plugin("hermes-smd-reply")
 
 

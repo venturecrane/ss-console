@@ -14,9 +14,9 @@ from __future__ import annotations
 import pytest
 
 from shared import read_volume
-from tests.conftest import load_plugin
+from tests.conftest import load_wall
 
-trust = load_plugin("hermes-smd-trust")
+trust = load_wall()
 enforce = trust.enforce
 
 SID = "s-rv-placement"

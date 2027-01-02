@@ -96,9 +96,7 @@ def _allowlisted_senders() -> frozenset[str]:
     return frozenset(uid.strip() for uid in raw.split(",") if uid.strip())
 
 
-def capture_approval(
-    platform: str | None, sender_id: str | None, user_message: str | None
-) -> PendingSend | None:
+def capture_approval(platform: str | None, sender_id: str | None, user_message: str | None) -> PendingSend | None:
     """Approve the pending send THIS sender raised in THIS chat; return it.
 
     Requires: Telegram platform, an allowlisted ``sender_id``, and a
@@ -123,9 +121,7 @@ def capture_approval(
         # chosen over the other, so nothing is approved.
         logger.warning("trust: approval refused; the turn's sender and session user disagree")
         return None
-    approver = Principal(
-        platform=_TELEGRAM_PLATFORM, user_id=sid, chat_id=turn.chat_id, chat_type=turn.chat_type
-    )
+    approver = Principal(platform=_TELEGRAM_PLATFORM, user_id=sid, chat_id=turn.chat_id, chat_type=turn.chat_type)
     source = f"telegram:{sid}"
     rec = PENDING_SEND.approve(source, approver, sole_principal=len(allowlist) == 1)
     if rec is None:

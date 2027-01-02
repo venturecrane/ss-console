@@ -21,7 +21,7 @@ from core.gatekeeper import inbound
 
 from shared import answered_messages, tool_gate
 from shared.pending_acts import PENDING_ACTS
-from tests.conftest import load_plugin
+from tests.conftest import load_plugin, load_wall
 from tests.test_couples_email import (  # noqa: F401 - fixture reuse
     P1,
     P2,
@@ -369,7 +369,7 @@ def test_the_seat_text_reply_carries_a_body_the_real_gate_reads() -> None:
     real ``text``. The gate's body extraction stopped at the empty ``html`` and
     refused every text-only reply as bodiless. The tests above stub the gate, so
     this composes the two real pieces."""
-    trust = load_plugin("hermes-smd-trust")
+    trust = load_wall()
     reply = load_plugin("hermes-smd-reply")
     args = reply.text_delivery.draft_args("scott@smd.services", "Review ran. Nothing changed.")
     assert trust.outbound._extract_body(args) == "Review ran. Nothing changed."

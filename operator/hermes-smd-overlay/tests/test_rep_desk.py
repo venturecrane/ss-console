@@ -45,7 +45,7 @@ from shared import (
 )
 from shared.customer_config import CustomerConfig
 from shared.person_prefs import person_slug
-from tests.conftest import FakePluginContext, load_plugin
+from tests.conftest import FakePluginContext, load_plugin, load_wall
 from tests.test_record_store_partition import _call, _cron_turn, _email_turn, _enroll
 from tests.test_turn_origin_tool_thread import _unpark
 
@@ -347,7 +347,7 @@ def test_the_drafted_reply_with_the_receipt_passes_the_trust_gate(desk, monkeypa
 
     monkeypatch.setattr(reminders, "local_now", lambda zone, now=None: NOW.astimezone(_zone(zone)))
     monkeypatch.delenv("SMD_IDENTIFIER_GATE_MODE", raising=False)
-    trust = load_plugin("hermes-smd-trust")
+    trust = load_wall()
     _freeze_trust_clock(trust, monkeypatch)
     trust.outbound._AUDIT_CLIENT = _FakeD1Client()
     trust.outbound._AUDIT_CUSTOMER_SLUG = "guide-test"

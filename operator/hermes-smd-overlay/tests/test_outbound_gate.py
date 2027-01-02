@@ -22,7 +22,7 @@ import pytest
 
 from shared import outbound_gate, pre_run_handoff, provenance
 from shared.fabrication_markers import FabricationMarkersError, load_markers
-from tests.conftest import load_plugin
+from tests.conftest import load_wall
 
 # ---------------------------------------------------------------------------
 # Layer 1 — fabrication marker registry
@@ -287,7 +287,7 @@ def test_evaluate_cohort_none_does_not_relax() -> None:
 @pytest.fixture
 def trust_plugin():
     """Load the trust plugin fresh and reset the outbound audit cache."""
-    plugin = load_plugin("hermes-smd-trust")
+    plugin = load_wall()
     ob = plugin.outbound
     # Reset the lazily-cached audit client so each test starts clean.
     ob._AUDIT_CLIENT = None
@@ -324,7 +324,7 @@ class _FakeD1Client:
 
 
 def test_gated_draft_tools_cover_expected_set() -> None:
-    ob = load_plugin("hermes-smd-trust").outbound
+    ob = load_wall().outbound
     # Body-required prose drafts must all be gated.
     for name in (
         "email_create_draft",
@@ -353,7 +353,7 @@ def test_establishment_staging_is_exempt_but_submission_is_not() -> None:
     because an exemption written without its falsifier is how the whole gate
     quietly goes away.
     """
-    ob = load_plugin("hermes-smd-trust").outbound
+    ob = load_wall().outbound
     assert "establish_stage_document" not in ob.GATED_DRAFT_TOOLS
     assert "establish_submit" in ob.GATED_DRAFT_TOOLS
 
@@ -367,7 +367,7 @@ def test_the_record_store_write_is_exempt_and_the_reads_never_were() -> None:
     never outbound; every draft composed FROM a record stays gated. Both
     directions asserted: the write is exempt, and the draft tools that carry a
     record's contents outward are not."""
-    ob = load_plugin("hermes-smd-trust").outbound
+    ob = load_wall().outbound
     assert "record_store_write" not in ob.GATED_DRAFT_TOOLS
     assert "record_store_read" not in ob.GATED_DRAFT_TOOLS  # a read was never gated
     assert "email_create_draft" in ob.GATED_DRAFT_TOOLS
@@ -379,7 +379,7 @@ def test_draft_gate_scans_html_key(monkeypatch) -> None:
     scanned (previously only html_body/text were recognized, so an html-only
     fabricated citation slipped through)."""
     monkeypatch.setenv("SMD_VERTICAL", "law-firm")
-    ob = load_plugin("hermes-smd-trust").outbound
+    ob = load_wall().outbound
     blocked = ob.check_outbound_draft(
         tool_name="mcp_agentmail_create_draft",
         args={"html": "As held in Mata v. Avianca, 925 F.3d 1339, you prevail."},
@@ -391,7 +391,7 @@ def test_send_gate_blocks_fabricated_citation(monkeypatch) -> None:
     """EFF-01: an autonomous EXTERNAL_SEND delivers content unreviewed, so a
     fabricated legal citation in its (html) body must block the send."""
     monkeypatch.setenv("SMD_VERTICAL", "law-firm")
-    ob = load_plugin("hermes-smd-trust").outbound
+    ob = load_wall().outbound
     blocked = ob.check_outbound_send(
         tool_name="mcp_agentmail_send_message",
         args={"subject": "Re: your matter", "html": "Per Roe v. Wade, 410 U.S. 113."},
@@ -402,7 +402,7 @@ def test_send_gate_blocks_fabricated_citation(monkeypatch) -> None:
 def test_send_gate_blocks_tier1_marker_regardless_of_vertical(monkeypatch) -> None:
     """A Tier-1 fabrication marker blocks a send in any vertical."""
     monkeypatch.delenv("SMD_VERTICAL", raising=False)
-    ob = load_plugin("hermes-smd-trust").outbound
+    ob = load_wall().outbound
     blocked = ob.check_outbound_send(
         tool_name="mcp_agentmail_send_message",
         args={"text": "We will reach out — soon."},  # em dash: banned marker
@@ -412,7 +412,7 @@ def test_send_gate_blocks_tier1_marker_regardless_of_vertical(monkeypatch) -> No
 
 def test_send_gate_allows_clean_body(monkeypatch) -> None:
     monkeypatch.setenv("SMD_VERTICAL", "law-firm")
-    ob = load_plugin("hermes-smd-trust").outbound
+    ob = load_wall().outbound
     assert (
         ob.check_outbound_send(
             tool_name="mcp_agentmail_send_message",

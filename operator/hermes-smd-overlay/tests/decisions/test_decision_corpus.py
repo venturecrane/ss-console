@@ -44,7 +44,7 @@ KNOWN = HERE / "known-defects.json"
 def _functions() -> dict[str, types.FunctionType]:
     return {
         "relay": drive.plugin("hermes-smd-reply")._relay_draft,
-        "wall": drive.plugin("hermes-smd-trust").enforce._evaluate_tool_call,
+        "wall": drive.wall_rules()._evaluate_tool_call,
     }
 
 

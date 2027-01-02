@@ -391,9 +391,9 @@ def test_apply_floor_map_matches_enforce_runtime_map():
     # apply-time string map for EVERY declared vertical. A hand-copy in either
     # place would fail this the moment the two drifted.
     from shared.action_classes import VERTICAL_FLOORS
-    from tests.conftest import load_plugin
+    from tests.conftest import load_wall
 
-    enforce = load_plugin("hermes-smd-trust").enforce
+    enforce = load_wall().enforce
     derived = {
         vertical: {ac.value: ceiling.value for ac, ceiling in floors.items()}
         for vertical, floors in enforce._VERTICAL_FLOORS.items()

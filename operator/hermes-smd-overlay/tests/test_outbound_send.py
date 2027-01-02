@@ -21,11 +21,11 @@ from __future__ import annotations
 
 import pytest
 
-from tests.conftest import load_plugin
+from tests.conftest import load_wall
 
 
 def _load():
-    return load_plugin("hermes-smd-trust").outbound_send
+    return load_wall().outbound_send
 
 
 def _sender(captured, message_id="msg_out", joins=None):
@@ -151,7 +151,7 @@ def test_send_message_tolerates_missing_message_id():
 def test_a_broker_refusal_maps_to_send_error_and_keeps_its_reason():
     """The operator sees WHY, not a generic delivery failure."""
     mod = _load()
-    broker = load_plugin("hermes-smd-trust").outbound_send.agentmail_broker
+    broker = load_wall().outbound_send.agentmail_broker
 
     def _refuse(_body, **_kwargs):
         raise broker.BrokerError(
@@ -165,7 +165,7 @@ def test_a_broker_refusal_maps_to_send_error_and_keeps_its_reason():
 def test_an_unreachable_broker_is_not_reported_as_a_refusal():
     """ "You may not write to this person" is a lie when the socket is down."""
     mod = _load()
-    broker = load_plugin("hermes-smd-trust").outbound_send.agentmail_broker
+    broker = load_wall().outbound_send.agentmail_broker
 
     def _down(_body, **_kwargs):
         raise broker.AgentMailBrokerNotReached("socket missing")

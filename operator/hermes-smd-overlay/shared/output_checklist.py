@@ -13,7 +13,7 @@ carries no table). The rest of the checklist is a read-through by a person.
 WHAT IT IS. A pure scanner in the shape of :mod:`shared.format_check`:
 ``check(body, surface) -> list[Violation]``, ``describe`` for the model, and
 ``rule_names`` for the audit row. It decides nothing about disposition; the hooks
-in ``plugins/hermes-smd-trust/outbound.py`` and ``plugins/hermes-smd-reply`` do.
+in ``core/enforcer/outbound.py`` and ``plugins/hermes-smd-reply`` do.
 
 SURFACES. Each output kind gets the rules that are true of it:
 
@@ -285,7 +285,7 @@ class Violation:
 def wire_text(body: str) -> str:
     """The text a reader's mail client shows for ``body``.
 
-    Mirrors ``_attach_html_body`` in ``plugins/hermes-smd-trust/__init__.py``:
+    Mirrors ``_attach_html_body`` in ``core/enforcer/wall.py``:
     a send that looks like a report goes out with its text part down-rendered by
     ``render_plain``, anything else goes out exactly as written. Scanning this,
     not the source, is what lets a digest keep its headings and list markers.

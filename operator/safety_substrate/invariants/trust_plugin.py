@@ -2,9 +2,9 @@
 
 Invariants 1 to 5 (destructive, external send, commitment, the stop, ceiling in
 code) are claims about what ``hermes-smd-trust`` decides on a live tool call. So
-they load that plugin, not a look-alike: its ``enforce`` module holds the
-ceiling resolution the gateway's ``pre_tool_call`` hook calls, and its
-``on_pre_tool_call`` is that hook.
+they load that plugin, not a look-alike: its ``on_pre_tool_call`` is the
+gateway's own hook, and the ``core/enforcer/enforce.py`` that hook calls is the
+one these ask.
 
 WHERE IT IS LOADED FROM, in order, the first that exists:
 
@@ -14,7 +14,7 @@ WHERE IT IS LOADED FROM, in order, the first that exists:
 2. Beside the installed ``shared`` package: the overlay as pip-installed into
    the Hermes venv on a seat, or the source tree in CI and on a laptop.
 
-The plugin imports ``shared`` (and ``records_contract``) by absolute name, so it
+The plugin imports ``core``, ``shared`` (and ``records_contract``) by absolute name, so it
 resolves them exactly as the gateway does. Nothing here falls back to another
 implementation: a plugin that cannot be found or loaded raises, and the runner
 records that invariant as failed.
@@ -56,15 +56,15 @@ def _candidates() -> list[Path]:
 def plugin_dir() -> Path:
     """The trust plugin directory these invariants exercise."""
     for candidate in _candidates():
-        if (candidate / "__init__.py").is_file() and (candidate / "enforce.py").is_file():
+        if (candidate / "__init__.py").is_file():
             return candidate
     raise FileNotFoundError(f"{PLUGIN} not found; looked in {[str(c) for c in _candidates()]}")
 
 
 @functools.cache
 def load() -> ModuleType:
-    """The trust plugin package, loaded once per process. Its ``enforce``
-    submodule and ``on_pre_tool_call`` are the gateway's own."""
+    """The trust plugin package, loaded once per process. Its
+    ``on_pre_tool_call`` is the gateway's own."""
     directory = plugin_dir()
     spec = importlib.util.spec_from_file_location(
         _MODULE_NAME, directory / "__init__.py", submodule_search_locations=[str(directory)]
@@ -82,8 +82,11 @@ def load() -> ModuleType:
 
 
 def enforce_module() -> ModuleType:
-    """``hermes-smd-trust/enforce.py``: ``enforce``, ``Ceiling``, ``ActionClass``."""
-    return sys.modules[f"{load().__name__}.enforce"]
+    """``core/enforcer/enforce.py``: ``enforce``, ``Ceiling``, ``ActionClass``."""
+    load()
+    from core.enforcer import enforce
+
+    return enforce
 
 
 def source() -> str:

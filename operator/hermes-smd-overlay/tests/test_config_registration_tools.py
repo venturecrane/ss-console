@@ -2,7 +2,7 @@
 
 THE FINDING. ``mcp_smokeball_create_webhook_subscription`` was classified
 INTERNAL_WRITE. The taint gate (``_TAINT_GATED_CLASSES`` in
-plugins/hermes-smd-trust/enforce.py) leaves INTERNAL_WRITE open on a turn that
+core/enforcer/enforce.py) leaves INTERNAL_WRITE open on a turn that
 ingested untrusted inbound content, and A&P authors ``internal_write`` at a
 ceiling that allows it. So an injected inbound email could make the seat register
 a PERSISTENT Smokeball webhook that pushes firm matter events to an attacker's URL
@@ -27,7 +27,7 @@ import pytest
 
 from bootstrap.mcp_registry import MCP_CONNECTOR_REGISTRY
 from shared.action_classes import ActionClass, classify_tool
-from tests.conftest import load_plugin
+from tests.conftest import load_wall
 
 # (registry server, native tool, runtime name)
 CONFIG_REGISTRATION_TOOLS = (
@@ -44,7 +44,7 @@ def test_config_registration_tool_is_off_the_menu(server: str, tool: str, runtim
 
 @pytest.mark.parametrize(("server", "tool", "runtime"), CONFIG_REGISTRATION_TOOLS)
 def test_config_registration_tool_is_taint_gated(server: str, tool: str, runtime: str) -> None:
-    enforce = load_plugin("hermes-smd-trust").enforce
+    enforce = load_wall().enforce
     action = classify_tool(runtime).action_class
     assert action in enforce._TAINT_GATED_CLASSES, f"{runtime} classifies {action}"
 
@@ -53,7 +53,7 @@ def test_config_registration_tool_is_taint_gated(server: str, tool: str, runtime
 def test_injected_email_cannot_register_config(server: str, tool: str, runtime: str) -> None:
     """The attack itself: a tainted turn, every class at its most permissive
     ceiling, an approval flag set. The call must still be refused."""
-    enforce = load_plugin("hermes-smd-trust").enforce
+    enforce = load_wall().enforce
     action = classify_tool(runtime).action_class
     wide_open = dict.fromkeys(enforce.ActionClass, enforce.Ceiling.AUTONOMOUS)
     decision = enforce.enforce(
