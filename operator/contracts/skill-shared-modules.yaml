@@ -205,6 +205,13 @@ modules:
       - operator/adapter/seat_config.py
       - operator/rehearsal/seat_config.py
 
+  # The level a seat does one kind of action at. The gateway reads core's; the connectors and the tasks runner, whose
+  # environments have no core, read the SDK's copy of it under its older name.
+  permissions:
+    source: operator/core/enforcer/permissions.py
+    copies:
+      - operator/connectors/_sdk/operator_connector_sdk/seat_limit.py
+
   # The broker socket client (wave 2, B1): one newline-framed JSON request, one
   # reply, UTF-8 on the wire. Every client of the broker sends through it.
   broker_socket:

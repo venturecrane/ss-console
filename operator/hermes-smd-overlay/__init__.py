@@ -35,6 +35,8 @@ from pathlib import Path
 from typing import Any
 
 import yaml
+from core.enforcer.ask import HOOK as BEFORE_THE_ACT
+from core.enforcer.ask import Enforcer
 
 from shared.mcp_tool_names import canonical_tool_name
 
@@ -137,7 +139,9 @@ def _canonicalizing_callback(callback: Any) -> Any:
 
 
 class _CanonicalizingCtx:
-    """``PluginContext`` proxy that canonicalizes tool names for tool hooks.
+    """``PluginContext`` proxy that canonicalizes tool names for tool hooks, and keeps
+    each check a plugin registers for before the act instead of handing it to Hermes:
+    :func:`load_and_register_subplugins` registers the one Enforcer that holds them.
 
     Everything else on the context (``register_system_prompt_section``,
     ``register_tool``, attributes the plugins read) is forwarded untouched via
@@ -146,8 +150,14 @@ class _CanonicalizingCtx:
 
     def __init__(self, inner: Any) -> None:
         self._inner = inner
+        manifest = getattr(inner, "manifest", None)
+        owner = getattr(inner, "plugin_id", None) or getattr(manifest, "name", None)
+        self.enforcer = Enforcer(owner if isinstance(owner, str) else "")
+        self.plugin = ""  # the folder being registered, which names its checks
 
     def register_hook(self, hook_name: str, callback: Any) -> Any:
+        if hook_name == BEFORE_THE_ACT:
+            return self.enforcer.add(self.plugin, callback)
         if hook_name in _TOOL_NAME_HOOKS:
             callback = _canonicalizing_callback(callback)
         return self._inner.register_hook(hook_name, callback)
@@ -167,7 +177,7 @@ def load_and_register_subplugins(ctx: Any, base: Path | None = None) -> list[str
     registered: list[str] = []
     for rel in declared_subplugins(base):
         plugin_dir = base / rel
-        name = plugin_dir.name
+        name = wrapped_ctx.plugin = plugin_dir.name
         try:
             module = _load_subplugin_module(plugin_dir)
             register_fn = getattr(module, "register", None)
@@ -179,6 +189,13 @@ def load_and_register_subplugins(ctx: Any, base: Path | None = None) -> list[str
             logger.info("overlay fan-out: registered %s", name)
         except Exception:  # noqa: BLE001 — one bad sub-plugin must not abort the rest
             logger.exception("overlay fan-out: %s failed to register", name)
+    if wrapped_ctx.enforcer.rows:
+        asked = _canonicalizing_callback(wrapped_ctx.enforcer.on_pre_tool_call)
+        ctx.register_hook(BEFORE_THE_ACT, asked)
+        logger.info(
+            "overlay fan-out: before the act, %s",
+            ", ".join(row.name for row in wrapped_ctx.enforcer.rows),
+        )
     return registered
 
 

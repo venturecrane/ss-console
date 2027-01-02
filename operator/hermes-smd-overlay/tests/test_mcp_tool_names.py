@@ -126,7 +126,7 @@ class TestFanOutBoundary:
             return "sentinel-return"
 
         ctx = self._wrap()
-        ctx.register_hook("pre_tool_call", cb)
+        ctx.register_hook("transform_tool_result", cb)
         wrapped = ctx._inner.registered[0][1]
         out = wrapped(tool_name="mcp__smokeball__list_matters", args={})
 
@@ -179,6 +179,6 @@ class TestFanOutBoundary:
             raise RuntimeError("plugin said no")
 
         ctx = self._wrap()
-        ctx.register_hook("pre_tool_call", cb)
+        ctx.register_hook("transform_tool_result", cb)
         with pytest.raises(RuntimeError, match="plugin said no"):
             ctx._inner.registered[0][1](tool_name="mcp__smokeball__list_matters")

@@ -33,6 +33,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from core.enforcer.ask import Enforcer
 
 from tests_e2e._broker import StubBroker
 from tests_e2e._model_stub import AnthropicMessagesStub, FakeOpenAIClient, ModelScript
@@ -236,7 +237,12 @@ def _install_recorders(hooks: HookRecorder, dispatches: DispatchRecorder, owners
     original_register_hook = hplugins.PluginContext.register_hook
 
     def register_hook(self: Any, hook_name: str, callback: Any) -> Any:
-        hooks.registered.append((hook_name, _callback_owner(callback)))
+        enforcer = getattr(getattr(callback, "__wrapped__", None), "__self__", None)
+        if isinstance(enforcer, Enforcer):  # one registration that stands for every check
+            owners_of = [row.name.partition("/")[0] for row in enforcer.rows]
+        else:
+            owners_of = [_callback_owner(callback)]
+        hooks.registered.extend((hook_name, owner) for owner in owners_of)
         return original_register_hook(self, hook_name, callback)
 
     hplugins.PluginContext.register_hook = register_hook  # type: ignore[method-assign]

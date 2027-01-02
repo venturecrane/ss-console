@@ -1,5 +1,7 @@
 {
   "seat-config-callers": [
+    "concepts.customer-yaml.rows.operator/connectors/_sdk/operator_connector_sdk/seat_limit.py::_level -> operator/core/enforcer/permissions.py::_level",
+    "concepts.slug.rows.operator/connectors/_sdk/operator_connector_sdk/seat_limit.py::_level -> operator/core/enforcer/permissions.py::_level",
     "concepts.broker-socket.rows.operator/hermes-smd-overlay/shared/audit_client.py::BrokerAuditClient._send -> operator/core/recorder/client.py::BrokerAuditClient._send",
     "concepts.customer-yaml.rows.operator/connectors/smokeball/smokeball_connector/matter_files.py::load_recipients",
     "concepts.slug.rows.operator/adapter/d1_env.py::namespaced_executor_from_env",

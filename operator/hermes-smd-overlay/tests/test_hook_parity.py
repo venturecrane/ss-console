@@ -42,20 +42,24 @@ Machine", not "a function named register exists".
 
 from __future__ import annotations
 
+import json
 import re
 from pathlib import Path
 
 import pytest
 import yaml
 
+from shared import send_anchor
+
 # Reuse the umbrella's canonical discovery + fan-out so this test exercises the
 # same load path the gateway uses. test_overlay_fanout.py loads the umbrella by
 # path under the hermes_plugins namespace; we reuse its helpers to avoid a second
 # divergent loader.
-from tests.test_overlay_fanout import RecordingCtx, _load_umbrella
+from tests.test_overlay_fanout import RecordingCtx, _load_umbrella, _rows
 
 _REPO = Path(__file__).resolve().parent.parent
 _HOOK_SURFACE = _REPO / "docs" / "hook-surface.md"
+_CONTRACT = _REPO.parent / "contracts" / "overlay-hook-surface.json"
 
 
 # --------------------------------------------------------------------------- #
@@ -246,3 +250,39 @@ def test_refusal_cascade_hook_is_absent(env):
         "d2bfe213 (ADRs 0015/0016/0017); cascade escalation, if re-homed, rides "
         "post_tool_call, not a bespoke hook."
     )
+
+
+# --------------------------------------------------------------------------- #
+# Invariant 4 — the checks before an act, by name and in order.
+# --------------------------------------------------------------------------- #
+
+
+def _checks_on(seat: dict, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    config = tmp_path / "customer.yaml"
+    config.write_text(yaml.safe_dump({"schema_version": "1", "customer_id": "acme", **seat}))
+    monkeypatch.setenv("SMD_CUSTOMER_YAML_PATH", str(config))
+    ctx = RecordingCtx()
+    _load_umbrella().load_and_register_subplugins(ctx)
+    return _rows(ctx)
+
+
+def test_the_checks_before_an_act_are_the_contracts_in_its_order(env, tmp_path, monkeypatch):
+    """One seat that uses every check. Three plugins register theirs only where a seat uses what they
+    guard, so a plain seat has the rest, in the same order."""
+    listed = json.loads(_CONTRACT.read_text(encoding="utf-8"))["checksBeforeAnAct"]
+    roster = {send_anchor.ROSTER_RECIPIENTS_KEY: send_anchor.ROSTER_RECIPIENTS_VALUE}
+    calendar = {"name": "calendar", "enabled": True, "settings": roster}
+    every = {
+        "personas": [{"slug": "operator", "skills": [calendar]}],
+        "record_stores": [{"name": "example-store", "path": "/opt/data/example-store"}],
+        "seat": {"kind": "internal", "role": "guide"},
+        "sender_enrollment": {"enabled": True},
+    }
+    assert _checks_on(every, tmp_path, monkeypatch) == listed
+    guards = (
+        "hermes-smd-calendar/",
+        "hermes-smd-record-store/",
+        "hermes-smd-initiation/champion_fence.",
+    )
+    plain = [row for row in listed if not row.startswith(guards)]
+    assert _checks_on({}, tmp_path, monkeypatch) == plain

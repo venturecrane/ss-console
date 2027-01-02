@@ -4,10 +4,10 @@ A Named Administrator changes a routine's autonomy level in the client portal;
 the console compiles the tier to per-action-class ceiling values and posts them
 here through the gate (POST /entitlement/set, console-proxy bearer — the same
 trust boundary as /sticky-stop/set). The override is RUNTIME POSTURE layered on
-top of the authored exposure, exactly as an operator pause is runtime posture
+top of the authored level, exactly as an operator pause is runtime posture
 layered on top of the authored schedule:
 
-    effective(action) = override(action) if present else authored exposure
+    effective(action) = override(action) if present else authored level
 
 The authored ceiling stays in git. ``personas[].entitlements.exposure_ceiling``
 (customer.yaml, optional map action_class -> ceiling) is the letter commitment
@@ -39,6 +39,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
+from core.enforcer import permissions
 from core.recorder.ids import iso_utc
 
 from shared import seat_config
@@ -46,7 +47,7 @@ from shared.action_classes import ActionClass
 
 logger = logging.getLogger(__name__)
 
-DEFAULT_DB_PATH = "/opt/data/smd/exposure_override.db"
+DEFAULT_DB_PATH = permissions.STORE
 
 # Action classes an override may address. READ is never authored (enforcement
 # always allows it); REFUSED is the fail-closed terminal class, not a dial.
@@ -87,7 +88,7 @@ def _connect(path: str | None) -> sqlite3.Connection:
 
 
 def _authored_bounds(persona_slug: str) -> tuple[dict[str, str], dict[str, str]]:
-    """Read (exposure, exposure_ceiling) for a persona from the trusted config.
+    """Read what was written for one Operator, and its limits, from the trusted config.
 
     Raw string maps, invalid entries dropped with a warning (mirror of the
     trust plugin's ``_parse_exposure_map`` posture — a garbled entry falls to
@@ -136,9 +137,8 @@ def _authored_bounds(persona_slug: str) -> tuple[dict[str, str], dict[str, str]]
 def max_allowed(action_class: str, exposure: dict[str, str], ceiling: dict[str, str]) -> str:
     """The most autonomous value an override may take for one action class.
 
-    The authored ``exposure_ceiling`` when present; otherwise the authored
-    ``exposure`` value; otherwise ``refused`` (unauthored = no permission,
-    ADR 0056).
+    The limit that was written when there is one; otherwise the level that was
+    written; otherwise ``refused`` (unauthored = no permission, ADR 0056).
     """
     return ceiling.get(action_class) or exposure.get(action_class) or "refused"
 
@@ -153,7 +153,7 @@ def set_overrides(
 ) -> dict[str, Any]:
     """Apply a batch of override rows atomically, clamped to authored bounds.
 
-    ``changes`` is ``[{action_class, ceiling}, ...]`` — the compiled exposure
+    ``changes`` is ``[{action_class, ceiling}, ...]`` — the compiled
     delta of ONE tier change, applied all-or-nothing (a tier is a coherent
     bundle; half a tier is not a state the grid describes). Rejects the whole
     batch when any entry names an unknown action class, an unknown ceiling, or
@@ -168,7 +168,7 @@ def set_overrides(
     if not isinstance(changes, list) or not changes:
         raise ValueError("changes must be a non-empty list")
 
-    exposure, ceiling = _authored_bounds(persona)
+    levels, limits = _authored_bounds(persona)
     normalized: list[tuple[str, str]] = []
     rejections: list[str] = []
     for entry in changes:
@@ -188,7 +188,7 @@ def set_overrides(
         if action == seat_config.SAVING and value not in seat_config.SAVING_LEVELS:
             rejections.append(f"{action}: saving is done or not done; write autonomous or refused")
             continue
-        bound = max_allowed(action, exposure, ceiling)
+        bound = max_allowed(action, levels, limits)
         if seat_config.LEVELS.index(value) < seat_config.LEVELS.index(bound):
             rejections.append(
                 f"{action}: {value} exceeds the authored ceiling {bound} "
@@ -238,12 +238,8 @@ def read_overrides(persona: str, path: str | None = None) -> dict[str, str]:
     conn.execute("PRAGMA busy_timeout = 5000")
     try:
         conn.execute(_CREATE_TABLE_SQL)
-        rows = conn.execute(
-            "SELECT action_class, ceiling FROM exposure_override WHERE customer = ? AND persona = ?",
-            (_customer_slug(), persona),
-        ).fetchall()
-        levels = {str(a): seat_config.changed_level(str(a), str(value)) for a, value in rows}
-        return {a: level for a, level in levels.items() if a in _OVERRIDABLE_ACTIONS and level}
+        found = permissions.changes(conn, _customer_slug(), persona)
+        return {a: level for a, level in found.items() if a in _OVERRIDABLE_ACTIONS}
     finally:
         conn.close()
 
@@ -251,25 +247,21 @@ def read_overrides(persona: str, path: str | None = None) -> dict[str, str]:
 def effective_exposure(
     persona_slug: str, exposure: dict[str, str], ceiling: dict[str, str]
 ) -> dict[str, str]:
-    """The EFFECTIVE exposure ``{action_class: ceiling}``: the authored map with
+    """The levels in force, ``{action_class: level}``: the authored map with
     this persona's runtime overrides layered on, each clamped to its bound.
 
     The single read-side path. The trust gate enforces it and the seat's own
     self-description (``operator_seat_facts``) reports it, so what a firm is
-    told about send posture is what the gate does. ``exposure`` / ``ceiling``
-    are the authored string maps. Bound per class: the authored ceiling, else
-    the authored exposure value, else ``refused`` (:func:`max_allowed`). An
-    override is narrowed to its bound, never honored above it; an unreadable
-    bound counts as ``refused``. A store fault propagates (see
+    told about send posture is what the gate does. Both arguments are the
+    authored string maps. An override is narrowed to its bound
+    (:func:`max_allowed`), never honored above it; an unreadable bound counts
+    as ``refused``. A store fault propagates (see
     :func:`read_overrides`).
     """
     overrides = read_overrides(persona_slug)
     effective = dict(exposure)
     for action, value in overrides.items():
-        bound = max_allowed(action, exposure, ceiling)
-        if bound not in seat_config.LEVELS:
-            bound = "refused"
-        effective[action] = max(value, bound, key=seat_config.LEVELS.index)
+        effective[action] = permissions.held(value, max_allowed(action, exposure, ceiling))
     return effective
 
 

@@ -114,3 +114,53 @@ def test_audit_ensure_schema_ran_during_fanout(env):
     tables = [r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")]
     conn.close()
     assert "audit_log" in tables
+
+
+def _fake_overlay(root: Path, **plugins: str) -> Path:
+    """An overlay folder whose plugins each have this ``register`` body."""
+    for name, body in plugins.items():
+        folder = root / "plugins" / name.replace("_", "-")
+        folder.mkdir(parents=True)
+        (folder / "__init__.py").write_text(
+            "def no(**facts): return {'action': 'block', 'message': facts['tool_name']}\n"
+            "def quiet(**facts): return None\n"
+            f"def register(ctx):\n    {body}\n"
+        )
+    listed = "".join(f"  - plugins/{name.replace('_', '-')}\n" for name in plugins)
+    (root / "plugin.yaml").write_text(f"plugins:\n{listed}")
+    return root
+
+
+def _rows(ctx: RecordingCtx) -> list[str]:
+    """The checks behind the one callback Hermes was given."""
+    [callback] = ctx.hooks["pre_tool_call"]
+    return [row.name for row in callback.__wrapped__.__self__.rows]
+
+
+def test_the_checks_before_an_act_reach_hermes_as_one_callback_in_load_order(tmp_path):
+    hook = "ctx.register_hook('pre_tool_call', {})".format
+    base = _fake_overlay(
+        tmp_path,
+        smd_two=f"{hook('quiet')}; {hook('no')}",
+        smd_none="ctx.register_hook('post_tool_call', quiet)",
+        smd_broken=f"{hook('no')}; raise RuntimeError('broke')",
+        smd_last=hook("no"),
+    )
+    umbrella = _load_umbrella()
+    for _again in range(2):  # a second load in one process holds its own checks and no more
+        ctx = RecordingCtx()
+        assert umbrella.load_and_register_subplugins(ctx, base) == [
+            "smd-two",
+            "smd-none",
+            "smd-last",
+        ]
+        # A plugin that failed part-way keeps the check it had registered: it goes on refusing.
+        assert _rows(ctx) == ["smd-two/quiet", "smd-two/no", "smd-broken/no", "smd-last/no"]
+    [callback] = ctx.hooks["pre_tool_call"]
+    assert callback(tool_name="mcp__a__b", args={})["message"] == "mcp_a_b"
+
+
+def test_an_overlay_with_no_check_gives_hermes_none(tmp_path):
+    ctx = RecordingCtx()
+    _load_umbrella().load_and_register_subplugins(ctx, _fake_overlay(tmp_path, smd_none="pass"))
+    assert "pre_tool_call" not in ctx.hooks
