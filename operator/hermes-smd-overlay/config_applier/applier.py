@@ -7,7 +7,7 @@ injected so the module is fully unit-testable:
         → atomic write (volume) → audit (CONFIG_WRITE row)
 
 The boot script constructs the real S3 client (boto3) and the broker-aware
-audit client (:func:`shared.audit_client.audit_client_from_env`) and calls
+audit client (:func:`core.recorder.client.audit_client_from_env`) and calls
 :func:`apply`. Tests pass fakes. :func:`apply` never raises on a rejected or
 deferred change — it returns a structured :class:`ApplyResult`; it raises only
 on a genuine I/O fault the caller cannot recover from (and even then the volume
@@ -29,12 +29,13 @@ from pathlib import Path
 from typing import Any
 
 import yaml
+from core.recorder.contract import agent_event_params
+from core.recorder.ids import sha256
+from core.recorder.table import INSERT_SQL
 
 from bootstrap.validate import validate_customer_yaml
 from config_applier import safety
 from shared import seat_config, seat_layout
-from shared.audit_contract import INSERT_SQL, agent_event_params
-from shared.ids import sha256
 
 logger = logging.getLogger(__name__)
 

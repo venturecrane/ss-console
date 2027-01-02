@@ -87,6 +87,13 @@ import threading
 from pathlib import Path
 from typing import Any
 
+from core.recorder.client import audit_client_from_env
+from core.recorder.contract import (
+    agent_event_params,
+    sender_key,  # noqa: F401 - relay_sent reads it via _plugin
+)
+from core.recorder.table import INSERT_SQL as _INSERT_SQL
+
 from shared import (
     advertising_gate,
     answered_messages,
@@ -115,12 +122,6 @@ from shared import (
     thread_recent,
     tool_gate,
     whole_email,
-)
-from shared.audit_client import audit_client_from_env
-from shared.audit_contract import INSERT_SQL as _INSERT_SQL
-from shared.audit_contract import (
-    agent_event_params,
-    sender_key,  # noqa: F401 - relay_sent reads it via _plugin
 )
 from shared.customer_config import CustomerConfig, CustomerConfigError
 from shared.pending_acts import PENDING_ACTS
@@ -473,7 +474,7 @@ def _emit_reply_event(
 ) -> None:
     """Write one reply-channel audit row directly via D1Client (mirror-don't-gate).
 
-    Shares the ``shared.audit_contract`` row shape with the audit plugin so the
+    Shares the ``core.recorder.contract`` row shape with the audit plugin so the
     two can never desync. Metadata carries digest + recipient + message id +
     reason ONLY — never the draft body. Best-effort: a failed emission is logged
     and swallowed (the reply decision already happened).

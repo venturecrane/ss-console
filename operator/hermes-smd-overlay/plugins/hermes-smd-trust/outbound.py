@@ -35,6 +35,10 @@ import threading
 from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
+from core.recorder.contract import CANONICAL_TOOL_CALL_KEY, agent_event_params
+from core.recorder.status import NoAuditWarner
+from core.recorder.table import INSERT_SQL as _INSERT_SQL
+
 from shared import (
     advertising_gate,
     firm_captions,
@@ -50,9 +54,6 @@ from shared import (
     spec_gate,
 )
 from shared.action_classes import TOOL_ACTION_CLASS_MAP, ActionClass
-from shared.audit_contract import CANONICAL_TOOL_CALL_KEY, agent_event_params
-from shared.audit_contract import INSERT_SQL as _INSERT_SQL
-from shared.audit_status import NoAuditWarner
 from shared.outbound_gate import GateDecision, evaluate, untraced_refusal
 
 logger = logging.getLogger(__name__)
@@ -446,7 +447,7 @@ def _resolve_cohort() -> str | None:
 # name is hyphenated) AND preserves the trust/audit loose coupling (AGENTS.md):
 # we depend on the shared D1 primitive + the canonical audit_log schema, not
 # the audit plugin's hook surface. The INSERT SQL and column order MUST agree
-# with ``hermes-smd-audit/emit.py`` ``_INSERT_SQL`` (and the webhook-router
+# with ``core/recorder/emit.py`` ``_INSERT_SQL`` (and the webhook-router
 # copy); the canonical schema lives in ss-console.
 #
 # The audit write is best-effort RELATIVE TO THE BLOCK: a write failure logs a
@@ -456,9 +457,9 @@ def _resolve_cohort() -> str | None:
 
 
 # ULID, ISO-Z timestamps, and the audit_log INSERT contract are single-sourced
-# in shared.ids / shared.audit_contract (imported above). Row params are built
+# in core.recorder.ids / core.recorder.contract (imported above). Row params are built
 # via agent_event_params so this writer's column order can never drift from
-# hermes-smd-audit/emit.py.
+# core/recorder/emit.py.
 
 
 _AUDIT_CLIENT: Any = None
@@ -483,7 +484,8 @@ def _audit_client() -> tuple[Any, str | None]:
         return _AUDIT_CLIENT, _AUDIT_CUSTOMER_SLUG
     _AUDIT_WIRED = True
     try:
-        from shared.audit_client import audit_client_from_env
+        from core.recorder.client import audit_client_from_env
+
         from shared.secrets import require
 
         secrets_map = require("SMD_CUSTOMER_SLUG", "SMD_D1_AUDIT_BINDING")

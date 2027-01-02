@@ -1751,20 +1751,13 @@ def test_the_three_operations_types_are_declared_in_the_audit_vocabulary():
     are: the vocabulary names every type a client ledger can CONTAIN, and a seat
     whose audit layer refused a type its own broker had just written would drop
     the one row that says who decided a change."""
-    import importlib.util
-    import sys
-    from pathlib import Path
+    from core.recorder import schemas
 
-    path = Path(__file__).resolve().parents[1] / "plugins" / "hermes-smd-audit" / "schemas.py"
-    spec = importlib.util.spec_from_file_location("audit_schemas_for_ops_guard", path)
-    module = importlib.util.module_from_spec(spec)
-    sys.modules["audit_schemas_for_ops_guard"] = module
-    spec.loader.exec_module(module)
     assert {
         "OPS_REQUEST_RECORDED",
         "OPS_REQUEST_RESOLVED",
         "OPS_REQUEST_LAPSED",
-    } <= module.ACCEPTED_ACTION_TYPES
+    } <= schemas.ACCEPTED_ACTION_TYPES
 
 
 # ---------------------------------------------------------------------------

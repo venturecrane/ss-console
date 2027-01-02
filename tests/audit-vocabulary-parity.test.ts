@@ -3,7 +3,7 @@
  *
  * THE GAP. The seat runtime validates rows against the OVERLAY's
  * ACCEPTED_ACTION_TYPES; the client portal renders from THIS repo's
- * AUDIT_ACTION_TYPES; and `shared/audit_contract.py` validates nothing at all,
+ * AUDIT_ACTION_TYPES; and `core/recorder/contract.py` validates nothing at all,
  * so a raw INSERT accepts any string. Nothing connected the three. The path
  * "overlay adds an emitter, declares the type overlay-side, overlay CI passes,
  * rows land in client ledgers, portal renders nothing" had no gate on it, and
@@ -18,7 +18,7 @@
  * red here before it merges. Before the fold the snapshot was anchored to a
  * pinned overlay commit and could only be refreshed by hand at a pin bump.
  *
- * WHAT IT DOES NOT CATCH. `shared/audit_contract.py` still validates nothing at
+ * WHAT IT DOES NOT CATCH. `core/recorder/contract.py` still validates nothing at
  * the INSERT (issue #2320 names write-time validation as worth doing regardless):
  * this gate makes a divergence loud at merge time, that one would make it
  * impossible at write time.
@@ -36,14 +36,7 @@ import { MAPPED_ACTIONS, SUPPRESSED_ACTIONS } from '../src/lib/portal/operator/a
 
 const REPO_ROOT = fileURLToPath(new URL('..', import.meta.url))
 const CONTRACT = join(REPO_ROOT, 'operator', 'contracts', 'audit-action-vocabulary.json')
-const SCHEMAS = join(
-  REPO_ROOT,
-  'operator',
-  'hermes-smd-overlay',
-  'plugins',
-  'hermes-smd-audit',
-  'schemas.py'
-)
+const SCHEMAS = join(REPO_ROOT, 'operator', 'core', 'recorder', 'schemas.py')
 
 interface VocabularyContract {
   overlaySource: string
@@ -81,7 +74,7 @@ describe('audit vocabulary parity with the shipped overlay (ss#2320)', () => {
     // The load-bearing assertion. Adding a type to schemas.py without updating
     // the contract (or the other way round) turns this red in the same PR.
     expect([...contract().overlayTypes].sort()).toEqual(liveOverlayTypes())
-    expect(contract().overlaySource).toContain('plugins/hermes-smd-audit/schemas.py')
+    expect(contract().overlaySource).toContain('operator/core/recorder/schemas.py')
   })
 
   it('every overlay type is known here, or declared overlay-only with a reason', () => {

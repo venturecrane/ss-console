@@ -96,6 +96,7 @@ from bin.lib.decommission import (
 from bin.lib.decommission_backends import BACKEND_REQUIREMENTS, backends_from_env, signing_preflight
 from bin.lib.decommission_inventory import residue_report
 from bin.lib.seam_pull import SeamAuditLogPreserver, seam_client_from_env
+from core.recorder.table import CREATE_UNCHAINED_SQL
 
 log = logging.getLogger("aie.bin.decommission_cli")
 
@@ -103,24 +104,6 @@ log = logging.getLogger("aie.bin.decommission_cli")
 # ---------------------------------------------------------------------------
 # Local-dev audit executor
 # ---------------------------------------------------------------------------
-
-
-_AUDIT_LOCAL_SCHEMA = """
-CREATE TABLE IF NOT EXISTS audit_log (
-  id            TEXT PRIMARY KEY,
-  ts            TEXT NOT NULL,
-  action_type   TEXT NOT NULL,
-  actor         TEXT NOT NULL,
-  actor_role    TEXT,
-  skill_name    TEXT,
-  matter_ref    TEXT,
-  input_digest  TEXT,
-  output_digest TEXT,
-  diff_digest   TEXT,
-  trust_ceiling TEXT,
-  metadata      TEXT
-);
-"""
 
 
 def _build_local_audit_writer(audit_db_path: Optional[Path]):
@@ -143,7 +126,7 @@ def _build_local_audit_writer(audit_db_path: Optional[Path]):
     else:
         audit_db_path.parent.mkdir(parents=True, exist_ok=True)
         conn = sqlite3.connect(str(audit_db_path))
-    conn.executescript(_AUDIT_LOCAL_SCHEMA)
+    conn.executescript(CREATE_UNCHAINED_SQL)
     return AuditLogWriter(SqliteExecutor(conn)), conn
 
 

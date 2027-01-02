@@ -13,12 +13,11 @@ Three seams, tested where each one lives:
 
 from __future__ import annotations
 
-import importlib.util
 import os
-import sys
 from pathlib import Path
 
 import pytest
+from core.recorder.routine_changes import drain_to_record
 
 from bootstrap.cron_materialize import RoutineChange, materialize_cron
 from shared.routine_change_spool import append_routine_change, drain_routine_changes, spool_path
@@ -216,20 +215,6 @@ def test_the_bootstrap_spooler_pins_the_volume_home_not_the_persona_home(tmp_pat
 # ---------------------------------------------------------------------------
 
 
-def _audit_plugin():
-    name = "hermes_smd_audit_for_routine_test"
-    if name in sys.modules:
-        return sys.modules[name]
-    init = ROOT / "plugins" / "hermes-smd-audit" / "__init__.py"
-    spec = importlib.util.spec_from_file_location(
-        name, init, submodule_search_locations=[str(init.parent)]
-    )
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[name] = module
-    spec.loader.exec_module(module)
-    return module
-
-
 class _RecordingWriter:
     def __init__(self, fail: bool = False) -> None:
         self.events: list = []
@@ -243,7 +228,6 @@ class _RecordingWriter:
 
 
 def test_drained_changes_become_rows_with_an_actor(home) -> None:
-    plugin = _audit_plugin()
     append_routine_change(
         persona_slug="crane", skill="medical-records-chaser", enabled=True, schedule="9 8 * * 2"
     )
@@ -251,7 +235,7 @@ def test_drained_changes_become_rows_with_an_actor(home) -> None:
         persona_slug="crane", skill="lien-ledger-tracker", enabled=False, schedule=None
     )
     writer = _RecordingWriter()
-    plugin._drain_routine_changes_to_ledger(writer)
+    drain_to_record(writer)
 
     assert [e.action_type for e in writer.events] == ["ROUTINE_ENABLED", "ROUTINE_DISABLED"]
     assert [e.skill_name for e in writer.events] == [
@@ -267,25 +251,22 @@ def test_drained_changes_become_rows_with_an_actor(home) -> None:
 
 
 def test_a_failed_row_does_not_stop_the_next_one_or_registration(home) -> None:
-    plugin = _audit_plugin()
     append_routine_change(persona_slug="crane", skill="a", enabled=True, schedule="@daily")
     append_routine_change(persona_slug="crane", skill="b", enabled=False, schedule=None)
     writer = _RecordingWriter(fail=True)
-    plugin._drain_routine_changes_to_ledger(writer)  # must not raise
+    drain_to_record(writer)  # must not raise
     assert [e.skill_name for e in writer.events] == ["a", "b"]
 
 
 def test_no_writer_means_no_attempt(home) -> None:
-    plugin = _audit_plugin()
     append_routine_change(persona_slug="crane", skill="a", enabled=True, schedule="@daily")
-    plugin._drain_routine_changes_to_ledger(None)  # must not raise
+    drain_to_record(None)  # must not raise
 
 
 def test_the_gateway_in_a_profile_home_drains_the_volume_spool(tmp_path, monkeypatch) -> None:
     """bootstrap spools under /opt/data; `hermes -p <profile>` runs the gateway
     with HERMES_HOME=/opt/data/profiles/<profile>. Reading its own home found
     nothing, so every routine change went unrecorded (2026-10-20)."""
-    plugin = _audit_plugin()
     append_routine_change(
         persona_slug="crane", skill="a", enabled=True, schedule="@daily", hermes_home=str(tmp_path)
     )
@@ -295,22 +276,21 @@ def test_the_gateway_in_a_profile_home_drains_the_volume_spool(tmp_path, monkeyp
     monkeypatch.setenv("SMD_AUDIT_BROKER_SOCKET", "/run/x.sock")
     monkeypatch.setenv("SMD_GATEWAY_PID", str(os.getpid()))
     writer = _RecordingWriter()
-    plugin._drain_routine_changes_to_ledger(writer)
+    drain_to_record(writer)
     assert [e.skill_name for e in writer.events] == ["a"]
 
 
 def test_a_process_that_is_not_the_gateway_leaves_the_spool_alone(home, monkeypatch) -> None:
     """A one-shot that loads the plugin must not consume the spool: the broker
     would refuse every row and the changes would be gone."""
-    plugin = _audit_plugin()
     append_routine_change(persona_slug="crane", skill="a", enabled=True, schedule="@daily")
     monkeypatch.setenv("SMD_AUDIT_BROKER_SOCKET", "/run/x.sock")
     monkeypatch.setenv("SMD_GATEWAY_PID", str(os.getpid() + 1))
     writer = _RecordingWriter()
-    plugin._drain_routine_changes_to_ledger(writer)
+    drain_to_record(writer)
     assert writer.events == []
     monkeypatch.setenv("SMD_GATEWAY_PID", str(os.getpid()))
-    plugin._drain_routine_changes_to_ledger(writer)
+    drain_to_record(writer)
     assert [e.skill_name for e in writer.events] == ["a"]
 
 
@@ -318,7 +298,6 @@ def test_undated_backlog_is_kept_off_the_ledger_and_on_the_volume(home) -> None:
     """The broker stamps ts at arrival, and ROUTINE_* rows reach the client's
     activity feed. Lines spooled before spooled_at existed would show months of
     old changes as happening today, so they are set aside, not written."""
-    plugin = _audit_plugin()
     append_routine_change(persona_slug="crane", skill="new", enabled=True, schedule="@daily")
     with open(spool_path(), "a", encoding="utf-8") as fh:
         fh.write(
@@ -326,7 +305,7 @@ def test_undated_backlog_is_kept_off_the_ledger_and_on_the_volume(home) -> None:
             '"enabled":false,"schedule":null}\n'
         )
     writer = _RecordingWriter()
-    plugin._drain_routine_changes_to_ledger(writer)
+    drain_to_record(writer)
     assert [e.skill_name for e in writer.events] == ["new"]
     assert writer.events[0].metadata["spooled_at"].endswith("Z")
     backlog = (home / ".smd" / "routine_changes.backlog.jsonl").read_text()

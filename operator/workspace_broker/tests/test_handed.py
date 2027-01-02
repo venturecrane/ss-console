@@ -444,7 +444,7 @@ def test_a_chronology_that_stopped_on_an_admitted_code_is_handed_over(tmp_path, 
     from workspace_broker.tests.test_medchron_verbs import ROOT, envelope
     from workspace_broker.tests.test_medchron_verbs import call as m_call
 
-    from workspace_broker.audit_ledger import LedgerWriter
+    from core.recorder.ledger import LedgerWriter
     from workspace_broker.medchron_ledger import MedchronLedger
     from workspace_broker.medchron_verbs import MedchronVerbs
     from workspace_broker.tests.test_medchron_verbs import AGENT_UID, CUSTOMER_YAML, GATEWAY_PID
@@ -481,7 +481,7 @@ def test_a_chronology_that_stopped_on_an_admitted_code_is_handed_over(tmp_path, 
 def test_a_demand_that_stopped_on_an_admitted_code_is_handed_over(tmp_path, proofs) -> None:
     from workspace_broker.tests.test_demand_verbs import call as d_call
     from workspace_broker.tests.test_demand_verbs import submit as d_submit
-    from workspace_broker.audit_ledger import LedgerWriter
+    from core.recorder.ledger import LedgerWriter
     from workspace_broker.demand_ledger import DemandLedger
     from workspace_broker.demand_verbs import DemandVerbs
     from workspace_broker.server import Broker
@@ -522,10 +522,10 @@ def test_a_hand_over_rows_deadline_is_exact_however_far_the_clock_moves_between_
             reads["n"] += 1
             return start + timedelta(seconds=reads["n"])
 
-    from workspace_broker import audit_ledger
+    from core.recorder import ids
 
-    for module in (smd_owed, handed, audit_ledger):
-        monkeypatch.setattr(module, "datetime", _Ticking, raising=False)
+    for module in (smd_owed, handed, ids):
+        monkeypatch.setattr(module, "datetime", _Ticking)
     db, append, _pages = ledger
     proofs("change_to_filed")
     assert _refuse(db, append) is True

@@ -496,7 +496,6 @@
     "test_lane_goldens._RANDOM_ID",
     "test_lane_goldens._normal",
     "decisions_frozen.cases.py",
-    "host_matrix_kit.freeze_broker_clock",
     "host_matrix_normal.fixed_root",
     "reader_frozen.reader_kit.py",
     "reader_frozen.reader_lanes.py"

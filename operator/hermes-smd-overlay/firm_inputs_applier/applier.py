@@ -617,7 +617,7 @@ class FirmInputsApplier:
     ) -> None:
         if self.audit_client is None:
             return
-        from shared.audit_contract import INSERT_SQL, agent_event_params
+        from core.recorder import contract, table
 
         metadata = {
             "firm_inputs_apply": True,
@@ -629,7 +629,7 @@ class FirmInputsApplier:
         }
         if detail:
             metadata["detail"] = detail
-        params = agent_event_params(action_type="CONFIG_WRITE", metadata=metadata)
+        params = contract.agent_event_params(action_type="CONFIG_WRITE", metadata=metadata)
         params[3] = "firm-inputs-applier"
         params[4] = "operator"
         try:
@@ -637,7 +637,7 @@ class FirmInputsApplier:
                 getattr(self.audit_client, "execute_config_write", None)
                 or self.audit_client.execute
             )
-            write(INSERT_SQL, *params)
+            write(table.INSERT_SQL, *params)
         except Exception as exc:  # noqa: BLE001 - audit never undoes an adoption
             logger.warning("firm_inputs_applier: CONFIG_WRITE audit emission failed (%s)", exc)
 

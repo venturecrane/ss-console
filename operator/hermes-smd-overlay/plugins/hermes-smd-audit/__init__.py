@@ -22,45 +22,31 @@ contract). Secret values never appear in log output; only the action_type,
 actor, and skill_name are logged on failure.
 """
 
-import json
 import logging
 import os
-from pathlib import Path
 from typing import Any
 
-from shared import check_stalled, seat_config
-from shared.audit_client import (
-    SOCKET_ENV,
+from core.recorder import (  # noqa: F401 — emit: the decisions answer key reads it from here
+    emit,
+    hooks,
+    schemas,
+    skill_capture,
+)
+from core.recorder.client import (
     BrokerAuditClient,
     audit_client_from_env,
     count_rows_held_by_a_dead_gateway,
 )
-from shared.audit_failure_counter import seat_home
-from shared.audit_status import NoAuditWarner, write_audit_status
+from core.recorder.emit import AuditLogWriter
+from core.recorder.lost_rows import own_home
+from core.recorder.routine_changes import drain_to_record
+from core.recorder.skill_capture import R2Config, load_r2_config_from_env, reconcile_pending_bodies
+from core.recorder.status import NoAuditWarner, write_audit_status
+
+from shared import check_stalled, seat_config
 from shared.d1_client import D1Client
-from shared.gateway_identity import _env_says_gateway
 from shared.secrets import require
 from shared.trust_decision import TRUST_DECISIONS
-
-from . import (  # noqa: F401 — surface for tests
-    emit,
-    schemas,
-    skill_capture,
-)
-from .emit import (
-    AuditLogWriter,
-    detect_skill_manage_creation,
-    emit_agent_skill_created_event,
-    emit_llm_event,
-    emit_subagent_stop_event,
-    emit_tool_event,
-)
-from .skill_capture import (
-    R2Config,
-    capture_skill_body,
-    load_r2_config_from_env,
-    reconcile_pending_bodies,
-)
 
 logger = logging.getLogger(__name__)
 
@@ -164,7 +150,7 @@ def _meter_loop_arms(kwargs: dict, breaker: Any = None) -> None:
                 # failure arm stops the seat at a count too, and Hermes answers
                 # one slow check with a minute of refusals, so a slow moment
                 # would stop an Operator that did nothing wrong. The stall is
-                # still filed on the row (``emit.hook_stamps``).
+                # still filed on the row (``call_facts.hook_stamps``).
                 return
             state = breaker.record_refusal(tool_name)
 
@@ -205,128 +191,9 @@ def on_post_tool_call(**kwargs: Any) -> None:
         _NO_AUDIT_WARNER.warn(logger, "post_tool_call skipped (writer unconfigured)")
         return
 
-    tool_name = kwargs.get("tool_name", "") or ""
-    args = kwargs.get("args") if isinstance(kwargs.get("args"), dict) else None
-    session_id = kwargs.get("session_id", "") or ""
-    tool_call_id = kwargs.get("tool_call_id", "") or ""
-
-    try:
-        emit_tool_event(
-            writer,
-            customer=_CUSTOMER_SLUG,
-            tool_name=tool_name,
-            args=args,
-            result=kwargs.get("result"),
-            task_id=kwargs.get("task_id", "") or "",
-            session_id=session_id,
-            tool_call_id=tool_call_id,
-            duration_ms=kwargs.get("duration_ms"),
-            hook_status=kwargs.get("status"),
-            hook_error_type=kwargs.get("error_type"),
-        )
-    except Exception as exc:  # noqa: BLE001 — never raise out of a hook
-        logger.warning(
-            "hermes-smd-audit: post_tool_call emission failed (tool=%s session=%s err=%s)",
-            tool_name,
-            session_id,
-            exc,
-        )
-
-    # ADR 0017 §40 — when `skill_manage` is invoked to create a new skill,
-    # emit AGENT_SKILL_CREATED in addition to TOOL_CALL_COMPLETED. This is
-    # the mirror-don't-gate observation surface; the Curator's flow is not
-    # intercepted.
-    try:
-        created_slug = detect_skill_manage_creation(
-            tool_name=tool_name,
-            args=args,
-            result=kwargs.get("result"),
-            status=kwargs.get("status"),
-            error_type=kwargs.get("error_type"),
-        )
-        if created_slug is not None:
-            emit_agent_skill_created_event(
-                writer,
-                customer=_CUSTOMER_SLUG,
-                session_id=session_id,
-                skill_name_created=created_slug,
-                skill_manage_args=args,
-                tool_call_id=tool_call_id,
-            )
-            # ADR 0022 Stream 2 — write-ahead body capture. Reads SKILL.md
-            # from the per-profile skills directory and persists to per-
-            # customer R2 with the write-ahead pattern. No-op when the
-            # D1 client or R2 config isn't wired (logged once at register).
-            _maybe_capture_skill_body(
-                customer_slug=_CUSTOMER_SLUG,
-                session_id=session_id,
-                created_slug=created_slug,
-                args=args,
-            )
-    except Exception as exc:  # noqa: BLE001 — never raise out of a hook
-        logger.warning(
-            "hermes-smd-audit: AGENT_SKILL_CREATED emission failed (session=%s err=%s)",
-            session_id,
-            exc,
-        )
-
-
-def _maybe_capture_skill_body(
-    *,
-    customer_slug: str,
-    session_id: str,
-    created_slug: str,
-    args: dict | None,
-) -> None:
-    """Invoke skill_capture.capture_skill_body when the inventory client
-    and R2 config are wired. Wrapped in its own try/except per the
-    AGENTS.md exception-safety rule."""
-    if _SKILL_D1_CLIENT is None:
-        # Logged once at register(); skip silently per-call.
-        return
-    # Persona slug: the agent runs under one profile per Machine (ADR 0011
-    # v1: length-1 personas[]). Hermes exposes the active profile via
-    # HERMES_ACTIVE_PROFILE; fall back to the SMD_ACTIVE_PERSONA secret
-    # if present, then to the env-set HERMES_HOME shape default.
-    persona_slug = os.getenv("HERMES_ACTIVE_PROFILE") or os.getenv("SMD_ACTIVE_PERSONA") or ""
-    if not persona_slug:
-        # The Curator's args may carry it explicitly for some flows.
-        if isinstance(args, dict):
-            candidate = args.get("persona_slug") or args.get("persona")
-            if isinstance(candidate, str) and candidate.strip():
-                persona_slug = candidate.strip()
-    if not persona_slug:
-        logger.debug(
-            "skill_capture: persona_slug unresolved (skill=%s); skipping body capture",
-            created_slug,
-        )
-        return
-
-    hermes_home = os.getenv("HERMES_HOME") or "/opt/data"
-    try:
-        result = capture_skill_body(
-            _SKILL_D1_CLIENT,
-            _R2_CONFIG,
-            customer_slug=customer_slug,
-            persona_slug=persona_slug,
-            skill_name=created_slug,
-            source_turn_id=session_id,
-            hermes_home=hermes_home,
-        )
-        logger.info(
-            "skill_capture: persona=%s skill=%s status=%s reason=%s",
-            persona_slug,
-            created_slug,
-            result.r2_status,
-            result.reason,
-        )
-    except Exception as exc:  # noqa: BLE001 — never raise out of a hook
-        logger.warning(
-            "skill_capture: unhandled exception (persona=%s skill=%s err=%s)",
-            persona_slug,
-            created_slug,
-            exc,
-        )
+    hooks.record_tool_call(
+        writer, _CUSTOMER_SLUG, kwargs, skill_client=_SKILL_D1_CLIENT, r2_config=_R2_CONFIG
+    )
 
 
 def on_subagent_stop(**kwargs: Any) -> None:
@@ -348,25 +215,7 @@ def on_subagent_stop(**kwargs: Any) -> None:
         _NO_AUDIT_WARNER.warn(logger, "subagent_stop skipped (writer unconfigured)")
         return
 
-    try:
-        emit_subagent_stop_event(
-            writer,
-            customer=_CUSTOMER_SLUG,
-            session_id=kwargs.get("session_id", "") or "",
-            parent_session_id=kwargs.get("parent_session_id"),
-            child_role=kwargs.get("child_role", "") or "",
-            child_status=kwargs.get("child_status", "") or "",
-            duration_ms=kwargs.get("duration_ms"),
-            task_id=kwargs.get("task_id", "") or "",
-            skill_name=kwargs.get("skill_name"),
-        )
-    except Exception as exc:  # noqa: BLE001 — never raise out of a hook
-        logger.warning(
-            "hermes-smd-audit: subagent_stop emission failed (child_role=%s session=%s err=%s)",
-            kwargs.get("child_role"),
-            kwargs.get("session_id"),
-            exc,
-        )
+    hooks.record_subagent_stop(writer, _CUSTOMER_SLUG, kwargs)
 
 
 def _cost_breaker() -> Any:
@@ -419,150 +268,7 @@ def on_post_llm_call(**kwargs: Any) -> None:
         _NO_AUDIT_WARNER.warn(logger, "post_llm_call skipped (writer unconfigured)")
         return
 
-    try:
-        emit_llm_event(
-            writer,
-            customer=_CUSTOMER_SLUG,
-            session_id=kwargs.get("session_id", "") or "",
-            user_message=kwargs.get("user_message", "") or "",
-            assistant_response=kwargs.get("assistant_response", "") or "",
-            model=kwargs.get("model", "") or "",
-            platform=kwargs.get("platform", "") or "",
-        )
-    except Exception as exc:  # noqa: BLE001 — never raise out of a hook
-        logger.warning(
-            "hermes-smd-audit: post_llm_call emission failed (session=%s err=%s)",
-            kwargs.get("session_id"),
-            exc,
-        )
-
-    # ADR 0062 §4 / #1701: meter this interactive turn into the cost breaker.
-    # Separate try/except so a metering fault never affects audit emission (and
-    # vice versa). Never raises — the meter alarms and keeps going on failure.
-    try:
-        from shared.interactive_cost_meter import meter_interactive_turn
-
-        meter_interactive_turn(
-            model=kwargs.get("model", "") or "",
-            conversation_history=kwargs.get("conversation_history"),
-            assistant_response=kwargs.get("assistant_response", "") or "",
-            session_id=kwargs.get("session_id", "") or "",
-            breaker=_cost_breaker(),
-            audit_client=audit_client_from_env(customer_slug=_CUSTOMER_SLUG)
-            if _CUSTOMER_SLUG
-            else None,
-        )
-    except Exception as exc:  # noqa: BLE001 — never raise out of a hook
-        logger.warning(
-            "hermes-smd-audit: interactive cost meter failed (session=%s err=%s)",
-            kwargs.get("session_id"),
-            exc,
-        )
-
-
-#: What a routine-change row names as its actor. NOT a person and not the
-#: agent: the seat sees only the materialized customer.yaml, so the truthful
-#: actor is the artifact that carried the change. Inventing a named person the
-#: Machine cannot verify would be exactly the fabrication class the venture
-#: bans. The role is `operator` because SMD owns that artifact — the firm asks,
-#: SMD authors, the seat records what it was handed.
-_ROUTINE_ACTOR = "customer.yaml"
-
-
-def _routine_change_metadata(change: dict) -> dict:
-    """Row metadata for one spooled routine change, with bootstrap's own stamp."""
-    meta = {
-        "persona": str(change.get("persona_slug") or ""),
-        "schedule": change.get("schedule"),
-        "source": "customer.yaml cron reconcile at boot",
-    }
-    spooled_at = change.get("spooled_at")
-    if isinstance(spooled_at, str) and spooled_at:
-        meta["spooled_at"] = spooled_at
-    return meta
-
-
-def _set_aside_undated(changes: list[dict], home: str) -> list[dict]:
-    """Keep undated changes OUT of the ledger, and on the volume.
-
-    Lines with no ``spooled_at`` were spooled before 2026-10-20, while no
-    gateway ever drained the spool, at boots nobody can now date. As rows they
-    would reach the client's activity feed (ROUTINE_* is client-visible) stamped
-    with THIS boot's time: months of old changes shown as happening today, and
-    reversed pairs as same-second flips. A fabricated date is worse than a gap,
-    so they are appended to ``.smd/routine_changes.backlog.jsonl`` instead,
-    where the evidence survives, and counted in the log. Returns the dated
-    changes, which become rows.
-    """
-    dated = [c for c in changes if isinstance(c.get("spooled_at"), str) and c["spooled_at"]]
-    undated = [c for c in changes if c not in dated]
-    if not undated:
-        return dated
-    path = Path(home) / ".smd" / "routine_changes.backlog.jsonl"
-    try:
-        with open(path, "a", encoding="utf-8") as fh:
-            for change in undated:
-                fh.write(json.dumps(change, sort_keys=True, separators=(",", ":")) + "\n")
-    except OSError as exc:
-        logger.warning("hermes-smd-audit: routine backlog not kept (%s): %s", path, exc)
-    logger.warning(
-        "hermes-smd-audit: %d undated routine change(s) from before 2026-10-20 set aside "
-        "in %s, not written to the ledger (their dates are unknown)",
-        len(undated),
-        path,
-    )
-    return dated
-
-
-def _drain_routine_changes_to_ledger(writer) -> None:
-    """Write one row per routine that crossed the scheduled line at this boot.
-
-    ss-console #2498. ``bootstrap/cron_materialize.py`` spooled these to the
-    volume; this process is the one the broker lets write the ledger, so it
-    turns them into rows. Best-effort by construction — a failed write is
-    already counted by ``shared.audit_failure_counter`` and must never keep the
-    gateway from registering.
-    """
-    if writer is None:
-        return
-    # Only the gateway drains on a broker seat: any other process that loads
-    # this plugin (a one-shot over ssh) would consume the spool and have every
-    # row refused. And drain the SEAT home: bootstrap spools under
-    # --hermes-home=/opt/data, while `hermes -p <profile>` points this
-    # process's HERMES_HOME at profiles/<profile>, so reading our own home
-    # found nothing and every routine change since #2498 went unrecorded and
-    # uncounted (found 2026-10-20).
-    if os.environ.get(SOCKET_ENV) and not _env_says_gateway():
-        return
-    home = str(seat_home())
-    try:
-        from shared.routine_change_spool import drain_routine_changes
-
-        changes = _set_aside_undated(drain_routine_changes(hermes_home=home), home)
-    except Exception as exc:  # noqa: BLE001 — never crash Hermes plugin load
-        logger.warning("hermes-smd-audit: routine-change spool unreadable: %s", exc)
-        return
-    for change in changes:
-        enabled = bool(change.get("enabled"))
-        try:
-            writer.write(
-                schemas.AuditEvent(
-                    action_type="ROUTINE_ENABLED" if enabled else "ROUTINE_DISABLED",
-                    actor=_ROUTINE_ACTOR,
-                    actor_role=schemas.ActorRole.OPERATOR,
-                    skill_name=str(change.get("skill") or "") or None,
-                    metadata=_routine_change_metadata(change),
-                )
-            )
-        except Exception as exc:  # noqa: BLE001 — never crash Hermes plugin load
-            logger.warning(
-                "hermes-smd-audit: routine-change row failed (skill=%s enabled=%s): %s",
-                change.get("skill"),
-                enabled,
-                exc,
-            )
-    if changes:
-        logger.info("hermes-smd-audit: recorded %d routine change(s) from boot", len(changes))
+    hooks.record_llm_turn(writer, _CUSTOMER_SLUG, kwargs, _cost_breaker)
 
 
 def register(ctx) -> None:
@@ -661,7 +367,7 @@ def register(ctx) -> None:
             transport="broker" if _broker_mode else "direct",
             reason=None,
         )
-        _drain_routine_changes_to_ledger(_WRITER)
+        drain_to_record(_WRITER)
     except KeyError as exc:
         # Per AGENTS.md hard rule #4, the plugin manifest declares its
         # ``requires_env`` so Hermes should not load us with missing env.
@@ -700,7 +406,7 @@ def register(ctx) -> None:
                 summary = reconcile_pending_bodies(
                     _SKILL_D1_CLIENT,
                     _R2_CONFIG,
-                    hermes_home=os.getenv("HERMES_HOME") or "/opt/data",
+                    hermes_home=str(own_home()),
                     customer_slug=_CUSTOMER_SLUG,
                 )
                 logger.info(

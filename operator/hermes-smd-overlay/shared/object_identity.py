@@ -108,7 +108,7 @@ def _payload(result: Any) -> dict[str, Any] | None:
     """The tool result as a dict, or ``None``. Never raises, never guesses.
 
     Hermes hands ``post_tool_call`` a ``str`` that is usually JSON
-    (``plugins/hermes-smd-audit/emit.py`` makes the same assumption when it reads
+    (``core/recorder/emit.py`` makes the same assumption when it reads
     an outcome), so a JSON object is parsed and anything else — prose, a list, a
     fenced wrap — yields ``None`` and the row simply carries no id.
     """

@@ -10,7 +10,8 @@ How to see, investigate and clear a stop: [sticky-stop-clear.md](../../runbooks/
 
 | Piece                                    | File                                                                                                                               |
 | ---------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| State machine (the one copy)             | `operator/hermes-smd-overlay/shared/sticky_stop.py` (`StickyStopMachine`)                                                          |
+| State machine (the one copy)             | `operator/core/enforcer/pause.py` (`StickyStopMachine`)                                                                            |
+| Whether it is stopped (the one reader)   | `operator/core/enforcer/pause_state.py`; the connector SDK's `seat_stop.py` is its generated copy                                  |
 | Seat glue: store, audit sink, thresholds | `operator/hermes-smd-overlay/shared/cost_breaker.py`                                                                               |
 | State file                               | `/opt/data/smd/sticky_stop.db`, table `sticky_stop_state`, one row per `(customer, persona)` (override: `SMD_STICKY_STOP_DB_PATH`) |
 | Control status and probes                | `operator/contracts/runtime-controls.yaml`, the `sticky_stop_*` and `operator_pause` rows                                          |
@@ -26,7 +27,7 @@ The table is created by `cost_breaker.py`.
 | Refusal cascade           | the same hook, on a trust-plugin block                                                                 | 20 refusals within 30 minutes           |
 | Operator pause            | the portal pause control, through the gate's `POST /sticky-stop/set`                                   | at once                                 |
 
-The thresholds are `StickyStopThresholds` in `sticky_stop.py`. Only the daily cap is authored per seat, as `safety.sticky_stop.cost_cap_daily_cents` in `customer.yaml` (`thresholds_from_config` in `cost_breaker.py`; contract in `operator/contracts/customer-yaml-blocks.yaml`). The same block carries `inbound_daily_cap` and `web_search_daily_cap`, which are separate controls. A tool success resets the failure streak but never lowers the level.
+The thresholds are `StickyStopThresholds` in `core/enforcer/pause.py`. Only the daily cap is authored per seat, as `safety.sticky_stop.cost_cap_daily_cents` in `customer.yaml` (`thresholds_from_config` in `cost_breaker.py`; contract in `operator/contracts/customer-yaml-blocks.yaml`). The same block carries `inbound_daily_cap` and `web_search_daily_cap`, which are separate controls. A tool success resets the failure streak but never lowers the level.
 
 The cost arm stops at twice the cap, not at the cap. Lowering `cost_hard_stop_pct` would change that; it is not authorable today.
 

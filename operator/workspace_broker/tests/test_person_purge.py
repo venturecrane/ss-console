@@ -113,7 +113,8 @@ def _leave_traces(seat: dict, person: str, mark: str) -> None:
     store.close()
     help_state = _overlay("plugins/hermes-smd-initiation/help_state.py", "_purge_help_state")
     assert help_state.record(help_state.KIND_POINTER, person, path=data / "smd" / "help_state.db")
-    audit_contract = _overlay("shared/audit_contract.py", "_purge_audit_contract")
+    from core.recorder import contract as audit_contract
+
     daily = _overlay("plugins/hermes-smd-webhook-router/daily_limit.py", "_purge_daily_limit")
     key = audit_contract.sender_key(person)
     assert daily.decide(key, 5, path=data / "smd" / "sender_daily.db").admit

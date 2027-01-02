@@ -1,6 +1,6 @@
 """Cost circuit breaker glue — ADR 0062, ss-console #1661.
 
-Binds the vendored sticky_stop state machine (``shared/sticky_stop.py``) to
+Binds the sticky_stop state machine (``core/enforcer/pause.py``) to
 this Machine's runtime: Machine-local SQLite persistence on the Fly volume,
 audit emission through the broker-owned ledger, and thresholds authored in
 ``customer.yaml safety.sticky_stop`` (platform defaults apply when
@@ -48,10 +48,8 @@ from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
-from shared import seat_config
-from shared.audit_contract import INSERT_SQL, build_audit_params
-from shared.ids import iso_utc, ulid
-from shared.sticky_stop import (
+from core.enforcer import pause
+from core.enforcer.pause import (
     DEFAULT_THRESHOLDS,
     LEGACY_LEVELS,
     SqliteStickyStopStore,
@@ -62,6 +60,10 @@ from shared.sticky_stop import (
     StickyStopState,
     StickyStopThresholds,
 )
+
+from shared import seat_config
+from shared.audit_contract import INSERT_SQL, build_audit_params
+from shared.ids import iso_utc, ulid
 
 logger = logging.getLogger(__name__)
 
@@ -482,7 +484,7 @@ def pin_hard_stops(
             # would pair an operator pause with whichever meter last tripped,
             # and the console renders condition beside reason -- so the page
             # would name a meter that had nothing to do with this stop. clear()
-            # nulls both for the same reason (shared/sticky_stop.py).
+            # nulls both for the same reason (core/enforcer/pause.py).
             conn.execute(
                 "UPDATE sticky_stop_state SET level = ?, reason = ?, condition = NULL, "
                 "updated_at = ? WHERE customer = ? AND persona = ?",
@@ -503,21 +505,13 @@ def pin_hard_stops(
         conn.close()
 
 
-# Longest reason string the observer will carry off the box. Real reasons are
-# structured counters (~80 chars); the cap only bounds a pathological write.
+#: A real reason is about 80 characters; this only bounds a wild one.
 _REASON_MAX_CHARS = 300
 
 
 @dataclasses.dataclass(frozen=True)
 class StopStateView:
-    """What an off-box observer can learn about the ladder, read-only.
-
-    ``reason`` and ``condition`` belong to the SAME row that produced
-    ``level`` — the worst row, tie-broken by most-recent ``updated_at`` — so a
-    reader never pairs one persona's level with another's cause. Rows sharing a
-    stamp keep the first seen; ``updated_at`` is NOT NULL in the schema, so a
-    tie there takes an empty-string write to reach.
-    """
+    """What the seat reports about its stop: the level, and for a stop, the cause from the same row."""
 
     level: str | None
     reason: str | None = None
@@ -525,107 +519,51 @@ class StopStateView:
 
 
 def read_stop_state(path: str | None = None) -> StopStateView:
-    """Read the worst persisted level across personas WITH its cause.
+    """The seat's worst level, with why when it is stopped (the latest stopped row's cause).
 
-    Used by the webhook gate (root) and the heartbeat payload. The level alone
-    tells an operator that a seat stopped; it cannot tell them why, and the
-    three meters that drive the ladder (tool failures, refusals, cost) produce very different investigations. The store already records
-    ``reason`` and ``condition`` on the transition — this carries them out.
-
-    Failure modes, in the fail-toward-unknown direction:
-      * state file absent (fresh Machine)  -> level None, callers read OK
-      * read error                         -> level "unknown", no cause
-      * pre-cause schema on an old seat    -> level only, no cause
+    None when there is no stop file. ``unknown`` when it cannot be read, or when no row holds a level
+    anyone knows: never a made-up OK.
     """
     resolved = path or db_path()
     if not os.path.exists(resolved):
         return StopStateView(level=None)
-    order = [StickyStopLevel.OK.value, StickyStopLevel.HARD_STOP.value]
     try:
-        conn = sqlite3.connect(f"file:{resolved}?mode=ro", uri=True)
-        try:
-            try:
-                rows = conn.execute(
-                    "SELECT level, reason, condition, updated_at FROM sticky_stop_state"
-                ).fetchall()
-            except sqlite3.OperationalError:
-                # A seat still running a pre-cause schema. The level is the
-                # contract; the cause is the enhancement. Degrade, never fail.
-                rows = [
-                    (level, None, None, None)
-                    for (level,) in conn.execute("SELECT level FROM sticky_stop_state").fetchall()
-                ]
-        finally:
-            conn.close()
-    except Exception as exc:  # noqa: BLE001 — read-only observer
+        rows = pause.rows(resolved, whole=True) or []
+    except pause.Unread as exc:
         logger.warning("cost_breaker: read_stop_state failed: %s", exc)
         return StopStateView(level="unknown")
-    if not rows:
-        return StopStateView(level=StickyStopLevel.OK.value)
-    worst: StopStateView | None = None
-    # -1, not 0: OK is itself rank 0, so a 0 sentinel would make a real OK row
-    # tie with "nothing seen yet" and never claim the slot -- leaving an OK
-    # level paired with a cause it did not produce.
-    worst_rank = -1
-    worst_updated = ""
-    for level, reason, condition, updated_at in rows:
-        # A row written by a pre-collapse overlay can be latched at WARN or
-        # SOFT_STOP. Those restricted nothing, so they read as OK -- which is
-        # also what releases such a seat with no Captain clear. Normalised
-        # BEFORE the vocabulary check so they are never mistaken for a word
-        # from an unknown writer (which does fail toward "unknown" below).
-        if level in LEGACY_LEVELS:
-            level, reason, condition = StickyStopLevel.OK.value, None, None
-        if level not in order:
-            continue
-        rank = order.index(level)
-        stamp = updated_at or ""
-        # Strictly-worse wins; an equal level wins only on a strictly later
-        # stamp, so the cause always belongs to the row whose level we report.
-        # Rows sharing a stamp keep the first seen.
-        if rank < worst_rank or (rank == worst_rank and stamp <= worst_updated):
-            continue
-        text = str(reason)[:_REASON_MAX_CHARS] if reason else None
-        worst = StopStateView(
+    stopped = [row for row in rows if row[0] == StickyStopLevel.HARD_STOP.value]
+    if stopped:
+        level, reason, condition, _ = max(stopped, key=lambda row: str(row[3] or ""))
+        return StopStateView(
             level=level,
-            reason=text,
+            reason=str(reason)[:_REASON_MAX_CHARS] if reason else None,
             condition=str(condition) if condition else None,
         )
-        worst_rank = rank
-        worst_updated = stamp
-    if worst is None:
-        # Rows exist but NONE carried a level from the ladder's vocabulary --
-        # a writer we do not understand. Fail toward unknown, which the console
-        # holds on, never toward a fabricated OK. (The docstring above promised
-        # this; the pre-split read_level quietly returned OK here.)
+    if rows and not {row[0] for row in rows} & {StickyStopLevel.OK.value, *LEGACY_LEVELS}:
         logger.warning("cost_breaker: no recognised level in %d sticky_stop row(s)", len(rows))
         return StopStateView(level="unknown")
-    if worst.level == StickyStopLevel.OK.value:
-        # A cause explains a STOP. At OK there is nothing to explain, and a
-        # healthy seat holding a condition would store one in D1 and pollute
-        # any grouping or routing built on that column later. clear() already
-        # nulls both; this makes a stale pair unrepresentable off the box.
-        return StopStateView(level=worst.level)
-    return worst
+    return StopStateView(level=StickyStopLevel.OK.value)
 
 
 def read_level(path: str | None = None) -> str | None:
-    """Read the worst (max) persisted level across personas, read-only.
-
-    Thin wrapper over :func:`read_stop_state` for callers that only gate on
-    the level. See that function for the failure modes.
-    """
+    """The level alone, for callers that act on a stop and need no cause."""
     return read_stop_state(path).level
 
 
 def sending_held(path: str | None = None) -> bool:
-    """Whether the seat may send nothing now: it is paused or stopped, or cannot say.
+    """Whether the seat may send nothing now: it is stopped, or cannot say.
 
-    For code that sends with no tool call, which the trust plugin's pause wall
-    never sees. A stop file that cannot be read holds, as it does for the ops
-    workspace; a seat with no stop file yet has never been stopped.
+    For code that sends with no tool call, which the trust plugin's pause wall never sees. No stop
+    file is a seat nobody has stopped; so, here, is one in a folder this process may not look in.
     """
-    return read_level(path) in (StickyStopLevel.HARD_STOP.value, "unknown")
+    resolved = path or db_path()
+    if not os.path.exists(resolved):
+        return False
+    answer = pause.state(resolved)
+    if answer == "unread":
+        logger.warning("cost_breaker: the stop file could not be read; nothing is sent")
+    return answer != "ok"
 
 
 async def run_boot_probe() -> tuple[bool, str]:

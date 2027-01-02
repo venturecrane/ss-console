@@ -1,10 +1,9 @@
-"""Tests for the audit-ledger hash chain (shared/audit_chain.py, #1686)."""
+"""Tests for the audit-ledger hash chain (core/recorder/chain.py, #1686)."""
 
 from __future__ import annotations
 
 import pytest
-
-from shared.audit_chain import (
+from core.recorder.chain import (
     CHAIN_COLUMNS,
     GENESIS,
     canonical_row,
@@ -12,7 +11,7 @@ from shared.audit_chain import (
     legacy_anchor,
     verify_chain,
 )
-from shared.audit_contract import COLUMNS
+from core.recorder.table import COLUMNS
 
 
 def _values(i: int) -> list:

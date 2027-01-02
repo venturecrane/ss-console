@@ -40,11 +40,12 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from core.recorder.ids import iso_utc
+
 from config_applier.applier import atomic_write
 from establish_intake import gates
 from establish_intake.intake import EstablishIntake
 from shared import seat_layout
-from shared.ids import iso_utc
 
 logger = logging.getLogger(__name__)
 

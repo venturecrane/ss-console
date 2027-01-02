@@ -29,7 +29,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from workspace_broker import act_records_order, records_order_acts, verbs
-from workspace_broker.audit_ledger import CREATE_TABLE_SQL
+from core.recorder.table import CREATE_TABLE_SQL
 from workspace_broker.establishment_constants import ACT_COMMITTED_ACTION_TYPE, CREATE_PENDING_RULES_SQL
 
 MATTER = "11111111-1111-1111-1111-111111111111"

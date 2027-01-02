@@ -16,7 +16,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from workspace_broker import negotiation_ledger
-from workspace_broker.audit_ledger import LedgerWriter
+from core.recorder.ledger import LedgerWriter
 from workspace_broker.negotiation_ledger import EnvelopeError, NegotiationLedger, validate_envelope
 from workspace_broker.negotiation_verbs import DEFAULT_PER_TASK_USD, NegotiationVerbs, slot_ref
 from workspace_broker.server import Broker

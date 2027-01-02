@@ -39,9 +39,10 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
+from core.recorder.ids import iso_utc
+
 from shared import seat_config
 from shared.action_classes import ActionClass
-from shared.ids import iso_utc
 
 logger = logging.getLogger(__name__)
 

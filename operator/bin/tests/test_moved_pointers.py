@@ -431,7 +431,7 @@ def test_the_image_checks_every_moved_module_of_the_overlay(tree: tuple[list[Poi
     assert image_check_faults(dockerfile, OPERATOR, [*pointers, planted]) == [
         "shared.planted: the image's check does not name it and core.recorder.planted"
     ]
-    gone = [p for p in pointers if p.old != "shared.audit_status"]
+    gone = [p for p in pointers if p.old != "shared.audit_client"]
     assert len(image_check_faults(dockerfile, OPERATOR, gone)) == 1
     assert image_check_faults("FROM x\n", OPERATOR, pointers) == ["the image has 0 checks of moved modules, not one"]
 

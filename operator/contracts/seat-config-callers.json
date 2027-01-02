@@ -69,6 +69,72 @@
       ]
      }
     },
+    "operator/core/recorder/client.py::BrokerAuditClient._send": {
+     "behaviour": {
+      "empty-reply/ascii": "raise AuditWriteError connects=1",
+      "fault-after-send/ascii": "raise AuditWriteError connects=1",
+      "no-socket/ascii": "raise _BrokerUnreachable connects=1",
+      "non-json/ascii": "raise AuditWriteError connects=1",
+      "not-ok/ascii": "raise AuditWriteError connects=1",
+      "ok/ascii": "return value:dict 5fba6d5555d91301 connects=1",
+      "ok/non-ascii": "return value:dict 5fba6d5555d91301 connects=1",
+      "refused/ascii": "raise _BrokerUnreachable connects=1"
+     },
+     "calls": [
+      "broker_socket.unix_stream(timeout=None)",
+      "client.connect(self._socket_path)"
+     ],
+     "kind": "function",
+     "modes": [
+      "raises-AuditWriteError-on-empty-reply",
+      "raises-AuditWriteError-on-fault-after-send",
+      "raises-AuditWriteError-on-non-json",
+      "raises-AuditWriteError-on-not-ok",
+      "raises-_BrokerUnreachable-on-no-socket",
+      "raises-_BrokerUnreachable-on-refused",
+      "wire-utf8"
+     ],
+     "status": "executable",
+     "tree": "core",
+     "wire": {
+      "empty-reply/ascii": [
+       {
+        "bytes": "{\"n\":1,\"verb\":\"ping\"}\n",
+        "len": 22
+       }
+      ],
+      "fault-after-send/ascii": [
+       {
+        "bytes": "{\"n\":1,\"verb\":\"ping\"}\n",
+        "len": 22
+       }
+      ],
+      "non-json/ascii": [
+       {
+        "bytes": "{\"n\":1,\"verb\":\"ping\"}\n",
+        "len": 22
+       }
+      ],
+      "not-ok/ascii": [
+       {
+        "bytes": "{\"n\":1,\"verb\":\"ping\"}\n",
+        "len": 22
+       }
+      ],
+      "ok/ascii": [
+       {
+        "bytes": "{\"n\":1,\"verb\":\"ping\"}\n",
+        "len": 22
+       }
+      ],
+      "ok/non-ascii": [
+       {
+        "bytes": "{\"text\":\"café naïve 日本 ±\",\"verb\":\"note\"}\n",
+        "len": 48
+       }
+      ]
+     }
+    },
     "operator/hermes-smd-overlay/plugins/hermes-smd-corrections/__init__.py::_broker_request": {
      "behaviour": {
       "empty-reply/ascii": "raise JSONDecodeError connects=1",
@@ -325,72 +391,6 @@
        {
         "bytes": "{\"verb\": \"note\", \"text\": \"café naïve 日本 ±\"}\n",
         "len": 51
-       }
-      ]
-     }
-    },
-    "operator/hermes-smd-overlay/shared/audit_client.py::BrokerAuditClient._send": {
-     "behaviour": {
-      "empty-reply/ascii": "raise AuditWriteError connects=1",
-      "fault-after-send/ascii": "raise AuditWriteError connects=1",
-      "no-socket/ascii": "raise _BrokerUnreachable connects=1",
-      "non-json/ascii": "raise AuditWriteError connects=1",
-      "not-ok/ascii": "raise AuditWriteError connects=1",
-      "ok/ascii": "return value:dict 5fba6d5555d91301 connects=1",
-      "ok/non-ascii": "return value:dict 5fba6d5555d91301 connects=1",
-      "refused/ascii": "raise _BrokerUnreachable connects=1"
-     },
-     "calls": [
-      "broker_socket.unix_stream(timeout=None)",
-      "client.connect(self._socket_path)"
-     ],
-     "kind": "function",
-     "modes": [
-      "raises-AuditWriteError-on-empty-reply",
-      "raises-AuditWriteError-on-fault-after-send",
-      "raises-AuditWriteError-on-non-json",
-      "raises-AuditWriteError-on-not-ok",
-      "raises-_BrokerUnreachable-on-no-socket",
-      "raises-_BrokerUnreachable-on-refused",
-      "wire-utf8"
-     ],
-     "status": "executable",
-     "tree": "overlay",
-     "wire": {
-      "empty-reply/ascii": [
-       {
-        "bytes": "{\"n\":1,\"verb\":\"ping\"}\n",
-        "len": 22
-       }
-      ],
-      "fault-after-send/ascii": [
-       {
-        "bytes": "{\"n\":1,\"verb\":\"ping\"}\n",
-        "len": 22
-       }
-      ],
-      "non-json/ascii": [
-       {
-        "bytes": "{\"n\":1,\"verb\":\"ping\"}\n",
-        "len": 22
-       }
-      ],
-      "not-ok/ascii": [
-       {
-        "bytes": "{\"n\":1,\"verb\":\"ping\"}\n",
-        "len": 22
-       }
-      ],
-      "ok/ascii": [
-       {
-        "bytes": "{\"n\":1,\"verb\":\"ping\"}\n",
-        "len": 22
-       }
-      ],
-      "ok/non-ascii": [
-       {
-        "bytes": "{\"text\":\"café naïve 日本 ±\",\"verb\":\"note\"}\n",
-        "len": 48
        }
       ]
      }

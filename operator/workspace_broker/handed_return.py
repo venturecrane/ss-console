@@ -62,7 +62,7 @@ from . import (
     seat_writes,
     smd_owed,
 )
-from .audit_ledger import _iso_utc
+from core.recorder.ids import iso_utc as _iso_utc
 from .broker_context import BrokerContext
 from .delivered_record import handed_on_matter
 

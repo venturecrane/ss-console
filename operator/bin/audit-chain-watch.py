@@ -108,7 +108,7 @@ from bin.lib.console_d1 import (
 )
 from bin.lib.r2_env import aws_env
 from bin.lib.seam_pull import seam_client_from_env
-from workspace_broker.chain import verify_chain
+from core.recorder.chain import verify_chain
 
 _REPO = Path(__file__).resolve().parents[2]
 

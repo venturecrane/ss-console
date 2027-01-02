@@ -23,6 +23,7 @@ from tests.test_task_intake_envelopes import GATEWAY, IMID, _envelope
 OPERATOR = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(OPERATOR))
 
+from core.recorder import ledger as audit_ledger  # noqa: E402
 from document_deliverables.support import (  # noqa: E402
     finish_from,
     handed_finish,
@@ -35,7 +36,6 @@ from document_deliverables.support import (  # noqa: E402
 from packs.law_ca.tests import revise_support as docs  # noqa: E402
 from workspace_broker import (  # noqa: E402
     answered_since,
-    audit_ledger,
     handed,
     handed_return,
     handed_settle,

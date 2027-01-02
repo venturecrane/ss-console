@@ -12,7 +12,7 @@ import sqlite3
 import pytest
 
 from workspace_broker import handed
-from workspace_broker.audit_ledger import LedgerWriter
+from core.recorder.ledger import LedgerWriter
 from workspace_broker.demand_ledger import DemandLedger
 from workspace_broker.demand_verbs import DemandVerbs
 from workspace_broker.drafting_ledger import DraftingLedger

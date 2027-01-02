@@ -707,7 +707,7 @@ def test_the_pre_run_prints_counts_only(desk) -> None:
         for k, v in os.environ.items()
         if not k.startswith("SMD_WORKSPACE_BROKER") and not k.startswith("SMD_AUDIT_BROKER")
     }
-    env["PYTHONPATH"] = str(OVERLAY)
+    env["PYTHONPATH"] = os.pathsep.join([str(OVERLAY), str(OVERLAY.parent)])
     env["SMD_REP_DESK_DRY"] = "1"
     proc = subprocess.run(
         [sys.executable, str(SKILLS / "rep-desk" / "pre_run.py")],

@@ -13,9 +13,8 @@ import sys
 from pathlib import Path
 
 import pytest
-
-from shared import audit_failure_counter as counter
-from shared.audit_client import AuditWriteError
+from core.recorder import lost_rows as counter
+from core.recorder.client import AuditWriteError
 
 ROOT = Path(__file__).parent.parent
 
@@ -83,7 +82,7 @@ def test_concurrent_writers_do_not_lose_counts(machine_home):
     """
     bumper = (
         f"import sys; sys.path.insert(0, {str(ROOT)!r})\n"
-        "from shared.audit_failure_counter import record_audit_write_failure\n"
+        "from core.recorder.lost_rows import record_audit_write_failure\n"
         "for _ in range(25): record_audit_write_failure('burst')\n"
     )
     env = {**os.environ, "PYTHONDONTWRITEBYTECODE": "1"}
@@ -101,7 +100,7 @@ def test_the_tally_survives_a_new_process(machine_home):
     counter.record_audit_write_failure("written here")
     reader = (
         f"import sys; sys.path.insert(0, {str(ROOT)!r})\n"
-        "from shared.audit_failure_counter import read_audit_write_failures\n"
+        "from core.recorder.lost_rows import read_audit_write_failures\n"
         "print(read_audit_write_failures())\n"
     )
     out = subprocess.run(

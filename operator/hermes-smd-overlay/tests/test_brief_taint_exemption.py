@@ -153,7 +153,7 @@ def test_nothing_mints_the_capability():
     exemption and must be decided."""
     minters = sorted(
         str(path.relative_to(ROOT))
-        for base in ("plugins", "shared")
+        for base in ("plugins", "shared", "../core")
         for path in (ROOT / base).rglob("*.py")
         if "CodeFixedRecipients(" in path.read_text(encoding="utf-8")
         and path.name != "send_dispatch.py"

@@ -18,7 +18,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from workspace_broker import hold_class
-from workspace_broker.audit_ledger import LedgerWriter
+from core.recorder.ledger import LedgerWriter
 from workspace_broker.litigation_intake import ListAllowanceInvalid, list_allowance_of
 from workspace_broker.litigation_ledger import LitigationLedger
 from workspace_broker.litigation_verbs import LitigationVerbs

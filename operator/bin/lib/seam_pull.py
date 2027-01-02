@@ -52,6 +52,7 @@ from pathlib import Path
 from typing import Callable, Optional, Sequence
 
 from bin.lib import transient_http
+from core.recorder.table import CREATE_TABLE_SQL
 
 log = logging.getLogger("aie.bin.seam_pull")
 
@@ -223,13 +224,7 @@ def _write_audit_snapshot(conn: sqlite3.Connection, rows: list[dict]) -> None:
     snapshot_columns = AUDIT_COLUMNS + CHAIN_LINK_COLUMNS
     cols = ", ".join(snapshot_columns)
     placeholders = ", ".join("?" for _ in snapshot_columns)
-    conn.execute(
-        "CREATE TABLE IF NOT EXISTS audit_log ("
-        "id TEXT PRIMARY KEY, ts TEXT NOT NULL, action_type TEXT NOT NULL, "
-        "actor TEXT NOT NULL, actor_role TEXT, skill_name TEXT, matter_ref TEXT, "
-        "input_digest TEXT, output_digest TEXT, diff_digest TEXT, "
-        "trust_ceiling TEXT, metadata TEXT, prev_hash TEXT, row_hash TEXT)"
-    )
+    conn.execute(CREATE_TABLE_SQL)
     conn.executemany(
         f"INSERT OR REPLACE INTO audit_log ({cols}) VALUES ({placeholders})",  # noqa: S608 - column names are the AUDIT_COLUMNS and CHAIN_LINK_COLUMNS constants; values are bound
         [tuple(row.get(c) for c in snapshot_columns) for row in rows],

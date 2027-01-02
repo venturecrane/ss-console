@@ -58,7 +58,7 @@ from records_contract import both_names
 from . import task_measures
 from . import delivery_proof, drafting_additions, drafting_finish, drafting_progress, library_setup_verbs
 from . import drafting_work_kind_held, drafting_waiting, handed, task_intake, page_store_meta, smd_owed
-from .audit_ledger import _iso_utc
+from core.recorder.ids import iso_utc as _iso_utc
 from .broker_context import BrokerContext
 from .cycle_window import AnchorInvalid
 from .drafting_intake import operator_library_number, resolve_request_graph_id

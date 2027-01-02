@@ -42,7 +42,7 @@ import sqlite3
 import sys
 from pathlib import Path
 
-from workspace_broker.chain import CHAIN_COLUMNS, verify_chain
+from core.recorder.chain import CHAIN_COLUMNS, verify_chain
 
 from bin.lib.chain_pin import PIN_NOT_SUPPLIED, check_pinned_head
 

@@ -8,7 +8,7 @@ Root following that path with a shell `>>` or `chmod` would append to, or
 re-mode, whatever the link names (a credential file, the audit ledger). The
 gateway-liveness supervisor's kill ledger was exactly that.
 
-So the ledger is reached the way overlay shared/audit_failure_counter.py
+So the ledger is reached the way core/recorder/lost_rows.py
 reaches root's loss tally: through a directory fd that must be a real directory
 owned by this process's uid and writable by nobody else, with the file opened
 relative to it, never through a link, never a FIFO or device, read at most a

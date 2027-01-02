@@ -21,7 +21,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from workspace_broker import participant_fence as pf
 from workspace_broker import rehearsal_fence as rf
 from workspace_broker.agentmail_ops import AgentMailOps, AgentMailRefused
-from workspace_broker.audit_ledger import LedgerWriter
+from core.recorder.ledger import LedgerWriter
 from workspace_broker.server import Broker
 
 GATEWAY_PID = 42

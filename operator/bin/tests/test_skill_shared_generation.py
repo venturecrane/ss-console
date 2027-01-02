@@ -243,7 +243,6 @@ def test_the_real_yaml_holds_the_cross_process_copies() -> None:
     assert {
         "operator/hermes-smd-overlay/shared/escalation_ledger.py",
         "operator/hermes-smd-overlay/shared/casework_ledger.py",
-        "operator/hermes-smd-overlay/shared/audit_chain.py",
         "operator/workspace_broker/logic_in_code.py",
         "operator/connectors/smokeball/smokeball_connector/logic_in_code.py",
         "operator/connectors/msgraph-mail/msgraph_mail_connector/staff_mailbox_rule.py",

@@ -15,7 +15,8 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from document_deliverables.plumbing import Row, thread
-from workspace_broker import audit_verbs, handed_return, seat_note, seat_writes, smd_owed
+from workspace_broker import handed_return, seat_note, seat_writes, smd_owed
+from core.recorder import verbs as audit_verbs
 from workspace_broker.tests import broker_kit
 
 EMAIL, EMAIL_2 = "AAMkINVENTED-one=", "AAMkINVENTED-two="

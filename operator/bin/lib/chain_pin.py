@@ -1,6 +1,6 @@
 """Descends check: does this export still contain a head we already pinned?
 
-ss#2500. ``verify_chain`` (operator/workspace_broker/chain.py) proves internal
+ss#2500. ``verify_chain`` (operator/core/recorder/chain.py) proves internal
 consistency and nothing more. That is enough to catch a mutated or deleted row
 in the MIDDLE of the chain, and it is provably not enough to catch a truncated
 TAIL, because the surviving prefix is a valid chain in its own right.
@@ -41,8 +41,8 @@ hash still descends from the pin. That case is out of scope by design (ADR 0074
 rejected per-row signing) and is stated rather than papered over.
 
 Nothing here imports the chain module. This file deliberately does not touch
-``operator/workspace_broker/chain.py``, which is a byte-identical twin of the
-overlay's ``shared/audit_chain.py`` (SEC-32, operator/contracts/overlay-pairs.json)
+``operator/core/recorder/chain.py``, which is a byte-identical twin of the
+overlay's ``core/recorder/chain.py`` (SEC-32, operator/contracts/overlay-pairs.json)
 and cannot take a one-sided edit.
 """
 

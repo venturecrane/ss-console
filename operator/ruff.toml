@@ -112,7 +112,7 @@ select = [
 # overlay-pairs.json), not a one-file chore, so the formatter skips them.
 exclude = [
     "adapter/audit_log.py",
-    "workspace_broker/chain.py",
+    "core/recorder/chain.py",
     "workspace_broker/escalation_ledger.py",
     "skills/*/escalation_ledger.py",
     # The casework ledger twin (overlay shared/casework_ledger.py) is formatted at

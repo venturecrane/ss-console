@@ -132,12 +132,13 @@ modules:
       - client-verification-tracker
       - deadline-miss-escalator
 
-  # The audit ledger's hash chain: the broker writes with it, the gateway's
-  # export and verifier read with it (SEC-32).
-  audit_chain:
-    source: operator/workspace_broker/chain.py
+  # Whether the Operator is paused: the gateway asks the Enforcer's own file, and
+  # the connectors, the task runner and the broker ask the connector SDK's copy
+  # (the image copies that one file into the broker's tree).
+  pause_state:
+    source: operator/core/enforcer/pause_state.py
     copies:
-      - operator/hermes-smd-overlay/shared/audit_chain.py
+      - operator/connectors/_sdk/operator_connector_sdk/seat_stop.py
 
   # The logic-in-code switch reader: one meaning in the gateway, the broker and
   # the Smokeball connector.

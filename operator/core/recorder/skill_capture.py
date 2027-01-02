@@ -43,6 +43,8 @@ from pathlib import Path
 
 from shared.d1_client import D1Client
 
+from core.recorder.schemas import AGENT_SKILLS_INVENTORY_DDL
+
 logger = logging.getLogger(__name__)
 
 
@@ -331,9 +333,7 @@ def capture_skill_body(
     Returns a CaptureResult describing the outcome — useful for tests
     and structured log lines.
     """
-    body = read_skill_body(
-        hermes_home=hermes_home, persona_slug=persona_slug, skill_name=skill_name
-    )
+    body = read_skill_body(hermes_home=hermes_home, persona_slug=persona_slug, skill_name=skill_name)
     if body is None:
         # No body file on the volume — we cannot capture. The audit row
         # for AGENT_SKILL_CREATED still emits separately; this skill
@@ -379,9 +379,7 @@ def capture_skill_body(
 
     # Step 2: R2 PUT (skipped when env is missing — reconciler retries).
     if r2 is None:
-        return CaptureResult(
-            recorded=True, r2_status="pending", r2_key=r2_key, reason="R2EnvMissing"
-        )
+        return CaptureResult(recorded=True, r2_status="pending", r2_key=r2_key, reason="R2EnvMissing")
     try:
         put_skill_body(r2, r2_key, body.body_bytes)
     except R2WriteError as exc:
@@ -430,9 +428,7 @@ def capture_skill_body(
         # The R2 object is already in place; the row is in 'pending'. The
         # reconciler will see it on next boot and re-attempt the (now
         # idempotent) R2 PUT + UPDATE pair.
-        return CaptureResult(
-            recorded=True, r2_status="pending", r2_key=r2_key, reason="D1UpdateFailed"
-        )
+        return CaptureResult(recorded=True, r2_status="pending", r2_key=r2_key, reason="D1UpdateFailed")
 
     return CaptureResult(recorded=True, r2_status="persisted", r2_key=r2_key, reason=None)
 
@@ -503,9 +499,7 @@ def reconcile_pending_bodies(
     """
     scanned = persisted = failed = skipped_missing_body = 0
     if r2 is None:
-        logger.warning(
-            "skill_capture: reconciler skipped (R2 env missing, customer=%s)", customer_slug
-        )
+        logger.warning("skill_capture: reconciler skipped (R2 env missing, customer=%s)", customer_slug)
         return ReconcileSummary(0, 0, 0, 0)
 
     rows = client.query(_SELECT_PENDING_SQL)
@@ -549,7 +543,7 @@ def reconcile_pending_bodies(
             )
             failed += 1
             continue
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:  # noqa: BLE001 - any upload fault is counted as failed, and the next page is tried
             _safe_update_failed(
                 client,
                 customer_slug=c_slug,
@@ -559,8 +553,7 @@ def reconcile_pending_bodies(
                 reason="Other",
             )
             logger.warning(
-                "skill_capture reconcile: R2 PUT raised unexpected exception "
-                "(persona=%s skill=%s err=%s)",
+                "skill_capture reconcile: R2 PUT raised unexpected exception (persona=%s skill=%s err=%s)",
                 p_slug,
                 s_name,
                 exc,
@@ -576,7 +569,7 @@ def reconcile_pending_bodies(
                 content_hash=c_hash,
             )
             persisted += 1
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:  # noqa: BLE001 - a row not updated stays pending, and the next boot tries it again
             logger.warning(
                 "skill_capture reconcile: D1 UPDATE persisted failed (skill=%s err=%s)",
                 s_name,
@@ -606,7 +599,3 @@ __all__ = [
     "read_skill_body",
     "reconcile_pending_bodies",
 ]
-
-
-# Late re-export to satisfy __all__ without circular imports.
-from .schemas import AGENT_SKILLS_INVENTORY_DDL  # noqa: E402, F401

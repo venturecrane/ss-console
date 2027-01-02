@@ -68,7 +68,7 @@ from records_contract import both_names
 from . import handed, owed_rows
 from .email_ref import MESSAGE_ID as _MESSAGE_ID
 from .email_ref import email_ref, is_chat, of_email
-from .audit_ledger import _iso_utc, _ulid
+from core.recorder.ids import iso_utc as _iso_utc, ulid as _ulid
 from .broker_context import BrokerContext
 
 logger = logging.getLogger(__name__)

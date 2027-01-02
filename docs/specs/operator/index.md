@@ -24,13 +24,13 @@ Detail: [inbound trust boundary](inbound-trust-boundary.md), [fabrication filter
 
 ## Stopping
 
-Each seat has one stop switch, `shared/sticky_stop.py`. Daily spend, repeated failures, a run of refusals or the client's own pause can set it. A person clears it from the admin portal or the client portal.
+Each seat has one stop switch, `core/enforcer/pause.py`. Daily spend, repeated failures, a run of refusals or the client's own pause can set it. A person clears it from the admin portal or the client portal.
 
 Decision: [ADR 0062](../../adr/0062-operator-cost-plane.md). Detail: [sticky stop](sticky-stop.md).
 
 ## The record of what it did
 
-Every tool call writes one row to a chained ledger the Operator cannot rewrite (`operator/workspace_broker/audit_ledger.py`). It is checked and copied to locked storage daily. The portal's Activity page, the evidence packet and decommissioning all read it.
+Every tool call writes one row to a chained ledger the Operator cannot rewrite (`operator/core/recorder/ledger.py`). It is checked and copied to locked storage daily. The portal's Activity page, the evidence packet and decommissioning all read it.
 
 Decisions: [ADR 0007](../../adr/0007-per-customer-machine-isolation.md), [0030](../../adr/0030-control-plane-human-principal-surface.md), [0043](../../adr/0043-operator-runtime-read-path.md).
 

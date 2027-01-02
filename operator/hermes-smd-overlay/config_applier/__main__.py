@@ -34,6 +34,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from core.recorder.client import audit_client_from_env
+
 from config_applier.applier import (
     ApplyOutcome,
     ConfigApplyError,
@@ -43,7 +45,6 @@ from config_applier.applier import (
 )
 from config_applier.work_kind_proofs import build_adopter
 from shared import seat_layout
-from shared.audit_client import audit_client_from_env
 
 logger = logging.getLogger(__name__)
 

@@ -40,6 +40,10 @@ import threading
 from pathlib import Path
 from typing import Any
 
+from core.recorder.client import audit_client_from_env
+from core.recorder.contract import agent_event_params, sender_key
+from core.recorder.table import INSERT_SQL as _INSERT_SQL
+
 from shared import (
     agentmail_broker,
     calendar_inbox,
@@ -56,9 +60,6 @@ from shared import (
     sender_auth,
     sender_enrollment,
 )
-from shared.audit_client import audit_client_from_env
-from shared.audit_contract import INSERT_SQL as _INSERT_SQL
-from shared.audit_contract import agent_event_params, sender_key
 from shared.customer_config import CustomerConfig
 from shared.secrets import get_secret, require
 from shared.webhook_read_surface import (
@@ -109,9 +110,9 @@ _EVENT_ID_HEADER = "x-webhook-id"
 
 
 # ULID, ISO-Z timestamps, and the audit_log INSERT contract are single-sourced
-# in shared.ids / shared.audit_contract (imported above). The row params are
+# in core.recorder.ids / core.recorder.contract (imported above). The row params are
 # built via agent_event_params so this writer's column order can never drift
-# from hermes-smd-audit/emit.py.
+# from core/recorder/emit.py.
 
 
 def _emit_webhook_routed(
@@ -124,7 +125,7 @@ def _emit_webhook_routed(
 
     Sidesteps the dynamic-import dance of pulling AuditLogWriter from
     the sibling audit plugin, but shares its row contract
-    (``shared.audit_contract``) so the two can never desync.
+    (``core.recorder.contract``) so the two can never desync.
     """
     metadata = {
         "per_webhook_route": True,
@@ -170,7 +171,7 @@ def _emit_inbound_received(
     seam DTO rather than re-parsed from the provider payload:
 
     * ``sender_key`` — ``sha256`` of the canonical address
-      (``shared.audit_contract.sender_key``). A HASH, not the address: an audit
+      (``core.recorder.contract.sender_key``). A HASH, not the address: an audit
       export is a file that leaves the Machine, and the issue's non-goal is
       explicit that no raw address may be in a row. The firm holds its own
       people's addresses and can reproduce the key.

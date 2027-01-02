@@ -23,13 +23,9 @@ import threading
 from pathlib import Path
 
 import pytest
-
-from shared.audit_client import (
-    AuditWriteError,
-    BrokerAuditClient,
-    audit_client_from_env,
-)
-from shared.audit_contract import COLUMNS, INSERT_SQL, build_audit_params
+from core.recorder.client import AuditWriteError, BrokerAuditClient, audit_client_from_env
+from core.recorder.entry import build_audit_params
+from core.recorder.table import COLUMNS, INSERT_SQL
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
@@ -255,16 +251,16 @@ _BYPASS = re.compile(
 def test_no_audit_binding_client_bypasses_the_factory():
     """Fail if any source file constructs a client bound to the audit ledger
     directly. The ONLY sanctioned path is ``audit_client_from_env`` (in
-    ``shared/audit_client.py``); everything else must go through it so the
+    ``core/recorder/client.py``); everything else must go through it so the
     broker transport (OP-P1-4) cannot be silently bypassed by a new writer.
     """
     offenders: list[str] = []
-    for base in ("shared", "plugins"):
-        for path in (REPO_ROOT / base).rglob("*.py"):
-            rel = path.relative_to(REPO_ROOT).as_posix()
+    for base in ("shared", "plugins", "../core"):
+        for path in (REPO_ROOT / base).resolve().rglob("*.py"):
+            rel = path.relative_to(REPO_ROOT.parent).as_posix()
             if "/tests/" in rel or rel.startswith("tests/"):
                 continue
-            if rel == "shared/audit_client.py":
+            if rel == "core/recorder/client.py":
                 continue  # the sanctioned factory itself
             if _BYPASS.search(path.read_text(encoding="utf-8")):
                 offenders.append(rel)

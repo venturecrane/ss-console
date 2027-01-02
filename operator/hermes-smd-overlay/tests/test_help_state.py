@@ -25,6 +25,7 @@ from pathlib import Path
 
 import pytest
 import yaml
+from core.recorder import call_facts
 
 from shared import request_index
 from tests.conftest import load_plugin
@@ -691,8 +692,7 @@ def test_a_question_not_in_the_guide_is_handed_to_smd_with_the_fixed_sentence(
     again = json.loads(plugin._help_note_handler({"kind": "not_in_guide"}, session_id="s-1"))
     assert again["say"] == "none" and again["instruction"] != out["instruction"]
     told["smd_told"] = True
-    emit = load_plugin("hermes-smd-audit").emit
-    assert emit._outcome_from_result(raw) == ("ok", None)
+    assert call_facts.outcome_of(raw) == ("ok", None)
     # A later help note in the session is an ordinary note, and pages nothing.
     later = plugin._help_note_handler({"kind": "help_given"}, session_id="s-1")
     assert json.loads(later) == {"recorded": True}

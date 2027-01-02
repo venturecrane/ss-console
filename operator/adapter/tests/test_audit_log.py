@@ -1,7 +1,7 @@
 """Tests for operator/adapter/audit_log.py (issue #891).
 
 Exercises the audit log writer against a sqlite-backed executor that
-mirrors the audit_log schema (overlay shared/audit_contract.py).
+mirrors the audit_log schema (core/recorder/contract.py).
 
 Coverage:
   - ULID generation: 26 chars, monotonic, Crockford alphabet
@@ -44,10 +44,8 @@ from adapter.audit_log import (  # noqa: E402 - the import needs the sys.path sh
     AuditLogWriter,
     AuditWriteError,
     SqliteExecutor,
-    _iso_utc,
-    _sha256,
-    _ulid,
 )
+from core.recorder.ids import iso_utc, sha256, ulid  # noqa: E402 - needs the sys.path shim above it too
 
 
 # ---------------------------------------------------------------------------
@@ -101,35 +99,35 @@ def _run(coro):
 
 
 def test_ulid_is_26_chars():
-    u = _ulid()
+    u = ulid()
     assert len(u) == 26
     assert all(c in "0123456789ABCDEFGHJKMNPQRSTVWXYZ" for c in u)
 
 
 def test_ulid_sorts_by_time():
-    early = _ulid(now_ms=1_000_000_000_000)
-    later = _ulid(now_ms=2_000_000_000_000)
+    early = ulid(now_ms=1_000_000_000_000)
+    later = ulid(now_ms=2_000_000_000_000)
     assert early < later
 
 
 def test_ulid_unique_within_same_ms():
-    ulids = {_ulid(now_ms=1_700_000_000_000) for _ in range(100)}
+    ulids = {ulid(now_ms=1_700_000_000_000) for _ in range(100)}
     # Same timestamp prefix, 80 bits of randomness — collisions vanishingly rare
     assert len(ulids) == 100
 
 
 def test_iso_utc_format():
     dt = datetime(2026, 5, 21, 12, 34, 56, 789_000, tzinfo=timezone.utc)
-    assert _iso_utc(dt) == "2026-05-21T12:34:56.789Z"
+    assert iso_utc(dt) == "2026-05-21T12:34:56.789Z"
 
 
 def test_sha256_none_passes_through():
-    assert _sha256(None) is None
+    assert sha256(None) is None
 
 
 def test_sha256_known_value():
     # SHA-256("") = e3b0c4...
-    assert _sha256(b"").startswith("e3b0c442")
+    assert sha256(b"").startswith("e3b0c442")
 
 
 # ---------------------------------------------------------------------------
@@ -166,8 +164,8 @@ def test_write_inserts_row_with_all_fields():
     assert rec["actor_role"] == "agent"
     assert rec["skill_name"] == "inbox-triage"
     assert rec["matter_ref"] == "matter-123"
-    assert rec["input_digest"] == _sha256(b"raw email body")
-    assert rec["output_digest"] == _sha256(b"draft response")
+    assert rec["input_digest"] == sha256(b"raw email body")
+    assert rec["output_digest"] == sha256(b"draft response")
     assert rec["diff_digest"] is None
     assert rec["trust_ceiling"] == "draft_for_review"
     parsed_meta = json.loads(rec["metadata"])

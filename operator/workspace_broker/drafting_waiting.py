@@ -38,7 +38,7 @@ from typing import Any, Callable
 from records_contract import both_names
 
 from . import smd_owed
-from .audit_ledger import _iso_utc, _ulid
+from core.recorder.ids import iso_utc as _iso_utc, ulid as _ulid
 
 logger = logging.getLogger(__name__)
 

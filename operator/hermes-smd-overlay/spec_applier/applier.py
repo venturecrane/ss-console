@@ -67,9 +67,10 @@ from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
 
+from core.recorder.ids import iso_utc, sha256
+
 from config_applier.applier import atomic_write
 from shared import layout_reach, layout_rules, wording_rules, wording_rules_store
-from shared.ids import iso_utc, sha256
 from spec_applier.render import RENDERING, render_spec
 
 logger = logging.getLogger(__name__)

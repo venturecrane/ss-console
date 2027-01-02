@@ -150,7 +150,7 @@ _AGENT_STATE_TABLES: frozenset[str] = frozenset(
 )
 
 # audit_log columns, in canonical schema order, for the export kind. Must stay
-# in sync with shared.audit_contract INSERT_SQL / the ss-console d1-schema doc.
+# in sync with core.recorder.contract INSERT_SQL / the ss-console d1-schema doc.
 _AUDIT_EXPORT_COLUMNS: tuple[str, ...] = (
     "id",
     "ts",
@@ -165,7 +165,7 @@ _AUDIT_EXPORT_COLUMNS: tuple[str, ...] = (
     "trust_ceiling",
     "metadata",
     # Hash-chain columns (#1686): the compliance export carries the chain so
-    # an exported ledger is verifiable offline (shared/audit_chain.verify_chain).
+    # an exported ledger is verifiable offline (core.recorder.chain.verify_chain).
     "prev_hash",
     "row_hash",
 )

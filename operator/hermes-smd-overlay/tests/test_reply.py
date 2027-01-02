@@ -26,8 +26,9 @@ import json
 
 import pytest
 import yaml
+from core.recorder.table import COLUMNS
 
-from shared import audit_contract, inbound, matter_binding
+from shared import inbound, matter_binding
 from tests.conftest import load_plugin
 from tests.email_turn import email_arrived, open_email
 
@@ -1801,7 +1802,7 @@ def test_a_sent_reply_names_its_session_the_matter_and_the_person(relay_mod) -> 
     assert meta["sender_key"] == hashlib.sha256(_SENDER.encode()).hexdigest()
     # matter_ref is the COLUMN, not a metadata key: the portal audit record
     # filters on the column, which is the whole reason the AC says so.
-    by_col = dict(zip(audit_contract.COLUMNS, row[1], strict=True))
+    by_col = dict(zip(COLUMNS, row[1], strict=True))
     assert by_col["matter_ref"] == _M_A
     matter_binding._reset_for_tests()
 
@@ -1873,7 +1874,7 @@ def test_a_released_hold_claims_no_session_it_does_not_have(relay_mod) -> None:
         metadata={"recipient": _SENDER, "released_from_hold": True},
     )
     row = next(c for c in d1.calls if c[1][2] == "REPLY_SENT")
-    by_col = dict(zip(audit_contract.COLUMNS, row[1], strict=True))
+    by_col = dict(zip(COLUMNS, row[1], strict=True))
     assert by_col["matter_ref"] is None
     assert "session_id" not in json.loads(row[1][-1])
 

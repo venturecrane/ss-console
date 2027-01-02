@@ -9,18 +9,10 @@ will fail here.
 
 from __future__ import annotations
 
-import importlib.util
-from pathlib import Path
-
-from shared.audit_contract import (
-    ACTOR_AGENT,
-    COLUMNS,
-    CREATE_INDEX_SQL,
-    CREATE_TABLE_SQL,
-    INSERT_SQL,
-    agent_event_params,
-    build_audit_params,
-)
+from core.recorder import schemas
+from core.recorder.contract import ACTOR_AGENT, agent_event_params
+from core.recorder.entry import build_audit_params
+from core.recorder.table import COLUMNS, CREATE_INDEX_SQL, CREATE_TABLE_SQL, INSERT_SQL
 
 # Canonical column order — this list IS the contract. If you change it you must
 # change it in lockstep with ss-console docs/specs/operator/d1-schema.md and
@@ -125,17 +117,8 @@ def test_agent_event_params_shape():
 
 
 def test_actor_agent_literal_matches_canonical_enum():
-    """ACTOR_AGENT in shared/ must equal ActorRole.AGENT.value in the audit
-    plugin's schemas (shared/ cannot import upward, so the literal is pinned
-    here and asserted equal to the enum)."""
-    schemas_path = (
-        Path(__file__).resolve().parent.parent / "plugins" / "hermes-smd-audit" / "schemas.py"
-    )
-    spec = importlib.util.spec_from_file_location("_audit_schemas_for_test", schemas_path)
-    assert spec and spec.loader
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    assert ACTOR_AGENT == mod.ActorRole.AGENT.value
+    """ACTOR_AGENT in shared/ must equal ActorRole.AGENT.value."""
+    assert ACTOR_AGENT == schemas.ActorRole.AGENT.value
 
 
 def test_agent_event_params_carries_the_two_audit_joins():

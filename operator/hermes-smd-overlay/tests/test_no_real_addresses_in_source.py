@@ -35,7 +35,7 @@ from pathlib import Path
 
 _ROOT = Path(__file__).resolve().parents[1]
 
-_SCAN_DIRS = ("shared", "plugins", "bootstrap", "tests")
+_SCAN_DIRS = ("shared", "plugins", "bootstrap", "tests", "../core")
 _SUFFIXES = (".py", ".md", ".yaml", ".yml", ".json", ".toml", ".txt")
 
 _EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@([A-Za-z0-9.-]+\.[A-Za-z]{2,})")
@@ -86,7 +86,7 @@ def _offenders() -> list[str]:
                         # Report the location and WHY, never the address itself --
                         # a failing CI log is public too.
                         found.append(
-                            f"{path.relative_to(_ROOT)}:{line_no}  "
+                            f"{path.resolve().relative_to(_ROOT.parent)}:{line_no}  "
                             f"address at a forbidden domain ({label})"
                         )
     return found
