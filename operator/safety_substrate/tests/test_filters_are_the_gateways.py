@@ -1,7 +1,8 @@
 """The safety filters the substrate proves are the ones the gateway runs.
 
 The citation filter, the identifier filter and the sticky-stop machine exist
-once, in the overlay's ``shared`` package, which is what the gateway imports.
+once, where the gateway imports them from: the overlay's ``shared`` package, and
+for the last of the three the Enforcer's file that package's name for it loads.
 They used to exist twice: a copy here under ``safety_substrate/`` and a copy in
 the overlay. Nothing on a seat imported the substrate copies; they ran only
 inside this directory's own tests, including the boot invariant bootstrap.sh
@@ -25,22 +26,27 @@ import pytest
 _SUBSTRATE = Path(__file__).resolve().parents[1]
 _OPERATOR = _SUBSTRATE.parent
 _OVERLAY_SHARED = _OPERATOR / "hermes-smd-overlay" / "shared"
-_FILTERS = ("citation_filter", "identifier_filter", "sticky_stop")
+#: The name the gateway imports it by, and the file that name loads.
+_FILTERS = {
+    "citation_filter": _OVERLAY_SHARED / "citation_filter.py",
+    "identifier_filter": _OVERLAY_SHARED / "identifier_filter.py",
+    "sticky_stop": _OPERATOR / "core" / "enforcer" / "pause.py",
+}
 
 
 @pytest.mark.parametrize("name", _FILTERS)
 def test_the_substrate_carries_no_copy(name: str) -> None:
     assert not (_SUBSTRATE / f"{name}.py").exists(), (
         f"safety_substrate/{name}.py is back. The gateway imports shared.{name}; a second copy here "
-        "is a copy the boot gate can prove while the seat runs the other one. Change the overlay's."
+        "is a copy the boot gate can prove while the seat runs the other one. Change the gateway's."
     )
-    assert (_OVERLAY_SHARED / f"{name}.py").is_file()
+    assert _FILTERS[name].is_file()
 
 
 @pytest.mark.parametrize("name", _FILTERS)
-def test_the_imported_module_is_the_overlays(name: str) -> None:
+def test_the_imported_module_is_the_gateways(name: str) -> None:
     module = __import__(f"shared.{name}", fromlist=[name])
-    assert Path(module.__file__).resolve() == (_OVERLAY_SHARED / f"{name}.py").resolve()
+    assert Path(module.__file__).resolve() == _FILTERS[name].resolve()
 
 
 def test_no_test_here_imports_a_substrate_copy() -> None:

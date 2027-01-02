@@ -675,7 +675,8 @@ RUN /opt/hermes/.venv/bin/python3 -c \
       "import importlib, core; \
 moved = {'shared.audit_client': 'core.recorder.client', \
 'shared.audit_contract': 'core.recorder.contract', \
-'shared.ids': 'core.recorder.ids'}; \
+'shared.ids': 'core.recorder.ids', \
+'shared.sticky_stop': 'core.enforcer.pause'}; \
 assert core.__file__.startswith('/opt/hermes/.venv/'), core.__file__; \
 load = importlib.import_module; \
 wrong = [old for old, home in moved.items() if load(home) is not load(home if old.startswith('plugins.') else old)]; \

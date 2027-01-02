@@ -82,9 +82,8 @@ export function areaOf(path: string): string {
 
 /**
  * A whole-file copy: the clone covers at least 90% of BOTH files. Byte identity
- * is not required, because a vendored copy often carries a provenance header
- * (operator/hermes-smd-overlay/shared/sticky_stop.py: five comment lines, then
- * the canonical byte for byte). Whether a sync test guards a copy is a separate
+ * is not required, because a vendored copy often carries a provenance header (a
+ * few comment lines, then the canonical byte for byte). Whether a sync test guards a copy is a separate
  * question; this counts the copies themselves.
  */
 function isWholeFileCopy(c: Clone, facts: Map<string, FileFacts>): boolean {

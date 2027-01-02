@@ -107,12 +107,12 @@
     },
     "AGENT_STOPPED": {
       "side": "ss-console",
-      "producerFile": "operator/hermes-smd-overlay/shared/sticky_stop.py",
+      "producerFile": "operator/core/enforcer/pause.py",
       "note": "HARD_STOP transition emits AGENT_STOPPED."
     },
     "AGENT_RESUMED": {
       "side": "ss-console",
-      "producerFile": "operator/hermes-smd-overlay/shared/sticky_stop.py",
+      "producerFile": "operator/core/enforcer/pause.py",
       "note": "sticky-stop clear emits AGENT_RESUMED."
     },
     "CONNECTOR_BOUND": {

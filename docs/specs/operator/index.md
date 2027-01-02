@@ -24,7 +24,7 @@ Detail: [inbound trust boundary](inbound-trust-boundary.md), [fabrication filter
 
 ## Stopping
 
-Each seat has one stop switch, `shared/sticky_stop.py`. Daily spend, repeated failures, a run of refusals or the client's own pause can set it. A person clears it from the admin portal or the client portal.
+Each seat has one stop switch, `core/enforcer/pause.py`. Daily spend, repeated failures, a run of refusals or the client's own pause can set it. A person clears it from the admin portal or the client portal.
 
 Decision: [ADR 0062](../../adr/0062-operator-cost-plane.md). Detail: [sticky stop](sticky-stop.md).
 

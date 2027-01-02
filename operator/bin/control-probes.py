@@ -71,7 +71,7 @@ HOLD = "HOLD"
 CALLER_SEARCH_DIRS = ("adapter", "safety_substrate", "workspace_broker", "core", "bin", "connectors")
 CALLER_SEARCH_EXCLUDE_PARTS = {"tests", "__pycache__", ".pytest_cache", ".ruff_cache"}
 #: The substrate that DEFINES the arm, and this runner itself, are not callers.
-CALLER_SEARCH_EXCLUDE_FILES = {"sticky_stop.py", "control-probes.py"}
+CALLER_SEARCH_EXCLUDE_FILES = {"pause.py", "control-probes.py"}
 
 
 class ProbeHold(RuntimeError):
@@ -87,9 +87,9 @@ class ProbeContext:
     red, and a check that cannot fail has measured nothing.
     """
 
-    #: The overlay's shared package: the one copy of sticky_stop.py, the module
-    #: the gateway imports, so a probe exercises what the seat runs.
-    substrate_dir: Path = OPERATOR / "hermes-smd-overlay" / "shared"
+    #: The Enforcer's folder: pause.py is the one copy, the module the gateway
+    #: imports, so a probe exercises what the seat runs.
+    substrate_dir: Path = OPERATOR / "core" / "enforcer"
     search_root: Path = OPERATOR
     seat: str | None = None
     run_seat: Callable[[str, list[str]], tuple[int, str]] | None = None
@@ -129,6 +129,8 @@ def load_substrate(ctx: ProbeContext, module: str):
     path = ctx.substrate_dir / f"{module}.py"
     if not path.is_file():
         raise ProbeHold(f"substrate module {module}.py not found under {ctx.substrate_dir}")
+    if str(OPERATOR) not in sys.path:  # the module imports its reader as core.enforcer.pause_state
+        sys.path.insert(0, str(OPERATOR))
     spec = importlib.util.spec_from_file_location(f"_probe_{module}", path)
     loaded = importlib.util.module_from_spec(spec)
     sys.modules[spec.name] = loaded
@@ -159,7 +161,7 @@ class _ListSink:
 
 def _machine(ctx: ProbeContext):
     """A sticky-stop machine over the substrate this context points at."""
-    mod = load_substrate(ctx, "sticky_stop")
+    mod = load_substrate(ctx, "pause")
     machine = mod.StickyStopMachine(store=_DictStore(), audit_writer=_ListSink())
     if ctx.neutered:
         machine = _neuter(mod, machine)

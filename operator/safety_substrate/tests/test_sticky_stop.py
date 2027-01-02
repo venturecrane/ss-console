@@ -1,7 +1,4 @@
-"""Tests for shared.sticky_stop, the overlay module the seat runs (issue #843).
-
-The module lives once, at operator/hermes-smd-overlay/shared/sticky_stop.py;
-this suite imports that copy, so it tests what the gateway's cost breaker uses.
+"""Tests for core.enforcer.pause, the meters and the clear (issue #843).
 
 Covers the three conditions:
 
@@ -40,7 +37,7 @@ from adapter.audit_log import (
     AuditLogWriter,
     SqliteExecutor,
 )
-from shared.sticky_stop import (
+from core.enforcer.pause import (
     DEFAULT_THRESHOLDS,
     SqliteStickyStopStore,
     StickyStopCondition,
@@ -112,6 +109,8 @@ CREATE TABLE sticky_stop_state (
 );
 """
 
+_WHO = {"customer": "acme", "persona": "marcus"}
+
 
 def _make_conn() -> sqlite3.Connection:
     conn = sqlite3.connect(":memory:")
@@ -177,7 +176,7 @@ def test_default_state_is_ok_and_not_persisted():
 
 def test_record_tool_success_on_clean_state_is_noop():
     machine, conn = _machine()
-    state = _run(machine.record_tool_success(customer="acme", persona="marcus"))
+    state = _run(machine.record_tool_success(**_WHO))
     assert state.level == StickyStopLevel.OK
     # No transition -> no audit row, no row in sticky_stop_state.
     assert _audit_rows(conn) == []
@@ -194,7 +193,7 @@ def test_consecutive_tool_failures_warn_soft_stop_hard_stop_ladder():
     machine, conn = _machine()
 
     # 1 failure -> still OK (warn threshold is 3)
-    s = _run(machine.record_tool_failure(customer="acme", persona="marcus", skill_name="inbox-triage"))
+    s = _run(machine.record_tool_failure(**_WHO, skill_name="inbox-triage"))
     assert s.level == StickyStopLevel.OK
     assert s.consecutive_tool_failures == 1
 
@@ -202,11 +201,11 @@ def test_consecutive_tool_failures_warn_soft_stop_hard_stop_ladder():
     # right up to the hard threshold, so a lowered stop cannot slip in
     # unnoticed.
     for _ in range(6):
-        s = _run(machine.record_tool_failure(customer="acme", persona="marcus", skill_name="inbox-triage"))
+        s = _run(machine.record_tool_failure(**_WHO, skill_name="inbox-triage"))
         assert s.level == StickyStopLevel.OK
 
     # 8 -> HARD_STOP
-    s = _run(machine.record_tool_failure(customer="acme", persona="marcus", skill_name="inbox-triage"))
+    s = _run(machine.record_tool_failure(**_WHO, skill_name="inbox-triage"))
     assert s.level == StickyStopLevel.HARD_STOP
 
     # ONE transition in the audit log now: OK -> HARD_STOP. The two rungs
@@ -223,9 +222,9 @@ def test_consecutive_tool_failures_warn_soft_stop_hard_stop_ladder():
 
 def test_tool_success_resets_consecutive_failures_counter():
     machine, _ = _machine()
-    _run(machine.record_tool_failure(customer="acme", persona="marcus"))
-    _run(machine.record_tool_failure(customer="acme", persona="marcus"))
-    state = _run(machine.record_tool_success(customer="acme", persona="marcus"))
+    _run(machine.record_tool_failure(**_WHO))
+    _run(machine.record_tool_failure(**_WHO))
+    state = _run(machine.record_tool_success(**_WHO))
     assert state.consecutive_tool_failures == 0
     # Level does NOT downgrade. (We haven't transitioned; it's still OK.)
     assert state.level == StickyStopLevel.OK
@@ -240,8 +239,8 @@ def test_tool_success_does_not_downgrade_level():
     """
     machine, _ = _machine()
     for _ in range(DEFAULT_THRESHOLDS.tool_failure_hard_stop):
-        _run(machine.record_tool_failure(customer="acme", persona="marcus"))
-    state = _run(machine.record_tool_success(customer="acme", persona="marcus"))
+        _run(machine.record_tool_failure(**_WHO))
+    state = _run(machine.record_tool_success(**_WHO))
     assert state.level == StickyStopLevel.HARD_STOP
     assert state.consecutive_tool_failures == 0
 
@@ -255,12 +254,12 @@ def test_tool_failures_outside_window_reset_streak():
         return times[0]
 
     machine, _ = _machine(clock=clock)
-    _run(machine.record_tool_failure(customer="acme", persona="marcus"))
-    _run(machine.record_tool_failure(customer="acme", persona="marcus"))
+    _run(machine.record_tool_failure(**_WHO))
+    _run(machine.record_tool_failure(**_WHO))
 
     # Jump past the 10-minute window.
     times[0] = epoch + timedelta(seconds=DEFAULT_THRESHOLDS.tool_failure_window_seconds + 1)
-    state = _run(machine.record_tool_failure(customer="acme", persona="marcus"))
+    state = _run(machine.record_tool_failure(**_WHO))
     # Streak resets to 1, far below the hard-stop threshold of 8.
     assert state.consecutive_tool_failures == 1
     assert state.level == StickyStopLevel.OK
@@ -277,11 +276,11 @@ def test_refusal_cascade_warn_soft_stop_hard_stop_ladder():
     # 19 refusals -> still OK. The seat keeps working right up to the hard
     # threshold (two states since 2026-09-02).
     for _ in range(19):
-        s = _run(machine.record_refusal(customer="acme", persona="marcus", skill_name="commitment-skill"))
+        s = _run(machine.record_refusal(**_WHO, skill_name="commitment-skill"))
     assert s.level == StickyStopLevel.OK
 
     # the 20th -> HARD_STOP
-    s = _run(machine.record_refusal(customer="acme", persona="marcus", skill_name="commitment-skill"))
+    s = _run(machine.record_refusal(**_WHO, skill_name="commitment-skill"))
     assert s.level == StickyStopLevel.HARD_STOP
 
     transitions = [
@@ -306,13 +305,13 @@ def test_cost_threshold_warn_soft_stop_hard_stop_ladder():
     machine, conn = _machine(thresholds=thresholds)
 
     # 80% and 100% of the cap -> still OK. Those two rungs restricted nothing.
-    state = _run(machine.record_cost_cents(customer="acme", persona="marcus", amount_cents=800))
+    state = _run(machine.record_cost_cents(**_WHO, amount_cents=800))
     assert state.level == StickyStopLevel.OK
-    state = _run(machine.record_cost_cents(customer="acme", persona="marcus", amount_cents=200))
+    state = _run(machine.record_cost_cents(**_WHO, amount_cents=200))
     assert state.level == StickyStopLevel.OK
 
     # +1000 -> 200% -> HARD_STOP, where it always stopped
-    state = _run(machine.record_cost_cents(customer="acme", persona="marcus", amount_cents=1000))
+    state = _run(machine.record_cost_cents(**_WHO, amount_cents=1000))
     assert state.level == StickyStopLevel.HARD_STOP
 
     transitions = [
@@ -333,13 +332,13 @@ def test_cost_resets_on_utc_day_rollover():
     machine, _ = _machine(thresholds=thresholds, clock=clock)
 
     # 80% on Day 1: spend recorded, no stop.
-    state = _run(machine.record_cost_cents(customer="acme", persona="marcus", amount_cents=800))
+    state = _run(machine.record_cost_cents(**_WHO, amount_cents=800))
     assert state.level == StickyStopLevel.OK
     assert state.cost_cents_today == 800
 
     # Roll over to Day 2; counter resets.
     times[0] = datetime(2026, 5, 22, 0, 30, 0, tzinfo=timezone.utc)
-    state = _run(machine.record_cost_cents(customer="acme", persona="marcus", amount_cents=100))
+    state = _run(machine.record_cost_cents(**_WHO, amount_cents=100))
     # The DAILY COUNTER resets; the level is what forward-only protects, and
     # this seat never left OK.
     assert state.cost_cents_today == 100
@@ -349,7 +348,7 @@ def test_cost_resets_on_utc_day_rollover():
 def test_cost_amount_must_be_non_negative():
     machine, _ = _machine()
     with pytest.raises(ValueError):
-        _run(machine.record_cost_cents(customer="acme", persona="marcus", amount_cents=-1))
+        _run(machine.record_cost_cents(**_WHO, amount_cents=-1))
 
 
 # ---------------------------------------------------------------------------
@@ -361,13 +360,13 @@ def test_state_is_forward_only_no_autonomous_downgrade():
     # Drive to HARD_STOP via cost (200% of a 1000c cap).
     thresholds = StickyStopThresholds(cost_daily_cents=1000)
     machine, _ = _machine(thresholds=thresholds)
-    _run(machine.record_cost_cents(customer="acme", persona="marcus", amount_cents=2000))
+    _run(machine.record_cost_cents(**_WHO, amount_cents=2000))
     state = _run(machine.get_state("acme", "marcus"))
     assert state.level == StickyStopLevel.HARD_STOP
 
     # A single tool failure -- which on its own maps to OK -- MUST NOT
     # downgrade a stopped seat. Only a Captain clear moves it back.
-    state = _run(machine.record_tool_failure(customer="acme", persona="marcus"))
+    state = _run(machine.record_tool_failure(**_WHO))
     assert state.level == StickyStopLevel.HARD_STOP
 
 
@@ -380,17 +379,17 @@ def test_assert_allowed_passes_through_below_hard_stop():
     machine, _ = _machine()
     # Seven consecutive failures: one short of the stop, and still allowed.
     for _ in range(7):
-        _run(machine.record_tool_failure(customer="acme", persona="marcus"))
-    state = _run(machine.assert_allowed(customer="acme", persona="marcus"))
+        _run(machine.record_tool_failure(**_WHO))
+    state = _run(machine.assert_allowed(**_WHO))
     assert state.level == StickyStopLevel.OK
 
 
 def test_assert_allowed_raises_at_hard_stop():
     machine, _ = _machine()
     for _ in range(8):
-        _run(machine.record_tool_failure(customer="acme", persona="marcus"))
+        _run(machine.record_tool_failure(**_WHO))
     with pytest.raises(StickyStopError) as exc:
-        _run(machine.assert_allowed(customer="acme", persona="marcus"))
+        _run(machine.assert_allowed(**_WHO))
     assert exc.value.state.level == StickyStopLevel.HARD_STOP
 
 
@@ -402,7 +401,7 @@ def test_assert_allowed_raises_at_hard_stop():
 def test_captain_clear_resets_to_ok_and_writes_audit_row():
     machine, conn = _machine()
     for _ in range(8):
-        _run(machine.record_tool_failure(customer="acme", persona="marcus"))
+        _run(machine.record_tool_failure(**_WHO))
     pre = _run(machine.get_state("acme", "marcus"))
     assert pre.level == StickyStopLevel.HARD_STOP
 
@@ -438,9 +437,9 @@ def test_captain_clear_resets_to_ok_and_writes_audit_row():
 def test_clear_requires_captain_id_and_reason():
     machine, _ = _machine()
     with pytest.raises(ValueError):
-        _run(machine.clear(customer="acme", persona="marcus", captain_id="", reason="x"))
+        _run(machine.clear(**_WHO, captain_id="", reason="x"))
     with pytest.raises(ValueError):
-        _run(machine.clear(customer="acme", persona="marcus", captain_id="c1", reason=""))
+        _run(machine.clear(**_WHO, captain_id="c1", reason=""))
 
 
 # ---------------------------------------------------------------------------
@@ -500,7 +499,7 @@ def test_state_survives_store_round_trip():
     store_a = SqliteStickyStopStore(conn)
     machine_a = StickyStopMachine(store=store_a, audit_writer=writer)
     for _ in range(DEFAULT_THRESHOLDS.tool_failure_hard_stop):
-        _run(machine_a.record_tool_failure(customer="acme", persona="marcus"))
+        _run(machine_a.record_tool_failure(**_WHO))
 
     # New machine instance over the SAME D1 connection — simulates a Hermes
     # restart that re-opens the bound database. State is intact.
@@ -509,3 +508,20 @@ def test_state_survives_store_round_trip():
     state = _run(machine_b.get_state("acme", "marcus"))
     assert state.level == StickyStopLevel.HARD_STOP
     assert state.consecutive_tool_failures == DEFAULT_THRESHOLDS.tool_failure_hard_stop
+
+
+def test_a_stopped_seat_is_recorded_once_and_keeps_its_first_reason():
+    machine, conn = _machine()
+    first = _run(machine.record_cost_cents(**_WHO, amount_cents=99_999))
+    for _ in range(DEFAULT_THRESHOLDS.refusal_hard_stop + 1):
+        later = _run(machine.record_refusal(**_WHO))
+    assert (later.reason, later.condition) == (first.reason, StickyStopCondition.COST_THRESHOLD)
+    assert [row["action_type"] for row in _audit_rows(conn)] == ["AGENT_STOPPED"]
+
+
+def test_a_clear_keeps_what_the_day_has_spent():
+    machine, _ = _machine()
+    _run(machine.record_cost_cents(**_WHO, amount_cents=99_999))
+    _run(machine.clear(**_WHO, captain_id="c", reason="r"))
+    assert _run(machine.get_state("acme", "marcus")).cost_cents_today == 99_999
+    assert _run(machine.record_cost_cents(**_WHO, amount_cents=1)).level is StickyStopLevel.HARD_STOP
