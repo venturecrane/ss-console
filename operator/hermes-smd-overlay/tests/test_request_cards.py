@@ -22,11 +22,11 @@ from pathlib import Path
 from textwrap import dedent
 
 import pytest
+from core.recorder.table import CREATE_TABLE_SQL
 
 from shared import heartbeat as hb
 from shared import request_cards as rc
 from shared import request_index as ri
-from shared.audit_contract import CREATE_TABLE_SQL
 from shared.connector_check import ConnectorCheck
 from shared.scheduler_check import SchedulerCheck
 from shared.spec_control_check import SpecControlCheck

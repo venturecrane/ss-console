@@ -10,7 +10,7 @@ One table from the design runs today: `audit_log`. This page is its contract.
 
 ## `audit_log`
 
-The seat's audit ledger is `/opt/data/audit/audit.db` (`SMD_D1_AUDIT_BINDING`, resolved by `shared/d1_client.py` in the overlay). One `CREATE TABLE IF NOT EXISTS` defines it, in two byte-identical copies: `operator/hermes-smd-overlay/shared/audit_contract.py` (`CREATE_TABLE_SQL`, used by writers) and `operator/workspace_broker/audit_ledger.py` (the broker, the one process that holds the ledger read-write).
+The seat's audit ledger is `/opt/data/audit/audit.db` (`SMD_D1_AUDIT_BINDING`, resolved by `shared/d1_client.py` in the overlay). One description defines it, `operator/core/recorder/table.py` (`CREATE_TABLE_SQL`); the writers and the broker, the one process that holds the ledger read-write, both read it from there.
 
 ```sql
 CREATE TABLE IF NOT EXISTS audit_log (
@@ -31,10 +31,10 @@ CREATE TABLE IF NOT EXISTS audit_log (
 );
 ```
 
-- **Column order is the contract.** Writers build rows with `INSERT_SQL` and the parameter builders (`build_audit_params`, `agent_event_params`) in `shared/audit_contract.py`, which cover the first twelve columns. They never supply `prev_hash` or `row_hash`; the broker stamps both when it appends (`shared/audit_chain.py`, twin of the broker's `chain.py`). `operator/hermes-smd-overlay/tests/test_audit_contract.py` pins the column names.
+- **Column order is the contract.** Writers build rows with `INSERT_SQL` and the parameter builders (`build_audit_params`, `agent_event_params`) in `operator/core/recorder/entry.py` and `contract.py`, which cover the first twelve columns. They never supply `prev_hash` or `row_hash`; the broker stamps both when it appends (`shared/audit_chain.py`, twin of the broker's `chain.py`). `operator/hermes-smd-overlay/tests/test_audit_contract.py` pins the column names.
 - **Immutability is structural.** The broker has no update or delete verb, and other processes append only through its socket verbs. There are no triggers. See [audit-log-immutability.md](audit-log-immutability.md).
 - **Accepted `action_type` values** are code, not this page:
-  - the seat runtime's set: `ACCEPTED_ACTION_TYPES` in `operator/hermes-smd-overlay/plugins/hermes-smd-audit/schemas.py`, snapshotted in `operator/contracts/audit-action-vocabulary.json` (with the broker-only and overlay-only types) and held to the source by `tests/audit-vocabulary-parity.test.ts`;
+  - the seat runtime's set: `ACCEPTED_ACTION_TYPES` in `operator/core/recorder/schemas.py`, snapshotted in `operator/contracts/audit-action-vocabulary.json` (with the broker-only and overlay-only types) and held to the source by `tests/audit-vocabulary-parity.test.ts`;
   - the adapter layer's set: `ACCEPTED_ACTION_TYPES` in `operator/adapter/audit_log.py`, which raises before writing a type outside it.
 
   A new action type goes into the code set in the same PR as its first writer. The console renders a seat's ledger through `src/lib/portal/operator/audit.ts`.

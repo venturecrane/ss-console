@@ -1,7 +1,7 @@
 """One correlation query must find every emitter's rows (ss-console #2312).
 
 ``audit_log`` carries no ``tool_call_id`` COLUMN — see
-``shared/audit_contract.py`` ``COLUMNS``. The tool-call correlation id lives
+``core/recorder/contract.py`` ``COLUMNS``. The tool-call correlation id lives
 inside the ``metadata`` TEXT blob, so correlating a call across emitters means
 ``json_extract(metadata, '$.<key>')``. That only works if every emitter agrees
 on ``<key>``.
@@ -20,14 +20,16 @@ import sqlite3
 import sys
 from pathlib import Path
 
+import core
+
 REPO_ROOT = Path(__file__).parent.parent
+#: Where the writers go when they move to their component.
+CORE = Path(core.__file__).parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from shared.audit_contract import (  # noqa: E402
-    CANONICAL_TOOL_CALL_KEY,
-    CREATE_TABLE_SQL,
-)
+from core.recorder.contract import CANONICAL_TOOL_CALL_KEY  # noqa: E402
+from core.recorder.table import CREATE_TABLE_SQL  # noqa: E402
 
 
 def load_plugin(plugin_name: str):
@@ -132,8 +134,8 @@ def test_one_correlation_query_finds_both_emitters_rows() -> None:
 # writes the transition alias, and the contract module that names it deprecated.
 # Any THIRD site reopens the split this issue closed.
 _RETIRED_KEY_ALLOWED = {
-    "plugins/hermes-smd-audit/emit.py",
-    "shared/audit_contract.py",
+    "core/recorder/emit.py",
+    "core/recorder/contract.py",
 }
 
 # Both spellings a metadata writer can use: dict-literal key and subscript
@@ -170,10 +172,12 @@ def test_the_retired_key_scanner_can_actually_fail() -> None:
 def test_no_new_writer_of_the_retired_key() -> None:
     """Permanent falsifier: only the two sanctioned files may name ``trace_id``."""
     offenders: list[str] = []
-    for path in sorted(REPO_ROOT.rglob("*.py")):
-        rel = path.relative_to(REPO_ROOT)
+    for root, path in [(r, p) for r in (REPO_ROOT, CORE) for p in sorted(r.rglob("*.py"))]:
+        rel = path.relative_to(root)
         if rel.parts[0] in {"tests", ".venv", ".worktrees"}:
             continue
+        if root == CORE:
+            rel = Path("core") / rel
         if rel.as_posix() in _RETIRED_KEY_ALLOWED:
             continue
         offenders.extend(f"{rel}:{n}" for n in _scan_for_retired_key(path.read_text("utf-8")))

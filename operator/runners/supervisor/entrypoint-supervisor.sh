@@ -125,7 +125,7 @@ _smd_gateway_held() {
   exec setsid setpriv --reuid=hermes --regid=hermes --init-groups --no-new-privs /app/bootstrap.sh
 }
 
-# Root writers' audit-loss directory (overlay shared/audit_failure_counter.py
+# Root writers' audit-loss directory (core/recorder/lost_rows.py
 # _record_as_root, 2026-10-20). Made here, as root, before any agent-uid process
 # exists this boot: /opt/data is the agent's, so anything it left at this name
 # (its own directory, a symlink) is removed first and the real one created. The

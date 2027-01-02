@@ -36,7 +36,7 @@ def overlay_dirs() -> list[Path]:
     """Where a seat's gateway loads the overlay from, in order: the seat's Hermes
     home (the volume on a seat), then a user install. Invariant 8 looks in the
     same places."""
-    from shared.audit_failure_counter import seat_home
+    from core.recorder.lost_rows import seat_home
 
     return [
         seat_home() / "plugins" / "hermes-smd-overlay",

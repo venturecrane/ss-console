@@ -11,7 +11,7 @@ doctored its own record, which is why it matters more to them than to us.
 
 WHAT IT DOES NOT COVER. Nothing about whether the underlying audit log is
 *correct*, only that the packet is unaltered since export. Tamper evidence
-*within* the ledger is the hash chain's job (``workspace_broker/chain.py``,
+*within* the ledger is the hash chain's job (``operator/core/recorder/chain.py``,
 walked by ``bin/verify-audit-chain.py``). Two different guarantees; the packet
 states both separately and must never blur them.
 

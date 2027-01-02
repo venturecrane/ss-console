@@ -9,12 +9,7 @@ broker's ``LedgerWriter.append`` — the single process holding the ledger's RW
 handle (OP-P1-4) — which is what makes the chain trustworthy: there is exactly
 one serialization point, and the agent uid cannot reach it.
 
-TWIN CONTRACT: this file exists byte-identically in two repos —
-``hermes-smd-overlay/shared/audit_chain.py`` (the Machine side: export /
-verification) and ``ss-console/operator/workspace_broker/chain.py`` (the
-broker side: writing). The pair is tracked in ss-console
-``operator/contracts/overlay-pairs.json`` (SEC-32); a one-sided edit fails CI.
-Stdlib only, no repo-local imports, so the bytes can match exactly.
+Standard library only: the off-seat verifiers load it with no venv of ours.
 
 Chain semantics:
 
@@ -37,8 +32,8 @@ from typing import Any
 GENESIS = "GENESIS"
 
 #: The 12 contract columns a row is canonicalized over, in contract order.
-#: Mirrors audit_contract.COLUMNS / the broker's _ALL_COLUMNS; asserted equal
-#: by tests on both sides so the three cannot drift.
+#: Written out here, not read from ``core.recorder.table``, whose names a test holds
+#: equal: a column added to the table must not join this list, or no past row verifies.
 CHAIN_COLUMNS: tuple[str, ...] = (
     "id",
     "ts",
@@ -165,8 +160,7 @@ def verify_chain(rows: Iterable[Mapping[str, Any]]) -> dict[str, Any]:
             breaks.append(
                 {
                     "id": str(r.get("id")),
-                    "reason": "chain start anchors to no GENESIS or legacy row in this "
-                    "export (leading rows deleted)",
+                    "reason": "chain start anchors to no GENESIS or legacy row in this export (leading rows deleted)",
                 }
             )
 

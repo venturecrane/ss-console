@@ -40,7 +40,7 @@ CUSTOMER_YAML_ENV = "SMD_CUSTOMER_YAML"
 
 if TYPE_CHECKING:
     from .agentmail_ops import AgentMailOps
-    from .audit_ledger import LedgerWriter
+    from core.recorder.ledger import LedgerWriter
     from .establishment import EstablishmentStore
     from .demand_verbs import DemandVerbs
     from .drafting_verbs import DraftingVerbs

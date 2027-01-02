@@ -10,7 +10,6 @@
     "operator/hermes-smd-overlay/bootstrap/validate.py": 1185,
     "operator/hermes-smd-overlay/establish_intake/intake.py": 1039,
     "operator/hermes-smd-overlay/firm_inputs_applier/applier.py": 522,
-    "operator/hermes-smd-overlay/plugins/hermes-smd-audit/emit.py": 598,
     "operator/hermes-smd-overlay/plugins/hermes-smd-establishment/__init__.py": 2150,
     "operator/hermes-smd-overlay/plugins/hermes-smd-initiation/__init__.py": 558,
     "operator/hermes-smd-overlay/plugins/hermes-smd-initiation/seat_facts.py": 695,

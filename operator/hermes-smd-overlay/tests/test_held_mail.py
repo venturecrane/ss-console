@@ -9,11 +9,11 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
+from core.recorder.table import CREATE_TABLE_SQL
 
 from shared import msgraph_held, msgraph_poller, msgraph_replay, no_reply_handed
 from shared import request_cards as rc
 from shared import request_index as ri
-from shared.audit_contract import CREATE_TABLE_SQL
 from tests.test_msgraph_poller import _Forwarder, _write_yaml
 
 SECRET = "whook-secret"

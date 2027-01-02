@@ -322,7 +322,7 @@ def test_spec_regime_audit_row_shape_is_unchanged(voice_gate, monkeypatch, tmp_p
     assert isinstance(result, dict)
     assert len(executed) == 1
     _sql, params = executed[0]
-    from shared.audit_contract import COLUMNS
+    from core.recorder.table import COLUMNS
 
     row = dict(zip(COLUMNS, params, strict=True))
     assert row["action_type"] == "VOICE_GATE_TRIGGERED"

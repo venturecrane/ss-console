@@ -137,7 +137,7 @@ controls:
   audit_emission:
     control: audit_emission
     class: emitter
-    substrate_module: overlay:plugins/hermes-smd-audit/emit.py
+    substrate_module: core/recorder/emit.py
     wired_via: 'post_tool_call / hermes-smd-audit'
     live_probe: audit_writes_row
     probe_surface: prod-boot

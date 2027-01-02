@@ -296,4 +296,5 @@ def test_the_tree_is_read_from_the_image(dockerfile: str) -> None:
     """Take the line that copies the Core package away, and the Broker's Record has no home to find."""
     line = "COPY operator/core/ /opt/workspace-broker/core/\n"
     faults, _ = unresolved(modules_in_the_tree(dockerfile.replace(line, "")), _pins())
-    assert faults == ["workspace_broker.audit_ledger: core.recorder.ledger"]
+    assert "workspace_broker.audit_ledger: core.recorder.ledger" in faults
+    assert all(": core." in fault for fault in faults), faults

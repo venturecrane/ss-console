@@ -283,7 +283,8 @@ def _audit_response(message_id: str, outcome: ingest.Outcome) -> None:
         logger.info("hermes-smd-calendar: calendar response suppressed; no audit client, log only")
         return
     try:
-        from shared.audit_contract import INSERT_SQL, agent_event_params
+        from core.recorder.contract import agent_event_params
+        from core.recorder.table import INSERT_SQL
 
         params = agent_event_params(
             action_type="WEBHOOK_SUPPRESSED",
@@ -345,7 +346,8 @@ def register(ctx: Any) -> None:
     ctx.register_hook("pre_gateway_dispatch", on_pre_gateway_dispatch)
     global _AUDIT
     try:
-        from shared.audit_client import audit_client_from_env
+        from core.recorder.client import audit_client_from_env
+
         from shared.secrets import require
 
         _AUDIT = audit_client_from_env(

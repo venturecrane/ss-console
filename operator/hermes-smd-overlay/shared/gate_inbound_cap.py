@@ -39,8 +39,10 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
+from core.recorder.contract import agent_event_params
+from core.recorder.table import INSERT_SQL
+
 from shared import cost_breaker
-from shared.audit_contract import INSERT_SQL, agent_event_params
 from shared.sticky_stop import StickyStopLevel
 
 logger = logging.getLogger(__name__)

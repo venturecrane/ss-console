@@ -49,7 +49,7 @@ def sentinel_path(home: str | None = None) -> Path:
     """Where the sentinel lives: ``<home>/CRON_CONTAINMENT``.
 
     ``home`` defaults to ``$HERMES_HOME`` and then ``/opt/data``, matching
-    the volume-root convention used across the overlay (``shared.audit_status``,
+    the volume-root convention used across the overlay (``core.recorder.status``,
     ``shared.customer_config``)."""
     root = home or os.environ.get("HERMES_HOME") or _DEFAULT_HOME
     return Path(root) / SENTINEL_BASENAME

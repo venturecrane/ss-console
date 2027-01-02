@@ -42,7 +42,7 @@ from . import usage_store
 logger = logging.getLogger(__name__)
 
 # The agent-state db (peer preferences, skills inventory live here too). Same
-# binding-resolution shape as shared.audit_client: a value starting with "/" is
+# binding-resolution shape as core.recorder.client: a value starting with "/" is
 # the path itself, otherwise it names the env var holding it.
 _AGENT_STATE_BINDING_ENV = "SMD_D1_AGENT_STATE_BINDING"
 _AUDIT_BINDING_ENV = "SMD_D1_AUDIT_BINDING"

@@ -116,7 +116,7 @@ def debit(
 
 
 def _ulid_new() -> str:
-    from .audit_ledger import _ulid
+    from core.recorder.ids import ulid as _ulid
 
     return _ulid()
 

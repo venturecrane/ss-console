@@ -22,7 +22,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from workspace_broker import ops_owed, smd_owed
-from workspace_broker.audit_ledger import LedgerWriter
+from core.recorder.ledger import LedgerWriter
 from workspace_broker.establishment import RULE_TTL_SECONDS, EstablishmentStore
 from workspace_broker.medchron_ledger import CREATE_SQL as MEDCHRON_SQL
 from workspace_broker.note_ledger import CREATE_SQL as NOTE_SQL

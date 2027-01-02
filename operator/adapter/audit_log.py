@@ -19,8 +19,8 @@ Design notes
   recent-activity feed can order events that arrive in the same second.
 
 * `id` is a ULID generated locally — sortable by time, monotonic per
-  process, no external service required. The full implementation is in
-  `_ulid()` below; it follows the spec at https://github.com/ulid/spec.
+  process, no external service required. The row itself is made by
+  `core.recorder.entry`, the one place every writer's row is made.
 
 * Substantive content (the body of a draft email, the diff of a memory
   rule edit, etc.) never lands in this table. The writer takes a payload
@@ -58,14 +58,12 @@ Failure modes
 from __future__ import annotations
 
 import enum
-import hashlib
-import json
 import logging
-import secrets
-import time
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import datetime
 from typing import Callable, Optional, Protocol
+
+from core.recorder.entry import write as write_entry
 
 from .work_kinds import both_actions
 
@@ -493,46 +491,6 @@ class ActorRole(str, enum.Enum):
 
 
 # ---------------------------------------------------------------------------
-# ULID generation
-#
-# A ULID is a 26-char Crockford-base32 string: 10 chars timestamp (ms since
-# epoch) + 16 chars randomness. Sortable. No dashes. The implementation here
-# is intentionally minimal — no external dep — and is consistent with the
-# `id TEXT PRIMARY KEY` shape declared in migration 0001.
-# ---------------------------------------------------------------------------
-
-_CROCKFORD = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
-
-
-def _encode_crockford(value: int, length: int) -> str:
-    out = []
-    for _ in range(length):
-        value, rem = divmod(value, 32)
-        out.append(_CROCKFORD[rem])
-    return "".join(reversed(out))
-
-
-def _ulid(now_ms: Optional[int] = None) -> str:
-    """Return a 26-char ULID. now_ms is injectable for deterministic tests."""
-    ts = now_ms if now_ms is not None else int(time.time() * 1000)
-    rand = secrets.randbits(80)
-    return _encode_crockford(ts, 10) + _encode_crockford(rand, 16)
-
-
-def _iso_utc(now: Optional[datetime] = None) -> str:
-    """ISO 8601 UTC with millisecond precision and explicit Z suffix."""
-    dt = now if now is not None else datetime.now(timezone.utc)
-    # strip to milliseconds; trailing Z marks UTC explicitly
-    return dt.strftime("%Y-%m-%dT%H:%M:%S.") + f"{dt.microsecond // 1000:03d}Z"
-
-
-def _sha256(payload: Optional[bytes]) -> Optional[str]:
-    if payload is None:
-        return None
-    return hashlib.sha256(payload).hexdigest()
-
-
-# ---------------------------------------------------------------------------
 # Executor interface
 #
 # The writer reaches its database through a thin Protocol, which
@@ -589,14 +547,6 @@ class AuditEvent:
 # ---------------------------------------------------------------------------
 
 
-_INSERT_SQL = (
-    "INSERT INTO audit_log "
-    "(id, ts, action_type, actor, actor_role, skill_name, matter_ref, "
-    "input_digest, output_digest, diff_digest, trust_ceiling, metadata) "
-    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
-)
-
-
 class AuditLogWriter:
     """Synchronous (single-row-per-call) audit log writer.
 
@@ -634,42 +584,30 @@ class AuditLogWriter:
                 "declare it in DECLARED_ACTION_TYPES and docs/specs/operator/d1-schema.md §1"
             )
 
-        now_dt = self._clock() if self._clock else None
-        now_ms = self._ulid_now_ms() if self._ulid_now_ms else None
-        ulid = _ulid(now_ms=now_ms)
-        ts = _iso_utc(now_dt)
+        async def send(sql: str, values: list) -> None:
+            try:
+                await self._executor.execute(sql, values)
+            except Exception as e:
+                log.error(
+                    "audit_log INSERT failed: action_type=%s actor=%s skill=%s err=%s",
+                    event.action_type,
+                    event.actor,
+                    event.skill_name,
+                    e,
+                )
+                raise AuditWriteError(
+                    f"audit_log INSERT failed for action_type={event.action_type}; "
+                    "caller MUST abort the pending action (no audit row, no action)"
+                ) from e
 
-        params = [
-            ulid,
-            ts,
-            event.action_type,
-            event.actor,
-            event.actor_role.value if isinstance(event.actor_role, ActorRole) else event.actor_role,
-            event.skill_name,
-            event.matter_ref,
-            _sha256(event.input_payload),
-            _sha256(event.output_payload),
-            _sha256(event.diff_payload),
-            event.trust_ceiling,
-            json.dumps(event.metadata, sort_keys=True, separators=(",", ":")) if event.metadata else None,
-        ]
-
-        try:
-            await self._executor.execute(_INSERT_SQL, params)
-        except Exception as e:
-            log.error(
-                "audit_log INSERT failed: action_type=%s actor=%s skill=%s err=%s",
-                event.action_type,
-                event.actor,
-                event.skill_name,
-                e,
-            )
-            raise AuditWriteError(
-                f"audit_log INSERT failed for action_type={event.action_type}; "
-                "caller MUST abort the pending action (no audit row, no action)"
-            ) from e
-
-        return ulid
+        row_id, sending = write_entry(
+            event,
+            send,
+            now=self._clock() if self._clock else None,
+            now_ms=self._ulid_now_ms() if self._ulid_now_ms else None,
+        )
+        await sending
+        return row_id
 
 
 # ---------------------------------------------------------------------------

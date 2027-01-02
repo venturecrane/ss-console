@@ -199,7 +199,7 @@ def test_a_changed_list_of_readers_reaches_the_installed_store(tmp_path, monkeyp
 
 
 def test_the_intake_carries_the_reach_it_verified():
-    from shared.ids import sha256
+    from core.recorder.ids import sha256
 
     raw = _adj(doc_kinds=["demand_letter"], attorney=ATTORNEY)
     raw["sha256"] = sha256(raw["text"].encode("utf-8"))

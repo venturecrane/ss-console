@@ -21,16 +21,15 @@ import time
 from pathlib import Path
 
 import pytest
-
-from shared import audit_client
-from shared import audit_failure_counter as counter
-from shared.audit_client import (
+from core.recorder import client as audit_client
+from core.recorder import lost_rows as counter
+from core.recorder.client import (
     AuditWriteError,
     BrokerAuditClient,
     _GapBuffer,
     count_rows_held_by_a_dead_gateway,
 )
-from shared.audit_contract import COLUMNS
+from core.recorder.table import COLUMNS
 
 
 class FakeBroker:

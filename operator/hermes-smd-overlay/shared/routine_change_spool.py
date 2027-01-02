@@ -12,7 +12,7 @@ cannot write the row itself and must not be given a verb that lets it.
 So bootstrap records WHAT changed, and the audit plugin — which registers
 inside the gateway process moments later, where ``audit_append`` is reachable —
 drains the spool and writes the rows. Same crossing, same directory, and the
-same reason as ``shared.audit_status`` and ``shared.webhook_surface_check``:
+same reason as ``core.recorder.status`` and ``shared.webhook_surface_check``:
 ``$HERMES_HOME/.smd/`` is on the Fly volume, written by one process, read by
 another.
 

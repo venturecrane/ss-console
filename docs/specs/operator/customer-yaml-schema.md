@@ -232,7 +232,7 @@ Validation rules:
 - `wake_policy` REQUIRED; one of `always` or `pre_run_decides`.
 - `pre_run` REQUIRED iff `wake_policy: pre_run_decides`; MUST be absent or null iff `wake_policy: always`.
 
-**Audit trail.** A `pre_run` script that keeps the agent asleep records the suppressed wake through the broker verb `suppressed_wake_append` (see `shared/audit_client.py` in the overlay) before it prints `{"wakeAgent": false}`, and wakes the agent if that write fails, so a suppression is never silent. Cron entries are materialized by `bootstrap/cron_materialize.py` as Hermes-native cron jobs (ADR 0047).
+**Audit trail.** A `pre_run` script that keeps the agent asleep records the suppressed wake through the broker verb `suppressed_wake_append` (see `operator/core/recorder/client.py`) before it prints `{"wakeAgent": false}`, and wakes the agent if that write fails, so a suppression is never silent. Cron entries are materialized by `bootstrap/cron_materialize.py` as Hermes-native cron jobs (ADR 0047).
 
 ## Webhook gateway (ADR 0021 Stream E)
 

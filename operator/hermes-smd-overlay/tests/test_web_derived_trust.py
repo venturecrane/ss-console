@@ -337,7 +337,7 @@ def test_no_taint_consumer_matches_a_specific_external_class():
         r"|==\s*[\"'](?:known|unknown)_external[\"']"
     )
     offenders = []
-    for path in list((root / "plugins").rglob("*.py")) + list((root / "shared").rglob("*.py")):
+    for path in [p for d in ("plugins", "shared", "../core") for p in (root / d).rglob("*.py")]:
         for n, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
             if pattern.search(line):
                 offenders.append(f"{path.relative_to(root)}:{n}")
@@ -355,7 +355,7 @@ def test_only_the_sealed_reader_marks_web_derived():
     mark = re.compile(r"\.mark\([^)]*TRUST_CLASS_WEB_DERIVED")
     markers = {
         str(path.relative_to(root))
-        for path in list((root / "plugins").rglob("*.py")) + list((root / "shared").rglob("*.py"))
+        for path in [p for d in ("plugins", "shared", "../core") for p in (root / d).rglob("*.py")]
         if mark.search(path.read_text(encoding="utf-8"))
     }
     assert markers == {"plugins/hermes-smd-research/__init__.py"}

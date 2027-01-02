@@ -1271,7 +1271,7 @@ def test_a_plain_send_contributes_no_sender_key(tmp_path: Path) -> None:
 def test_the_sender_key_matches_the_overlay_recipe(tmp_path: Path) -> None:
     """A key is only a join if both ends reduce the same human to the same bytes.
     The overlay hashes NFC + strip + lower of the address
-    (``shared/audit_contract.sender_key``); this pins the identical recipe on
+    (``core.recorder.contract.sender_key``); this pins the identical recipe on
     the broker side, so the two ends meet.
 
     FALSIFIER: hash the raw string here and the case/spacing variants below stop

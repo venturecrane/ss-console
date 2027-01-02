@@ -55,8 +55,9 @@ import time
 from pathlib import Path
 from typing import Any
 
+from core.recorder.ids import iso_utc
+
 from shared import seat_config
-from shared.ids import iso_utc
 
 logger = logging.getLogger(__name__)
 

@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 
 import pytest
+from core.recorder import call_facts
 
 from shared import inbound, provenance
 from shared.action_classes import ActionClass, classify_tool
@@ -513,23 +514,19 @@ def test_a_failed_task_status_is_a_shortfall_for_smd(drafting, monkeypatch) -> N
     """A failed drafting task raises SMD's shortfall alert through the audit
     plugin's shortfall shape. FALSIFIER: return the bare task and the failure is
     recorded as an ordinary ok read, so nobody at SMD hears."""
-    from tests.conftest import load_plugin
 
     mod, _client = drafting
     monkeypatch.setattr(mod, "TasksBrokerClient", lambda: _Status("failed"))
     result = mod.drafting_task_status({"task_id": TASK})
-    emit = load_plugin("hermes-smd-audit").emit
-    assert emit._outcome_from_result(result) == ("shortfall", "drafting_job_failed")
+    assert call_facts.outcome_of(result) == ("shortfall", "drafting_job_failed")
 
 
 def test_a_delivered_task_status_is_an_ordinary_read(drafting, monkeypatch) -> None:
-    from tests.conftest import load_plugin
 
     mod, _client = drafting
     monkeypatch.setattr(mod, "TasksBrokerClient", lambda: _Status("delivered"))
     result = mod.drafting_task_status({"task_id": TASK})
-    emit = load_plugin("hermes-smd-audit").emit
-    assert emit._outcome_from_result(result) == ("ok", None)
+    assert call_facts.outcome_of(result) == ("ok", None)
 
 
 def test_the_allowance_projects_counts_and_classes_never_cents(drafting, monkeypatch) -> None:
@@ -837,12 +834,11 @@ def test_every_refusal_of_the_submit_reaches_the_audit_row_as_its_code(
     from tests.conftest import load_plugin
 
     mod = load_plugin("hermes-smd-tasks").drafting
-    audit = load_plugin("hermes-smd-audit").emit
     monkeypatch.setattr(mod, "TasksBrokerClient", lambda: _Answers(answer))
     _clear()
     _email(**email)
     out = mod.drafting_task_submit(dict(args))
-    assert audit._outcome_from_result(out) == ("shortfall", want), out
+    assert call_facts.outcome_of(out) == ("shortfall", want), out
     _clear()
 
 
@@ -850,8 +846,7 @@ def test_no_email_this_turn_and_a_draft_underway_reach_the_audit_row_as_their_co
     drafting, monkeypatch
 ) -> None:
     mod, _client = drafting
-    audit = load_audit()
-    assert audit._outcome_from_result(mod.drafting_task_submit(MATTER)) == (
+    assert call_facts.outcome_of(mod.drafting_task_submit(MATTER)) == (
         "shortfall",
         "no_email_this_turn",
     )
@@ -864,20 +859,13 @@ def test_no_email_this_turn_and_a_draft_underway_reach_the_audit_row_as_their_co
         mod, "_add_to_request", lambda *_a, **_k: json.dumps({"result": "applied", "say": "x"})
     )
     _email()
-    assert audit._outcome_from_result(mod.drafting_task_submit(MATTER)) == ("shortfall", "underway")
-
-
-def load_audit():  # type: ignore[no-untyped-def]
-    from tests.conftest import load_plugin
-
-    return load_plugin("hermes-smd-audit").emit
+    assert call_facts.outcome_of(mod.drafting_task_submit(MATTER)) == ("shortfall", "underway")
 
 
 def test_the_audit_records_only_closed_codes() -> None:
     """Review 1 of #4846: a code is recorded only when it is one of the closed set (membership, not shape)."""
     from shared import submit_codes
 
-    audit = load_audit()
     for parsed, want in [
         ({"accepted": False, "code": "Invented Client - Brief.docx", "reason": "x"}, "other"),
         ({"accepted": False, "code": "class_not_enabled", "reason": "x"}, "class_not_enabled"),
@@ -888,7 +876,7 @@ def test_the_audit_records_only_closed_codes() -> None:
         ({"accepted": False, "reason": "handed_to_workspace"}, "handed_to_workspace"),
         ({"accepted": False, "code": ["not", "a", "string"]}, "other"),
     ]:
-        assert audit._outcome_from_result(json.dumps(parsed)) == ("shortfall", want), parsed
+        assert call_facts.outcome_of(json.dumps(parsed)) == ("shortfall", want), parsed
     assert submit_codes.OTHER == "other"
 
 

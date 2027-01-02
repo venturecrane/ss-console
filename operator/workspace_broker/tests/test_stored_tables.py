@@ -15,7 +15,7 @@ import pytest
 
 import workspace_broker
 from workspace_broker import drafting_waiting, handed_return, medchron_identity, medchron_redo, medchron_redo_handled
-from workspace_broker.audit_ledger import LedgerWriter
+from core.recorder.ledger import LedgerWriter
 from workspace_broker.work_kind_ledger import WorkKindLedger
 
 sys.path.insert(0, str(Path(__file__).parent))

@@ -19,7 +19,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from . import handed, task_intake
-from .audit_ledger import _iso_utc
+from core.recorder.ids import iso_utc as _iso_utc
 from .drafting_ledger import CLASS_LABEL, DOCUMENT_CLASSES
 
 logger = logging.getLogger(__name__)

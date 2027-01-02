@@ -29,6 +29,7 @@ counter stores is unchanged (keys and counts; ``test_rep_desk`` pins that).
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -400,7 +401,7 @@ def test_the_pre_run_script_dry_run_prints_counts_only(seat) -> None:
     seat["yaml"].write_text(text.split("record_stores:")[0] + "personas: []\n", encoding="utf-8")
     env = {
         "PATH": "/usr/bin:/bin",
-        "PYTHONPATH": str(OVERLAY),
+        "PYTHONPATH": os.pathsep.join([str(OVERLAY), str(OVERLAY.parent)]),
         "HERMES_HOME": str(seat["home"]),
         "SMD_CUSTOMER_YAML_PATH": str(seat["yaml"]),
         "SMD_SENDER_ENROLLMENT_ENROLLED": str(seat["enrolled"]),

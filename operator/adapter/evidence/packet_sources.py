@@ -37,7 +37,7 @@ log = logging.getLogger("aie.evidence.packet")
 _COVERAGE_EXCLUDED_ACTION_TYPE = "COMPLIANCE_PACKET_EXPORTED"
 
 #: A chain head is a sha256 hexdigest -- ``compute_row_hash`` in
-#: ``operator/workspace_broker/chain.py``. Matched, never trusted: see
+#: ``operator/core/recorder/chain.py``. Matched, never trusted: see
 #: PacketRequest.validate for why a malformed pin is refused up front.
 _CHAIN_HEAD_RE = re.compile(r"^[0-9a-f]{64}$")
 

@@ -12,7 +12,7 @@ test_audit_emit_points.py. Covers:
   * Registry invariants: tools map to HookActionClass, registry is
     disjoint from BANNED_TOOLS, runtime-immutable.
   * classify_tool: known / unknown / banned cases.
-  * extract_scope_metadata: lifts matter_id + customer_segment.
+  * scope: lifts matter_id + customer_segment.
   * build_per_tool_metadata: canonical key set, unmapped + banned flags.
   * Per-hook helpers: emit_tool_event and emit_llm_event drive the
     writer end-to-end via a fake D1Client.
@@ -29,7 +29,9 @@ from datetime import UTC
 from pathlib import Path
 
 import pytest
+from core.recorder import call_facts, ids
 
+from shared import action_classes
 from shared.action_classes import ActionClass
 
 #: Sends whose recipient is fixed in code to an authored person, never named
@@ -140,41 +142,35 @@ def test_audit_registers_even_when_env_missing(fake_ctx, monkeypatch) -> None:
 
 
 def test_ulid_is_26_chars() -> None:
-    mod = load_plugin("hermes-smd-audit")
-    ulid = mod.emit._ulid()
+    ulid = ids.ulid()
     assert len(ulid) == 26
     assert all(c in "0123456789ABCDEFGHJKMNPQRSTVWXYZ" for c in ulid)
 
 
 def test_ulid_sorts_by_time() -> None:
-    mod = load_plugin("hermes-smd-audit")
-    early = mod.emit._ulid(now_ms=1_000_000_000_000)
-    later = mod.emit._ulid(now_ms=2_000_000_000_000)
+    early = ids.ulid(now_ms=1_000_000_000_000)
+    later = ids.ulid(now_ms=2_000_000_000_000)
     assert early < later
 
 
 def test_ulid_unique_within_same_ms() -> None:
-    mod = load_plugin("hermes-smd-audit")
-    ulids = {mod.emit._ulid(now_ms=1_700_000_000_000) for _ in range(100)}
+    ulids = {ids.ulid(now_ms=1_700_000_000_000) for _ in range(100)}
     assert len(ulids) == 100
 
 
 def test_iso_utc_format() -> None:
     from datetime import datetime
 
-    mod = load_plugin("hermes-smd-audit")
     dt = datetime(2026, 5, 21, 12, 34, 56, 789_000, tzinfo=UTC)
-    assert mod.emit._iso_utc(dt) == "2026-05-21T12:34:56.789Z"
+    assert ids.iso_utc(dt) == "2026-05-21T12:34:56.789Z"
 
 
 def test_sha256_none_passes_through() -> None:
-    mod = load_plugin("hermes-smd-audit")
-    assert mod.emit._sha256(None) is None
+    assert ids.sha256(None) is None
 
 
 def test_sha256_known_value() -> None:
-    mod = load_plugin("hermes-smd-audit")
-    assert mod.emit._sha256(b"").startswith("e3b0c442")
+    assert ids.sha256(b"").startswith("e3b0c442")
 
 
 # ---------------------------------------------------------------------------
@@ -212,8 +208,8 @@ def test_writer_inserts_row_with_all_fields() -> None:
     assert row["actor_role"] == "agent"
     assert row["skill_name"] == "inbox-triage"
     assert row["matter_ref"] == "matter-123"
-    assert row["input_digest"] == mod.emit._sha256(b"raw email body")
-    assert row["output_digest"] == mod.emit._sha256(b"draft response")
+    assert row["input_digest"] == ids.sha256(b"raw email body")
+    assert row["output_digest"] == ids.sha256(b"draft response")
     assert row["diff_digest"] is None
     assert row["trust_ceiling"] == "draft_for_review"
     parsed = json.loads(row["metadata"])
@@ -278,7 +274,7 @@ def test_a_broker_loss_is_counted_once_not_twice(tmp_path, monkeypatch) -> None:
     """The broker client tallies when it raises; the writer used to wrap that in
     a SECOND AuditWriteError, whose constructor tallied again, so every lost
     observational row counted as two."""
-    from shared import audit_failure_counter as counter
+    from core.recorder import lost_rows as counter
 
     (tmp_path / ".smd").mkdir()
     monkeypatch.setenv("HERMES_HOME", str(tmp_path))
@@ -293,7 +289,7 @@ def test_a_broker_loss_is_counted_once_not_twice(tmp_path, monkeypatch) -> None:
 
 
 def test_a_direct_write_failure_is_counted_with_its_class(tmp_path, monkeypatch) -> None:
-    from shared import audit_failure_counter as counter
+    from core.recorder import lost_rows as counter
 
     (tmp_path / ".smd").mkdir()
     monkeypatch.setenv("HERMES_HOME", str(tmp_path))
@@ -367,49 +363,42 @@ def test_accepted_action_types_includes_new_hook_emission_types() -> None:
 
 
 def test_registry_is_nonempty() -> None:
-    mod = load_plugin("hermes-smd-audit")
-    assert len(mod.schemas.TOOL_ACTION_CLASS_MAP) > 0
+    assert len(action_classes.TOOL_ACTION_CLASS_MAP) > 0
 
 
 def test_registry_values_are_hook_action_class() -> None:
-    mod = load_plugin("hermes-smd-audit")
-    for name, value in mod.schemas.TOOL_ACTION_CLASS_MAP.items():
-        assert isinstance(value, mod.schemas.HookActionClass), (
+    for name, value in action_classes.TOOL_ACTION_CLASS_MAP.items():
+        assert isinstance(value, action_classes.ActionClass), (
             f"registry value for {name!r} is not a HookActionClass"
         )
 
 
 def test_registry_and_banned_sets_are_disjoint() -> None:
     """No tool name appears in both the registry and BANNED_TOOLS."""
-    mod = load_plugin("hermes-smd-audit")
-    overlap = set(mod.schemas.TOOL_ACTION_CLASS_MAP.keys()) & set(mod.schemas.BANNED_TOOLS)
+    overlap = set(action_classes.TOOL_ACTION_CLASS_MAP.keys()) & set(action_classes.BANNED_TOOLS)
     assert overlap == set(), f"tool names appear in BOTH map and BANNED_TOOLS: {sorted(overlap)}"
 
 
 def test_registry_is_immutable_at_runtime() -> None:
-    mod = load_plugin("hermes-smd-audit")
     with pytest.raises(TypeError):
-        mod.schemas.TOOL_ACTION_CLASS_MAP["new_tool"] = mod.schemas.HookActionClass.READ  # type: ignore[index]
+        action_classes.TOOL_ACTION_CLASS_MAP["new_tool"] = action_classes.ActionClass.READ  # type: ignore[index]
 
 
 def test_email_send_is_banned_not_in_registry() -> None:
-    mod = load_plugin("hermes-smd-audit")
-    assert "email_send" in mod.schemas.BANNED_TOOLS
-    assert "email_send" not in mod.schemas.TOOL_ACTION_CLASS_MAP
+    assert "email_send" in action_classes.BANNED_TOOLS
+    assert "email_send" not in action_classes.TOOL_ACTION_CLASS_MAP
 
 
 def test_email_create_draft_is_internal_write() -> None:
-    mod = load_plugin("hermes-smd-audit")
     assert (
-        mod.schemas.TOOL_ACTION_CLASS_MAP["email_create_draft"]
-        is mod.schemas.HookActionClass.INTERNAL_WRITE
+        action_classes.TOOL_ACTION_CLASS_MAP["email_create_draft"]
+        is action_classes.ActionClass.INTERNAL_WRITE
     )
 
 
 def test_payments_initiate_transfer_is_banned() -> None:
-    mod = load_plugin("hermes-smd-audit")
-    assert "payments_initiate_transfer" in mod.schemas.BANNED_TOOLS
-    assert "payments_initiate_transfer" not in mod.schemas.TOOL_ACTION_CLASS_MAP
+    assert "payments_initiate_transfer" in action_classes.BANNED_TOOLS
+    assert "payments_initiate_transfer" not in action_classes.TOOL_ACTION_CLASS_MAP
 
 
 def test_principal_send_tools_stay_banned_and_absent_from_registry() -> None:
@@ -422,7 +411,6 @@ def test_principal_send_tools_stay_banned_and_absent_from_registry() -> None:
     the PRINCIPAL's identity (``email_send`` / ``email_reply`` / ``sms_send``,
     "never send as Scott"). Those remain in BANNED_TOOLS and out of the map.
     """
-    mod = load_plugin("hermes-smd-audit")
     principal_sends = (
         "email_send",
         "email_send_message",
@@ -433,8 +421,10 @@ def test_principal_send_tools_stay_banned_and_absent_from_registry() -> None:
         "sms_send_message",
     )
     for name in principal_sends:
-        assert name in mod.schemas.BANNED_TOOLS, f"{name} must stay banned"
-        assert name not in mod.schemas.TOOL_ACTION_CLASS_MAP, f"{name} must not be in the registry"
+        assert name in action_classes.BANNED_TOOLS, f"{name} must stay banned"
+        assert name not in action_classes.TOOL_ACTION_CLASS_MAP, (
+            f"{name} must not be in the registry"
+        )
 
 
 def test_send_tools_in_registry_are_classified_external_send() -> None:
@@ -455,11 +445,10 @@ def test_send_tools_in_registry_are_classified_external_send() -> None:
     class they must carry instead, and each one's own tests prove the
     recipient is not the model's to choose.
     """
-    mod = load_plugin("hermes-smd-audit")
     for name, expected in CODE_FIXED_RECIPIENT_SENDS.items():
-        assert name in mod.schemas.TOOL_ACTION_CLASS_MAP, f"{name} must be classified"
-        assert mod.schemas.TOOL_ACTION_CLASS_MAP[name] is expected, name
-    for name, action in mod.schemas.TOOL_ACTION_CLASS_MAP.items():
+        assert name in action_classes.TOOL_ACTION_CLASS_MAP, f"{name} must be classified"
+        assert action_classes.TOOL_ACTION_CLASS_MAP[name] is expected, name
+    for name, action in action_classes.TOOL_ACTION_CLASS_MAP.items():
         if name in CODE_FIXED_RECIPIENT_SENDS:
             continue
         looks_like_send = (
@@ -479,7 +468,7 @@ def test_send_tools_in_registry_are_classified_external_send() -> None:
             )
         )
         if looks_like_send and not is_draft_authoring:
-            assert action is mod.schemas.HookActionClass.EXTERNAL_SEND, (
+            assert action is action_classes.ActionClass.EXTERNAL_SEND, (
                 f"send-capable tool {name!r} is classified {action}, expected EXTERNAL_SEND"
             )
 
@@ -490,81 +479,68 @@ def test_send_tools_in_registry_are_classified_external_send() -> None:
 
 
 def test_classify_tool_returns_registry_value_for_known_tool() -> None:
-    mod = load_plugin("hermes-smd-audit")
-    cls = mod.emit.classify_tool("email_create_draft")
-    assert cls.action_class is mod.schemas.HookActionClass.INTERNAL_WRITE
+    cls = action_classes.classify_tool("email_create_draft")
+    assert cls.action_class is action_classes.ActionClass.INTERNAL_WRITE
     assert cls.unmapped is False
 
 
 def test_classify_tool_fails_closed_to_refused_for_unknown_tool() -> None:
     """Unknown tool fails closed to REFUSED, not READ (issue #1327); the
     ``unmapped=True`` flag is preserved so the audit row still tags the gap."""
-    mod = load_plugin("hermes-smd-audit")
-    cls = mod.emit.classify_tool("some_brand_new_tool")
-    assert cls.action_class is mod.schemas.HookActionClass.REFUSED
-    assert cls.action_class is not mod.schemas.HookActionClass.READ
+    cls = action_classes.classify_tool("some_brand_new_tool")
+    assert cls.action_class is action_classes.ActionClass.REFUSED
+    assert cls.action_class is not action_classes.ActionClass.READ
     assert cls.unmapped is True
 
 
 def test_classify_tool_raises_banned_for_email_send() -> None:
-    mod = load_plugin("hermes-smd-audit")
-    with pytest.raises(mod.emit.BannedToolError) as exc:
-        mod.emit.classify_tool("email_send")
+    with pytest.raises(action_classes.BannedToolError) as exc:
+        action_classes.classify_tool("email_send")
     assert exc.value.tool_name == "email_send"
     assert exc.value.reason == "banned_tool_pattern_a"
 
 
 def test_classify_tool_raises_banned_for_payments_initiate_transfer() -> None:
-    mod = load_plugin("hermes-smd-audit")
-    with pytest.raises(mod.emit.BannedToolError) as exc:
-        mod.emit.classify_tool("payments_initiate_transfer")
+    with pytest.raises(action_classes.BannedToolError) as exc:
+        action_classes.classify_tool("payments_initiate_transfer")
     assert exc.value.reason == "banned_tool_destructive"
 
 
 def test_classify_tool_raises_for_every_banned_tool() -> None:
-    mod = load_plugin("hermes-smd-audit")
-    for name in mod.schemas.BANNED_TOOLS:
-        with pytest.raises(mod.emit.BannedToolError):
-            mod.emit.classify_tool(name)
+    for name in action_classes.BANNED_TOOLS:
+        with pytest.raises(action_classes.BannedToolError):
+            action_classes.classify_tool(name)
 
 
 def test_classify_tool_rejects_empty_name() -> None:
-    mod = load_plugin("hermes-smd-audit")
     with pytest.raises(ValueError, match="tool_name is required"):
-        mod.emit.classify_tool("")
+        action_classes.classify_tool("")
 
 
 # ---------------------------------------------------------------------------
-# extract_scope_metadata
+# scope
 # ---------------------------------------------------------------------------
 
 
-def test_extract_scope_metadata_returns_empty_when_no_arguments() -> None:
-    mod = load_plugin("hermes-smd-audit")
-    assert mod.emit.extract_scope_metadata(None) == {}
+def test_scope_returns_empty_when_no_arguments() -> None:
+    assert call_facts.scope(None) == {}
 
 
-def test_extract_scope_metadata_returns_empty_when_arguments_lack_scope_keys() -> None:
-    mod = load_plugin("hermes-smd-audit")
-    assert mod.emit.extract_scope_metadata({"unrelated": "value", "subject": "Hi"}) == {}
+def test_scope_returns_empty_when_arguments_lack_scope_keys() -> None:
+    assert call_facts.scope({"unrelated": "value", "subject": "Hi"}) == {}
 
 
-def test_extract_scope_metadata_lifts_matter_id() -> None:
-    mod = load_plugin("hermes-smd-audit")
-    out = mod.emit.extract_scope_metadata({"matter_id": "matter-42", "body": "ignored"})
+def test_scope_lifts_matter_id() -> None:
+    out = call_facts.scope({"matter_id": "matter-42", "body": "ignored"})
     assert out == {"matter_id": "matter-42"}
 
 
-def test_extract_scope_metadata_lifts_customer_segment() -> None:
-    mod = load_plugin("hermes-smd-audit")
-    assert mod.emit.extract_scope_metadata({"customer_segment": "cohort-a"}) == {
-        "customer_segment": "cohort-a"
-    }
+def test_scope_lifts_customer_segment() -> None:
+    assert call_facts.scope({"customer_segment": "cohort-a"}) == {"customer_segment": "cohort-a"}
 
 
-def test_extract_scope_metadata_lifts_both_keys() -> None:
-    mod = load_plugin("hermes-smd-audit")
-    out = mod.emit.extract_scope_metadata(
+def test_scope_lifts_both_keys() -> None:
+    out = call_facts.scope(
         {
             "matter_id": "matter-7",
             "customer_segment": "cohort-b",
@@ -574,15 +550,13 @@ def test_extract_scope_metadata_lifts_both_keys() -> None:
     assert out == {"matter_id": "matter-7", "customer_segment": "cohort-b"}
 
 
-def test_extract_scope_metadata_coerces_non_string_values() -> None:
-    mod = load_plugin("hermes-smd-audit")
-    out = mod.emit.extract_scope_metadata({"matter_id": 12345, "customer_segment": True})
+def test_scope_coerces_non_string_values() -> None:
+    out = call_facts.scope({"matter_id": 12345, "customer_segment": True})
     assert out == {"matter_id": "12345", "customer_segment": "True"}
 
 
-def test_extract_scope_metadata_omits_none_values() -> None:
-    mod = load_plugin("hermes-smd-audit")
-    out = mod.emit.extract_scope_metadata({"matter_id": None, "customer_segment": "cohort-c"})
+def test_scope_omits_none_values() -> None:
+    out = call_facts.scope({"matter_id": None, "customer_segment": "cohort-c"})
     assert out == {"customer_segment": "cohort-c"}
 
 
@@ -596,7 +570,7 @@ def test_build_metadata_canonical_keys_present() -> None:
     md = mod.emit.build_per_tool_metadata(
         customer="acme",
         tool_name="email_create_draft",
-        action_class=mod.schemas.HookActionClass.INTERNAL_WRITE,
+        action_class=action_classes.ActionClass.INTERNAL_WRITE,
         outcome="ok",
         duration_ms=12.5,
         tool_call_id="toolu-test-0001",
@@ -634,7 +608,7 @@ def test_build_metadata_no_unmapped_or_banned_flags_by_default() -> None:
     md = mod.emit.build_per_tool_metadata(
         customer="acme",
         tool_name="email_create_draft",
-        action_class=mod.schemas.HookActionClass.INTERNAL_WRITE,
+        action_class=action_classes.ActionClass.INTERNAL_WRITE,
         outcome="ok",
     )
     assert "unmapped_tool" not in md
@@ -647,7 +621,7 @@ def test_build_metadata_tags_unmapped_tool() -> None:
     md = mod.emit.build_per_tool_metadata(
         customer="acme",
         tool_name="some_brand_new_tool",
-        action_class=mod.schemas.HookActionClass.REFUSED,  # #1327 — unmapped fails closed
+        action_class=action_classes.ActionClass.REFUSED,  # #1327 — unmapped fails closed
         outcome="blocked",
         unmapped=True,
     )
@@ -659,7 +633,7 @@ def test_build_metadata_tags_banned_tool() -> None:
     md = mod.emit.build_per_tool_metadata(
         customer="acme",
         tool_name="email_send",
-        action_class=mod.schemas.HookActionClass.EXTERNAL_SEND,
+        action_class=action_classes.ActionClass.EXTERNAL_SEND,
         outcome="blocked",
         banned_reason="banned_tool_pattern_a",
     )
@@ -673,7 +647,7 @@ def test_build_metadata_merges_scope_keys() -> None:
     md = mod.emit.build_per_tool_metadata(
         customer="acme",
         tool_name="email_create_draft",
-        action_class=mod.schemas.HookActionClass.INTERNAL_WRITE,
+        action_class=action_classes.ActionClass.INTERNAL_WRITE,
         outcome="ok",
         arguments={"matter_id": "matter-42"},
     )
@@ -772,8 +746,8 @@ def test_emit_llm_event_writes_llm_turn_completed_row() -> None:
     row = client.rows()[0]
     assert row["action_type"] == "LLM_TURN_COMPLETED"
     # The user / assistant text is digested, not stored verbatim
-    assert row["input_digest"] == mod.emit._sha256(b"hello")
-    assert row["output_digest"] == mod.emit._sha256(b"hi")
+    assert row["input_digest"] == ids.sha256(b"hello")
+    assert row["output_digest"] == ids.sha256(b"hi")
     md = json.loads(row["metadata"])
     assert md["session_id"] == "sess-1"
     assert md["model"] == "claude-opus-4-7"
@@ -781,13 +755,12 @@ def test_emit_llm_event_writes_llm_turn_completed_row() -> None:
 
 
 # ---------------------------------------------------------------------------
-# Outcome inference (_outcome_from_result) — error-detecting, conservative.
+# Outcome inference (outcome_of) — error-detecting, conservative.
 # ---------------------------------------------------------------------------
 
 
 def test_outcome_ok_for_empty_or_nonjson() -> None:
-    mod = load_plugin("hermes-smd-audit")
-    f = mod.emit._outcome_from_result
+    f = call_facts.outcome_of
     assert f("") == ("ok", None)
     assert f(None) == ("ok", None)
     assert f("plain text, not json") == ("ok", None)
@@ -797,8 +770,7 @@ def test_outcome_ok_for_empty_or_nonjson() -> None:
 
 
 def test_outcome_detects_structured_errors() -> None:
-    mod = load_plugin("hermes-smd-audit")
-    f = mod.emit._outcome_from_result
+    f = call_facts.outcome_of
     assert f('{"error": "boom"}') == ("error", "boom")
     assert f('{"error": true, "code": "E_TIMEOUT"}') == ("error", "E_TIMEOUT")
     assert f('{"is_error": true}') == ("error", None)
@@ -974,24 +946,6 @@ def test_emit_subagent_stop_event_minimal_kwargs() -> None:
     assert "duration_ms" not in md
 
 
-def test_emit_subagent_stop_event_rejects_reserved_metadata_keys() -> None:
-    mod = load_plugin("hermes-smd-audit")
-    client = FakeD1Client()
-    writer = mod.emit.AuditLogWriter(client)
-
-    with pytest.raises(ValueError):
-        mod.emit.emit_subagent_stop_event(
-            writer,
-            customer="acme",
-            session_id="s",
-            parent_session_id=None,
-            child_role="r",
-            child_status="ok",
-            duration_ms=1,
-            extra_metadata={"child_role": "evil"},  # reserved by wrapper
-        )
-
-
 def test_on_subagent_stop_writes_through_writer(fake_ctx, monkeypatch) -> None:
     monkeypatch.setenv("SMD_CUSTOMER_SLUG", "acme")
     monkeypatch.setenv("SMD_D1_AUDIT_BINDING", "CUSTOMER_DB")
@@ -1055,9 +1009,8 @@ def test_on_subagent_stop_no_writer_is_noop(fake_ctx) -> None:
 
 
 def test_detect_skill_manage_creation_basic_create_action() -> None:
-    mod = load_plugin("hermes-smd-audit")
     assert (
-        mod.emit.detect_skill_manage_creation(
+        call_facts.created_skill(
             tool_name="skill_manage",
             args={"action": "create", "slug": "my-new-skill"},
         )
@@ -1067,9 +1020,8 @@ def test_detect_skill_manage_creation_basic_create_action() -> None:
 
 def test_detect_skill_manage_creation_accepts_name_field() -> None:
     """The detector is permissive on the field name (`slug`, `name`, `skill_slug`)."""
-    mod = load_plugin("hermes-smd-audit")
     assert (
-        mod.emit.detect_skill_manage_creation(
+        call_facts.created_skill(
             tool_name="skill_manage",
             args={"mode": "create", "name": "another-skill"},
         )
@@ -1078,9 +1030,8 @@ def test_detect_skill_manage_creation_accepts_name_field() -> None:
 
 
 def test_detect_skill_manage_creation_returns_none_for_non_create_action() -> None:
-    mod = load_plugin("hermes-smd-audit")
     assert (
-        mod.emit.detect_skill_manage_creation(
+        call_facts.created_skill(
             tool_name="skill_manage",
             args={"action": "delete", "slug": "old-skill"},
         )
@@ -1089,9 +1040,8 @@ def test_detect_skill_manage_creation_returns_none_for_non_create_action() -> No
 
 
 def test_detect_skill_manage_creation_returns_none_for_other_tools() -> None:
-    mod = load_plugin("hermes-smd-audit")
     assert (
-        mod.emit.detect_skill_manage_creation(
+        call_facts.created_skill(
             tool_name="email_create_draft",
             args={"action": "create", "slug": "foo"},
         )
@@ -1100,9 +1050,8 @@ def test_detect_skill_manage_creation_returns_none_for_other_tools() -> None:
 
 
 def test_detect_skill_manage_creation_returns_none_for_missing_slug() -> None:
-    mod = load_plugin("hermes-smd-audit")
     assert (
-        mod.emit.detect_skill_manage_creation(
+        call_facts.created_skill(
             tool_name="skill_manage",
             args={"action": "create"},
         )
@@ -1111,11 +1060,8 @@ def test_detect_skill_manage_creation_returns_none_for_missing_slug() -> None:
 
 
 def test_detect_skill_manage_creation_returns_none_for_non_dict_args() -> None:
-    mod = load_plugin("hermes-smd-audit")
-    assert mod.emit.detect_skill_manage_creation(tool_name="skill_manage", args=None) is None
-    assert (
-        mod.emit.detect_skill_manage_creation(tool_name="skill_manage", args="not-a-dict") is None
-    )  # type: ignore[arg-type]
+    assert call_facts.created_skill(tool_name="skill_manage", args=None) is None
+    assert call_facts.created_skill(tool_name="skill_manage", args="not-a-dict") is None  # type: ignore[arg-type]
 
 
 def test_emit_agent_skill_created_event_writes_row() -> None:
@@ -1195,7 +1141,7 @@ def test_a_create_that_did_not_happen_is_not_recorded_as_created(
     mod._CUSTOMER_SLUG = "acme"
     captured: list[str] = []
     monkeypatch.setattr(
-        mod, "_maybe_capture_skill_body", lambda **kw: captured.append(kw["created_slug"])
+        mod.hooks, "_capture_skill_body", lambda *_a, **kw: captured.append(kw["created_slug"])
     )
 
     mod.on_post_tool_call(

@@ -25,7 +25,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from workspace_broker import establishment, establishment_store
-from workspace_broker.audit_ledger import LedgerWriter
+from core.recorder.ledger import LedgerWriter
 from workspace_broker.establishment import (
     ESTABLISHMENT_RESULT_ACTION_TYPE,
     ESTABLISHMENT_SUBMITTED_ACTION_TYPE,

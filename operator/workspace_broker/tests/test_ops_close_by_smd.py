@@ -29,7 +29,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from workspace_broker import ops_close
-from workspace_broker.audit_ledger import LedgerWriter
+from core.recorder.ledger import LedgerWriter
 from workspace_broker.establishment import (
     OPS_REQUEST_CLOSED_BY_SMD_ACTION_TYPE,
     OPS_REQUEST_RESOLVED_ACTION_TYPE,

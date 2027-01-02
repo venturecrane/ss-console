@@ -21,7 +21,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from workspace_broker import participant_fence as pf
 from workspace_broker.agentmail_ops import AgentMailOps
-from workspace_broker.audit_ledger import LedgerWriter
+from core.recorder.ledger import LedgerWriter
 from workspace_broker.demand_ledger import DemandLedger
 from workspace_broker.msgraph_ops import MsGraphOps, MsGraphRefused
 from workspace_broker.pending_rule_store import PendingRuleStore
