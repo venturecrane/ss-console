@@ -171,7 +171,7 @@ def listed(place: Place) -> list[str]:
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="python -m document_deliverables.coordinator.record")
     ap.add_argument("--seat-app", default="", help="the seat of this workspace; the list is the same without it")
-    ap.add_argument("--repo", default=str(Path(document_deliverables.__file__).resolve().parent.parent))
+    ap.add_argument("--repo", default=str(Path(document_deliverables.__file__).resolve().parents[2]))
     a = ap.parse_args(argv)
     print("\n".join(listed(Place(Path(a.repo), a.seat_app, ""))))
     return 0

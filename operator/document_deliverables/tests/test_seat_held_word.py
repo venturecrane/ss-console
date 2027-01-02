@@ -50,6 +50,14 @@ def listed(own: Stand) -> str:
     return str(got["how"])
 
 
+def test_the_list_told_no_repo_reads_the_one_its_code_is_in(monkeypatch: pytest.MonkeyPatch) -> None:
+    """SMD's hourly check names none. FALSIFIER: count the folders from a module that moved one deeper."""
+    asked: list[record.Place] = []
+    monkeypatch.setattr(record, "listed", lambda place: asked.append(place) or [])
+    assert record.main([]) == 0
+    assert (asked[0].repo / "operator" / "document_deliverables" / "supervisor.py").is_file()
+
+
 # -- every code the row's reading gives --------------------------------------------------------------------------------
 
 
