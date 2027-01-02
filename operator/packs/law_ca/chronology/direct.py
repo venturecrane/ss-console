@@ -45,7 +45,7 @@ TEXTS = (".txt", ".json", ".md")
 #: off at its cap is asked once more with the larger one.
 EFFORT = "high"
 MAX_TOKENS, RETRY_MAX_TOKENS = 16_000, 32_000
-#: Where a brief names the run's out folder (document_deliverables/support/worker_cli.py ``OUT_DIR``).
+#: Where a brief names the run's out folder (document_deliverables/worker/worker_cli.py ``OUT_DIR``).
 OUT_DIR = "{out_dir}"
 NOTE = (
     "\n\nHOW THIS REQUEST IS MADE. You have no tools and no folders here. Every file the task above names under "

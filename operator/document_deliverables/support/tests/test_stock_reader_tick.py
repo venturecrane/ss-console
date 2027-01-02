@@ -18,9 +18,9 @@ import pytest
 pytest.importorskip("docx", reason="python-docx is the tasks venv's")
 pytest.importorskip("tasks.firmbase.own_papers", reason="the task runner is the tasks venv's")
 
-from document_deliverables.support import library_find as F
-from document_deliverables.support import stock_keeper_state as S
-from document_deliverables.support import stock_reader as R
+from document_deliverables.library.keeper import library_find as F
+from document_deliverables.library.keeper import stock_keeper_state as S
+from document_deliverables.library.keeper import stock_reader as R
 from document_deliverables.support.tests import stock_world as W
 from document_deliverables.support.tests.test_library_find import BLAIR, Seat, _signed, _stock
 from document_deliverables.support.tests.test_library_find import world as world
@@ -236,7 +236,7 @@ def test_a_second_reader_invocation_never_makes_a_running_pass_yield(
     """The next hourly invocation, or one by hand, is listed beside the model run in its own process group: the
     run goes on (it would have been stopped and charged its whole budget)."""
     other = os.getpgrp() + 7
-    beside = f"{other} /bin/bash /opt/ops/bin/ops-library-keeper\n{other} python -m document_deliverables.support.stock_keeper reader /w"
+    beside = f"{other} /bin/bash /opt/ops/bin/ops-library-keeper\n{other} python -m document_deliverables.library.keeper.stock_keeper reader /w"
     assert _launch_beside(tmp_path, monkeypatch, beside, lead=False) == ""
 
 
@@ -327,7 +327,8 @@ def test_a_seat_built_without_its_init_still_answers_a_failed_call_with_its_erro
 
     seat.op_boom = boom  # type: ignore[attr-defined]
     pauses = iter([0.0, None])
-    monkeypatch.setattr(C, "again", lambda *_a: next(pauses))
+    monkeypatch.setattr(C, "READS", C.READS | {"boom"})  # a read, so its failure asks the wait below
+    monkeypatch.setattr(C.Restart, "pause", lambda *_a: next(pauses))
     out = seat("boom", {})
     assert out["ok"] is False and out["error"] and len(tries) == 2
     seat.stopping = lambda: True  # a stopping caller: the retry is not made

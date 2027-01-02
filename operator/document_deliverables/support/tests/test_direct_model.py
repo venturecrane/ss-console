@@ -238,7 +238,8 @@ def test_eight_stages_each_waiting_a_full_window_trip_no_watcher(tmp_path: Path,
     import tomllib
 
     from bin.lib import work_health as wh
-    from document_deliverables.support import seat_task, sitting
+    from document_deliverables.coordinator import seat_task
+    from document_deliverables.support import sitting
 
     work_kinds = {"vision", "labels", "facts", "write", "revise", "measure", "sort", "cite"}
     kind = tomllib.loads((Path(DM.__file__).parents[2] / "packs/law_ca/kinds/medical_chronology/kind.toml").read_text())

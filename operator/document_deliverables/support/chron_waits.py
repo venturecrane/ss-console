@@ -25,7 +25,8 @@ from typing import TYPE_CHECKING, Any
 
 from document_deliverables.runs.core import signals, store
 from document_deliverables.runs.standins.clock import SystemClock
-from document_deliverables.support import chron_records, seat_task
+from document_deliverables.support import chron_records, firm_answer, handed
+from document_deliverables.seat.calls.seat_calls import SeatCall
 from document_deliverables.seat.calls.seat_home import write_whole
 from document_deliverables.support.sitting_end import read_ending
 
@@ -34,6 +35,8 @@ if TYPE_CHECKING:
 
 #: The library ledger's kind for a chronology's base and examples.
 LIBRARY_KIND = "medical_chronology"
+#: Beside a task's inputs: the attorney its files and rules were chosen for (library_choice.Whose).
+WHOSE = "whose.json"
 ALLOWANCE_QUESTION = "over_page_allowance"
 LIBRARY_QUESTION = "example_needed"
 #: The questions a new file on the matter can answer (the kind's inventory step asks them).
@@ -46,6 +49,45 @@ def planned_pages(home: Path, covered: list[str], update: bool) -> int:
     manifest = json.loads((records / chron_records.MANIFEST).read_text(encoding="utf-8"))
     skip = set(chron_records.expand_covered(records, covered)) if update else set()
     return sum(int(f["page_count"]) for f in manifest["files"] if f.get("file_id") not in skip)
+
+
+def example_arrived(seat: SeatCall, task: dict[str, Any], inputs: Path) -> bool:
+    """The firm's library read again, alone: True, with the run's inputs refreshed, once it holds an
+    accepted base and a finished example (the kind reads them again when the answered step runs)."""
+    fresh = inputs.parent / "recheck"
+    shutil.rmtree(fresh, ignore_errors=True)
+    (fresh / "base").mkdir(parents=True)
+    (fresh / "examples").mkdir()
+    try:  # the attorney the task was laid out for, so the refreshed files are the same attorney's
+        whose = json.loads((inputs / WHOSE).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        whose = None
+    # The voice laid again beside the new examples, read only once they have come: the old examples folder,
+    # voice and all, is replaced below.
+    laid = handed.lay(seat, task["document_class"], fresh / "base", fresh / "examples", handed.chosen(whose),
+                      arrived=lambda got: bool(got.get("base") and got.get("examples")))  # fmt: skip
+    if not laid["ok"]:
+        shutil.rmtree(fresh, ignore_errors=True)
+        return False
+    for name in ("base", "examples"):
+        shutil.rmtree(inputs / name, ignore_errors=True)
+        if (inputs / ".ready").exists():
+            shutil.move(str(fresh / name), str(inputs / name))
+    shutil.rmtree(fresh, ignore_errors=True)
+    return True
+
+
+def answer_wait(
+    home: Path,
+    task_id: str,
+    runner_task: int,
+    wait_id: int,
+    state_dir: Path | None = None,
+    code: str = LIBRARY_QUESTION,
+) -> None:
+    """The open library question answered through the runner's own signal; applied at its next tick."""
+    opened = (runner_task, wait_id, code, 0.0)
+    firm_answer.signal(home, task_id, opened, "added to the library", source="library", state_dir=state_dir)
 
 
 def open_question(st: store.Store, task_id: int) -> str | None:
@@ -80,9 +122,9 @@ def resume_waiting(s: Sitting, st: store.Store, task_id: int, unit: dict[str, An
         signals.receive(st, task_id=task_id, idem_key=key, payload={"type": "rerun", "inputs": moved}, now=now)
     elif code == LIBRARY_QUESTION:
         task = {"task_id": s.task_id, "document_class": LIBRARY_KIND}
-        if seat_task.example_arrived(s.seat, task, s.home / "inputs"):
+        if example_arrived(s.seat, task, s.home / "inputs"):
             wait = st.conn.execute("SELECT id FROM waits WHERE job_id = ? AND state = 'open'", (task_id,)).fetchone()
-            seat_task.answer_wait(s.home, s.task_id, task_id, int(wait[0]), s.state_dir(name))
+            answer_wait(s.home, s.task_id, task_id, int(wait[0]), s.state_dir(name))
     elif code in FILE_QUESTIONS and s.refreshed:
         key = f"seat:{s.task_id}:{name}:files:{s.refreshed}"
         signals.receive(st, task_id=task_id, idem_key=key, payload={"type": "rerun", "inputs": {}}, now=now)

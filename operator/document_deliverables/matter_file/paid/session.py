@@ -90,6 +90,8 @@ class PaidSession:
 #: never does (document_deliverables/support/wrapper_api.py; the litigation task on the workspace, 2026-12-12); ``stub``, a
 #: $0 dry sitting's client, which calls nothing and shuts every other paid path in the process (stub_client.py).
 CLIENT_ENV = "TASKS_MODEL_CLIENT"
+#: The wrapper's client is the real litigation task's, whose sitting names it (support/paid_guard.py).
+PAID_ROUTE = True
 
 
 def env_client() -> Any:

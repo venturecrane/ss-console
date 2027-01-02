@@ -13,11 +13,12 @@ from typing import Any
 import pytest
 from records_contract import first_copy
 
-from document_deliverables import agents, reply, save, tool
-from document_deliverables.finish import Route
+from document_deliverables.delivery import reply, save
+from document_deliverables import tool
+from document_deliverables.coordinator.finish import Route
 from document_deliverables.matter_file import files
-from document_deliverables.coordinator import limit
-from document_deliverables.plumbing import LISTING, ready_made, thread
+from document_deliverables.coordinator import agents, limit, ready_made, thread
+from document_deliverables.plumbing import LISTING
 from document_deliverables.tests.plumbing.fake_seat import AFTER, BEFORE, FOLDER, MATTER, ROW, Killed, killed_everywhere
 from document_deliverables.tests.stand import LATER, Stand
 from document_deliverables.tests.stand import stand as own
@@ -106,7 +107,7 @@ def test_a_paper_that_came_in_while_we_saved_is_read_and_the_reply_put_right(own
     assert own.go() == "filed" and own.steps() == LOOK and came(own) == ["Answer"]
     assert own.replies() == [f"{FIXED}\n\n{tag} Say go ahead."] and own.sent() == ["send_file"]
     told = own.given("last look")
-    assert "pages/worker.md" in told and f"{own.row_home}/{reply.SINCE}" in told and FIRST in told and tag in told
+    assert "/pages/worker.md" in told and f"{own.row_home}/{reply.SINCE}" in told and FIRST in told and tag in told
     assert "Answer" in (own.row_home / LISTING).read_text()  # so `fetch` gives it its own name
 
 

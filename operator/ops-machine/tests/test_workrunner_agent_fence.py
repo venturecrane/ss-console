@@ -27,7 +27,7 @@ RUNNER = Path(__file__).resolve().parents[1] / "walled" / "offline"
 
 def test_the_walled_list_is_the_runners_list_and_python_is_never_allowed_bare() -> None:
     sys.path.insert(0, str(OPERATOR))
-    from document_deliverables.support import worker_cli
+    from document_deliverables.worker import worker_cli
 
     agent = _module()
     argv = agent._argv("/home/walled/jobs/wr-x")
@@ -75,7 +75,7 @@ def _runner(program: str, args: list[str]) -> subprocess.CompletedProcess[str]:
 
 def test_the_runner_takes_exactly_the_allow_lists_programs() -> None:
     sys.path.insert(0, str(OPERATOR))
-    from document_deliverables.support import worker_cli
+    from document_deliverables.worker import worker_cli
 
     assert worker_cli.BASH_OFFLINE == _module().BASH_OFFLINE == tuple(HARMLESS)
     # The adapters' path is the same file, so a change to one is a change to both.

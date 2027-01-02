@@ -1,6 +1,6 @@
 """FINISH FROM A DRY RUN: file a checked dry sitting's work for real, without doing the work again.
 
-    python -m document_deliverables.support.seat_task <task_id> --finish-from <dry out dir> --seat-app hermes-<slug>
+    python -m document_deliverables.coordinator.seat_task <task_id> --finish-from <dry out dir> --seat-app hermes-<slug>
         --repo <checkout> [--home ~/workrunner]
 
 A dry sitting (dry_sitting.py) of a real waiting task does all of a chronology's work and files nothing; it
@@ -35,7 +35,7 @@ and leaves nothing to file. An existing folder of a drafting task (a first draft
 the same way through its own kind of work (``finish_document``): no take (the drafting kind's task waits queued until
 its delivery stops it), its envelope from the drafting queue, a revision's documents filed as new versions of
 the delivered files with the bytes the dry run read them at (the seat's compare-and-stop refuses a file the
-firm changed since), and the delivery recorded by the drafting kind's own path (seat_task ``deliver``).
+firm changed since), and the delivery recorded by the drafting kind's own path (document_delivery.py).
 """
 
 from __future__ import annotations
@@ -436,9 +436,9 @@ def finish_document(task_id: str, *, out: Path, home: Path, seat: SeatCall, clai
     filed for real (a first draft, or a revision's new versions): the same checks
     of the dry run, its envelope read from the drafting queue (the same matter and request), each document
     filed once (a revision's as a new version of the delivered file, refused if the firm changed it since the
-    dry run read it), and the delivery recorded by the drafting kind's own path (seat_task ``deliver``: the
+    dry run read it), and the delivery recorded by the drafting kind's own path (document_delivery.py: the
     queued task stopped, then the delivery record's dry run and confirm, which sends the one reply)."""
-    from document_deliverables.support import seat_task
+    from document_deliverables.support import document_delivery
 
     if claim_open(task_id, claims) is not None:
         # The workspace's own sitting may be on this task (review of #4446, 2026-12-08): two filers of one
@@ -454,7 +454,11 @@ def finish_document(task_id: str, *, out: Path, home: Path, seat: SeatCall, clai
     if str(env.get("matter_id")) != m["matter_id"] or str(env.get("message_ref") or "") != m["message_ref"]:
         return "finish_other_matter"
     home.mkdir(parents=True, exist_ok=True)
-    folder = seat_task.folder_name(m["document_class"], task_id, time.localtime()) if not m["revise_folder_id"] else ""
+    folder = (
+        document_delivery.folder_name(m["document_class"], task_id, time.localtime())
+        if not m["revise_folder_id"]
+        else ""
+    )
     receipts = file_all(seat, home, out, m, lambda _f: folder, m["revise_folder_id"])
     if isinstance(receipts, str):
         return receipts
@@ -467,7 +471,7 @@ def finish_document(task_id: str, *, out: Path, home: Path, seat: SeatCall, clai
                  **({"revises": named[str(r["dry_file_id"])]} if str(r["dry_file_id"]) in named else {})}
         for n, r in enumerate(receipts)
     }  # fmt: skip
-    end = seat_task.deliver(seat, task_id, held, m["revise_folder_id"])
+    end = document_delivery.deliver(seat, task_id, held, m["revise_folder_id"])
     if end != "delivered":
         return end
     try:
@@ -498,7 +502,7 @@ def main(argv: list[str]) -> int:
     from document_deliverables.seat.calls.seat_calls import RealSeat
     from document_deliverables.support.tasks_python import refused_here
 
-    ap = argparse.ArgumentParser(prog="python -m document_deliverables.support.seat_task <task_id> --finish-from")
+    ap = argparse.ArgumentParser(prog="python -m document_deliverables.coordinator.seat_task <task_id> --finish-from")
     ap.add_argument("task_id")
     ap.add_argument("--finish-from", required=True, help="the dry sitting's out folder")
     ap.add_argument("--seat-app", required=True)

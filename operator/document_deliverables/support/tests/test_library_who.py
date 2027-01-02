@@ -8,7 +8,7 @@ from typing import Any
 
 import pytest
 
-from document_deliverables.support import library_who
+from document_deliverables.library.by_hand import library_who
 
 NAMES = ("Lee Park", "Ann Roe", "Sam Vale")
 ROSTER = json.dumps(

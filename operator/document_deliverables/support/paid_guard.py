@@ -81,7 +81,7 @@ def client_key_billing(
     if (marker if marker is not None else Path(os.environ.get(MARKER_ENV) or MARKER_DEFAULT)).exists():
         return "this Machine is marked a client workspace"
     if agent is None:
-        from document_deliverables.support.worker_cli import WALLED_AGENT
+        from document_deliverables.worker.worker_cli import WALLED_AGENT
 
         agent = WALLED_AGENT
     if _wrapper_metered(agent):

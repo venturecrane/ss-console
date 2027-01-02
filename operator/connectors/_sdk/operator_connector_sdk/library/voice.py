@@ -2,7 +2,7 @@
 (the Captain, 2026-12-10; ADR 0083's layers: firm base voice, then the person the document is written as).
 
 ONE SELECTION, BOTH ROUTES. The seat's drafting kind (runners/tasks/tasks/drafting/library_examples.py) and
-the client workspace's route (document_deliverables/support/voice_inputs.py) both call :func:`select` and both say
+the client workspace's route (document_deliverables/library/by_hand/voice_inputs.py) both call :func:`select` and both say
 the result to their drafter with :func:`brief`, so the same matter, kind and attorney give the same voice
 whichever route drafts it. Which attorney is not decided here: the caller passes the one its route decides
 (the matter's responsible attorney unless the request names another, resolver.choose_signer).

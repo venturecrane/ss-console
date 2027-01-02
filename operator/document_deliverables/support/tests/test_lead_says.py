@@ -14,6 +14,7 @@ from typing import Any
 
 import pytest
 
+from document_deliverables.library.by_hand import voice_inputs
 from document_deliverables.support import (
     check_agent,
     check_bound,
@@ -31,7 +32,6 @@ from document_deliverables.support import (
     row_tools,
     verify_carried,
     verify_pictures,
-    voice_inputs,
 )
 from document_deliverables.support.tests.check_support import Model, bill, doc, file_of, home_of, run, world
 from document_deliverables.support.tests.test_exhibit_check import CLIENT, MINE, THEIRS, _run, home, pages
@@ -319,7 +319,7 @@ def test_a_refused_keep_prints_its_reason_with_its_words(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """examples-keep's reason is on its EXAMPLE line, not its end: its words are printed beside it."""
-    from document_deliverables.support import library_find as F
+    from document_deliverables.library.keeper import library_find as F
 
     home = tmp_path / "workrunner" / "owed-6"
     monkeypatch.setattr(F, "resolve", lambda *_a: ("invented_kind", ""))
@@ -512,12 +512,18 @@ RESOLVED: dict[tuple[str, str], dict[str, str]] = {
 }
 
 
+def _source(module: str) -> str:
+    """A module's own text, from ``support/`` or from the Library's keeper."""
+    folders = (Path(__file__).resolve().parents[1], Path(__file__).resolve().parents[2] / "library" / "keeper")
+    return next(p for p in (at / f"{module}.py" for at in folders) if p.is_file()).read_text(encoding="utf-8")
+
+
 def _returned(module: str, names: tuple[str, ...]) -> set[str]:
     """Each string a function returns, as a constant or the literal start of an f-string ("" when it has none). Any
     other return must be one :data:`RESOLVED` names, else AssertionError."""
     import ast
 
-    tree = ast.parse((Path(__file__).resolve().parents[1] / f"{module}.py").read_text(encoding="utf-8"))
+    tree = ast.parse(_source(module))
     out: set[str] = set()
 
     def of(node: ast.expr) -> None:
@@ -611,7 +617,7 @@ def test_no_code_is_given_words_twice() -> None:
     import ast
 
     def literal(module: str, name: str) -> Any:
-        tree = ast.parse((Path(__file__).resolve().parents[1] / f"{module}.py").read_text(encoding="utf-8"))
+        tree = ast.parse(_source(module))
         (got,) = [
             n.value for n in ast.walk(tree) if isinstance(n, ast.AnnAssign) and getattr(n.target, "id", "") == name
         ]

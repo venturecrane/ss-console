@@ -18,11 +18,10 @@ import pytest
 from bin.lib import work_health
 from bin.lib import work_health_workspace_eight as health
 
-from document_deliverables import record, supervisor
-from document_deliverables.coordinator import coordinator
-from document_deliverables.plumbing import ready_made, take
+from document_deliverables import supervisor
+from document_deliverables.coordinator import coordinator, ready_made, record, take
 from document_deliverables.seat.reads import ROSTER
-from document_deliverables.record import Record
+from document_deliverables.coordinator.record import Record
 from document_deliverables.tests.plumbing.fake_seat import REQUESTER, ROW, SIGNER, WORDING, Killed
 from document_deliverables.tests.stand import APP, Wire, Stand, stand
 

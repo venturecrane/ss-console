@@ -13,7 +13,8 @@ from typing import Any
 from tasks import wording_rules_store
 from operator_connector_sdk.library import voice
 from test_attorney_voice import ANN, RESPONSE, _workspace_examples, seat  # noqa: F401 - seat is a pytest fixture, used by name
-from document_deliverables.support import handed, voice_inputs
+from document_deliverables.library.by_hand import voice_inputs
+from document_deliverables.support import handed
 
 ANN_WHOSE = {"key": "ann field", "name": ANN, "source": "matter"}
 

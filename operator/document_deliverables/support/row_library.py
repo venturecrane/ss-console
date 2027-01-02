@@ -9,9 +9,10 @@ from email.utils import parseaddr
 from pathlib import Path
 from typing import Any
 
-from document_deliverables.support import attorney_marks, firm_rules, handed, library_who, tool_says, working_notes
+from document_deliverables.library.by_hand import library_who
+from document_deliverables.support import attorney_marks, firm_rules, handed, tool_says, working_notes
 from document_deliverables.support.sitting_end import unreached
-from document_deliverables.support.library_lead import OTHERS, retire, said
+from document_deliverables.library.by_hand.library_lead import OTHERS, retire, said
 from document_deliverables.seat.calls.seat_calls import SeatCall
 
 #: A stocked form has not the firm's page: its margins and caption are the finished papers' (measured 2026-12-16).
@@ -165,7 +166,7 @@ def library(seat: SeatCall, home: Path, row: dict[str, Any], rest: list[str], si
     if n:
         return f"{n} signer_unread" if unread else str(n)
     # Ask again by one of these names: each kind a reader named carries its description, the signer's first.
-    from document_deliverables.support import library_find, stock_keeper_state
+    from document_deliverables.library.keeper import library_find, stock_keeper_state
 
     keeper = stock_keeper_state.home(home.parent)
     print(f"THE LIBRARY HOLDS {library_find.said_kinds(keeper, sorted(held), signer)}")

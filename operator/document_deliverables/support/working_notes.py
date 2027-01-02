@@ -19,7 +19,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from document_deliverables.plumbing.scripts import NOTES_HEAD
+from document_deliverables.seat.scripts import NOTES_HEAD
 
 from document_deliverables.support import firm_rules
 from document_deliverables.seat.calls.seat_errors import CAUGHT, SENTINEL, SeatUnreachable, error_code

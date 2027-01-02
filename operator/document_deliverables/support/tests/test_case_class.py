@@ -8,7 +8,9 @@ from pathlib import Path
 
 import pytest
 
-from document_deliverables.support import case_class, seat_task
+from document_deliverables.support import case_class
+from document_deliverables.coordinator import seat_task
+from document_deliverables.support import row_home
 
 
 def _folder(root: Path) -> Path:
@@ -21,14 +23,14 @@ def test_every_class_the_seat_task_does_can_be_stamped_bare_or_as_a_revision(tmp
     """FALSIFIER: validate against a list typed here and a class the seat job's table gains is refused."""
     case = _folder(tmp_path)
     held = {p.name for p in seat_task.PACK_KINDS.iterdir() if p.is_dir()}
-    classes = [c for c, k in seat_task.KIND_OF.items() if k in held]
+    classes = [c for c, k in row_home.KIND_OF.items() if k in held]
     assert classes
     for klass in classes:
         for form in (klass, f"{klass}.revise", f"revise_{klass}"):
             case_class.stamp(case, form)
             assert (
                 json.loads((case / case_class.MISS).read_text())["kind"] == form
-                and case_class.pack_kind(form) == seat_task.KIND_OF[klass]
+                and case_class.pack_kind(form) == row_home.KIND_OF[klass]
             )
 
 

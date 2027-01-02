@@ -401,7 +401,7 @@ describe('ops-idle-stop', () => {
       ps: [
         ...IDLE_PS,
         '40 14 ops-library-kee /bin/bash /opt/ops/bin/ops-library-keeper',
-        '41 40 python /home/ops/dev/ss-console/operator/runners/tasks/.venv/bin/python -m document_deliverables.support.stock_keeper run /home/ops/workrunner',
+        '41 40 python /home/ops/dev/ss-console/operator/runners/tasks/.venv/bin/python -m document_deliverables.library.keeper.stock_keeper run /home/ops/workrunner',
       ],
       lastBusyAgoSec: 70 * MIN,
     })

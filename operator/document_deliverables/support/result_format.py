@@ -39,7 +39,7 @@ from packs.law_ca.documents.chosen import CHOICE
 from packs.law_ca.documents.format_named import compared
 from packs.law_ca.documents.revise import formatting
 from document_deliverables.support import exhibit_check
-from document_deliverables.support.voice_inputs import RECORD
+from document_deliverables.library.by_hand.voice_inputs import RECORD
 
 FORMAT_DIFFERS = "format_differs"
 NO_EXAMPLE, RENDER_UNCHECKED = "no_example_compared", "render_unchecked"
@@ -110,7 +110,7 @@ def examples_dirs(home: Path, row: dict[str, Any]) -> list[Path]:
     """The folders of the firm's examples a paper's format is compared with: its own slot's only (paper_slot.py; none
     when that slot holds none or is not known). Before 2026-12-22 it was :func:`laid_dirs`, which falls back to
     another kind's slot."""
-    from document_deliverables.support import paper_slot
+    from document_deliverables.library.by_hand import paper_slot
 
     return paper_slot.own(home, row).examples
 
@@ -132,7 +132,7 @@ def laid_dirs(home: Path, row: dict[str, Any]) -> list[Path]:
             return held
     laid = home / "inputs" / "examples"
     # Once ``library`` has answered for a slot, what it gave is the answer, nothing included.
-    from document_deliverables.support.library_lead import answered
+    from document_deliverables.library.by_hand.library_lead import answered
 
     given = {
         sub for _kind, sub in slots if laid / sub in answered(home, row)
@@ -261,7 +261,7 @@ def named(home: Path, row: dict[str, Any], made: list[tuple[str, bytes, bytes | 
     note for each file nothing was compared with or whose pages were not read, an error in either included: nothing
     here refuses a document for good. ``made``: each Word file's (name, bytes, the live version's bytes a new version
     is built on). ``examples``: where the example each file was compared with is put, by the file's bytes."""
-    from document_deliverables.support import paper_slot
+    from document_deliverables.library.by_hand import paper_slot
 
     off = {str(f.get("file")): f for f in found if f["code"] == FORMAT_DIFFERS}
     out, notes = [f for f in found if f["code"] != FORMAT_DIFFERS], []

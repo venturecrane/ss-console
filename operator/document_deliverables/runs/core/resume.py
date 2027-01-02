@@ -2,7 +2,7 @@
 
 Until then a run that met its account's usage limit, ran out of time or budget, or was killed with the runner,
 was started again from nothing: its out folder was emptied (core/work.py ``_folder``; the worker's account
-loop, document_deliverables/support/worker_cli.py), and the next run paid again for every turn the first had already
+loop, document_deliverables/worker/worker_cli.py), and the next run paid again for every turn the first had already
 made. Now what it had written is kept beside the task's work folders, keyed by the run's step, call key and
 request (``key_of``: the same brief and the same inputs; a retry's own idem key differs, spend.py
 ``_try_hash``), and the next run of that request starts with it in

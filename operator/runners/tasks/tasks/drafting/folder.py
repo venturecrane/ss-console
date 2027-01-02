@@ -1,7 +1,7 @@
 """The folder a drafting task's documents are filed in, and each class's title: one home for both.
 
 The drafting kind of work (``run.py``, ``finish.py``) and the workspace's seat driver
-(operator/document_deliverables/support/seat_task.py) both name a delivery's folder from
+(operator/document_deliverables/coordinator/seat_task.py) both name a delivery's folder from
 here, so a document filed by either is found where the firm expects it. It
 imports nothing, so the seat driver can read it without the rest of the kind of work.
 """

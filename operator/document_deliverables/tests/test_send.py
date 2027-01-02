@@ -13,7 +13,8 @@ import pytest
 from document_deliverables.seat.wire.seat import SeatError
 from document_deliverables.seat.wire.workspace_seat import WorkspaceSeat
 
-from document_deliverables import save, supervisor
+from document_deliverables.delivery import save
+from document_deliverables import supervisor
 from document_deliverables.seat import door as real
 from document_deliverables.tests.plumbing import test_seat
 from document_deliverables.tests.plumbing.fake_seat import FOLDER, MATTER, ROW, FakeSeat, Killed, sha

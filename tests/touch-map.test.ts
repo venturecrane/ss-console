@@ -103,8 +103,8 @@ describe('touch map: single paths', () => {
     ['operator/packs/law_ca/documents/format_strict.py', 'client-work'],
     ['operator/document_deliverables/runs/core/work.py', 'client-work'],
     ['operator/document_deliverables/support/chron_layout.py', 'client-work'],
-    ['operator/document_deliverables/plumbing/take.py', 'client-work'],
-    ['operator/document_deliverables/pages/worker.md', 'client-work'],
+    ['operator/document_deliverables/coordinator/take.py', 'client-work'],
+    ['operator/document_deliverables/worker/worker.md', 'client-work'],
     ['operator/document_deliverables/tests/test_finish.py', 'none'],
     ['operator/document_deliverables/pickup/candidates.py', 'client-work'],
     // The workspace programs that run a client's task, by the component they

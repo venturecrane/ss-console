@@ -12,8 +12,8 @@ from typing import Any
 import pytest
 
 from bin.lib import work_health_workspace_eight as triage
-from document_deliverables import record
-from document_deliverables.finish import Route
+from document_deliverables.coordinator import record
+from document_deliverables.coordinator.finish import Route
 from document_deliverables.plumbing import AWAITING, PAUSED
 from document_deliverables.tests.plumbing.fake_seat import ROW
 from document_deliverables.tests.stand import Stand
@@ -48,6 +48,14 @@ def listed(own: Stand) -> str:
     assert reading is not None and reading["refused"] == 0
     (got,) = reading["requests"]
     return str(got["how"])
+
+
+def test_the_list_told_no_repo_reads_the_one_its_code_is_in(monkeypatch: pytest.MonkeyPatch) -> None:
+    """SMD's hourly check names none. FALSIFIER: count the folders from a module that moved one deeper."""
+    asked: list[record.Place] = []
+    monkeypatch.setattr(record, "listed", lambda place: asked.append(place) or [])
+    assert record.main([]) == 0
+    assert (asked[0].repo / "operator" / "document_deliverables" / "supervisor.py").is_file()
 
 
 # -- every code the row's reading gives --------------------------------------------------------------------------------

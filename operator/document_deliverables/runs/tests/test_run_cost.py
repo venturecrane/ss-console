@@ -21,7 +21,7 @@ from document_deliverables.runs.core import second, spend, steps, work
 from document_deliverables.runs.core.runtime import Runtime, StepRun
 from document_deliverables.runs.ports.worker import NOTIONAL, WorkerReply, WorkTask
 from document_deliverables.runs.tests._support import claim, submit
-from document_deliverables.support.worker_cli import CliWorker
+from document_deliverables.worker.worker_cli import CliWorker
 
 CONSULT_CEILING = 100_000  # the advised kind's second_cost_micros
 CAP = 1_000_000  # the advised kind's cap

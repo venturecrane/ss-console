@@ -82,7 +82,7 @@ from typing import Any
 
 from packs.law_ca.documents import models
 from records_contract import first_copy
-from document_deliverables.record import page as smd_page
+from document_deliverables.coordinator.record import page as smd_page
 from document_deliverables.support import chron_records as CR
 from document_deliverables.support import order_pages
 from document_deliverables.support.lead_spend import by_model

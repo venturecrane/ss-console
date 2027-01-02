@@ -11,7 +11,8 @@ from typing import Any
 import pytest
 
 from packs.law_ca.tests import test_format_named as docs
-from document_deliverables.support import check_bound, facts_plants, paper_slot
+from document_deliverables.library.by_hand import paper_slot
+from document_deliverables.support import check_bound, facts_plants
 from document_deliverables.support import structure_question as sq
 from document_deliverables.support.check_questions import Ctx, Unit
 from document_deliverables.support.result_check import File

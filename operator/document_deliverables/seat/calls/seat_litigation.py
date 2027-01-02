@@ -195,7 +195,7 @@ class LitigationOps(TakeOps):
 def main(argv: list[str] | None = None) -> int:
     """``state <row>``: the row's one word (the module's head). Its log goes to stderr."""
     from document_deliverables.seat.calls.seat_calls import RealSeat
-    from document_deliverables.support.seat_task import build_parser
+    from document_deliverables.coordinator.seat_task import build_parser
 
     argv = sys.argv[1:] if argv is None else argv
     if argv[:1] != ["state"]:

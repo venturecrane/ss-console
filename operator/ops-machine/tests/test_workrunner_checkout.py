@@ -59,7 +59,7 @@ def _workspace(tmp: Path, case: str) -> tuple[Path, Path, Path]:
     _git(root, "init", "-q", "--bare", "-b", "main", str(origin))
     _git(root, "clone", "-q", str(origin), str(seed))
     _commit(seed, "operator/document_deliverables/support/tasks_python.py", "")
-    _commit(seed, "operator/document_deliverables/support/worker_cli.py", "no_subscription\n")
+    _commit(seed, "operator/document_deliverables/worker/worker_cli.py", "no_subscription\n")
     _launcher(seed)
     _commit(seed, ".gitignore", "operator/runners/tasks/.venv/\noperator/runners/tasks/.venv.lock\n")
     _git(seed, "push", "-q", "origin", "main")
@@ -302,7 +302,7 @@ def test_no_task_runs_until_the_walled_agents_canary_has_passed_on_this_image(tm
 
 def test_a_checkout_whose_worker_predates_the_subscription_wrapper_waits(tmp_path: Path) -> None:
     root, _, seed = _workspace(tmp_path, "old-worker")
-    _commit(seed, "operator/document_deliverables/support/worker_cli.py", "def walled_command(task): ...\n")
+    _commit(seed, "operator/document_deliverables/worker/worker_cli.py", "def walled_command(task): ...\n")
     _git(seed, "push", "-q", "origin", "main")
     assert _ran(root) == STUCK
     assert "older than this image's subscription wrapper" in _log(root)

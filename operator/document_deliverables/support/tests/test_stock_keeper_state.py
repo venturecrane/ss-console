@@ -8,8 +8,8 @@ from pathlib import Path
 
 from tasks.firmbase import own_papers
 
-from document_deliverables.support import stock_keeper as K
-from document_deliverables.support import stock_keeper_state as S
+from document_deliverables.library.keeper import stock_keeper as K
+from document_deliverables.library.keeper import stock_keeper_state as S
 
 
 def _repo(tmp_path: Path, workrunner: dict) -> Path:

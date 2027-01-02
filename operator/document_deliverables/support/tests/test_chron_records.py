@@ -369,7 +369,7 @@ def test_the_answer_to_a_delivery_record_is_read_as_a_digest_a_record_already_ma
 
 
 def test_switching_on_a_chronology_is_checked_against_the_pack_like_the_drafting_kinds() -> None:
-    from document_deliverables.support import seat_task
+    from document_deliverables.coordinator import seat_task
 
     assert seat_task.unbuilt(["medical_chronology", "revise_medical_chronology"]) == []
     assert seat_task.unbuilt(["revise_dental_chronology"]) == ["revise_dental_chronology"]

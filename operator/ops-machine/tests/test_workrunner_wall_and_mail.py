@@ -40,7 +40,8 @@ def test_an_attempt_is_stopped_at_the_wall_with_everything_it_started(tmp_path: 
     _exe(repo / "operator" / "document_deliverables" / "support" / "tasks_python.py", "")
     (repo / "operator" / "ops-machine").mkdir(parents=True, exist_ok=True)
     shutil.copy2(BIN.parent / "run", repo / "operator" / "ops-machine")  # every checkout holds its launcher
-    (repo / "operator" / "document_deliverables" / "support" / "worker_cli.py").write_text("no_subscription\n")
+    (repo / "operator" / "document_deliverables" / "worker").mkdir(exist_ok=True)
+    (repo / "operator" / "document_deliverables" / "worker" / "worker_cli.py").write_text("no_subscription\n")
     env = {
         "PATH": f"{fake}:{os.environ['PATH']}",
         "HOME": str(home),
@@ -83,7 +84,8 @@ def test_a_driver_stopped_at_its_memory_ceiling_ends_held_by_that_name_never_a_c
     _exe(repo / "operator" / "document_deliverables" / "support" / "tasks_python.py", "")
     (repo / "operator" / "ops-machine").mkdir(parents=True, exist_ok=True)
     shutil.copy2(BIN.parent / "run", repo / "operator" / "ops-machine")  # every checkout holds its launcher
-    (repo / "operator" / "document_deliverables" / "support" / "worker_cli.py").write_text("no_subscription\n")
+    (repo / "operator" / "document_deliverables" / "worker").mkdir(exist_ok=True)
+    (repo / "operator" / "document_deliverables" / "worker" / "worker_cli.py").write_text("no_subscription\n")
     env = {
         "PATH": f"{fake}:{os.environ['PATH']}",
         "HOME": str(home),
@@ -268,7 +270,8 @@ def test_the_run_script_and_the_real_claim_carry_a_killed_driver_into_attempt_tw
     _exe(repo / "operator" / "document_deliverables" / "support" / "tasks_python.py", "")
     (repo / "operator" / "ops-machine").mkdir(parents=True, exist_ok=True)
     shutil.copy2(BIN.parent / "run", repo / "operator" / "ops-machine")  # every checkout holds its launcher
-    (repo / "operator" / "document_deliverables" / "support" / "worker_cli.py").write_text("no_subscription\n")
+    (repo / "operator" / "document_deliverables" / "worker").mkdir(exist_ok=True)
+    (repo / "operator" / "document_deliverables" / "worker" / "worker_cli.py").write_text("no_subscription\n")
     _running_claim(home)
     env = {
         **_claim_env(home, 1_000_100),

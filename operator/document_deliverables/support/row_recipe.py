@@ -369,11 +369,12 @@ def run(seat: Any, home: Path, row: dict[str, Any], rest: list[str]) -> str:
 
 
 def _drive(seat: Any, home: Path, row: dict[str, Any], rest: list[str], given: Path) -> str:
-    from document_deliverables.support import seat_task, side_run, sitting
+    from document_deliverables.coordinator import seat_task
+    from document_deliverables.support import side_run, sitting
     from document_deliverables.seat.calls import seat_chron_task
     from document_deliverables.support.dry_sitting import SYNTHETIC
     from document_deliverables.support.prepare_reads import matter_side
-    from document_deliverables.support.worker_cli import walled
+    from document_deliverables.worker.worker_cli import walled
 
     if rest[:1] != [CHRONOLOGY]:
         return "failed:no_recipe"

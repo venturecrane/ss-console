@@ -295,11 +295,9 @@ def _replacements(answers: Answers) -> list[tuple[Any, str, Any]]:
     out: list[tuple[Any, str, Any]] = [(wrapper_api, "WrapperClient", _ShutClient)]
     out.append((direct_model, "for_workspace", for_workspace))
     for name, module in list(sys.modules.items()):
-        if (
-            not name.startswith(("document_deliverables.support", "document_deliverables.seat"))
-            or module is None
-            or name == __name__
-        ):
+        # Any folder of the system, whichever it is moved to; ``runs`` holds the ports these are built on.
+        ours = name.startswith("document_deliverables.") and not name.startswith("document_deliverables.runs.")
+        if not ours or module is None or name == __name__:
             continue
         for attr in ("walled", "CliWorker"):
             if hasattr(module, attr):

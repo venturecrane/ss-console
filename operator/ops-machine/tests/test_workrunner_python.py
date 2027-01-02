@@ -46,7 +46,8 @@ def _claim(
         _exe(repo / "operator" / "document_deliverables" / "support" / "tasks_python.py", "")
         (repo / "operator" / "ops-machine").mkdir(parents=True, exist_ok=True)
         shutil.copy2(BIN.parent / "run", repo / "operator" / "ops-machine")  # every checkout holds its launcher
-        (repo / "operator" / "document_deliverables" / "support" / "worker_cli.py").write_text("no_subscription\n")
+        (repo / "operator" / "document_deliverables" / "worker").mkdir(exist_ok=True)
+        (repo / "operator" / "document_deliverables" / "worker" / "worker_cli.py").write_text("no_subscription\n")
     if python is not None:
         _exe(repo / "operator" / "runners" / "tasks" / ".venv" / "bin" / "python", python)
     _exe(fake / "ops-coordinator-take", f'echo "$@" >> {root}/claim.log')
@@ -203,8 +204,9 @@ def _claim_on_the_old_venv(root: Path) -> Path:
     for part in ("runs/core", "runs/ports", "coordinator"):  # the executor, and the table its amounts are in
         real = BIN.parents[1] / "document_deliverables" / part
         shutil.copytree(real, op / "document_deliverables" / part, dirs_exist_ok=True)
-    (op / "document_deliverables/support/seat_task.py").write_text(FIRST_STEP.replace("{out}", str(root / "step")))
-    (op / "document_deliverables/support/worker_cli.py").write_text("no_subscription\n")
+    (op / "document_deliverables/coordinator/seat_task.py").write_text(FIRST_STEP.replace("{out}", str(root / "step")))
+    (op / "document_deliverables/worker").mkdir()
+    (op / "document_deliverables/worker/worker_cli.py").write_text("no_subscription\n")
     old = op / "runners" / "tasks" / ".venv"
     venv.rename(old)
     _stamped(repo, old)

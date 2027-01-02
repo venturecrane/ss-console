@@ -67,7 +67,7 @@ def note(monkeypatch):
 def ways(desk, tmp_path):
     """What the Worker is shown of one person: the seat's own answer (``knowledge_for``, asked at the broker's door), laid
     as the Document Deliverables System lays it."""
-    from document_deliverables.plumbing import thread
+    from document_deliverables.coordinator import thread
 
     own = [["stated", "2026-01-02", "One paragraph is enough for me.", None]]
 

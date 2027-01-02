@@ -388,12 +388,12 @@ READERS = {
     "how the Operator's own emails are written": {"hermes-smd-overlay/shared/stated_rules.py"},
     "installing them": {"core/caretaker/firm_forms.py"},
     "what whoever writes or checks a document is shown": {
-        "document_deliverables/plumbing/library.py",
+        "document_deliverables/library/reading.py",
         "document_deliverables/seat/reads.py",
         "runners/tasks/tasks/firm_wording.py",
         "document_deliverables/support/firm_rules.py",
         "document_deliverables/support/rehearse_asof.py",
-        "document_deliverables/support/voice_inputs.py",
+        "document_deliverables/library/by_hand/voice_inputs.py",
     },
     "keeping the rules themselves": {
         "workspace_broker/rule_store_read.py",
@@ -452,7 +452,7 @@ def test_no_code_that_acts_reads_the_installed_rules():
     assert found - known == set(), "judge what this reader does with a rule"
     assert {
         "hermes-smd-overlay/shared/stated_rules.py",
-        "document_deliverables/support/voice_inputs.py",
+        "document_deliverables/library/by_hand/voice_inputs.py",
         "workspace_broker/rule_undo.py",
     } <= found, "the search finds the readers there are"
 

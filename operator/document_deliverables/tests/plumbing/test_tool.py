@@ -16,14 +16,18 @@ from types import ModuleType, SimpleNamespace
 import pytest
 from records_contract import first_copy
 
-from document_deliverables import finish, tool
-from document_deliverables.coordinator import coordinator
-from document_deliverables.plumbing import firm, library, ready_made, thread
+from document_deliverables import tool
+from document_deliverables.coordinator import coordinator, finish, ready_made, thread
+from document_deliverables.library import reading
+from document_deliverables.plumbing import firm
 from document_deliverables.tests.plumbing.fake_seat import MATTER, ROW, FakeSeat
 
 SETTINGS = json.loads((Path(tool.__file__).parent / "settings.json").read_text())
 CALL = "cd /home/ops/ss-console/operator && PYTHONPATH=$PWD:$PWD/runners/tasks runners/tasks/.venv/bin/python"
-SYSTEM, PROGRAMS = "document_deliverables", ("coordinator", "supervisor", "finish", "save", "reply", "record")
+SYSTEM, PROGRAMS = (
+    "document_deliverables",
+    ("coordinator.coordinator", "supervisor", "coordinator.finish", "delivery.save", "delivery.reply", "record"),
+)
 #: Each verb with words that fit it.
 FITTING = {
     "cases": ["invented"],
@@ -141,11 +145,11 @@ def test_the_library_is_asked_only_once_the_request_is_laid_out(
 ) -> None:
     given: list[object] = []
 
-    def lay(*args: object, settings: dict[str, object]) -> tuple[bool, list[str]]:
-        given.extend([*args[3:], settings])
-        return bool(args[3]), ["line one", "line two"]
+    def lay(kind: str, person: str, _matter: object, *, settings: dict[str, object], **_where: object) -> object:
+        given.extend([kind, person, settings])
+        return bool(kind), ["line one", "line two"]
 
-    monkeypatch.setattr(library, "lay", lay)
+    monkeypatch.setattr(reading, "lay", lay)
     monkeypatch.setattr(tool, "library_settings", lambda repo, app: {"app": app})
     assert command(home, "library") == 1 and "Run `thread` first" in capsys.readouterr().out
     command(home, "thread")
@@ -180,7 +184,7 @@ def test_a_command_that_breaks_says_what_to_do_and_logs_no_words_of_the_client(
 def test_no_line_tells_an_agent_to_end_and_be_started_again() -> None:
     """Every string the command can print, its comments apart."""
     folder = Path(tool.__file__).parent
-    for path in (folder / "tool.py", folder / "plumbing" / "thread.py", folder / "matter_file" / "files.py"):
+    for path in (folder / "tool.py", folder / "coordinator" / "thread.py", folder / "matter_file" / "files.py"):
         strings = [n.value for n in ast.walk(ast.parse(path.read_text())) if isinstance(n, ast.Constant)]
         words = [s.lower() for s in strings if isinstance(s, str)]
         wrong = ("resume", "end your turn", "you will be started", "end now")
@@ -203,13 +207,13 @@ def denied(command: str) -> bool:
         *(
             f"{CALL} {said}"
             for said in (
-                f"-m {SYSTEM}.plumbing.take {ROW}",
+                f"-m {SYSTEM}.coordinator.take {ROW}",
                 f"-c 'from {SYSTEM}.plumbing import ops'",
-                f"-c 'from {SYSTEM} import finish'",
-                f"-c 'import {SYSTEM}.finish'",
-                f"{SYSTEM}/plumbing/take.py",
+                f"-c 'from {SYSTEM}.coordinator import finish'",
+                f"-c 'import {SYSTEM}.coordinator.finish'",
+                f"{SYSTEM}/coordinator/take.py",
                 *(f"-m {SYSTEM}.{m} {ROW}" for m in PROGRAMS),
-                *(f"operator/{SYSTEM}/{m}.py" for m in PROGRAMS),
+                *(f"operator/{SYSTEM}/{m.replace('.', '/')}.py" for m in PROGRAMS),
             )
         ),
         *(
@@ -244,7 +248,18 @@ def test_no_package_has_a_second_name_an_agent_could_run_it_by() -> None:
 def test_every_module_a_rule_names_is_refused_however_it_is_reached(python: str) -> None:
     """Every module of the system and of the tasks that is refused as ``-m x`` is refused as ``import x`` too."""
     system = Path(tool.__file__).parent
-    for folder in ("matter_file", "plumbing", "pickup", "runs", "seat", "support"):
+    for folder in (
+        "checker",
+        "coordinator",
+        "delivery",
+        "matter_file",
+        "plumbing",
+        "pickup",
+        "runs",
+        "seat",
+        "support",
+        "worker",
+    ):
         made = sorted((system / folder).rglob("*.py"))
         assert made, folder
         for path in made:
@@ -365,7 +380,9 @@ def test_a_file_of_the_system_goes_by_its_full_name_alone_whoever_starts_it(tmp_
     """The rule under the rules, for a command no list foresaw. FALSIFIER: take the call out of
     document_deliverables/__init__.py."""
     top = [m for m in MODULES if _asks_for_the_system(ROOT / m)]
-    assert len(top) > 100 and {"plumbing/take.py", "support/hand_finish.py", "save.py"} <= {str(m) for m in top}
+    assert len(top) > 100 and {"coordinator/take.py", "support/hand_finish.py", "delivery/save.py"} <= {
+        str(m) for m in top
+    }
     names = json.dumps([str(m) for m in top])
     ran = _python(tmp_path, "-c", DRAWN_WITH + REFUSED, str(ROOT), names, json.dumps([m.stem for m in top]))
     said = json.loads(ran.stdout.rpartition("@@")[2])
@@ -419,7 +436,7 @@ def test_an_agent_is_told_the_python_the_launcher_makes_and_the_settings_allow()
     venv = subprocess.run(launcher, capture_output=True, text=True, check=True, env={"PATH": os.environ["PATH"]}).stdout  # noqa: S603 - this tree's launcher
     assert venv.strip() == str(ROOT.parent.resolve() / coordinator.PYTHON.removesuffix("/bin/python"))
     rec = SimpleNamespace(row=ROW, home="/h", work="/w", place=SimpleNamespace(repo="/r"))
-    (line,) = [x for x in coordinator.brief(rec, finish.Route.TOOLS, "lead.md", "").splitlines() if " && " in x]  # type: ignore[arg-type]
+    (line,) = [x for x in coordinator.brief(rec, finish.Route.TOOLS, "lead", "").splitlines() if " && " in x]  # type: ignore[arg-type]
     command = line.partition(" && ")[2].replace("<verb>", "thread")
     assert command == f"runners/tasks/.venv/bin/python -m document_deliverables.tool thread {ROW}"
     allow = [rule[5:-1] for rule in SETTINGS["permissions"]["allow"] if rule.startswith("Bash(")]

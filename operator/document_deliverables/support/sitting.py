@@ -36,7 +36,8 @@ from document_deliverables.runs.ports.worker import NOTIONAL
 from document_deliverables.runs.core.registry import Registry
 from document_deliverables.runs.core.runner import Runner
 from document_deliverables.runs.standins.clock import SystemClock
-from document_deliverables.support import seat_task, sitting_end
+from document_deliverables.coordinator import seat_task
+from document_deliverables.support import sitting_end
 from document_deliverables.support.sitting_end import NEXT_SLOT as NEXT_SLOT
 from document_deliverables.support.sitting_end import read_ending as read_ending
 from document_deliverables.seat.calls.seat_calls import SeatCall
@@ -214,7 +215,7 @@ def ending(s: Sitting, st: store.Store, task_id: int) -> str:
     ).fetchone()
     if cost is not None:
         return f"cost_limit:{COST_SETTING.get(str(cost[0]), 'per_job_cap')}"
-    return seat_task.ending(st.conn, task_id)
+    return sitting_end.ending(st.conn, task_id)
 
 
 #: The ending of a could-not whose seat write did not land (``after``): held for SMD, never a quiet ending.

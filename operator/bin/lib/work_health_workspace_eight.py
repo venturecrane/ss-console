@@ -2,7 +2,7 @@
 hourly triage in the same listing as its hand-work tasks (work_health_workspace_tasks.py, work-health.py --machines;
 2026-12-24).
 
-The workspace's own checkout prints, with no seat call (operator/document_deliverables/record.py ``listed``):
+The workspace's own checkout prints, with no seat call (operator/document_deliverables/coordinator/record.py ``listed``):
 
 * ``EIGHT <row> <step> <seconds since it last moved> <open|how it ended> <run|->``: one line per request, ``run`` while
   a ready-made run (a chronology's measured run) goes on;

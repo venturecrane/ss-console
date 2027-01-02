@@ -12,7 +12,8 @@ from typing import Any
 import pytest
 import yaml
 
-from document_deliverables.support import tasks_python, seat_task
+from document_deliverables.support import row_home, tasks_python
+from document_deliverables.coordinator import seat_task
 
 REPO = Path(__file__).resolve().parents[3]
 WORKSPACES = REPO / "operator" / "ops-machine" / "workspaces.json"
@@ -73,7 +74,7 @@ def test_nothing_that_starts_or_installs_a_program_names_the_removed_route() -> 
 
 
 def test_no_firm_switches_a_document_kind_on() -> None:
-    gone = {seat_task.DEMAND, *seat_task.KIND_OF, *(f"revise_{k}" for k in seat_task.KIND_OF)}
+    gone = {seat_task.DEMAND, *row_home.KIND_OF, *(f"revise_{k}" for k in row_home.KIND_OF)}
     spaces = json.loads(WORKSPACES.read_text(encoding="utf-8"))["workspaces"]
     for name, space in spaces.items():
         enabled = (space.get("workrunner") or {}).get("enabled_kinds")

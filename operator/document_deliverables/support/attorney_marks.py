@@ -36,7 +36,7 @@ from typing import Any, NamedTuple
 
 from packs.law_ca.documents import format_check as fc
 from packs.law_ca.documents.chosen import CHOICE
-from document_deliverables.support import library_who
+from document_deliverables.library.by_hand import library_who
 from document_deliverables.support.result_sweep import PARTS
 from document_deliverables.support.tool_says import ATTORNEY_MARK, FULL_NAME_MARK
 

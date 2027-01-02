@@ -61,7 +61,7 @@ from document_deliverables.runs.ports.worker import Worker
 from document_deliverables.runs.standins.kit import standin_ports
 from document_deliverables.support import chron_pages, chron_records
 from document_deliverables.support.rehearse_task import PACK_KINDS, FolderDoorway, library_counts
-from document_deliverables.support.worker_cli import CliWorker
+from document_deliverables.worker.worker_cli import CliWorker
 from document_deliverables.support.paid_guard import refuse_on_client_key
 
 KIND = "medical_chronology"

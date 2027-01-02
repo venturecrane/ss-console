@@ -254,7 +254,7 @@ def check(
 
 
 def main(argv: list[str] | None = None) -> int:
-    """The bar as a program, for a save that is not result_check's (document_deliverables/plumbing/ready_made.py ``accept``): the row's
+    """The bar as a program, for a save that is not result_check's (document_deliverables/coordinator/ready_made.py ``accept``): the row's
     home as its argument, ``{row, result, files}`` on its stdin. Exit 0: passed, the chronology's debit printed as JSON.
     1: the lead fixes what is printed; 3: it is SMD's. A crash prints nothing, which is no judgment."""
     (where,), asked = argv if argv is not None else sys.argv[1:], json.load(sys.stdin)

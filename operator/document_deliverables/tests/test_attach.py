@@ -9,9 +9,9 @@ from typing import Any
 
 import pytest
 
-from document_deliverables import reply, save
+from document_deliverables.delivery import reply, save
 from document_deliverables.matter_file import files
-from document_deliverables.plumbing import thread
+from document_deliverables.coordinator import thread
 from document_deliverables.tests.plumbing.fake_seat import AFTER, BEFORE, MATTER, ROW, Killed, killed_everywhere, sha
 from document_deliverables.tests.stand import Stand
 from document_deliverables.tests.stand import stand as own

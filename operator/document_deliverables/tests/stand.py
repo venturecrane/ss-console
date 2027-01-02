@@ -14,11 +14,11 @@ from typing import Any
 
 import pytest
 
-from document_deliverables import agents, save
-from document_deliverables.coordinator import coordinator
+from document_deliverables.delivery import save
+from document_deliverables.coordinator import agents, coordinator, take, thread
 from document_deliverables.matter_file import files
-from document_deliverables.plumbing import firm, take, thread
-from document_deliverables.record import Place, Record
+from document_deliverables.plumbing import firm
+from document_deliverables.coordinator.record import Place, Record
 from document_deliverables.tests.plumbing.fake_seat import ROW, FakeSeat
 from document_deliverables.tests.test_strip import word
 
@@ -145,7 +145,7 @@ class Stand:
     def launch(self, _place: Place, message: str, _usd: float, sid: str, out: Path, *_a: Any) -> None:
         step = self.rec.state["step"]
         self.ran.append((step, message))
-        page = next(p for p in ("lead", "worker", "checker") if f"pages/{p}.md" in message)
+        page = next(p for p in ("lead", "worker", "checker") if f"/{p}.md and do" in message)
         said = {"lead": "1. Do it.\nLEAD: PLAN", "worker": "Done.", "checker": "Good.\nVERDICT: RIGHT"}[page]
         if step in self.does and isinstance(told := self.does[step](), str | list):
             said = told

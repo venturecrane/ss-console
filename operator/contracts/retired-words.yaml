@@ -29,7 +29,7 @@ words:
 
   - word: Work runner
     say: Document Deliverables System, or the Coordinator when it is the component that takes a request
-    count: 1583
+    count: 1582
     anywhere: [work runner]
 
   - word: Trust ceiling

@@ -18,14 +18,14 @@ import pytest
 pytest.importorskip("docx", reason="python-docx is the tasks venv's")
 pytest.importorskip("tasks.firmbase.own_papers", reason="the task runner is the tasks venv's")
 
-from document_deliverables.support import library_find as F
-from document_deliverables.support import stock_keeper_state as S
-from document_deliverables.support import stock_reader as R
-from document_deliverables.support import stock_reader_dry as D
-from document_deliverables.support import stock_reader_launch as L
-from document_deliverables.support import stock_reader_answer as A
-from document_deliverables.support import stock_reader_bounds as B
-from document_deliverables.support import stock_sample as Z
+from document_deliverables.library.keeper import library_find as F
+from document_deliverables.library.keeper import stock_keeper_state as S
+from document_deliverables.library.keeper import stock_reader as R
+from document_deliverables.library.keeper import stock_reader_dry as D
+from document_deliverables.library.keeper import stock_reader_launch as L
+from document_deliverables.library.keeper import stock_reader_answer as A
+from document_deliverables.library.keeper import stock_reader_bounds as B
+from document_deliverables.library.keeper import stock_sample as Z
 from document_deliverables.support.tests import stock_world as W
 from document_deliverables.support.tests.test_library_find import AVERY, BLAIR, LIEN, LIEN_KEY, Seat, _signed, _stock
 from document_deliverables.support.tests.test_library_find import world as world

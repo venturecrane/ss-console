@@ -57,7 +57,7 @@ CHANGED = 5
 SEAT_PAUSED = "seat_paused"
 #: How long between two asks of a paused seat, and how many asks in a row may be lost on their way before the wait ends.
 PAUSE_ASK_S, PAUSE_LOST_MOST = 120.0, 30
-#: Set in a program the workspace started on its own (document_deliverables/plumbing/ready_made.py): no claim's wall stops it.
+#: Set in a program the workspace started on its own (document_deliverables/coordinator/ready_made.py): no claim's wall stops it.
 OWN_PROGRAM = "OPS_SIDE_RUN"
 #: The seconds this process has waited on a paused seat, which are no part of its own working time.
 _waited = [0.0]

@@ -8,7 +8,7 @@ from pathlib import Path
 
 from document_deliverables.coordinator import limit
 from document_deliverables.runs.ports.worker import WorkerReply
-from document_deliverables.support.worker_cli import CliWorker
+from document_deliverables.worker.worker_cli import CliWorker
 
 #: Fails as Claude does on a used-up account when run on any account in USED; otherwise makes a file.
 PROGRAM = """\
@@ -81,7 +81,7 @@ def test_the_default_agent_is_unmetered_and_never_sees_a_metered_key(
 ) -> None:
     # 2026-12-10: subscription runs recorded notional dollars in the ledger: CliWorker never said metered = False.
     from document_deliverables.runs.ports.worker import metered
-    from document_deliverables.support import worker_cli
+    from document_deliverables.worker import worker_cli
 
     seen: list[dict[str, str] | None] = []
 
@@ -109,14 +109,14 @@ def _task(tmp_path: Path, **limits: int) -> dict[str, object]:
 
 def test_an_unmetered_runs_command_carries_the_steps_ceiling_never_its_zero_reservation(tmp_path: Path) -> None:
     # 2026-12-10: --max-budget-usd 0.00 ended every subscription run bad_exit.
-    from document_deliverables.support import worker_cli
+    from document_deliverables.worker import worker_cli
 
     argv = worker_cli.default_command(_task(tmp_path, max_cost_micros=0, budget_micros=3_000_000))  # type: ignore[arg-type]
     assert argv[argv.index("--max-budget-usd") + 1] == "3.00"
 
 
 def test_a_metered_runs_command_is_unchanged(tmp_path: Path) -> None:
-    from document_deliverables.support import worker_cli
+    from document_deliverables.worker import worker_cli
 
     for limits in ({"max_cost_micros": 2_500_000}, {"max_cost_micros": 2_500_000, "budget_micros": 2_500_000}):
         argv = worker_cli.default_command(_task(tmp_path, **limits))  # type: ignore[arg-type]
@@ -129,7 +129,7 @@ def test_a_task_that_names_its_model_runs_on_it_in_every_command(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     """The drafting cost build (2026-12-11): every drafting run names its model (documents/models.py)."""
-    from document_deliverables.support import worker_cli
+    from document_deliverables.worker import worker_cli
 
     named = {**_task(tmp_path, max_cost_micros=1_000_000), "model": "claude-opus-5-5"}
     argv = worker_cli.default_command(named)  # type: ignore[arg-type]

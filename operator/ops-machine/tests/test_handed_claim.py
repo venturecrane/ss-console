@@ -117,7 +117,8 @@ def _run(tmp: Path, kind: str, end: str, **extra: str) -> tuple[str, str]:
     _exe(repo / "operator" / "document_deliverables" / "support" / "tasks_python.py", "")
     (repo / "operator" / "ops-machine").mkdir(parents=True, exist_ok=True)
     shutil.copy2(BIN.parent / "run", repo / "operator" / "ops-machine")  # every checkout holds its launcher
-    (repo / "operator" / "document_deliverables" / "support" / "worker_cli.py").write_text("no_subscription\n")
+    (repo / "operator" / "document_deliverables" / "worker").mkdir(exist_ok=True)
+    (repo / "operator" / "document_deliverables" / "worker" / "worker_cli.py").write_text("no_subscription\n")
     env = {
         "PATH": f"{fake}:{os.environ['PATH']}",
         "HOME": str(home),
@@ -132,7 +133,7 @@ def _run(tmp: Path, kind: str, end: str, **extra: str) -> tuple[str, str]:
 
 def test_a_hand_over_runs_its_own_driver_and_a_could_not_ending_is_over(tmp_path: Path) -> None:
     driver, ended = _run(tmp_path, "as_asked", "could_not:check_blocked")
-    assert driver.startswith("-m document_deliverables.plumbing.take " + ROW)
+    assert driver.startswith("-m document_deliverables.coordinator.take " + ROW)
     assert ended == f"end {ROW} 1 done could_not:check_blocked"
 
 
@@ -150,7 +151,7 @@ def test_a_request_passed_on_at_intake_is_taken_by_the_eight_components_whatever
         at.write_text(json.dumps({"workspaces": {"x": {"seat_app": "hermes-x", "monitor": monitor}}}))
         driver, ended = _run(tmp, "as_asked", "to_monitor")
         assert (
-            driver.startswith("-m document_deliverables.plumbing.take " + ROW)
+            driver.startswith("-m document_deliverables.coordinator.take " + ROW)
             and ended == f"end {ROW} 1 done to_monitor"
         )
         (task,) = _tasks(tmp)
@@ -235,7 +236,7 @@ def test_no_other_ending_leaves_a_task(tmp_path: Path, kind: str, end: str, clai
 def test_a_recipe_kind_still_runs_the_seat_task_driver(tmp_path: Path) -> None:
     driver, ended = _run(tmp_path, "discovery_response", "delivered")
     assert (
-        driver.startswith("-m document_deliverables.support.seat_task " + ROW)
+        driver.startswith("-m document_deliverables.coordinator.seat_task " + ROW)
         and ended == f"end {ROW} 1 done delivered"
     )
 

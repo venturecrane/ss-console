@@ -2,7 +2,7 @@
 
 The seat keeps a rule by one route (``workspace_broker/rule_record_stated.py``), which tells SMD itself of one it took
 and could not keep. One it never took is known only on the workspace: the Document Deliverables System leaves
-``preferences-dropped.json`` in the row's home (``document_deliverables/finish.py``), ``[{"answer", "code"}]``, a place and a code and
+``preferences-dropped.json`` in the row's home (``document_deliverables/coordinator/finish.py``), ``[{"answer", "code"}]``, a place and a code and
 never a sentence. The hourly triage (``bin/lib/work_health_workspace_preferences.py``) runs, on the workspace,
 
     python -m document_deliverables.support.result_preferences listed ~/workrunner
