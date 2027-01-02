@@ -132,7 +132,7 @@ _NAME_SLUG_KEEP = set("abcdefghijklmnopqrstuvwxyz0123456789._-")
 # A proposal id is eight lowercase hex characters: short enough for a person to
 # quote back in an email, long enough that a second live proposal is not going
 # to collide with it. It becomes the adjustment's id, and the applier pins the
-# same shape (overlay spec_applier/applier.py).
+# same shape (core/caretaker/firm_forms.py).
 PROPOSAL_ID_HEX_BYTES = 4
 _PROPOSAL_ID_PATTERN = re.compile(r"\A[0-9a-f]{8}\Z")
 

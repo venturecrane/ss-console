@@ -1,7 +1,7 @@
 /**
  * The `firm_inputs` heartbeat field (migration 0149): which version of each
  * kind of work's firm inputs a seat runs, as the overlay's root firm-inputs applier
- * records it (overlay firm_inputs_applier, shared/fleet_facts.py
+ * records it (overlay firm_inputs_applier, core/caretaker/fleet_facts.py
  * read_firm_inputs). Its own module because heartbeat-parsers.ts sits at the
  * file-size ceiling.
  *

@@ -673,10 +673,20 @@ print('overlay policy core import OK (outbound_gate.evaluate resolved)')"
 # plugin's file is loaded by its folder and has no importable old name here, so only its home is loaded.
 RUN /opt/hermes/.venv/bin/python3 -c \
       "import importlib, core; \
-moved = {'shared.audit_client': 'core.recorder.client', \
+moved = {'bundle_installer.__main__': 'core.caretaker.bundle_boot', \
+'config_applier.work_kind_proofs': 'core.caretaker.kind_proofs', \
+'firm_inputs_applier.__main__': 'core.caretaker.firm_inputs_loop', \
+'root_pollers.__main__': 'core.caretaker.root_loop', \
+'shared.audit_client': 'core.recorder.client', \
 'shared.audit_contract': 'core.recorder.contract', \
+'shared.fleet_facts': 'core.caretaker.fleet_facts', \
+'shared.heartbeat': 'core.caretaker.heartbeat', \
 'shared.ids': 'core.recorder.ids', \
-'shared.sticky_stop': 'core.enforcer.pause'}; \
+'shared.sticky_stop': 'core.enforcer.pause', \
+'skills_applier.__main__': 'core.caretaker.skills_loop', \
+'skills_applier.sync': 'core.caretaker.skills_volume', \
+'spec_applier.__main__': 'core.caretaker.firm_files_loop', \
+'spec_applier.library_purge': 'core.caretaker.firm_library_purge'}; \
 assert core.__file__.startswith('/opt/hermes/.venv/'), core.__file__; \
 load = importlib.import_module; \
 wrong = [old for old, home in moved.items() if load(home) is not load(home if old.startswith('plugins.') else old)]; \

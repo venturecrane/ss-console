@@ -156,7 +156,7 @@ def mechanics_hold(
     """Tier 1's decision for one reply: ``(rule, detail)`` to hold it, or None.
     A reply to SMD's own address is never held here. ``count`` notes this
     email's hold and returns how many it has had."""
-    from shared.heartbeat import _is_smd_address
+    from core.caretaker.heartbeat import _is_smd_address
 
     phrase = "" if _is_smd_address(reply_to) else tier1_phrase(text, html)
     if not phrase:
@@ -183,8 +183,9 @@ def limit_hold(
     ``(rule, detail)`` to hold it, or None. A reply to SMD's own address is
     never held. ``count`` notes this email's hold and returns how many it has
     had; past :data:`TIER1_MAX_REDRAFTS` the detail is ``stop_detail``."""
+    from core.caretaker.heartbeat import _is_smd_address
+
     from shared import reply_could_not
-    from shared.heartbeat import _is_smd_address
 
     if _is_smd_address(reply_to):
         return None
@@ -430,7 +431,7 @@ def send_problem(blocks: tuple[str, ...], text: str, html: str, reply_to: object
     """:func:`block_problem` over every part a send carries (its text, and its
     HTML read as lines): the first part's problem, or ''. No tier-2 phrase is
     refused in a reply to SMD's own address (an internal guide seat)."""
-    from shared.heartbeat import _is_smd_address
+    from core.caretaker.heartbeat import _is_smd_address
 
     mechanics = not _is_smd_address(reply_to)
     parts = [p for p in (text, html_lines(html)) if p.strip()] or [""]

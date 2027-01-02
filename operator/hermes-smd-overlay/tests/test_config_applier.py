@@ -11,10 +11,8 @@ import io
 
 import pytest
 import yaml
-from core.recorder.table import COLUMNS
-
-from config_applier import applier
-from config_applier.applier import (
+from core.caretaker import settings as applier
+from core.caretaker.settings import (
     ApplyOutcome,
     ConfigApplyError,
     apply,
@@ -23,6 +21,7 @@ from config_applier.applier import (
     pull_config,
     validate_bytes,
 )
+from core.recorder.table import COLUMNS
 
 # ---------------------------------------------------------------------------
 # Fakes

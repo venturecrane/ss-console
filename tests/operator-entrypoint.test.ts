@@ -609,12 +609,9 @@ describe('entrypoint: the tasks bundle mount (ADR 0100 W3)', () => {
     )
     // The installer's import check is the image's own script (ADR 0100 W3,
     // bundle-release). On an image without it the installer refuses every
-    // bundle (bundle_installer.run_import_check: "not in this image"), so the
+    // bundle (core.caretaker.bundle run_import_check: "not in this image"), so the
     // image copy runs; once the script is COPYed it must be to this path.
-    const installer = readFileSync(
-      resolve('operator/hermes-smd-overlay/bundle_installer/installer.py'),
-      'utf8'
-    )
+    const installer = readFileSync(resolve('operator/core/caretaker/bundle.py'), 'utf8')
     const runtime = /^DEFAULT_TASKS_RUNTIME = "([^"]+)"$/m.exec(installer)?.[1]
     expect(runtime).toBe('/app/tasks-runtime.sh')
     const copied = /^COPY operator\/templates\/tasks-runtime\.sh (\S+)$/m.exec(dockerfile)?.[1]

@@ -49,14 +49,15 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
-from shared import seat_layout
-from skills_applier.manifest import (
-    ManifestError,
+from core.caretaker.fetch import (
+    SHA256_HEX,
     Pointer,
-    _load_object,
+    Refused,
+    json_object,
     parse_pointer,
     valid_version,
 )
+from shared import seat_layout
 
 POINTER_KEY_TEMPLATE = "vaults/{slug}/bundles/{name}-pointer.json"
 PREFIX_TEMPLATE = "fleet/bundles/{name}/"
@@ -70,7 +71,6 @@ MAX_MANIFEST_BYTES = 64 * 1024
 #: attempt to fill the volume, and the release is refused.
 MAX_TARBALL_BYTES = 2 * 1024 * 1024 * 1024
 
-_SHA256 = re.compile(r"\A[0-9a-f]{64}\Z")
 _NAME = re.compile(r"\A[a-z][a-z0-9-]{0,31}\Z")
 
 
@@ -131,7 +131,7 @@ class BundleManifest:
 
 def pointer_key(slug: str, name: str) -> str:
     if not isinstance(slug, str) or not slug.strip() or "/" in slug:
-        raise ManifestError(["customer slug is required and must be one path segment"])
+        raise Refused(["customer slug is required and must be one path segment"])
     return POINTER_KEY_TEMPLATE.format(slug=slug.strip(), name=name)
 
 
@@ -157,31 +157,29 @@ def _layout(doc: dict, reasons: list[str]) -> int:
 
 def manifest_layout(data: bytes, name: str) -> int:
     """The layout named by manifest bytes (an installed version dir's verified copy)."""
-    doc = _load_object(data, f"{name} bundle manifest", MAX_MANIFEST_BYTES)
+    doc = json_object(data, f"{name} bundle manifest", MAX_MANIFEST_BYTES)
     reasons: list[str] = []
     layout = _layout(doc, reasons)
     if reasons:
-        raise ManifestError(reasons)
+        raise Refused(reasons)
     return layout
 
 
 def parse_bundle_pointer(data: bytes, name: str) -> Pointer:
-    return parse_pointer(data, manifest_prefix=prefix(name), what=f"{name} bundle pointer")
+    return parse_pointer(data, under=prefix(name), what=f"{name} bundle pointer")
 
 
 def parse_bundle_manifest(data: bytes, *, name: str, expected_version: str) -> BundleManifest:
-    """The manifest, or :class:`ManifestError` with every reason found."""
-    doc = _load_object(data, f"{name} bundle manifest", MAX_MANIFEST_BYTES)
+    """The manifest, or :class:`Refused` with every reason found."""
+    doc = json_object(data, f"{name} bundle manifest", MAX_MANIFEST_BYTES)
     reasons: list[str] = []
     if doc.get("name") != name or not _NAME.match(name):
         reasons.append(f"manifest.name {doc.get('name')!r} is not {name!r}")
     version = doc.get("version")
     if version != expected_version or not valid_version(version):
-        reasons.append(
-            f"manifest.version {version!r} does not match the pointer's {expected_version!r}"
-        )
+        reasons.append(f"manifest.version {version!r} does not match the pointer's {expected_version!r}")
     sha = doc.get("sha256")
-    if not isinstance(sha, str) or not _SHA256.match(sha):
+    if not isinstance(sha, str) or not SHA256_HEX.match(sha):
         reasons.append("manifest.sha256 must be 64 lowercase hex characters")
     size = doc.get("size")
     if isinstance(size, bool) or not isinstance(size, int) or size <= 0:
@@ -190,7 +188,7 @@ def parse_bundle_manifest(data: bytes, *, name: str, expected_version: str) -> B
         reasons.append(f"manifest.size {size} is over the {MAX_TARBALL_BYTES}-byte cap")
     layout = _layout(doc, reasons)
     if reasons:
-        raise ManifestError(reasons)
+        raise Refused(reasons)
     assert isinstance(sha, str) and isinstance(size, int)
     sc_sha, base = doc.get("ss_console_sha"), doc.get("base_image_ref")
     return BundleManifest(
@@ -202,21 +200,3 @@ def parse_bundle_manifest(data: bytes, *, name: str, expected_version: str) -> B
         base_image_ref=base if isinstance(base, str) else None,
         layout=layout,
     )
-
-
-__all__ = [
-    "TASKS",
-    "MAX_MANIFEST_BYTES",
-    "MAX_TARBALL_BYTES",
-    "SPECS",
-    "UNKEYED_LAYOUT",
-    "BundleManifest",
-    "BundleSpec",
-    "layout_latest_key",
-    "manifest_layout",
-    "parse_bundle_manifest",
-    "parse_bundle_pointer",
-    "pointer_key",
-    "prefix",
-    "tarball_key",
-]

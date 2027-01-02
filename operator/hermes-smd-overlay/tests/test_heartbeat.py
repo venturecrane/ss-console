@@ -16,8 +16,8 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
+from core.caretaker import heartbeat as hb
 
-from shared import heartbeat as hb
 from shared.connector_check import ConnectorCheck
 from shared.scheduler_check import SchedulerCheck
 from shared.spec_control_check import SpecControlCheck

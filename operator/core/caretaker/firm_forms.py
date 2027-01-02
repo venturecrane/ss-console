@@ -53,6 +53,10 @@ property may carry either or both; adjustments alone is the ordinary state of a
 firm that has said how its letters should read without ever handing a
 corpus. The manifest hash is computed over the RENDERED bytes, so the spec
 gate and the stamp need to know nothing about any of this.
+
+WHY ROOT. The agent can read a file without that reading being marked as outside text, so
+a form the agent could write would be an instruction it gave itself and kept. The tree is
+root-owned for that reason, not by policy.
 """
 
 from __future__ import annotations
@@ -69,11 +73,12 @@ from zoneinfo import ZoneInfo
 
 from core.recorder.ids import iso_utc, sha256
 
-from config_applier.applier import atomic_write
+from core.caretaker.fetch import get
+from core.caretaker.settings import atomic_write
 from shared import layout_reach, layout_rules, wording_rules, wording_rules_store
-from spec_applier.render import RENDERING, render_spec
+from core.caretaker.firm_render import RENDERING, render_spec
 
-logger = logging.getLogger(__name__)
+logger = logging.getLogger("spec_applier")
 
 #: Schema version of both the source document and the installed manifest.
 SCHEMA_VERSION = 1
@@ -190,43 +195,16 @@ def pull_specs(s3_client: Any, bucket: str, slug: str) -> bytes:
     Raises :class:`SpecObjectMissing` when the object is absent (an expected,
     non-failing state) and :class:`SpecApplyError` on any other fault.
     """
-    key = spec_object_key(slug)
-    try:
-        response = s3_client.get_object(Bucket=bucket, Key=key)
-    except Exception as exc:  # noqa: BLE001 — classified below, then wrapped
-        if _is_missing_object(exc):
-            raise SpecObjectMissing(f"no spec object at s3://{bucket}/{key}") from exc
-        raise SpecApplyError(f"pull_specs: could not read s3://{bucket}/{key}: {exc}") from exc
-
-    body = response.get("Body") if isinstance(response, dict) else getattr(response, "Body", None)
-    if body is None:
-        raise SpecApplyError(f"pull_specs: response for {key} has no Body")
-    try:
-        data = body.read()
-    except Exception as exc:  # noqa: BLE001
-        raise SpecApplyError(f"pull_specs: reading body of {key} failed: {exc}") from exc
-
-    if isinstance(data, str):
-        data = data.encode("utf-8")
-    if not isinstance(data, (bytes, bytearray)):
-        raise SpecApplyError(f"pull_specs: body of {key} is not bytes (got {type(data).__name__})")
-    return bytes(data)
-
-
-def _is_missing_object(exc: BaseException) -> bool:
-    """True when an S3 exception means 'the key does not exist'.
-
-    boto3 raises a generated ``NoSuchKey``/``404`` ClientError whose class is not
-    importable without botocore, so the check is on the shape of the error rather
-    than its type — the same posture the rest of the overlay takes toward boto3.
-    """
-    response = getattr(exc, "response", None)
-    if isinstance(response, dict):
-        error = response.get("Error")
-        if isinstance(error, dict):
-            if str(error.get("Code", "")) in {"NoSuchKey", "404", "NotFound"}:
-                return True
-    return type(exc).__name__ in {"NoSuchKey", "NoSuchKeyError"}
+    # No cap: the customer's authored forms have never had one; each body's own
+    # size is held below.
+    return get(
+        s3_client,
+        bucket,
+        spec_object_key(slug),
+        cap=None,
+        fault=SpecApplyError,
+        missing=SpecObjectMissing,
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -264,9 +242,7 @@ class ParsedSpec:
         return f"{CLASSES_SUBDIR}/{self.output_class}/{self.prop}.md"
 
 
-def parse_and_verify(
-    data: bytes, zone: ZoneInfo | None = None
-) -> tuple[list[ParsedSpec], list[str]]:
+def parse_and_verify(data: bytes, zone: ZoneInfo | None = None) -> tuple[list[ParsedSpec], list[str]]:
     """Parse the source document and verify every declared hash.
 
     Returns ``(specs, errors)``; ``zone`` dates the adjustments (:func:`render_spec`).
@@ -342,9 +318,7 @@ def _parse_adjustments(path: str, raw: Any) -> tuple[tuple[dict, ...], list[str]
     if not isinstance(raw, list):
         return (), [f"{path}.adjustments: must be a list when present"]
     if len(raw) > MAX_ADJUSTMENTS:
-        return (), [
-            f"{path}.adjustments: {len(raw)} entries exceeds the {MAX_ADJUSTMENTS}-entry ceiling"
-        ]
+        return (), [f"{path}.adjustments: {len(raw)} entries exceeds the {MAX_ADJUSTMENTS}-entry ceiling"]
     errors: list[str] = []
     parsed: list[dict] = []
     seen: set[str] = set()
@@ -372,9 +346,7 @@ def _parse_adjustments(path: str, raw: Any) -> tuple[tuple[dict, ...], list[str]
         text = item.get("text")
         if isinstance(text, str):
             if len(text.encode("utf-8")) > MAX_ADJUSTMENT_TEXT_BYTES:
-                item_errors.append(
-                    f"{where}.text: exceeds the {MAX_ADJUSTMENT_TEXT_BYTES}-byte ceiling"
-                )
+                item_errors.append(f"{where}.text: exceeds the {MAX_ADJUSTMENT_TEXT_BYTES}-byte ceiling")
             if "\n" in text or "\r" in text:
                 # One adjustment renders as one bullet. A line break inside the
                 # text would produce a file whose shape does not match what this
@@ -415,9 +387,7 @@ def _emptied(raw: Any) -> bool:
     return isinstance(raw, dict) and raw.get("adjustments") == [] and raw.get("body") in (None, "")
 
 
-def _parse_one(
-    slug: str, prop: str, raw: Any, zone: ZoneInfo | None = None
-) -> tuple[ParsedSpec | None, list[str]]:
+def _parse_one(slug: str, prop: str, raw: Any, zone: ZoneInfo | None = None) -> tuple[ParsedSpec | None, list[str]]:
     """Parse and hash-verify one ``classes.<slug>.<prop>`` entry.
 
     A property is authored from a distilled ``body``, from a list of confirmed
@@ -433,10 +403,10 @@ def _parse_one(
         return None, adjustment_errors
     body = raw.get("body")
     declared = raw.get("sha256")
-    has_body = isinstance(body, str) and bool(body.strip())
-    if not has_body:
-        if body is not None and not isinstance(body, str):
-            return None, [f"{path}.body: must be a string when present"]
+    if body is not None and not isinstance(body, str):
+        return None, [f"{path}.body: must be a string when present"]
+    has_body = body is not None and bool(body.strip())
+    if body is None or not has_body:
         if not adjustments:
             return None, [f"{path}.body: must be a non-empty string"]
         body = ""
@@ -444,9 +414,7 @@ def _parse_one(
         return None, [f"{path}.sha256: must be the hex sha256 of `body`"]
     encoded = body.encode("utf-8")
     if len(encoded) > MAX_SPEC_BYTES:
-        return None, [
-            f"{path}.body: {len(encoded)} bytes exceeds the {MAX_SPEC_BYTES}-byte ceiling"
-        ]
+        return None, [f"{path}.body: {len(encoded)} bytes exceeds the {MAX_SPEC_BYTES}-byte ceiling"]
     actual = sha256(encoded)
     if has_body and actual != str(declared).strip().lower():
         return None, [
@@ -671,9 +639,9 @@ def _install(
         **({wording_rules_store.READERS_SETTING: list(readers)} if readers else {}),
     }
     # The firm's accepted library files are recorded in this manifest too, by
-    # ``spec_applier.library``; a spec install keeps that record as it stands.
-    from spec_applier.library import (
-        carried_keys,  # noqa: PLC0415, the library module imports this one
+    # ``firm_library``; a spec install keeps that record as it stands.
+    from core.caretaker.firm_library import (
+        carried_keys,
     )
 
     manifest.update(carried_keys(_read_installed_manifest(spec_dir)))
@@ -686,9 +654,7 @@ def _install(
     return tuple(installed), pruned
 
 
-def _install_layouts(
-    spec_dir: Path, specs: list[ParsedSpec], reach_on: bool
-) -> dict[str, dict[str, Any]]:
+def _install_layouts(spec_dir: Path, specs: list[ParsedSpec], reach_on: bool) -> dict[str, dict[str, Any]]:
     """Compile each layout class's confirmed rules and write ``layout.json``.
 
     Written for every class in :data:`shared.layout_rules.LAYOUT_RULE_CLASSES`
@@ -698,10 +664,7 @@ def _install_layouts(
     """
     out: dict[str, dict[str, Any]] = {}
     for spec in specs:
-        if (
-            spec.output_class not in layout_rules.LAYOUT_RULE_CLASSES
-            or spec.prop != layout_rules.LAYOUT_PROPERTY
-        ):
+        if spec.output_class not in layout_rules.LAYOUT_RULE_CLASSES or spec.prop != layout_rules.LAYOUT_PROPERTY:
             continue
         if not any(map(layout_reach.compiles, spec.adjustments)):
             continue  # nothing learned, and no one-matter rule, is ever a setting
@@ -724,11 +687,7 @@ def _install_wordings(
 ) -> dict[str, dict[str, Any]]:
     """Write ``wording.json`` from the kinds' class's adjustments that carry a
     reach, BEFORE the manifest, the same commit argument as ``layout.json``."""
-    by_property = {
-        spec.prop: spec.adjustments
-        for spec in specs
-        if spec.output_class == wording_rules.RULE_CLASS
-    }
+    by_property = {spec.prop: spec.adjustments for spec in specs if spec.output_class == wording_rules.RULE_CLASS}
     doc = wording_rules.compile_adjustments(by_property, zone, readers)
     if doc is None:
         return {}
@@ -741,9 +700,7 @@ def _install_wordings(
     return {wording_rules_store.WORDING_REL: {"sha256": sha256(blob), "bytes": len(blob)}}
 
 
-def _prune(
-    spec_dir: Path, keep: set[str], keep_layouts: frozenset[str] | set[str] = frozenset()
-) -> tuple[str, ...]:
+def _prune(spec_dir: Path, keep: set[str], keep_layouts: frozenset[str] | set[str] = frozenset()) -> tuple[str, ...]:
     """Remove installed spec bodies the new manifest no longer names.
 
     Scoped to ``classes/**/*.md`` under the spec dir so a stray file elsewhere is

@@ -18,8 +18,7 @@ import json
 import os
 
 import pytest
-
-from spec_applier.applier import (
+from core.caretaker.firm_forms import (
     MANIFEST_NAME,
     SCHEMA_VERSION,
     SpecApplyError,
@@ -305,7 +304,7 @@ def test_a_class_dropped_from_the_document_is_pruned(tmp_path):
 
 
 def test_oversize_body_is_refused(tmp_path):
-    from spec_applier.applier import MAX_SPEC_BYTES
+    from core.caretaker.firm_forms import MAX_SPEC_BYTES
 
     _, errors = parse_and_verify(_doc({"staff": {"voice": "x" * (MAX_SPEC_BYTES + 1)}}))
     assert any("ceiling" in e for e in errors)

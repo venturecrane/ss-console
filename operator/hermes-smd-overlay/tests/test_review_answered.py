@@ -17,9 +17,10 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 import pytest
+from core.caretaker import heartbeat
 
-from shared import heartbeat, request_index, review_answered
 from shared import matter_file_review as rev
+from shared import request_index, review_answered
 from tests.test_matter_file_reply import STAFF, lane  # noqa: F401 - the lane fixture
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))

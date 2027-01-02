@@ -19,9 +19,9 @@ import sqlite3
 from datetime import UTC, datetime, timedelta
 
 import pytest
+from core.caretaker import heartbeat as hb
 from core.recorder import call_facts
 
-from shared import heartbeat as hb
 from shared.trust_decision import TRUST_DECISIONS, TrustDecision
 from tests.test_audit_emit import FakeD1Client, load_plugin
 

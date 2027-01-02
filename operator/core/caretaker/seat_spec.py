@@ -39,21 +39,16 @@ could not be read: the previous verdict's spec is kept); and the failures
 
 from __future__ import annotations
 
-import base64
-import binascii
-import hashlib
 import json
 import logging
 import os
 import re
-import tempfile
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 from cryptography.hazmat.primitives.serialization import (
     Encoding,
@@ -61,9 +56,10 @@ from cryptography.hazmat.primitives.serialization import (
     load_pem_public_key,
 )
 
-from skills_applier.applier import PointerMissing, SkillsApplyError, fetch
+from core.caretaker.disk import replace_file
+from core.caretaker.fetch import Fault, Missing, get, head_etag, problem, sha256
 
-logger = logging.getLogger(__name__)
+logger = logging.getLogger("config_applier.spec_verifier")
 
 STATE_PATH = Path("/run/smd-spec/state.json")
 PUBKEY_PATH = Path("/app/seat-spec.pub")
@@ -92,7 +88,7 @@ def pointer_key(slug: str) -> str:
 def key_id_of(public_key: Ed25519PublicKey) -> str:
     """First 16 hex of sha256 over the raw 32-byte public key (the compiler's rule)."""
     raw = public_key.public_bytes(Encoding.Raw, PublicFormat.Raw)
-    return hashlib.sha256(raw).hexdigest()[:16]
+    return sha256(raw)[:16]
 
 
 def load_public_key(path: Path = PUBKEY_PATH) -> Ed25519PublicKey | None:
@@ -190,9 +186,7 @@ def _read_file(path: str) -> bytes | None:
         return None
 
 
-def _skills_provided(
-    spec: dict, fetch_bytes: Callable[[str], bytes | None]
-) -> tuple[set[str], list[str]]:
+def _skills_provided(spec: dict, fetch_bytes: Callable[[str], bytes | None]) -> tuple[set[str], list[str]]:
     ref = spec.get("skills")
     if ref is None:
         return set(), []
@@ -203,7 +197,7 @@ def _skills_provided(
     data = fetch_bytes(key)
     if data is None:
         return set(), ["skills-manifest-missing"]
-    if hashlib.sha256(data).hexdigest() != want:
+    if problem(data, sha256_hex=want):
         return set(), ["skills-manifest-mismatch"]
     try:
         return provided_by_skills(json.loads(data)), []
@@ -223,33 +217,28 @@ def _unmet_capabilities(needs: Any, image: ImageView) -> list[str]:
         if not isinstance(have, (list, dict)):
             out.append("image-capabilities-unreadable")
             continue
-        out.extend(
-            f"{kind[:-1] if kind.endswith('s') else kind}:{w}" for w in wanted if w not in have
-        )
+        out.extend(f"{kind[:-1] if kind.endswith('s') else kind}:{w}" for w in wanted if w not in have)
     return out
 
 
 def _unmet_work_kinds(work_kinds: Any, image: ImageView) -> list[str]:
     out: list[str] = []
-    for work_kind, ref in (
-        sorted((work_kinds or {}).items()) if isinstance(work_kinds, dict) else []
-    ):
+    for work_kind, ref in sorted((work_kinds or {}).items()) if isinstance(work_kinds, dict) else []:
         path = ref.get("path") if isinstance(ref, dict) else None
         want = ref.get("sha256") if isinstance(ref, dict) else None
         if not isinstance(path, str) or not _WORK_KIND_PATH.match(path) or ".." in path:
             out.append(f"lane:{work_kind}")
             continue
         data = image.read_bytes(path)
-        if data is None or hashlib.sha256(data).hexdigest() != want:
+        if data is None or sha256(data) != want:
             out.append(f"lane:{work_kind}")
     return out
 
 
-def unmet_requirements(
-    spec: dict, image: ImageView, fetch_bytes: Callable[[str], bytes | None]
-) -> list[str]:
+def unmet_requirements(spec: dict, image: ImageView, fetch_bytes: Callable[[str], bytes | None]) -> list[str]:
     """Every requirement of ``spec`` this image does not meet, as stable ids."""
-    requires = spec.get("requires") if isinstance(spec.get("requires"), dict) else {}
+    asked = spec.get("requires")
+    requires = asked if isinstance(asked, dict) else {}
     have = provided_by_image(_read_json(image.manifest_path))
     unmet: list[str] = [] if have is not None else ["image-manifest-unreadable"]
     from_skills, skills_problems = _skills_provided(spec, fetch_bytes)
@@ -282,14 +271,6 @@ def _parse_pointer(data: bytes) -> dict | None:
     return pointer if ok else None
 
 
-def _signature_ok(public_key: Ed25519PublicKey, signature: str, data: bytes) -> bool:
-    try:
-        public_key.verify(base64.b64decode(signature, validate=True), data)
-    except (InvalidSignature, binascii.Error, ValueError):
-        return False
-    return True
-
-
 def _authentic_spec(
     v: SpecVerdict,
     pointer: dict,
@@ -305,11 +286,13 @@ def _authentic_spec(
     if data is None:
         v.verdict = "spec_missing"
         return None
-    if hashlib.sha256(data).hexdigest() != v.spec_sha256:
-        v.verdict = "bad_digest"
-        return None
-    if not _signature_ok(public_key, str(pointer["signature"]), data):
-        v.verdict = "bad_signature"
+    wrong = problem(
+        data,
+        sha256_hex=str(v.spec_sha256),
+        signature=(public_key, str(pointer["signature"])),
+    )
+    if wrong:
+        v.verdict = f"bad_{wrong}"  # bad_digest, then bad_signature
         return None
     try:
         spec = json.loads(data)
@@ -343,15 +326,13 @@ def judge(
     pointer = _parse_pointer(pointer_bytes)
     if pointer is None:
         return SpecVerdict("malformed", now)
-    v = SpecVerdict(
-        "verified", now, spec_sha256=str(pointer["spec_sha256"]), key_id=str(pointer["key_id"])
-    )
+    v = SpecVerdict("verified", now, spec_sha256=str(pointer["spec_sha256"]), key_id=str(pointer["key_id"]))
     spec = _authentic_spec(v, pointer, slug, fetch_bytes, public_key)
     if spec is None:
         return v
     named = spec.get("customer_yaml")
     if running_yaml is not None and isinstance(named, dict):
-        v.customer_yaml_match = hashlib.sha256(running_yaml).hexdigest() == named.get("sha256")
+        v.customer_yaml_match = sha256(running_yaml) == named.get("sha256")
     v.unmet = unmet_requirements(spec, image, fetch_bytes)
     if v.unmet:
         v.verdict = "unmet_requirement"
@@ -365,16 +346,7 @@ def write_state(verdict: SpecVerdict, path: Path = STATE_PATH) -> None:
     # so the mode is set explicitly: a narrower one would blind the heartbeat.
     # nosemgrep: python.lang.security.audit.insecure-file-permissions.insecure-file-permissions - root-owned 0755 so the hermes-uid gate's heartbeat can traverse it to read the root-written 0644 state.json; no uid but root can write here
     os.chmod(path.parent, 0o755)
-    fd, tmp = tempfile.mkstemp(prefix=".state.", dir=str(path.parent))
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as fh:
-            json.dump(verdict.to_json(), fh, sort_keys=True)
-        os.chmod(tmp, 0o644)
-        os.replace(tmp, path)
-    except BaseException:
-        if os.path.exists(tmp):
-            os.unlink(tmp)
-        raise
+    replace_file(path, json.dumps(verdict.to_json(), sort_keys=True).encode("utf-8"), mode=0o644)
 
 
 # ---------------------------------------------------------------- the loop step
@@ -399,8 +371,8 @@ class SpecVerifier:
 
     def _fetch(self, key: str, cap: int) -> bytes | None:
         try:
-            return fetch(self.s3_client, self.bucket, key, cap)
-        except PointerMissing:
+            return get(self.s3_client, self.bucket, key, cap=cap)
+        except Missing:
             return None
 
     def _fetch_any(self, key: str) -> bytes | None:
@@ -408,12 +380,13 @@ class SpecVerifier:
         return self._fetch(key, cap)
 
     def _pointer_etag(self) -> str:
+        """What the pointer looks like from outside. A failure is a look of its own, so
+        the spec is judged again when the vault goes, and again when it is back."""
         try:
-            head = self.s3_client.head_object(Bucket=self.bucket, Key=pointer_key(self.slug))
-        except Exception as exc:  # noqa: BLE001 -- absent and unreachable both re-judge on change
-            return f"head-failed:{type(exc).__name__}"
-        etag = head.get("ETag") if isinstance(head, dict) else None
-        return etag if isinstance(etag, str) else "no-etag"
+            etag = head_etag(self.s3_client, self.bucket, pointer_key(self.slug))
+        except Fault as exc:
+            return f"head-failed:{type(exc.__cause__).__name__}"
+        return etag if etag is not None else "no-etag"
 
     def _fetch_error(self, now: float) -> SpecVerdict:
         last = self._last
@@ -437,7 +410,7 @@ class SpecVerifier:
                 running_yaml=_read_file(str(self.running_yaml_path)),
                 now=now,
             )
-        except (SkillsApplyError, ValueError) as exc:
+        except (Fault, ValueError) as exc:
             logger.warning("spec_verifier: R2 read failed (%s); keeping the last spec", exc)
             return self._fetch_error(now)
 
@@ -462,17 +435,3 @@ class SpecVerifier:
             verdict.unmet[:5],
         )
         return verdict
-
-
-__all__ = [
-    "REVERIFY_SECONDS",
-    "STATE_PATH",
-    "ImageView",
-    "SpecVerdict",
-    "SpecVerifier",
-    "judge",
-    "key_id_of",
-    "load_public_key",
-    "unmet_requirements",
-    "write_state",
-]

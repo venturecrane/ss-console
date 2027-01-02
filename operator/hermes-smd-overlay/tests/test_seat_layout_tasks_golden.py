@@ -9,10 +9,13 @@ module or a wrong constant name changes a resolved value and fails here.
 from __future__ import annotations
 
 import pytest
+from core.caretaker import bundle as installer
+from core.caretaker import bundle_manifest as manifest
+from core.caretaker import firm_inputs as applier
+from core.caretaker import fleet_facts
 
-from bundle_installer import installer, manifest
-from firm_inputs_applier import applier
-from shared import fleet_facts, record_store, work_kind_proofs
+# (resolved value, the literal it replaced), captured before the migration.
+from shared import record_store, work_kind_proofs
 
 # (resolved value, the literal it replaced), captured before the migration.
 GOLDEN: dict[str, tuple[object, object]] = {

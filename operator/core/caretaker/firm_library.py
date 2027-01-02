@@ -1,6 +1,6 @@
 """Root-owned install of a firm's accepted library files and their ledger.
 
-The library sibling of ``spec_applier.applier`` and ``spec_applier.preferences``:
+The library sibling of ``firm_forms`` and ``firm_preferences``:
 pull, parse, hash-verify, install root-owned, commit the root-computed manifest,
 prune. Same fail-static rule, same hardening walk, a separate module so the
 spec path stays as it is.
@@ -50,13 +50,12 @@ stands. A manifest that is present and cannot be read refuses too: rewriting it
 would turn "cannot look" into "nothing installed" for every spec reader.
 
 GONE MEANS GONE. A copy no entry names is pruned. A ledger removed from the vault
-(``spec_applier.library_purge``) removes the installed ledger and every copy. A
+(``firm_library_purge``) removes the installed ledger and every copy. A
 vault that cannot be read removes nothing.
 """
 
 from __future__ import annotations
 
-import hashlib
 import json
 import logging
 import re
@@ -66,9 +65,10 @@ from typing import Any
 
 from core.recorder.ids import sha256
 
-from config_applier.applier import atomic_write
+from core.caretaker.fetch import Fault, Missing, Refused, get, listing, problem
+from core.caretaker.settings import atomic_write
 from shared import library_ledger
-from spec_applier.applier import (
+from core.caretaker.firm_forms import (
     _DIR_MODE,
     _FILE_MODE,
     MANIFEST_NAME,
@@ -78,10 +78,9 @@ from spec_applier.applier import (
     SpecApplyResult,
     _harden,
     _harden_ancestors,
-    _is_missing_object,
 )
 
-logger = logging.getLogger(__name__)
+logger = logging.getLogger("spec_applier.library")
 
 LEDGER_REL = library_ledger.LEDGER_REL
 COPIES_REL = "library/files"
@@ -137,18 +136,9 @@ class _Pulled:
 def get_object(s3_client: Any, bucket: str, key: str) -> bytes | None:
     """The object's bytes, ``None`` when it does not exist; raises on a fault."""
     try:
-        response = s3_client.get_object(Bucket=bucket, Key=key)
-    except Exception as exc:  # noqa: BLE001 (classified, then wrapped)
-        if _is_missing_object(exc):
-            return None
-        raise SpecApplyError(f"library: could not read s3://{bucket}/{key}: {exc}") from exc
-    body = response.get("Body") if isinstance(response, dict) else getattr(response, "Body", None)
-    if body is None:
-        raise SpecApplyError(f"library: response for {key} has no Body")
-    data = body.read()
-    if not isinstance(data, (bytes, bytearray)):
-        raise SpecApplyError(f"library: body of {key} is not bytes")
-    return bytes(data)
+        return get(s3_client, bucket, key, cap=None, fault=SpecApplyError)
+    except Missing:
+        return None
 
 
 def library_signature(s3_client: Any, bucket: str, slug: str) -> str | None:
@@ -157,50 +147,30 @@ def library_signature(s3_client: Any, bucket: str, slug: str) -> str | None:
     The poll loop's change key: a new copy changes it as surely as a new ledger,
     so a cycle refused for a copy not yet uploaded retries once the copy lands.
     """
-    prefix = library_prefix(slug)
-    parts: list[str] = []
-    token: str | None = None
-    while True:
-        kwargs: dict[str, Any] = {"Bucket": bucket, "Prefix": prefix}
-        if token:
-            kwargs["ContinuationToken"] = token
-        try:
-            page = s3_client.list_objects_v2(**kwargs)
-        except Exception as exc:  # noqa: BLE001 (a list fault skips the tick)
-            logger.debug("spec_applier(library): list failed (%s); skipping tick", exc)
-            return None
-        if not isinstance(page, dict):
-            return None
-        for entry in page.get("Contents") or []:
-            if isinstance(entry, dict) and isinstance(entry.get("Key"), str):
-                parts.append(f"{entry['Key']}:{entry.get('ETag')}")
-        token = page.get("NextContinuationToken") if page.get("IsTruncated") else None
-        if not token:
-            break
-    return "|".join(sorted(parts))
+    try:
+        found = listing(s3_client, bucket, library_prefix(slug))
+    except Fault as exc:  # a list that failed skips the tick
+        logger.debug("spec_applier(library): %s; skipping tick", exc)
+        return None
+    return "|".join(sorted(f"{key}:{etag}" for key, etag in found))
 
 
-def _pull_copies(
-    s3_client: Any, bucket: str, slug: str, ledger: Any
-) -> tuple[dict[str, bytes], list[str]]:
+def _pull_copies(s3_client: Any, bucket: str, slug: str, ledger: Any) -> tuple[dict[str, bytes], list[str]]:
     """Each copy the ledger's current entries name, a later release's too, checked BEFORE install."""
     copies: dict[str, bytes] = {}
     errors: list[str] = []
     for digest in sorted(ledger.file_shas()):
         key = copy_key(slug, digest)
-        data = get_object(s3_client, bucket, key)
-        if data is None:
-            errors.append(
-                f"the ledger names {copy_rel(digest)} and the vault holds no copy at {key}"
-            )
-        elif len(data) > MAX_COPY_BYTES:
-            errors.append(
-                f"{copy_rel(digest)} is {len(data)} bytes, over the {MAX_COPY_BYTES}-byte ceiling"
-            )
-        elif hashlib.sha256(data).hexdigest() != digest:
-            errors.append(
-                f"{copy_rel(digest)}: the vault's bytes do not hash to the name the ledger gives them"
-            )
+        try:
+            data = get(s3_client, bucket, key, cap=MAX_COPY_BYTES, fault=SpecApplyError)
+        except Missing:
+            errors.append(f"the ledger names {copy_rel(digest)} and the vault holds no copy at {key}")
+            continue
+        except Refused:
+            errors.append(f"{copy_rel(digest)} is over the {MAX_COPY_BYTES}-byte ceiling")
+            continue
+        if problem(data, sha256_hex=digest):
+            errors.append(f"{copy_rel(digest)}: the vault's bytes do not hash to the name the ledger gives them")
         else:
             copies[digest] = data
     return copies, errors
@@ -222,9 +192,7 @@ def read_manifest(spec_dir: Path) -> dict[str, Any] | None:
     except FileNotFoundError:
         return None
     except (OSError, ValueError) as exc:
-        raise SpecApplyError(
-            f"library: the installed manifest cannot be read ({type(exc).__name__})"
-        ) from exc
+        raise SpecApplyError(f"library: the installed manifest cannot be read ({type(exc).__name__})") from exc
     if not isinstance(raw, dict):
         raise SpecApplyError("library: the installed manifest is not an object")
     return raw
@@ -235,9 +203,7 @@ def carried_keys(manifest: dict[str, Any]) -> dict[str, Any]:
     return {k: manifest[k] for k in OWNED_KEYS if k in manifest}
 
 
-def _write_manifest(
-    spec_dir: Path, manifest: dict[str, Any] | None, slug: str, library: dict[str, Any]
-) -> None:
+def _write_manifest(spec_dir: Path, manifest: dict[str, Any] | None, slug: str, library: dict[str, Any]) -> None:
     doc = {k: v for k, v in (manifest or {}).items() if k not in OWNED_KEYS}
     doc.setdefault("schema_version", SCHEMA_VERSION)
     doc.setdefault("customer", slug)
@@ -283,9 +249,7 @@ def _prune(spec_dir: Path, keep: set[str]) -> tuple[str, ...]:
     return tuple(pruned)
 
 
-def _install(
-    spec_dir: Path, pulled: _Pulled, digest: str, manifest: dict | None, slug: str
-) -> SpecApplyResult:
+def _install(spec_dir: Path, pulled: _Pulled, digest: str, manifest: dict | None, slug: str) -> SpecApplyResult:
     """Copies first, the ledger second, the manifest third (the commit), prune last.
 
     A reader between the ledger and the manifest finds the ledger's digest
@@ -293,10 +257,7 @@ def _install(
     """
     spec_dir.mkdir(parents=True, exist_ok=True)
     _harden(spec_dir, _DIR_MODE)
-    files = {
-        copy_rel(d): _write(spec_dir, copy_rel(d), data)
-        for d, data in sorted(pulled.copies.items())
-    }
+    files = {copy_rel(d): _write(spec_dir, copy_rel(d), data) for d, data in sorted(pulled.copies.items())}
     ledger_entry = _write(spec_dir, LEDGER_REL, pulled.ledger_raw)
     _write_manifest(
         spec_dir,
@@ -344,7 +305,7 @@ def _page_library_removed(slug: str, copies: int) -> None:
             scope.set_tag("customer", slug)
             scope.set_tag("copies_removed", str(copies))
             sentry_sdk.capture_message(LIBRARY_REMOVED_PAGE, level="error")
-    except Exception as exc:  # noqa: BLE001 (monitoring never undoes the removal)
+    except Exception as exc:  # noqa: BLE001 - monitoring never undoes the removal
         logger.debug("spec_applier(library): removal page skipped (%s)", exc)
 
 
@@ -368,14 +329,10 @@ def _remove_all(spec_dir: Path, manifest: dict | None, slug: str) -> SpecApplyRe
             pass  # not empty (a stray file outside this module's scope) or already gone
     copies = sum(1 for rel in pruned if rel.startswith(f"{COPIES_REL}/"))
     _page_library_removed(slug, copies)
-    return SpecApplyResult(
-        outcome=SpecApplyOutcome.APPLIED, pruned=tuple(pruned), metadata={"copies": 0}
-    )
+    return SpecApplyResult(outcome=SpecApplyOutcome.APPLIED, pruned=tuple(pruned), metadata={"copies": 0})
 
 
-def apply_library(
-    *, s3_client: Any, bucket: str, slug: str, spec_dir: str | Path
-) -> SpecApplyResult:
+def apply_library(*, s3_client: Any, bucket: str, slug: str, spec_dir: str | Path) -> SpecApplyResult:
     """Pull, verify and install ``slug``'s accepted-file ledger and every copy it names.
 
     APPLIED / REJECTED / UNCHANGED. Raises ``SpecApplyError`` on a vault fault, an
@@ -396,14 +353,10 @@ def apply_library(
     try:
         ledger = library_ledger.parse_ledger(raw)
     except library_ledger.LedgerInvalid as exc:
-        return SpecApplyResult(
-            outcome=SpecApplyOutcome.REJECTED, reasons=tuple(exc.problems), source_digest=digest
-        )
+        return SpecApplyResult(outcome=SpecApplyOutcome.REJECTED, reasons=tuple(exc.problems), source_digest=digest)
     copies, errors = _pull_copies(s3_client, bucket, slug, ledger)
     if errors:
-        return SpecApplyResult(
-            outcome=SpecApplyOutcome.REJECTED, reasons=tuple(errors), source_digest=digest
-        )
+        return SpecApplyResult(outcome=SpecApplyOutcome.REJECTED, reasons=tuple(errors), source_digest=digest)
     try:
         return _install(target, _Pulled(raw, copies), digest, manifest, slug)
     except OSError as exc:

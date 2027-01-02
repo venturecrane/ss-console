@@ -127,7 +127,7 @@ describe('touch map: single paths', () => {
     ['operator/packs/law_ca/tests/test_format_strict.py', 'none'],
     ['operator/document_deliverables/support/tests/test_chron_no_space.py', 'none'],
     ['operator/templates/Dockerfile', 'seat'],
-    ['operator/hermes-smd-overlay/spec_applier/applier.py', 'seat'],
+    ['operator/hermes-smd-overlay/spec_applier/__main__.py', 'seat'],
     ['operator/customers/pilot-smokeball/customer.yaml', 'seat'],
     ['operator/bin/provision-customer.sh', 'seat'],
     ['operator/bin/lib/stage-litigation-inputs.sh', 'seat'],

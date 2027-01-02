@@ -209,7 +209,7 @@ controls:
   spec_applier:
     control: spec_applier
     class: emitter
-    substrate_module: overlay:spec_applier/applier.py
+    substrate_module: core/caretaker/firm_forms.py
     # EMPTY BY NECESSITY, not by omission. `wired_via` names a hook in
     # overlay-hook-surface.json, and this control has none: it is a ROOT process
     # forked by entrypoint.sh, running outside the agent's dispatch path

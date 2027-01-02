@@ -37,10 +37,11 @@ from dataclasses import replace
 from datetime import datetime, timezone
 from typing import Any
 
+from core.caretaker import firm_library as lib
+
 from establish_intake import library_accept as A
 from establish_intake.intake import STATUS_ACCEPTED_PENDING, STATUS_INSTALLED, STATUS_REJECTED
 from shared import library_ledger as L
-from spec_applier import library as lib
 
 
 class RetireInvalid(ValueError):

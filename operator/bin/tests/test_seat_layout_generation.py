@@ -84,9 +84,9 @@ def _unpinned(flag: str) -> list[str]:
 
 
 def _bundle_layout() -> str:
-    manifest = (ROOT / "operator/hermes-smd-overlay/bundle_installer/manifest.py").read_text(encoding="utf-8")
+    manifest = (ROOT / "operator/core/caretaker/bundle_manifest.py").read_text(encoding="utf-8")
     found = re.search(r"^\s+layout: int = (\d+)$", manifest, re.MULTILINE)
-    assert found, "BundleSpec.layout not found in bundle_installer/manifest.py"
+    assert found, "BundleSpec.layout not found in core/caretaker/bundle_manifest.py"
     return found.group(1)
 
 

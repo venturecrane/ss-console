@@ -28,7 +28,7 @@ dependencies = [
     # dev environments and the wheel resolves cleanly.
     "boto3>=1.34",
     # Ed25519 verification of the signed seat spec by the root config_applier
-    # (config_applier/spec_verifier.py). Imported directly, so declared directly;
+    # (core/caretaker/seat_spec.py). Imported directly, so declared directly;
     # Hermes' own lock pins it in the seat's venv, so compile.sh leaves its
     # version to that lock.
     "cryptography>=44",

@@ -1,0 +1,2300 @@
+{
+ "firm forms / disk full": {
+  "first look": [
+   "raised",
+   "one",
+   true
+  ],
+  "left behind": false,
+  "once mended": [
+   "applied",
+   "two"
+  ],
+  "second look": [
+   "raised",
+   "one",
+   true
+  ]
+ },
+ "firm forms / file / altered": {
+  "first look": [
+   "rejected",
+   "one",
+   true
+  ],
+  "left behind": false,
+  "once mended": [
+   "applied",
+   "two"
+  ],
+  "second look": [
+   "None",
+   "one",
+   false
+  ]
+ },
+ "firm forms / file / down": {
+  "first look": [
+   "None",
+   "one",
+   true
+  ],
+  "left behind": false,
+  "once mended": [
+   "applied",
+   "two"
+  ],
+  "second look": [
+   "None",
+   "one",
+   true
+  ]
+ },
+ "firm forms / file / dropped": {
+  "first look": [
+   "None",
+   "one",
+   true
+  ],
+  "left behind": false,
+  "once mended": [
+   "applied",
+   "two"
+  ],
+  "second look": [
+   "None",
+   "one",
+   true
+  ]
+ },
+ "firm forms / file / gone": {
+  "first look": [
+   "None",
+   "one",
+   false
+  ],
+  "left behind": false,
+  "once mended": [
+   "applied",
+   "two"
+  ],
+  "second look": [
+   "None",
+   "one",
+   false
+  ]
+ },
+ "firm forms / file / head down": {
+  "first look": [
+   "None",
+   "one",
+   false
+  ],
+  "left behind": false,
+  "once mended": [
+   "applied",
+   "two"
+  ],
+  "second look": [
+   "None",
+   "one",
+   false
+  ]
+ },
+ "firm forms / file / longer": {
+  "first look": [
+   "applied",
+   "two",
+   true
+  ],
+  "left behind": false,
+  "once mended": [
+   "applied",
+   "two"
+  ],
+  "second look": [
+   "None",
+   "two",
+   false
+  ]
+ },
+ "firm forms / file / truncated": {
+  "first look": [
+   "rejected",
+   "one",
+   true
+  ],
+  "left behind": false,
+  "once mended": [
+   "applied",
+   "two"
+  ],
+  "second look": [
+   "None",
+   "one",
+   false
+  ]
+ },
+ "firm forms / older version": {
+  "look": [
+   "applied",
+   "one"
+  ]
+ },
+ "firm inputs / disk full": {
+  "first look": [
+   "retry",
+   "one",
+   true
+  ],
+  "left behind": false,
+  "once mended": [
+   "applied",
+   "two"
+  ],
+  "second look": [
+   "retry",
+   "one",
+   true
+  ]
+ },
+ "firm inputs / file / altered": {
+  "first look": [
+   "applied",
+   "two",
+   true
+  ],
+  "left behind": false,
+  "once mended": [
+   "unchanged",
+   "two"
+  ],
+  "second look": [
+   "unchanged",
+   "two",
+   false
+  ]
+ },
+ "firm inputs / file / down": {
+  "first look": [
+   "retry",
+   "one",
+   true
+  ],
+  "left behind": false,
+  "once mended": [
+   "applied",
+   "two"
+  ],
+  "second look": [
+   "retry",
+   "one",
+   true
+  ]
+ },
+ "firm inputs / file / dropped": {
+  "first look": [
+   "retry",
+   "one",
+   true
+  ],
+  "left behind": false,
+  "once mended": [
+   "applied",
+   "two"
+  ],
+  "second look": [
+   "retry",
+   "one",
+   true
+  ]
+ },
+ "firm inputs / file / gone": {
+  "first look": [
+   "applied",
+   "two",
+   false
+  ],
+  "left behind": false,
+  "once mended": [
+   "unchanged",
+   "two"
+  ],
+  "second look": [
+   "unchanged",
+   "two",
+   false
+  ]
+ },
+ "firm inputs / file / head down": {
+  "first look": [
+   "applied",
+   "two",
+   true
+  ],
+  "left behind": false,
+  "once mended": [
+   "unchanged",
+   "two"
+  ],
+  "second look": [
+   "unchanged",
+   "two",
+   false
+  ]
+ },
+ "firm inputs / file / longer": {
+  "first look": [
+   "applied",
+   "two",
+   true
+  ],
+  "left behind": false,
+  "once mended": [
+   "unchanged",
+   "two"
+  ],
+  "second look": [
+   "unchanged",
+   "two",
+   false
+  ]
+ },
+ "firm inputs / file / truncated": {
+  "first look": [
+   "applied",
+   "two",
+   true
+  ],
+  "left behind": false,
+  "once mended": [
+   "unchanged",
+   "two"
+  ],
+  "second look": [
+   "unchanged",
+   "two",
+   false
+  ]
+ },
+ "firm inputs / list / down": {
+  "first look": [
+   "retry",
+   "one",
+   false
+  ],
+  "left behind": false,
+  "once mended": [
+   "applied",
+   "two"
+  ],
+  "second look": [
+   "retry",
+   "one",
+   false
+  ]
+ },
+ "firm inputs / older version": {
+  "look": [
+   "applied",
+   "one"
+  ]
+ },
+ "firm inputs / pointer / altered": {
+  "first look": [
+   "applied",
+   "other",
+   true
+  ],
+  "left behind": false,
+  "once mended": [
+   "applied",
+   "two"
+  ],
+  "second look": [
+   "unchanged",
+   "other",
+   false
+  ]
+ },
+ "firm inputs / pointer / down": {
+  "first look": [
+   "retry",
+   "one",
+   true
+  ],
+  "left behind": false,
+  "once mended": [
+   "applied",
+   "two"
+  ],
+  "second look": [
+   "retry",
+   "one",
+   true
+  ]
+ },
+ "firm inputs / pointer / dropped": {
+  "first look": [
+   "retry",
+   "one",
+   true
+  ],
+  "left behind": false,
+  "once mended": [
+   "applied",
+   "two"
+  ],
+  "second look": [
+   "retry",
+   "one",
+   true
+  ]
+ },
+ "firm inputs / pointer / gone": {
+  "first look": [
+   "absent",
+   "one",
+   false
+  ],
+  "left behind": false,
+  "once mended": [
+   "applied",
+   "two"
+  ],
+  "second look": [
+   "absent",
+   "one",
+   false
+  ]
+ },
+ "firm inputs / pointer / head down": {
+  "first look": [
+   "retry",
+   "one",
+   false
+  ],
+  "left behind": false,
+  "once mended": [
+   "applied",
+   "two"
+  ],
+  "second look": [
+   "retry",
+   "one",
+   false
+  ]
+ },
+ "firm inputs / pointer / longer": {
+  "first look": [
+   "applied",
+   "other",
+   true
+  ],
+  "left behind": false,
+  "once mended": [
+   "applied",
+   "two"
+  ],
+  "second look": [
+   "unchanged",
+   "other",
+   false
+  ]
+ },
+ "firm inputs / pointer / truncated": {
+  "first look": [
+   "applied",
+   "other",
+   true
+  ],
+  "left behind": false,
+  "once mended": [
+   "applied",
+   "two"
+  ],
+  "second look": [
+   "unchanged",
+   "other",
+   false
+  ]
+ },
+ "firm library / disk full": {
+  "first look": [
+   "raised",
+   "one",
+   false
+  ],
+  "left behind": false,
+  "once mended": [
+   "applied",
+   "two"
+  ],
+  "second look": [
+   "raised",
+   "one",
+   false
+  ]
+ },
+ "firm library / file / altered": {
+  "first look": [
+   "rejected",
+   "one",
+   true
+  ],
+  "left behind": false,
+  "once mended": [
+   "applied",
+   "two"
+  ],
+  "second look": [
+   "None",
+   "one",
+   false
+  ]
+ },
+ "firm library / file / down": {
+  "first look": [
+   "None",
+   "one",
+   true
+  ],
+  "left behind": false,
+  "once mended": [
+   "applied",
+   "two"
+  ],
+  "second look": [
+   "None",
+   "one",
+   true
+  ]
+ },
+ "firm library / file / dropped": {
+  "first look": [
+   "raised",
+   "one",
+   true
+  ],
+  "left behind": false,
+  "once mended": [
+   "applied",
+   "two"
+  ],
+  "second look": [
+   "raised",
+   "one",
+   true
+  ]
+ },
+ "firm library / file / gone": {
+  "first look": [
+   "rejected",
+   "one",
+   true
+  ],
+  "left behind": false,
+  "once mended": [
+   "applied",
+   "two"
+  ],
+  "second look": [
+   "None",
+   "one",
+   false
+  ]
+ },
+ "firm library / file / head down": {
+  "first look": [
+   "applied",
+   "two",
+   true
+  ],
+  "left behind": false,
+  "once mended": [
+   "None",
+   "two"
+  ],
+  "second look": [
+   "None",
+   "two",
+   false
+  ]
+ },
+ "firm library / file / longer": {
+  "first look": [
+   "rejected",
+   "one",
+   true
+  ],
+  "left behind": false,
+  "once mended": [
+   "applied",
+   "two"
+  ],
+  "second look": [
+   "None",
+   "one",
+   false
+  ]
+ },
+ "firm library / file / truncated": {
+  "first look": [
+   "rejected",
+   "one",
+   true
+  ],
+  "left behind": false,
+  "once mended": [
+   "applied",
+   "two"
+  ],
+  "second look": [
+   "None",
+   "one",
+   false
+  ]
+ },
+ "firm library / list / down": {
+  "first look": [
+   "None",
+   "one",
+   false
+  ],
+  "left behind": false,
+  "once mended": [
+   "applied",
+   "two"
+  ],
+  "second look": [
+   "None",
+   "one",
+   false
+  ]
+ },
+ "firm library / manifest / altered": {
+  "first look": [
+   "rejected",
+   "one",
+   true
+  ],
+  "left behind": false,
+  "once mended": [
+   "applied",
+   "two"
+  ],
+  "second look": [
+   "None",
+   "one",
+   false
+  ]
+ },
+ "firm library / manifest / down": {
+  "first look": [
+   "None",
+   "one",
+   true
+  ],
+  "left behind": false,
+  "once mended": [
+   "applied",
+   "two"
+  ],
+  "second look": [
+   "None",
+   "one",
+   true
+  ]
+ },
+ "firm library / manifest / dropped": {
+  "first look": [
+   "raised",
+   "one",
+   true
+  ],
+  "left behind": false,
+  "once mended": [
+   "applied",
+   "two"
+  ],
+  "second look": [
+   "raised",
+   "one",
+   true
+  ]
+ },
+ "firm library / manifest / gone": {
+  "first look": [
+   "applied",
+   "none",
+   true
+  ],
+  "left behind": false,
+  "once mended": [
+   "applied",
+   "two"
+  ],
+  "second look": [
+   "None",
+   "none",
+   false
+  ]
+ },
+ "firm library / manifest / head down": {
+  "first look": [
+   "applied",
+   "two",
+   true
+  ],
+  "left behind": false,
+  "once mended": [
+   "None",
+   "two"
+  ],
+  "second look": [
+   "None",
+   "two",
+   false
+  ]
+ },
+ "firm library / manifest / longer": {
+  "first look": [
+   "applied",
+   "two",
+   true
+  ],
+  "left behind": false,
+  "once mended": [
+   "applied",
+   "two"
+  ],
+  "second look": [
+   "None",
+   "two",
+   false
+  ]
+ },
+ "firm library / manifest / truncated": {
+  "first look": [
+   "rejected",
+   "one",
+   true
+  ],
+  "left behind": false,
+  "once mended": [
+   "applied",
+   "two"
+  ],
+  "second look": [
+   "None",
+   "one",
+   false
+  ]
+ },
+ "firm library / older version": {
+  "look": [
+   "applied",
+   "one"
+  ]
+ },
+ "firm preferences / disk full": {
+  "first look": [
+   "raised",
+   "one",
+   false
+  ],
+  "left behind": false,
+  "once mended": [
+   "applied",
+   "two"
+  ],
+  "second look": [
+   "raised",
+   "one",
+   false
+  ]
+ },
+ "firm preferences / file / altered": {
+  "first look": [
+   "rejected",
+   "one",
+   true
+  ],
+  "left behind": false,
+  "once mended": [
+   "applied",
+   "two"
+  ],
+  "second look": [
+   "None",
+   "one",
+   false
+  ]
+ },
+ "firm preferences / file / down": {
+  "first look": [
+   "None",
+   "one",
+   true
+  ],
+  "left behind": false,
+  "once mended": [
+   "applied",
+   "two"
+  ],
+  "second look": [
+   "None",
+   "one",
+   true
+  ]
+ },
+ "firm preferences / file / dropped": {
+  "first look": [
+   "raised",
+   "one",
+   true
+  ],
+  "left behind": false,
+  "once mended": [
+   "applied",
+   "two"
+  ],
+  "second look": [
+   "raised",
+   "one",
+   true
+  ]
+ },
+ "firm preferences / file / gone": {
+  "first look": [
+   "applied",
+   "none",
+   false
+  ],
+  "left behind": false,
+  "once mended": [
+   "applied",
+   "two"
+  ],
+  "second look": [
+   "None",
+   "none",
+   false
+  ]
+ },
+ "firm preferences / file / head down": {
+  "first look": [
+   "applied",
+   "two",
+   true
+  ],
+  "left behind": false,
+  "once mended": [
+   "None",
+   "two"
+  ],
+  "second look": [
+   "None",
+   "two",
+   false
+  ]
+ },
+ "firm preferences / file / longer": {
+  "first look": [
+   "applied",
+   "two",
+   true
+  ],
+  "left behind": false,
+  "once mended": [
+   "applied",
+   "two"
+  ],
+  "second look": [
+   "None",
+   "two",
+   false
+  ]
+ },
+ "firm preferences / file / truncated": {
+  "first look": [
+   "rejected",
+   "one",
+   true
+  ],
+  "left behind": false,
+  "once mended": [
+   "applied",
+   "two"
+  ],
+  "second look": [
+   "None",
+   "one",
+   false
+  ]
+ },
+ "firm preferences / list / down": {
+  "first look": [
+   "None",
+   "one",
+   false
+  ],
+  "left behind": false,
+  "once mended": [
+   "applied",
+   "two"
+  ],
+  "second look": [
+   "None",
+   "one",
+   false
+  ]
+ },
+ "firm preferences / older version": {
+  "look": [
+   "applied",
+   "one"
+  ]
+ },
+ "kind proofs / disk full": {
+  "first look": [
+   "retry",
+   "one",
+   true
+  ],
+  "left behind": false,
+  "once mended": [
+   "applied",
+   "two"
+  ],
+  "second look": [
+   "retry",
+   "one",
+   true
+  ]
+ },
+ "kind proofs / file / altered": {
+  "first look": [
+   "rejected",
+   "one",
+   true
+  ],
+  "left behind": false,
+  "once mended": [
+   "applied",
+   "two"
+  ],
+  "second look": [
+   "unchanged",
+   "one",
+   false
+  ]
+ },
+ "kind proofs / file / down": {
+  "first look": [
+   "retry",
+   "one",
+   true
+  ],
+  "left behind": false,
+  "once mended": [
+   "applied",
+   "two"
+  ],
+  "second look": [
+   "retry",
+   "one",
+   true
+  ]
+ },
+ "kind proofs / file / dropped": {
+  "first look": [
+   "retry",
+   "one",
+   true
+  ],
+  "left behind": false,
+  "once mended": [
+   "applied",
+   "two"
+  ],
+  "second look": [
+   "retry",
+   "one",
+   true
+  ]
+ },
+ "kind proofs / file / gone": {
+  "first look": [
+   "absent",
+   "one",
+   false
+  ],
+  "left behind": false,
+  "once mended": [
+   "applied",
+   "two"
+  ],
+  "second look": [
+   "absent",
+   "one",
+   false
+  ]
+ },
+ "kind proofs / file / head down": {
+  "first look": [
+   "retry",
+   "one",
+   false
+  ],
+  "left behind": false,
+  "once mended": [
+   "applied",
+   "two"
+  ],
+  "second look": [
+   "retry",
+   "one",
+   false
+  ]
+ },
+ "kind proofs / file / longer": {
+  "first look": [
+   "rejected",
+   "one",
+   true
+  ],
+  "left behind": false,
+  "once mended": [
+   "applied",
+   "two"
+  ],
+  "second look": [
+   "unchanged",
+   "one",
+   false
+  ]
+ },
+ "kind proofs / file / truncated": {
+  "first look": [
+   "rejected",
+   "one",
+   true
+  ],
+  "left behind": false,
+  "once mended": [
+   "applied",
+   "two"
+  ],
+  "second look": [
+   "unchanged",
+   "one",
+   false
+  ]
+ },
+ "kind proofs / older version": {
+  "look": [
+   "applied",
+   "one"
+  ]
+ },
+ "seat spec / bad signature": {
+  "first look": [
+   "bad_signature",
+   "two",
+   true
+  ],
+  "left behind": false,
+  "once mended": [
+   "verified",
+   "two"
+  ],
+  "second look": [
+   "None",
+   "two",
+   false
+  ]
+ },
+ "seat spec / disk full": {
+  "first look": [
+   "verified",
+   "one",
+   true
+  ],
+  "left behind": false,
+  "once mended": [
+   "None",
+   "one"
+  ],
+  "second look": [
+   "None",
+   "one",
+   false
+  ]
+ },
+ "seat spec / file / altered": {
+  "first look": [
+   "unmet_requirement:skills-manifest-mismatch",
+   "two",
+   true
+  ],
+  "left behind": false,
+  "once mended": [
+   "None",
+   "two"
+  ],
+  "second look": [
+   "None",
+   "two",
+   false
+  ]
+ },
+ "seat spec / file / down": {
+  "first look": [
+   "fetch_error",
+   "one",
+   true
+  ],
+  "left behind": false,
+  "once mended": [
+   "None",
+   "one"
+  ],
+  "second look": [
+   "None",
+   "one",
+   false
+  ]
+ },
+ "seat spec / file / dropped": {
+  "first look": [
+   "fetch_error",
+   "one",
+   true
+  ],
+  "left behind": false,
+  "once mended": [
+   "None",
+   "one"
+  ],
+  "second look": [
+   "None",
+   "one",
+   false
+  ]
+ },
+ "seat spec / file / gone": {
+  "first look": [
+   "unmet_requirement:skills-manifest-missing",
+   "two",
+   true
+  ],
+  "left behind": false,
+  "once mended": [
+   "None",
+   "two"
+  ],
+  "second look": [
+   "None",
+   "two",
+   false
+  ]
+ },
+ "seat spec / file / head down": {
+  "first look": [
+   "verified",
+   "two",
+   true
+  ],
+  "left behind": false,
+  "once mended": [
+   "None",
+   "two"
+  ],
+  "second look": [
+   "None",
+   "two",
+   false
+  ]
+ },
+ "seat spec / file / longer": {
+  "first look": [
+   "fetch_error",
+   "one",
+   true
+  ],
+  "left behind": false,
+  "once mended": [
+   "None",
+   "one"
+  ],
+  "second look": [
+   "None",
+   "one",
+   false
+  ]
+ },
+ "seat spec / file / truncated": {
+  "first look": [
+   "unmet_requirement:skills-manifest-mismatch",
+   "two",
+   true
+  ],
+  "left behind": false,
+  "once mended": [
+   "None",
+   "two"
+  ],
+  "second look": [
+   "None",
+   "two",
+   false
+  ]
+ },
+ "seat spec / manifest / altered": {
+  "first look": [
+   "bad_digest",
+   "two",
+   true
+  ],
+  "left behind": false,
+  "once mended": [
+   "None",
+   "two"
+  ],
+  "second look": [
+   "None",
+   "two",
+   false
+  ]
+ },
+ "seat spec / manifest / down": {
+  "first look": [
+   "fetch_error",
+   "one",
+   true
+  ],
+  "left behind": false,
+  "once mended": [
+   "None",
+   "one"
+  ],
+  "second look": [
+   "None",
+   "one",
+   false
+  ]
+ },
+ "seat spec / manifest / dropped": {
+  "first look": [
+   "fetch_error",
+   "one",
+   true
+  ],
+  "left behind": false,
+  "once mended": [
+   "None",
+   "one"
+  ],
+  "second look": [
+   "None",
+   "one",
+   false
+  ]
+ },
+ "seat spec / manifest / gone": {
+  "first look": [
+   "spec_missing",
+   "two",
+   true
+  ],
+  "left behind": false,
+  "once mended": [
+   "None",
+   "two"
+  ],
+  "second look": [
+   "None",
+   "two",
+   false
+  ]
+ },
+ "seat spec / manifest / head down": {
+  "first look": [
+   "verified",
+   "two",
+   true
+  ],
+  "left behind": false,
+  "once mended": [
+   "None",
+   "two"
+  ],
+  "second look": [
+   "None",
+   "two",
+   false
+  ]
+ },
+ "seat spec / manifest / longer": {
+  "first look": [
+   "fetch_error",
+   "one",
+   true
+  ],
+  "left behind": false,
+  "once mended": [
+   "None",
+   "one"
+  ],
+  "second look": [
+   "None",
+   "one",
+   false
+  ]
+ },
+ "seat spec / manifest / truncated": {
+  "first look": [
+   "bad_digest",
+   "two",
+   true
+  ],
+  "left behind": false,
+  "once mended": [
+   "None",
+   "two"
+  ],
+  "second look": [
+   "None",
+   "two",
+   false
+  ]
+ },
+ "seat spec / older version": {
+  "look": [
+   "verified",
+   "one"
+  ]
+ },
+ "seat spec / pointer / altered": {
+  "first look": [
+   "malformed",
+   "none",
+   true
+  ],
+  "left behind": false,
+  "once mended": [
+   "verified",
+   "two"
+  ],
+  "second look": [
+   "None",
+   "none",
+   false
+  ]
+ },
+ "seat spec / pointer / down": {
+  "first look": [
+   "fetch_error",
+   "one",
+   true
+  ],
+  "left behind": false,
+  "once mended": [
+   "None",
+   "one"
+  ],
+  "second look": [
+   "None",
+   "one",
+   false
+  ]
+ },
+ "seat spec / pointer / dropped": {
+  "first look": [
+   "fetch_error",
+   "one",
+   true
+  ],
+  "left behind": false,
+  "once mended": [
+   "None",
+   "one"
+  ],
+  "second look": [
+   "None",
+   "one",
+   false
+  ]
+ },
+ "seat spec / pointer / gone": {
+  "first look": [
+   "absent",
+   "none",
+   true
+  ],
+  "left behind": false,
+  "once mended": [
+   "verified",
+   "two"
+  ],
+  "second look": [
+   "None",
+   "none",
+   false
+  ]
+ },
+ "seat spec / pointer / head down": {
+  "first look": [
+   "verified",
+   "two",
+   true
+  ],
+  "left behind": false,
+  "once mended": [
+   "verified",
+   "two"
+  ],
+  "second look": [
+   "None",
+   "two",
+   false
+  ]
+ },
+ "seat spec / pointer / longer": {
+  "first look": [
+   "fetch_error",
+   "one",
+   true
+  ],
+  "left behind": false,
+  "once mended": [
+   "verified",
+   "two"
+  ],
+  "second look": [
+   "None",
+   "one",
+   false
+  ]
+ },
+ "seat spec / pointer / truncated": {
+  "first look": [
+   "malformed",
+   "none",
+   true
+  ],
+  "left behind": false,
+  "once mended": [
+   "verified",
+   "two"
+  ],
+  "second look": [
+   "None",
+   "none",
+   false
+  ]
+ },
+ "settings / disk full": {
+  "first look": [
+   "None",
+   "one",
+   true
+  ],
+  "left behind": false,
+  "once mended": [
+   "applied",
+   "two"
+  ],
+  "second look": [
+   "None",
+   "one",
+   true
+  ]
+ },
+ "settings / file / altered": {
+  "first look": [
+   "deferred",
+   "one",
+   true
+  ],
+  "left behind": false,
+  "once mended": [
+   "applied",
+   "two"
+  ],
+  "second look": [
+   "None",
+   "one",
+   false
+  ]
+ },
+ "settings / file / down": {
+  "first look": [
+   "None",
+   "one",
+   true
+  ],
+  "left behind": false,
+  "once mended": [
+   "applied",
+   "two"
+  ],
+  "second look": [
+   "None",
+   "one",
+   true
+  ]
+ },
+ "settings / file / dropped": {
+  "first look": [
+   "None",
+   "one",
+   true
+  ],
+  "left behind": false,
+  "once mended": [
+   "applied",
+   "two"
+  ],
+  "second look": [
+   "None",
+   "one",
+   true
+  ]
+ },
+ "settings / file / gone": {
+  "first look": [
+   "None",
+   "one",
+   false
+  ],
+  "left behind": false,
+  "once mended": [
+   "applied",
+   "two"
+  ],
+  "second look": [
+   "None",
+   "one",
+   false
+  ]
+ },
+ "settings / file / head down": {
+  "first look": [
+   "None",
+   "one",
+   false
+  ],
+  "left behind": false,
+  "once mended": [
+   "applied",
+   "two"
+  ],
+  "second look": [
+   "None",
+   "one",
+   false
+  ]
+ },
+ "settings / file / longer": {
+  "first look": [
+   "applied",
+   "other",
+   true
+  ],
+  "left behind": false,
+  "once mended": [
+   "applied",
+   "two"
+  ],
+  "second look": [
+   "None",
+   "other",
+   false
+  ]
+ },
+ "settings / file / truncated": {
+  "first look": [
+   "rejected",
+   "one",
+   true
+  ],
+  "left behind": false,
+  "once mended": [
+   "applied",
+   "two"
+  ],
+  "second look": [
+   "None",
+   "one",
+   false
+  ]
+ },
+ "settings / older version": {
+  "look": [
+   "applied",
+   "one"
+  ]
+ },
+ "skills / disk full": {
+  "first look": [
+   "None",
+   "one",
+   true
+  ],
+  "left behind": false,
+  "once mended": [
+   "applied",
+   "two"
+  ],
+  "second look": [
+   "None",
+   "one",
+   true
+  ]
+ },
+ "skills / file / altered": {
+  "first look": [
+   "rejected",
+   "one",
+   true
+  ],
+  "left behind": false,
+  "once mended": [
+   "None",
+   "one"
+  ],
+  "second look": [
+   "None",
+   "one",
+   false
+  ]
+ },
+ "skills / file / down": {
+  "first look": [
+   "None",
+   "one",
+   true
+  ],
+  "left behind": true,
+  "once mended": [
+   "applied",
+   "two"
+  ],
+  "second look": [
+   "None",
+   "one",
+   true
+  ]
+ },
+ "skills / file / dropped": {
+  "first look": [
+   "None",
+   "one",
+   true
+  ],
+  "left behind": true,
+  "once mended": [
+   "applied",
+   "two"
+  ],
+  "second look": [
+   "None",
+   "one",
+   true
+  ]
+ },
+ "skills / file / gone": {
+  "first look": [
+   "rejected",
+   "one",
+   true
+  ],
+  "left behind": false,
+  "once mended": [
+   "None",
+   "one"
+  ],
+  "second look": [
+   "None",
+   "one",
+   false
+  ]
+ },
+ "skills / file / head down": {
+  "first look": [
+   "applied",
+   "two",
+   true
+  ],
+  "left behind": false,
+  "once mended": [
+   "None",
+   "two"
+  ],
+  "second look": [
+   "None",
+   "two",
+   false
+  ]
+ },
+ "skills / file / longer": {
+  "first look": [
+   "rejected",
+   "one",
+   true
+  ],
+  "left behind": false,
+  "once mended": [
+   "None",
+   "one"
+  ],
+  "second look": [
+   "None",
+   "one",
+   false
+  ]
+ },
+ "skills / file / truncated": {
+  "first look": [
+   "rejected",
+   "one",
+   true
+  ],
+  "left behind": false,
+  "once mended": [
+   "None",
+   "one"
+  ],
+  "second look": [
+   "None",
+   "one",
+   false
+  ]
+ },
+ "skills / manifest / altered": {
+  "first look": [
+   "rejected",
+   "one",
+   true
+  ],
+  "left behind": false,
+  "once mended": [
+   "None",
+   "one"
+  ],
+  "second look": [
+   "None",
+   "one",
+   false
+  ]
+ },
+ "skills / manifest / down": {
+  "first look": [
+   "None",
+   "one",
+   true
+  ],
+  "left behind": false,
+  "once mended": [
+   "applied",
+   "two"
+  ],
+  "second look": [
+   "None",
+   "one",
+   true
+  ]
+ },
+ "skills / manifest / dropped": {
+  "first look": [
+   "None",
+   "one",
+   true
+  ],
+  "left behind": false,
+  "once mended": [
+   "applied",
+   "two"
+  ],
+  "second look": [
+   "None",
+   "one",
+   true
+  ]
+ },
+ "skills / manifest / gone": {
+  "first look": [
+   "rejected",
+   "one",
+   true
+  ],
+  "left behind": false,
+  "once mended": [
+   "None",
+   "one"
+  ],
+  "second look": [
+   "None",
+   "one",
+   false
+  ]
+ },
+ "skills / manifest / head down": {
+  "first look": [
+   "applied",
+   "two",
+   true
+  ],
+  "left behind": false,
+  "once mended": [
+   "None",
+   "two"
+  ],
+  "second look": [
+   "None",
+   "two",
+   false
+  ]
+ },
+ "skills / manifest / longer": {
+  "first look": [
+   "rejected",
+   "one",
+   true
+  ],
+  "left behind": false,
+  "once mended": [
+   "None",
+   "one"
+  ],
+  "second look": [
+   "None",
+   "one",
+   false
+  ]
+ },
+ "skills / manifest / truncated": {
+  "first look": [
+   "rejected",
+   "one",
+   true
+  ],
+  "left behind": false,
+  "once mended": [
+   "None",
+   "one"
+  ],
+  "second look": [
+   "None",
+   "one",
+   false
+  ]
+ },
+ "skills / older version": {
+  "look": [
+   "applied",
+   "one"
+  ]
+ },
+ "skills / pointer / altered": {
+  "first look": [
+   "rejected",
+   "one",
+   true
+  ],
+  "left behind": false,
+  "once mended": [
+   "applied",
+   "two"
+  ],
+  "second look": [
+   "None",
+   "one",
+   false
+  ]
+ },
+ "skills / pointer / down": {
+  "first look": [
+   "None",
+   "one",
+   true
+  ],
+  "left behind": false,
+  "once mended": [
+   "applied",
+   "two"
+  ],
+  "second look": [
+   "None",
+   "one",
+   true
+  ]
+ },
+ "skills / pointer / dropped": {
+  "first look": [
+   "None",
+   "one",
+   true
+  ],
+  "left behind": false,
+  "once mended": [
+   "applied",
+   "two"
+  ],
+  "second look": [
+   "None",
+   "one",
+   true
+  ]
+ },
+ "skills / pointer / gone": {
+  "first look": [
+   "None",
+   "one",
+   false
+  ],
+  "left behind": false,
+  "once mended": [
+   "applied",
+   "two"
+  ],
+  "second look": [
+   "None",
+   "one",
+   false
+  ]
+ },
+ "skills / pointer / head down": {
+  "first look": [
+   "None",
+   "one",
+   false
+  ],
+  "left behind": false,
+  "once mended": [
+   "applied",
+   "two"
+  ],
+  "second look": [
+   "None",
+   "one",
+   false
+  ]
+ },
+ "skills / pointer / longer": {
+  "first look": [
+   "rejected",
+   "one",
+   true
+  ],
+  "left behind": false,
+  "once mended": [
+   "applied",
+   "two"
+  ],
+  "second look": [
+   "None",
+   "one",
+   false
+  ]
+ },
+ "skills / pointer / truncated": {
+  "first look": [
+   "rejected",
+   "one",
+   true
+  ],
+  "left behind": false,
+  "once mended": [
+   "applied",
+   "two"
+  ],
+  "second look": [
+   "None",
+   "one",
+   false
+  ]
+ },
+ "tasks bundle / disk full": {
+  "first look": [
+   "on-disk:one",
+   "one",
+   true
+  ],
+  "left behind": false,
+  "once mended": [
+   "installed:two",
+   "two"
+  ],
+  "second look": [
+   "on-disk:one",
+   "one",
+   true
+  ]
+ },
+ "tasks bundle / file / altered": {
+  "first look": [
+   "on-disk:one",
+   "one",
+   true
+  ],
+  "left behind": false,
+  "once mended": [
+   "installed:two",
+   "two"
+  ],
+  "second look": [
+   "on-disk:one",
+   "one",
+   true
+  ]
+ },
+ "tasks bundle / file / down": {
+  "first look": [
+   "on-disk:one",
+   "one",
+   true
+  ],
+  "left behind": false,
+  "once mended": [
+   "installed:two",
+   "two"
+  ],
+  "second look": [
+   "on-disk:one",
+   "one",
+   true
+  ]
+ },
+ "tasks bundle / file / dropped": {
+  "first look": [
+   "image:none",
+   "one",
+   true
+  ],
+  "left behind": false,
+  "once mended": [
+   "installed:two",
+   "two"
+  ],
+  "second look": [
+   "image:none",
+   "one",
+   true
+  ]
+ },
+ "tasks bundle / file / gone": {
+  "first look": [
+   "on-disk:one",
+   "one",
+   true
+  ],
+  "left behind": false,
+  "once mended": [
+   "installed:two",
+   "two"
+  ],
+  "second look": [
+   "on-disk:one",
+   "one",
+   true
+  ]
+ },
+ "tasks bundle / file / head down": {
+  "first look": [
+   "installed:two",
+   "two",
+   true
+  ],
+  "left behind": false,
+  "once mended": [
+   "unchanged:two",
+   "two"
+  ],
+  "second look": [
+   "unchanged:two",
+   "two",
+   false
+  ]
+ },
+ "tasks bundle / file / longer": {
+  "first look": [
+   "on-disk:one",
+   "one",
+   true
+  ],
+  "left behind": false,
+  "once mended": [
+   "installed:two",
+   "two"
+  ],
+  "second look": [
+   "on-disk:one",
+   "one",
+   true
+  ]
+ },
+ "tasks bundle / file / truncated": {
+  "first look": [
+   "on-disk:one",
+   "one",
+   true
+  ],
+  "left behind": false,
+  "once mended": [
+   "installed:two",
+   "two"
+  ],
+  "second look": [
+   "on-disk:one",
+   "one",
+   true
+  ]
+ },
+ "tasks bundle / manifest / altered": {
+  "first look": [
+   "on-disk:one",
+   "one",
+   true
+  ],
+  "left behind": false,
+  "once mended": [
+   "installed:two",
+   "two"
+  ],
+  "second look": [
+   "on-disk:one",
+   "one",
+   true
+  ]
+ },
+ "tasks bundle / manifest / down": {
+  "first look": [
+   "on-disk:one",
+   "one",
+   true
+  ],
+  "left behind": false,
+  "once mended": [
+   "installed:two",
+   "two"
+  ],
+  "second look": [
+   "on-disk:one",
+   "one",
+   true
+  ]
+ },
+ "tasks bundle / manifest / dropped": {
+  "first look": [
+   "on-disk:one",
+   "one",
+   true
+  ],
+  "left behind": false,
+  "once mended": [
+   "installed:two",
+   "two"
+  ],
+  "second look": [
+   "on-disk:one",
+   "one",
+   true
+  ]
+ },
+ "tasks bundle / manifest / gone": {
+  "first look": [
+   "on-disk:one",
+   "one",
+   true
+  ],
+  "left behind": false,
+  "once mended": [
+   "installed:two",
+   "two"
+  ],
+  "second look": [
+   "on-disk:one",
+   "one",
+   true
+  ]
+ },
+ "tasks bundle / manifest / head down": {
+  "first look": [
+   "installed:two",
+   "two",
+   true
+  ],
+  "left behind": false,
+  "once mended": [
+   "unchanged:two",
+   "two"
+  ],
+  "second look": [
+   "unchanged:two",
+   "two",
+   false
+  ]
+ },
+ "tasks bundle / manifest / longer": {
+  "first look": [
+   "on-disk:one",
+   "one",
+   true
+  ],
+  "left behind": false,
+  "once mended": [
+   "installed:two",
+   "two"
+  ],
+  "second look": [
+   "on-disk:one",
+   "one",
+   true
+  ]
+ },
+ "tasks bundle / manifest / truncated": {
+  "first look": [
+   "on-disk:one",
+   "one",
+   true
+  ],
+  "left behind": false,
+  "once mended": [
+   "installed:two",
+   "two"
+  ],
+  "second look": [
+   "on-disk:one",
+   "one",
+   true
+  ]
+ },
+ "tasks bundle / older version": {
+  "look": [
+   "installed:one",
+   "one"
+  ]
+ },
+ "tasks bundle / pointer / altered": {
+  "first look": [
+   "on-disk:one",
+   "one",
+   true
+  ],
+  "left behind": false,
+  "once mended": [
+   "installed:two",
+   "two"
+  ],
+  "second look": [
+   "on-disk:one",
+   "one",
+   true
+  ]
+ },
+ "tasks bundle / pointer / down": {
+  "first look": [
+   "on-disk:one",
+   "one",
+   true
+  ],
+  "left behind": false,
+  "once mended": [
+   "installed:two",
+   "two"
+  ],
+  "second look": [
+   "on-disk:one",
+   "one",
+   true
+  ]
+ },
+ "tasks bundle / pointer / dropped": {
+  "first look": [
+   "on-disk:one",
+   "one",
+   true
+  ],
+  "left behind": false,
+  "once mended": [
+   "installed:two",
+   "two"
+  ],
+  "second look": [
+   "on-disk:one",
+   "one",
+   true
+  ]
+ },
+ "tasks bundle / pointer / gone": {
+  "first look": [
+   "image:none",
+   "none",
+   true
+  ],
+  "left behind": false,
+  "once mended": [
+   "installed:two",
+   "two"
+  ],
+  "second look": [
+   "image:none",
+   "none",
+   true
+  ]
+ },
+ "tasks bundle / pointer / head down": {
+  "first look": [
+   "installed:two",
+   "two",
+   true
+  ],
+  "left behind": false,
+  "once mended": [
+   "unchanged:two",
+   "two"
+  ],
+  "second look": [
+   "unchanged:two",
+   "two",
+   true
+  ]
+ },
+ "tasks bundle / pointer / longer": {
+  "first look": [
+   "on-disk:one",
+   "one",
+   true
+  ],
+  "left behind": false,
+  "once mended": [
+   "installed:two",
+   "two"
+  ],
+  "second look": [
+   "on-disk:one",
+   "one",
+   true
+  ]
+ },
+ "tasks bundle / pointer / truncated": {
+  "first look": [
+   "on-disk:one",
+   "one",
+   true
+  ],
+  "left behind": false,
+  "once mended": [
+   "installed:two",
+   "two"
+  ],
+  "second look": [
+   "on-disk:one",
+   "one",
+   true
+  ]
+ }
+}

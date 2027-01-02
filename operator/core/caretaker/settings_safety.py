@@ -35,13 +35,13 @@ from shared import seat_config
 from shared.action_classes import VERTICAL_FLOORS as _SHARED_VERTICAL_FLOORS
 
 
-def _rank(ceiling: object) -> int:
+def _rank(level: object) -> int:
     """How permissive a level is, from the seat's one order (``shared.seat_config.LEVELS``).
 
     An unrecognized or non-string value ranks above every level, so
     :func:`floor_preserving` reads it as above any floor and rejects it.
     """
-    known = ceiling.strip().lower() if isinstance(ceiling, str) else None
+    known = level.strip().lower() if isinstance(level, str) else None
     if known not in seat_config.LEVELS:
         return len(seat_config.LEVELS)
     return len(seat_config.LEVELS) - 1 - seat_config.LEVELS.index(known)

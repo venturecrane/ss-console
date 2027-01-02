@@ -255,6 +255,18 @@ OVERRIDES: dict[str, dict[str, Any]] = {
     "operator/hermes-smd-overlay/shared/seat_file.py::read": {
         "kwargs": lambda c, m: {"path": c.path, "parse": seat_config.parse},
     },
+    "operator/core/caretaker/bundle_boot.py::_decide": {
+        "kwargs": lambda c, m: {"client": None, "spec": m.TASKS},
+    },
+    # It parses the work kinds' proofs file. The Caretaker reads that and customer.yaml through one
+    # fetch, and what that fetch returns is followed to every caller of it.
+    "operator/hermes-smd-overlay/shared/work_kind_proofs.py::_parse": {
+        "skip": "it is handed kind-proofs.yaml, never customer.yaml: the two share only the function that fetches them"
+    },
+    "operator/core/caretaker/skills_volume.py::refresh_profiles": {
+        "kwargs": lambda c, m: _booted_home(c),
+    },
+    # The same one where it stood before it moved: a tree from then is called with this table too.
     "operator/hermes-smd-overlay/skills_applier/sync.py::refresh_profiles": {
         "kwargs": lambda c, m: _booted_home(c),
     },
@@ -279,6 +291,10 @@ OVERRIDES: dict[str, dict[str, Any]] = {
     "operator/templates/skill_helpers.py::writer_factory": {
         "kwargs": lambda c, m: {"writer_cls": lambda sock, slug: {"socket": sock, "slug": slug}},
     },
+    "operator/core/caretaker/heartbeat.py::emitter_from_env": {
+        "kwargs": lambda c, m: {"audit_db_path_fn": lambda: str(c.tmp / "audit.db")},
+    },
+    # The same one where it stood before it moved: a tree from then is called with this table too.
     "operator/hermes-smd-overlay/shared/heartbeat.py::emitter_from_env": {
         "kwargs": lambda c, m: {"audit_db_path_fn": lambda: str(c.tmp / "audit.db")},
     },

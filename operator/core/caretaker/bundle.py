@@ -47,7 +47,6 @@ checked inodes, so the check is not raced.
 
 from __future__ import annotations
 
-import hashlib
 import logging
 import os
 import secrets
@@ -58,7 +57,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any, NamedTuple
 
-from bundle_installer.manifest import (
+from core.caretaker.bundle_manifest import (
     MAX_MANIFEST_BYTES,
     BundleManifest,
     BundleSpec,
@@ -69,29 +68,39 @@ from bundle_installer.manifest import (
     pointer_key,
     tarball_key,
 )
-from shared import seat_layout
-from skills_applier.applier import (
+from core.caretaker.disk import (
     CURRENT,
-    PointerMissing,
-    SkillsApplyError,
-    _current_target,
-    _harden,
-    _read_nofollow,
-    _remove,
-    _write_new,
+    MODE_FILE,
+    VERSION_FILE,
     commit,
-    fetch,
+    current_target,
+    harden,
     prune,
+    put_in_place,
+    read_nofollow,
     read_version_file,
+    remove,
+    write_new,
 )
-from skills_applier.manifest import MAX_POINTER_BYTES, ManifestError, Pointer, valid_version
+from core.caretaker.fetch import (
+    MAX_POINTER_BYTES,
+    Fault,
+    Missing,
+    Pointer,
+    Refused,
+    get,
+    get_manifest,
+    problem,
+    stream,
+    valid_version,
+)
+from shared import seat_layout
 
 logger = logging.getLogger("bundle_installer")
 
 DEFAULT_HOME = "/opt/data"
 STORE_PARTS = (".smd-root", "bundles")
 MANIFEST_FILE = "manifest.json"
-VERSION_FILE = "VERSION"
 #: The image's import check (bundle-release, ADR 0100 W2): the same script the
 #: Dockerfile and the CI bundle build run, so the three cannot drift apart.
 DEFAULT_TASKS_RUNTIME = "/app/tasks-runtime.sh"
@@ -99,7 +108,6 @@ DEFAULT_TASKS_RUNTIME = "/app/tasks-runtime.sh"
 #: at the base interpreter under /usr; nothing in a bundle points into the
 #: agent's volume, /tmp or /run.
 _LINK_ROOTS = ("/usr/", f"{seat_layout.TASKS_BUNDLE}/", "/opt/connectors/")
-_CHUNK = 1024 * 1024
 _IMPORT_TIMEOUT_SECONDS = 300
 
 ImportCheck = Callable[[Path], tuple[bool, str]]
@@ -161,7 +169,7 @@ def ensure_store(home: str | Path, name: str, owner_uid: int = 0) -> Path:
         current = current / part
         try:
             os.mkdir(current, 0o755)
-            _harden(current, 0o755)
+            harden(current, 0o755)
         except FileExistsError:
             pass
         _check_entry(current, owner_uid, want_dir=True)
@@ -182,27 +190,6 @@ def verify_tree(version_dir: Path, spec: BundleSpec, owner_uid: int = 0) -> None
 # ---------------------------------------------------------------------------
 # Download + extraction
 # ---------------------------------------------------------------------------
-
-
-def download(s3_client: Any, bucket: str, key: str, dest: Path, manifest: BundleManifest) -> None:
-    """Stream ``key`` into ``dest`` (created new), verifying size and sha256."""
-    try:
-        body = s3_client.get_object(Bucket=bucket, Key=key)["Body"]
-    except Exception as exc:  # noqa: BLE001 — classified by the caller's reasons
-        raise BundleError(f"could not read s3://{bucket}/{key}: {exc}") from exc
-    digest, size = hashlib.sha256(), 0
-    fd = os.open(dest, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
-    with os.fdopen(fd, "wb") as handle:
-        while chunk := body.read(_CHUNK):
-            size += len(chunk)
-            if size > manifest.size:
-                raise BundleError(f"{key} is larger than its declared {manifest.size} bytes")
-            digest.update(chunk)
-            handle.write(chunk)
-    if size != manifest.size:
-        raise BundleError(f"{key} is {size} bytes, manifest says {manifest.size}")
-    if digest.hexdigest() != manifest.sha256:
-        raise BundleError(f"{key} does not match the manifest's sha256")
 
 
 def _inside(rel: str, spec: BundleSpec) -> bool:
@@ -247,7 +234,7 @@ def member_filter(spec: BundleSpec) -> Callable[[tarfile.TarInfo, str], tarfile.
 
 def extract(tar_path: Path, dest: Path, spec: BundleSpec) -> None:
     try:
-        import compression.zstd  # noqa: F401  # pyright: ignore[reportMissingImports] — 3.14+
+        import compression.zstd  # noqa: F401 - the import is the test: 3.14 and up have it  # pyright: ignore[reportMissingImports]
     except ImportError as exc:
         raise BundleError("this Python cannot read .tar.zst (needs 3.14+)") from exc
     check = member_filter(spec)
@@ -267,7 +254,7 @@ def extract(tar_path: Path, dest: Path, spec: BundleSpec) -> None:
         for n in range(1, len(parts) + 1):
             path = dest.joinpath(*parts[:n])
             if os.path.isdir(path) and not os.path.islink(path):
-                _harden(path, 0o755)
+                harden(path, 0o755)
 
 
 def run_import_check(python: Path, *, runtime: str = DEFAULT_TASKS_RUNTIME) -> tuple[bool, str]:
@@ -298,8 +285,8 @@ def run_import_check(python: Path, *, runtime: str = DEFAULT_TASKS_RUNTIME) -> t
 
 
 def _stored_manifest_matches(version_dir: Path, pointer: Pointer) -> bool:
-    raw = _read_nofollow(version_dir / MANIFEST_FILE, MAX_MANIFEST_BYTES)
-    return raw is not None and hashlib.sha256(raw).hexdigest() == pointer.manifest_sha256
+    raw = read_nofollow(version_dir / MANIFEST_FILE, MAX_MANIFEST_BYTES)
+    return raw is not None and problem(raw, sha256_hex=pointer.manifest_sha256) is None
 
 
 def install(
@@ -312,9 +299,7 @@ def install(
     import_check: ImportCheck,
 ) -> Path:
     """Verify and install ``pointer.version`` into ``store/<version>``."""
-    raw = fetch(s3_client, bucket, pointer.manifest_key, MAX_MANIFEST_BYTES)
-    if hashlib.sha256(raw).hexdigest() != pointer.manifest_sha256:
-        raise BundleError("manifest bytes do not match pointer.manifest_sha256")
+    raw = get_manifest(s3_client, bucket, pointer, cap=MAX_MANIFEST_BYTES)
     manifest = parse_bundle_manifest(raw, name=spec.name, expected_version=pointer.version)
     if manifest.layout != spec.layout:
         raise BundleError(
@@ -323,11 +308,17 @@ def install(
     token = secrets.token_hex(4)
     staging = store / f".staging-{pointer.version}-{token}"
     tarball = store / f".staging-{pointer.version}-{token}.tar.zst"
-    final = store / pointer.version
     try:
-        download(s3_client, bucket, tarball_key(spec.name, pointer.version), tarball, manifest)
+        stream(
+            s3_client,
+            bucket,
+            tarball_key(spec.name, pointer.version),
+            tarball,
+            sha256_hex=manifest.sha256,
+            size=manifest.size,
+        )
         os.mkdir(staging, 0o755)
-        _harden(staging, 0o755)
+        harden(staging, 0o755)
         extract(tarball, staging, spec)
         missing = [rel for rel in spec.required if not os.path.lexists(staging / rel)]
         if missing:
@@ -335,44 +326,37 @@ def install(
         ok, detail = import_check(staging / spec.import_check)
         if not ok:
             raise BundleError(f"import check failed: {detail}")
-        _write_new(staging / MANIFEST_FILE, raw, 0o644)
+        write_new(staging / MANIFEST_FILE, raw, MODE_FILE)
         # VERSION last: a version dir without it never passed its import check.
-        _write_new(staging / VERSION_FILE, f"{pointer.version}\n".encode(), 0o644)
-        if os.path.lexists(final):
-            aside = store / f".old-{pointer.version}-{token}"
-            os.rename(final, aside)
-            _remove(aside)
-        os.rename(staging, final)
+        write_new(staging / VERSION_FILE, f"{pointer.version}\n".encode(), MODE_FILE)
+        return put_in_place(store, staging, pointer.version)
     finally:
         for leftover in (tarball, staging):
             try:
-                _remove(leftover)
+                remove(leftover)
             except OSError:
                 logger.warning("bundle_installer: could not remove %s", leftover)
-    return final
 
 
 def _stored_layout(version_dir: Path, name: str) -> int | None:
     """The layout an installed version dir's manifest names, or None when unreadable."""
-    raw = _read_nofollow(version_dir / MANIFEST_FILE, MAX_MANIFEST_BYTES)
+    raw = read_nofollow(version_dir / MANIFEST_FILE, MAX_MANIFEST_BYTES)
     if raw is None:
         return None
     try:
         return manifest_layout(raw, name)
-    except ManifestError:
+    except Refused:
         return None
 
 
 def _on_disk(store: Path, spec: BundleSpec, owner_uid: int, why: str) -> Decision:
     """The installed ``current``, when it still verifies AND is of the image's layout."""
-    target = _current_target(store)
+    target = current_target(store)
     if not target or read_version_file(store / target) != target:
         return _image(f"{why}; no installed bundle on disk")
     layout = _stored_layout(store / target, spec.name)
     if layout != spec.layout:
-        return _image(
-            f"{why}; on-disk {target} is layout {layout}, this image mounts layout {spec.layout}"
-        )
+        return _image(f"{why}; on-disk {target} is layout {layout}, this image mounts layout {spec.layout}")
     try:
         verify_tree(store / target, spec, owner_uid)
     except (BundleError, OSError) as exc:
@@ -382,30 +366,26 @@ def _on_disk(store: Path, spec: BundleSpec, owner_uid: int, why: str) -> Decisio
 
 
 def _read_pointer(s3_client: Any, bucket: str, slug: str, spec: BundleSpec) -> Pointer:
-    data = fetch(s3_client, bucket, pointer_key(slug, spec.name), MAX_POINTER_BYTES)
+    data = get(s3_client, bucket, pointer_key(slug, spec.name), cap=MAX_POINTER_BYTES)
     return parse_bundle_pointer(data, spec.name)
 
 
 def _read_layout_latest(s3_client: Any, bucket: str, spec: BundleSpec) -> Pointer:
     """``layout-<spec.layout>/latest.json``: the newest bundle CI published for this image's layout."""
-    data = fetch(s3_client, bucket, layout_latest_key(spec.name, spec.layout), MAX_POINTER_BYTES)
+    data = get(s3_client, bucket, layout_latest_key(spec.name, spec.layout), cap=MAX_POINTER_BYTES)
     return parse_bundle_pointer(data, spec.name)
 
 
-def _pointer_manifest(
-    s3_client: Any, bucket: str, store: Path, spec: BundleSpec, pointer: Pointer
-) -> BundleManifest:
+def _pointer_manifest(s3_client: Any, bucket: str, store: Path, spec: BundleSpec, pointer: Pointer) -> BundleManifest:
     """The manifest ``pointer`` names: the installed copy when its bytes match, else R2's (sha checked)."""
-    raw = _read_nofollow(store / pointer.version / MANIFEST_FILE, MAX_MANIFEST_BYTES)
-    if raw is None or hashlib.sha256(raw).hexdigest() != pointer.manifest_sha256:
-        raw = fetch(s3_client, bucket, pointer.manifest_key, MAX_MANIFEST_BYTES)
-        if hashlib.sha256(raw).hexdigest() != pointer.manifest_sha256:
-            raise BundleError("manifest bytes do not match pointer.manifest_sha256")
+    raw = read_nofollow(store / pointer.version / MANIFEST_FILE, MAX_MANIFEST_BYTES)
+    if raw is None or problem(raw, sha256_hex=pointer.manifest_sha256):
+        raw = get_manifest(s3_client, bucket, pointer, cap=MAX_MANIFEST_BYTES)
     return parse_bundle_manifest(raw, name=spec.name, expected_version=pointer.version)
 
 
 def _refusal(spec: BundleSpec, pointer: Pointer, exc: Exception, *notes: str) -> str:
-    reasons = exc.reasons if isinstance(exc, ManifestError) else (str(exc),)
+    reasons = exc.reasons if isinstance(exc, Refused) else (str(exc),)
     return "; ".join((*notes, f"{spec.name} {pointer.version} refused", *reasons))
 
 
@@ -442,18 +422,18 @@ def decide(
         return _on_disk(store, spec, owner_uid, "R2 is not configured on this seat")
     try:
         pointer = _read_pointer(s3_client, bucket, slug, spec)
-    except PointerMissing:
+    except Missing:
         _drop_current(store)
         return _image(f"no {spec.name} bundle pointer for {slug}")
-    except ManifestError as exc:
+    except Refused as exc:
         return _on_disk(store, spec, owner_uid, "; ".join(exc.reasons) or "bundle pointer refused")
-    except SkillsApplyError as exc:
+    except Fault as exc:
         return _on_disk(store, spec, owner_uid, f"R2 unreachable ({exc})")
-    previous = _current_target(store)
+    previous = current_target(store)
     seat_version = pointer.version
     try:
         layout = _pointer_manifest(s3_client, bucket, store, spec, pointer).layout
-    except (BundleError, ManifestError, SkillsApplyError, OSError) as exc:
+    except (BundleError, Refused, Fault, OSError) as exc:
         return _on_disk(store, spec, owner_uid, _refusal(spec, pointer, exc))
     via, notes = "seat pointer", ()
     if layout != spec.layout:
@@ -464,15 +444,11 @@ def decide(
         latest_key = layout_latest_key(spec.name, spec.layout)
         try:
             pointer = _read_layout_latest(s3_client, bucket, spec)
-        except PointerMissing:
-            return _on_disk(
-                store, spec, owner_uid, f"{mismatch}; nothing published at {latest_key}"
-            )
-        except ManifestError as exc:
-            return _on_disk(
-                store, spec, owner_uid, "; ".join((mismatch, f"{latest_key} refused", *exc.reasons))
-            )
-        except SkillsApplyError as exc:
+        except Missing:
+            return _on_disk(store, spec, owner_uid, f"{mismatch}; nothing published at {latest_key}")
+        except Refused as exc:
+            return _on_disk(store, spec, owner_uid, "; ".join((mismatch, f"{latest_key} refused", *exc.reasons)))
+        except Fault as exc:
             return _on_disk(store, spec, owner_uid, f"{mismatch}; {latest_key} unreadable ({exc})")
         logger.warning(
             "bundle_installer: %s; adopting %s %s from %s",
@@ -499,32 +475,12 @@ def decide(
         verify_tree(final, spec, owner_uid)
         installed_layout = _stored_layout(final, spec.name)
         if installed_layout != spec.layout:
-            raise BundleError(
-                f"installed {pointer.version} is layout {installed_layout}, not {spec.layout}"
-            )
+            raise BundleError(f"installed {pointer.version} is layout {installed_layout}, not {spec.layout}")
         commit(store, pointer.version)
-    except (BundleError, ManifestError, SkillsApplyError, OSError) as exc:
+    except (BundleError, Refused, Fault, OSError) as exc:
         # The version that ran last boot, not the image: the image's copy is a
         # seed frozen at its last build, and runner changes no longer build one.
         return _on_disk(store, spec, owner_uid, _refusal(spec, pointer, exc, *notes))
-    keep = {pointer.version, seat_version} | (
-        {previous} if previous and valid_version(previous) else set()
-    )
+    keep = {pointer.version, seat_version} | ({previous} if previous and valid_version(previous) else set())
     prune(store, keep)
     return Decision(source, pointer.version, final, notes, spec.layout, via)
-
-
-__all__ = [
-    "DEFAULT_HOME",
-    "DEFAULT_TASKS_RUNTIME",
-    "BundleError",
-    "Decision",
-    "decide",
-    "download",
-    "ensure_store",
-    "extract",
-    "install",
-    "member_filter",
-    "run_import_check",
-    "verify_tree",
-]

@@ -19,7 +19,7 @@ from smokeball_connector import logic_in_code
 from . import seat_layout, wording_rules_store
 
 ENV_DIR = "TASKS_SPEC_DIR"
-#: The spec applier's install dir (``spec_applier/__main__.py``).
+#: The spec applier's install dir (``core/caretaker/firm_files_loop.py``).
 DEFAULT_DIR = seat_layout.SPECS
 #: The seat switch (``logic_in_code.WORDING_RULES``).
 SWITCH = logic_in_code.WORDING_RULES
