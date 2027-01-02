@@ -111,9 +111,9 @@ class StickyStopStore(Protocol):
 
 
 _COLUMNS = ", ".join(f.name for f in fields(StickyStopState))
-_SELECT = f"SELECT {_COLUMNS} FROM sticky_stop_state WHERE customer = ? AND persona = ?"  # noqa: S608 - our own names
+_SELECT = f"SELECT {_COLUMNS} FROM sticky_stop_state WHERE customer = ? AND persona = ?"  # noqa: S608 - the columns are StickyStopState's own fields
 _UPSERT = (
-    f"INSERT INTO sticky_stop_state ({_COLUMNS}) VALUES ({', '.join('?' for _ in fields(StickyStopState))}) "  # noqa: S608 - our own names
+    f"INSERT INTO sticky_stop_state ({_COLUMNS}) VALUES ({', '.join('?' for _ in fields(StickyStopState))}) "  # noqa: S608 - the columns are StickyStopState's own fields
     "ON CONFLICT (customer, persona) DO UPDATE SET "
     + ", ".join(f"{f.name} = excluded.{f.name}" for f in fields(StickyStopState)[2:])
 )

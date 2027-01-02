@@ -522,10 +522,10 @@ def test_a_hand_over_rows_deadline_is_exact_however_far_the_clock_moves_between_
             reads["n"] += 1
             return start + timedelta(seconds=reads["n"])
 
-    from core.recorder import ledger as audit_ledger
+    from core.recorder import ids
 
-    for module in (smd_owed, handed, audit_ledger):
-        monkeypatch.setattr(module, "datetime", _Ticking, raising=False)
+    for module in (smd_owed, handed, ids):
+        monkeypatch.setattr(module, "datetime", _Ticking)
     db, append, _pages = ledger
     proofs("change_to_filed")
     assert _refuse(db, append) is True

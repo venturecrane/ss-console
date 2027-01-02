@@ -278,7 +278,8 @@ def build_broker(seat: Seat) -> Any:
 def freeze_broker_clock(mp: Any, seat: Seat) -> None:
     """Every broker module's ``datetime.now`` reads the seat clock, so a month
     window, a billing cycle or a staleness test the broker computes is the
-    same on every machine and every day (no month is normalised away)."""
+    same on every machine and every day (no month is normalised away). The
+    Broker's code lives in ``workspace_broker`` and ``core``: both are fixed."""
     import datetime as _dt
 
     import workspace_broker.server  # noqa: F401 - imported so every kind module is loaded before the patch
@@ -293,7 +294,8 @@ def freeze_broker_clock(mp: Any, seat: Seat) -> None:
             return _dt.datetime.fromtimestamp(seat.clock(), _dt.timezone.utc).replace(tzinfo=None)
 
     for name, mod in list(sys.modules.items()):
-        if name.startswith("workspace_broker") and mod is not None and getattr(mod, "datetime", None) is _dt.datetime:
+        ours = name.partition(".")[0] in ("workspace_broker", "core")
+        if ours and mod is not None and getattr(mod, "datetime", None) is _dt.datetime:
             mp.setattr(mod, "datetime", SeatClock)
 
 
