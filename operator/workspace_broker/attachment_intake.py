@@ -189,33 +189,6 @@ def default_spool_dir() -> Path:
     return Path(explicit) if explicit else spool_dir(os.environ.get("SMD_AUDIT_DB_PATH"))
 
 
-def write_spooled(raw: bytes, name: str, *, base: Path | None = None) -> dict[str, Any]:
-    """Spool ``raw`` whole, for a root-side caller (staged_send): ``{handle, sha256, size}``.
-
-    ``name`` is the caller's label, kept in the entry's metadata only; it never
-    becomes part of a path."""
-    if not isinstance(raw, (bytes, bytearray)) or not raw:
-        raise IntakeRefused("nothing to spool")
-    if len(raw) > MAX_FILE_BYTES:
-        raise IntakeRefused(f"the file is over {MAX_FILE_BYTES // 1048576} MiB")
-    base = base or default_spool_dir()
-    _prepare(base)
-    handle = secrets.token_hex(16)
-    sha = hashlib.sha256(raw).hexdigest()
-    fd = os.open(_path(base, handle, ".bin"), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-    try:
-        os.write(fd, bytes(raw))
-    finally:
-        os.close(fd)
-    meta = {"sha256": sha, "size": len(raw), "name": str(name)[:200], "closed_at": time.time()}
-    fd = os.open(_path(base, handle, ".json"), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-    try:
-        os.write(fd, json.dumps(meta).encode())
-    finally:
-        os.close(fd)
-    return {"handle": handle, "sha256": sha, "size": len(raw)}
-
-
 def read_spooled(handle: str, *, base: Path | None = None) -> bytes:
     """The bytes of a closed handle. Raises :class:`IntakeRefused` on an unknown,
     malformed or expired handle. The caller re-hashes (:func:`read_handle` does)."""
@@ -253,5 +226,4 @@ __all__ = [
     "read_handle",
     "read_spooled",
     "spool_dir",
-    "write_spooled",
 ]

@@ -264,13 +264,6 @@ class MatterMembership:
             out |= emails
         return out
 
-    def matters_for(self, email: str) -> set[str]:
-        """Every matter this address is known to be a party to."""
-        addr = _norm(email)
-        if not addr:
-            return set()
-        return {m for m, emails in self._by_matter.items() if addr in emails}
-
 
 _sessions: OrderedDict[str, MatterMembership] = OrderedDict()
 

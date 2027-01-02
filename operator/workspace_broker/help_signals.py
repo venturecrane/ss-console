@@ -33,7 +33,6 @@ from . import hold_class
 from .broker_context import BrokerContext
 from .work_kind_take import WAITING_PREFIXES
 
-VERB = "help_task_signals"
 DEFAULT_WINDOW_DAYS = 7
 MAX_WINDOW_DAYS = 30
 #: A hold waiting on its kind's proof (``lane_proofs``), not a hold class.
@@ -129,7 +128,6 @@ __all__ = [
     "WORK_KINDS",
     "WORK_KIND_UNPROVEN",
     "MAX_WINDOW_DAYS",
-    "VERB",
     "help_task_signals",
     "read_rows",
 ]

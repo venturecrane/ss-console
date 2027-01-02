@@ -92,21 +92,6 @@ def _refusals(home: Path) -> list[dict[str, Any]]:
         return []
 
 
-def refused(home: Path) -> str:
-    """The codes of what the last check refused, for SMD's line: codes alone, no file's name and no client's words."""
-    codes = sorted({str(f["code"]) for f in _refusals(home)})
-    return f" The save refused: {', '.join(codes)}." if codes else ""
-
-
-def nothing_made(work: Path) -> bool:
-    """Whether the Worker's hand-back is a document's with no document in it: work it could not make."""
-    try:
-        result = json.loads((work / "result.json").read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return False  # none, or half of one: the save says so
-    return isinstance(result, dict) and result.get("form") != "answer" and not result.get("files")
-
-
 def sent_back(home: Path, end: str) -> str:
     """What the check refused, for the Worker to fix: one line a finding, its code
     and its own words. "", so SMD's, when ``end`` is not :data:`CHECK_FAILED`, when any finding is not the Worker's to

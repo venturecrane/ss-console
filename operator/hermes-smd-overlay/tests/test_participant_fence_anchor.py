@@ -263,7 +263,7 @@ def test_a_held_send_replays_under_the_anchor_it_was_held_with(trust, monkeypatc
         {"dana@firm.example"},
         anchor=held,
     )
-    PENDING_SEND.mark_approved("telegram:1")
+    PENDING_SEND.approve("telegram:1")
     _email_turn("s-approval", "AAMkAPPROVAL")
     out = trust._dispatch_approved_send("s-approval", "firm")
     assert out is not None and "Dispatched" in out

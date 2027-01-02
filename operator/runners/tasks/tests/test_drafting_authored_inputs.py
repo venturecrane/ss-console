@@ -92,15 +92,6 @@ def test_memo_and_outline_pass(tmp_path, cls):
     assert _render_check(tmp_path, "# I. QUESTION\n\nText.\n\n1. A topic.", cls).ok
 
 
-@pytest.mark.parametrize("cls", ["mediation_brief", "memo", "depo_outline"])
-def test_the_authored_skeleton_itself_renders_and_passes_the_authored_format(tmp_path, cls):
-    """The skeleton as a drafter's output would carry it (comments gone,
-    every slot still a marker): structure, headings, caption and footer pass."""
-    md = render.COMMENT.sub("", _firm().skeleton(cls))
-    res = _render_check(tmp_path, md, cls)
-    assert res.ok, res.fails
-
-
 def test_the_authored_pleading_paper_lays_a_set_out_and_passes(tmp_path):
     """The firm's authored pleading block: a set rendered and laid on it
     passes the pleading check (28 numbers, rules, pitch, margins)."""

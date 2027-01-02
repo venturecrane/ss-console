@@ -1,7 +1,7 @@
 """Tests for operator/adapter/audit_log.py (issue #891).
 
 Exercises the audit log writer against a sqlite-backed executor that
-mirrors the audit_log schema from operator/migrations/0001_per_customer_schema.sql.
+mirrors the audit_log schema (overlay shared/audit_contract.py).
 
 Coverage:
   - ULID generation: 26 chars, monotonic, Crockford alphabet

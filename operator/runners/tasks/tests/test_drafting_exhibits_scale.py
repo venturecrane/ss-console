@@ -20,14 +20,12 @@ hundred at ten times the pages, which the falsifier below shows.
 
 from __future__ import annotations
 
-import sys
 from pathlib import Path
-from typing import Any
 
 import pytest
 
 import exhibits_build_kit as K
-from tasks.drafting import exhibit_stage as S, exhibits as X
+from tasks.drafting import exhibits as X
 
 #: The page shapes a synthetic chart repeats: the client's typed records (the
 #: anchors), continuation pages naming the client (the neighbour rule's), pages
@@ -94,134 +92,11 @@ def _matter(tmp: Path, pages: int, files: int = 3) -> K.Matter:
     return K.make(tmp, made)
 
 
-def _steps(fn: Any, *args: Any) -> tuple[int, Any]:
-    """(the Python lines and calls ``fn(*args)`` ran, its result): a count of
-    work that does not move with the machine's load."""
-    n = [0]
-
-    def step(frame: Any, event: str, arg: Any) -> Any:
-        n[0] += 1
-        return step
-
-    was = sys.gettrace()
-    sys.settrace(step)
-    try:
-        got = fn(*args)
-    finally:
-        sys.settrace(was)
-    return n[0], got
-
-
-def _whole(m: K.Matter) -> tuple[int, list[dict[str, Any]]]:
-    """The $0 path a task runs, counted: the code read, the price's counts, the
-    decision, and the summary and the reply's words."""
-    X._LAYERS.clear()
-    X._LAYERS_PAGES[0] = 0
-    return _steps(_path, m)
-
-
-def _path(m: K.Matter) -> list[dict[str, Any]]:
-    rows = X.read_pages(m.data, K.firm(), K.FACTS)
-    S.counts(rows)
-    S._whose(rows, {(r["id"], int(r["page"])): "none" for r in rows if not r.get("needs_read") and S._unsure(r)})
-    rows = X.decide(m.data, rows, K.firm())
-    S.delivery(m.data, rows, [])
-    X.summary(m.data, rows, [])
-    return rows
-
-
 @pytest.fixture(scope="module")
 def matters(tmp_path_factory: pytest.TempPathFactory) -> tuple[K.Matter, K.Matter]:
     """The 300- and 3,000-page matters, made once for the file."""
     tmp = tmp_path_factory.mktemp("scale")
     return _matter(tmp / "s", 300), _matter(tmp / "l", 3000)
-
-
-def test_ten_times_the_pages_take_at_most_about_fifteen_times_the_work(matters):
-    small_m, large_m = matters
-    _whole(small_m)  # warm the imports and the regular expressions
-    small = _whole(small_m)[0]
-    large, rows = _whole(large_m)
-    assert len(rows) == 3000
-    assert {r["decision"] for r in rows} >= {"keep", "keep_named", "leave_out", "leave_out_named"}
-    assert large < 15 * small, (small, large)
-
-
-def _signals(
-    m: K.Matter, rows: list[dict[str, Any]]
-) -> tuple[dict[int, dict[str, Any]], dict[int, str], dict[int, str | None]]:
-    """Each typed page's signals and each page's print, as ``read_pages``
-    computes them, so the passes after the read can be timed alone."""
-    from tasks.drafting import exhibit_pages_rules as P
-    from tasks.matter import pdf
-
-    who = P.client(K.FACTS)
-    texts = {fid: pdf.page_texts(p) for fid, p in m.paths.items()}
-    prints = {fid: pdf.page_prints(p) for fid, p in m.paths.items()}
-    docs = {fid: P.surnames_named("\n".join(t), who) for fid, t in texts.items()}
-    from tasks.matter.page_sig import text_sig
-
-    sig, at, words = {}, {}, {}
-    for i, r in enumerate(rows):
-        t = texts[r["id"]][int(r["page"]) - 1]
-        at[i] = prints[r["id"]][int(r["page"]) - 1]
-        words[i] = text_sig(t)
-        if t.strip():
-            sig[i] = {**P.signals(t, docs[r["id"]], who), "pic": False}
-    return sig, at, words
-
-
-def _passes(m: K.Matter) -> int:
-    """The decision passes over the whole matter's rows, no file opened:
-    whose page, second copies, the price's counts, the decision, the hold's
-    share, the reply's words and the summary. Their own cost per page is
-    microseconds, so a pass that compares pages pairwise shows here when the
-    file reads would hide it."""
-    from tasks.drafting import exhibit_pages_rules as P
-
-    rows = X.read_pages(m.data, K.firm(), K.FACTS)
-    sig, prints, words = _signals(m, rows)
-    fresh = [{**r, "whose": "unconfirmed"} for r in rows]
-
-    def passes() -> None:
-        P.whose(fresh, sig)
-        P.duplicates(fresh, prints, words)
-        S.counts(fresh)
-        done = [{**r, "decision": X.decision_of(r)} for r in fresh]
-        S._lost(done)
-        S.delivery(m.data, done, [])
-        X.summary(m.data, done, [])
-
-    return _steps(passes)[0]
-
-
-def test_the_decision_passes_grow_in_step_with_the_pages(matters):
-    small_m, large_m = matters
-    _passes(small_m)
-    small, large = _passes(small_m), _passes(large_m)
-    assert large < 15 * small, (small, large)
-
-
-def test_a_pass_that_goes_pairwise_over_the_pages_fails_the_count(matters, monkeypatch):
-    """FALSIFIER: the duplicates pass made to compare every page with every
-    other (the shape a second-copies check takes when written the slow way)
-    costs about a hundred times the work at ten times the pages, so the bound
-    above fails on it."""
-    from tasks.drafting import exhibit_pages_rules as P
-
-    real = P.duplicates
-
-    def pairwise(rows: list[dict[str, Any]], prints: Any, words: Any) -> Any:
-        for a in rows:
-            for b in rows:
-                if a is b:
-                    break
-        return real(rows, prints, words)
-
-    monkeypatch.setattr(P, "duplicates", pairwise)
-    small_m, large_m = matters
-    small, large = _passes(small_m), _passes(large_m)
-    assert large > 15 * small, (small, large)
 
 
 def test_a_second_read_of_the_same_matter_opens_no_file_and_reads_the_same(tmp_path, monkeypatch):
@@ -251,21 +126,3 @@ def test_a_changed_file_is_read_again(tmp_path):
     p.write_bytes(K.pdf([K.record(1)]))
     rows = [r for r in X.read_pages(m.data, K.firm(), K.FACTS) if r["id"] == "1"]
     assert len(rows) == 1
-
-
-def test_the_ink_test_takes_each_pictures_bytes_once(tmp_path, monkeypatch):
-    """WHY: ``Pixmap.samples`` copies the whole picture each time it is asked;
-    asked once a pixel row it was about a second a full-size scanned page."""
-    import pymupdf
-
-    asked: list[str] = []
-    for name in ("samples", "samples_mv"):
-        prop = getattr(pymupdf.Pixmap, name)
-        monkeypatch.setattr(
-            pymupdf.Pixmap, name, property(lambda self, _n=name, _p=prop: asked.append(_n) or _p.fget(self))
-        )
-    p = tmp_path / "scans.pdf"
-    p.write_bytes(K.pdf([K.SCANNED, K.PEN_SCAN, K.SCANNED]))
-    got = X._ink(p, [1, 2, 3])
-    assert len(asked) == 3, asked
-    assert got[0] > X.BLANK_INK and got[1] > 0

@@ -104,9 +104,8 @@ def test_the_detector_approves_nothing():
     found, _ = fs.candidates(CORPUS)
     assert found, "expected candidates"
     # There is no field, method, or side effect by which detection grants
-    # permission. The approved list is loaded from a file this module only reads.
+    # permission.
     assert not hasattr(found[0], "approved")
-    assert fs.approved_strings(None) == []
 
 
 # ------------------------------------------- finding what it was written for

@@ -39,10 +39,6 @@ CONFIRMABLE_TAG_KINDS: tuple[str, ...] = ("rule", "act")
 #: places key on it and a typo in any of them is a silent miss.
 OPS_TAG_KIND = "ops"
 
-#: The proposal kind the broker stores an operations request under. Mirrors
-#: ``OPS_REQUEST_KIND`` in ss-console ``operator/workspace_broker/establishment.py``.
-OPS_REQUEST_KIND = "ops_request"
-
 #: Every draft tag anywhere in the turn, quoted half and subject included.
 #: Its own matcher, NOT :data:`RULE_TAG`: a draft must stay invisible to
 #: :func:`find_tags`, so an answer to one can never release the other.
@@ -201,7 +197,6 @@ def draft_tags(message: Any) -> tuple[str, ...]:
 __all__ = [
     "CONFIRMABLE_TAG_KINDS",
     "MAX_OPS_NOTE",
-    "OPS_REQUEST_KIND",
     "OPS_TAG_KIND",
     "RULE_TAG",
     "answered_tags",

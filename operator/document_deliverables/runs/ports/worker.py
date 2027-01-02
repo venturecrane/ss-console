@@ -41,22 +41,6 @@ class WorkTask(TypedDict):
     model: NotRequired[str]
 
 
-# usage_limit, no_time_left, no_subscription and worker_unavailable: the run did no work (every account at
-# its limit, no time to start one, no subscription login to run it on, or the worker's program not reachable);
-# the runner defers the task rather than keeping the reply as the run's answer (core/work.py).
-# credential_in_output: the run's output held a credential, and nothing of it came back.
-ERROR_CODES = (
-    "timeout",
-    "budget",
-    "no_output",
-    "bad_exit",
-    "usage_limit",
-    "no_time_left",
-    "no_subscription",
-    "worker_unavailable",
-    "credential_in_output",
-)
-
 #: What a run that goes on from an earlier run of the same task is told (core/resume.py, and the worker's own
 #: account loop, document_deliverables/support/worker_cli.py): its out folder already holds what that run wrote.
 RESUME_NOTE = (

@@ -24,8 +24,6 @@ from document_deliverables.support import lead_says
 from document_deliverables.support import library_find as F
 from document_deliverables.support import stock_keeper_state as S
 
-VERBS = ("examples-find", "examples-keep")
-
 
 def folder(home: Path, key: str) -> Path:
     """The row's candidates of one kind (``key``: the kind as :func:`library_find.resolve` gave it)."""
@@ -121,4 +119,4 @@ def drop_all(home: Path) -> None:
         F.drop(path)
 
 
-__all__ = ["VERBS", "drop_all", "find", "folder", "keep", "run"]
+__all__ = ["drop_all", "find", "folder", "keep", "run"]

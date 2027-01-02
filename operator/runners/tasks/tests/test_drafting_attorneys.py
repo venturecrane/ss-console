@@ -52,11 +52,3 @@ def test_a_valid_section_loads_and_a_bad_one_refuses_the_whole_config(tmp_path):
 )
 def test_a_malformed_section_refuses(bad):
     assert attorneys.validate(bad)
-
-
-def test_the_responsible_attorney_wins_then_the_requester_then_none():
-    entries = [LEAD, ADMIN]
-    assert attorneys.pick(entries, "lead@firm.example", "admin@firm.example")["email"] == "lead@firm.example"
-    assert attorneys.pick(entries, "someone@firm.example", "Admin@Firm.example")["email"] == "admin@firm.example"
-    assert attorneys.pick(entries, "", "nobody@firm.example") is None
-    assert attorneys.pick([], "lead@firm.example", None) is None

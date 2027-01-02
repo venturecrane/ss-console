@@ -18,12 +18,9 @@ from __future__ import annotations
 import io
 import re
 import zipfile
-from collections import Counter
-from pathlib import Path
 from typing import Any
 
 from .. import briefpage, frontpage
-from . import charts
 
 _W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
 _HEADING_NAME = re.compile(r"(?i)\bheading(?:\s*(\d))?\s*$")
@@ -102,12 +99,6 @@ def paper_of(blob: bytes) -> str:
     return "plain"
 
 
-def _page(doc: Any) -> tuple[float, ...]:
-    s = doc.sections[0]
-    vals = (s.page_width, s.page_height, s.top_margin, s.right_margin, s.bottom_margin, s.left_margin)
-    return tuple(round(int(v or 0) / 12700, 1) for v in vals)  # points, to a tenth
-
-
 def eff(p: Any, attr: str) -> Any:
     """A paragraph-format value as Word resolves it: the paragraph's, else its style chain's."""
     v = getattr(p.paragraph_format, attr)
@@ -116,19 +107,6 @@ def eff(p: Any, attr: str) -> Any:
             break
         v = getattr(s.paragraph_format, attr)
     return v
-
-
-def _spacing(paras: list[Any], before_after: bool) -> Any:
-    """The most common effective spacing among ``paras`` (None when there are none)."""
-    keys = []
-    for p in paras:
-        rule = eff(p, "line_spacing_rule")
-        line = eff(p, "line_spacing")
-        k: tuple[Any, ...] = (str(rule), line)
-        if before_after:
-            k += (int(eff(p, "space_before") or 0), int(eff(p, "space_after") or 0))
-        keys.append(k)
-    return Counter(keys).most_common(1)[0][0] if keys else None
 
 
 def front_options(doc: Any) -> dict[str, Any]:
@@ -158,70 +136,4 @@ def front_options(doc: Any) -> dict[str, Any]:
         while by - 1 - gap >= 0 and not ps[by - 1 - gap].text.strip():
             gap += 1
     out["signature_gap_lines"] = gap
-    return out
-
-
-def anchors(doc: Any) -> dict[str, tuple[bool, str]]:
-    """Per first-page key: whether the document has the line it lays, and its name."""
-    paras, table = frontpage._front(doc)
-    fors = any(frontpage._FOR.match(p.text) for p in paras)
-    court = frontpage._court_at(paras) is not None
-    sig = briefpage._block(doc) is not None
-    has = {
-        "front_single_spaced": (bool(briefpage.front_paragraphs(doc)), "first page"),
-        "front_attorney_gap_lines": (fors, '"Attorneys for" line'),
-        "front_court_gap_lines": (court, "court's name"),
-        "front_caption_gap_lines": (table is not None and court, "caption under the court's name"),
-        "caption_rule_below": (briefpage._caption_table(doc) is not None, "caption table"),
-    }
-    for k in ("signature_date_beside", "signature_single_spaced", "signature_gap_lines"):
-        has[k] = (sig, "signature block")
-    return has
-
-
-def read(path: Path) -> dict[str, Any]:
-    """The filed file's layout as named facets."""
-    import docx
-
-    blob = Path(path).read_bytes()
-    doc = docx.Document(io.BytesIO(blob))
-    paras = [p for p in doc.paragraphs if p.text.strip()]
-    heads = [p for p in paras if heading_level(p)]
-    body = [p for p in paras if not heading_level(p) and not is_list(p)]
-    cap, chart_tables = charts.split(doc)
-    facets: dict[str, Any] = {
-        "paper": paper_of(blob),
-        "page": _page(doc),
-        "headings": [(heading_level(p), " ".join(p.text.split())) for p in heads],
-        "roles": [("h%d" % heading_level(p)) if heading_level(p) else ("list" if is_list(p) else "p") for p in paras],
-        "caption": charts.look(cap) if cap is not None else None,
-        "tables": [charts.look(t) for t in chart_tables],
-        "spacing:body": _spacing(body, False),
-        "spacing:heading": _spacing(heads, True),
-    }
-    facets.update({f"front:{k}": v for k, v in front_options(doc).items()})
-    return facets
-
-
-def compare(filed: dict[str, Any], ours: dict[str, Any], ignore: frozenset[str] | set[str] = frozenset()) -> list[str]:
-    """Every facet of the filed layout the candidate does not carry."""
-    out = []
-    for k, want in filed.items():
-        if k in ignore or ours.get(k) == want:
-            continue
-        if k == "headings":
-            lost = [t for _lvl, t in want if t not in {x for _l, x in ours.get(k) or []}]
-            out.append(
-                f"headings: {len(want)} filed, {len(ours.get(k) or [])} rendered"
-                + (f"; lost {lost[0]!r}" if lost else "; levels differ")
-            )
-        elif k == "tables":
-            out.append(
-                "tables: a chart's borders, rules, widths, margins, fills, alignment or text colour differ from "
-                "the filed brief"
-            )
-        elif k == "caption":
-            out.append("caption: the caption table's borders, widths or margins differ from the filed brief")
-        else:
-            out.append(f"{k}: filed {want!r}, rendered {ours.get(k)!r}")
     return out

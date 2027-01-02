@@ -29,11 +29,10 @@ is a new act, not a change to the existing surface.
 
 from __future__ import annotations
 
-import json
 import re
 from typing import Any
 
-from .establishment_validation import EstablishmentValidationError, _hash_text
+from .establishment_validation import EstablishmentValidationError
 
 #: The deletion act's tool, as the overlay names it at runtime.
 DELETE_EVENTS_TOOL = "mcp_smokeball_delete_events"
@@ -181,10 +180,6 @@ def require_exposure(data: dict[str, Any], tool: str) -> None:
     )
 
 
-def payload_digest(payload: dict[str, Any]) -> str:
-    return _hash_text(json.dumps(payload, sort_keys=True, separators=(",", ":")))
-
-
 def outcome_counts(outcome: dict[str, Any]) -> dict[str, Any]:
     """The bounded ledger summary of what the connector reported, parsed from
     the ``ref`` the seat's post-call hook forwards (``deleted=N pending=N
@@ -204,7 +199,6 @@ __all__ = [
     "MAX_EVENT_ACT_TEXT_BYTES",
     "event_set_readback",
     "outcome_counts",
-    "payload_digest",
     "require_event_set",
     "require_exposure",
 ]

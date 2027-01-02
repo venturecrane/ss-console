@@ -19,7 +19,6 @@ from typing import Any
 from document_deliverables.runs.core import states
 from document_deliverables.runs.core.declaration import KindDecl
 
-RESPONSES = ("got_it", "need_something", "here_it_is", "could_not")
 GOT_IT = "Got it."
 HERE_IT_IS = "Here it is."
 NEED_PREFIX = "I need something from you: "

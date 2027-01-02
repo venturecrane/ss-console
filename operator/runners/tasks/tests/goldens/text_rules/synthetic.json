@@ -1,18 +1,4 @@
 {
-  "tasks.demand.gapaudit.firm_words(garbled)": {
-    "out": "/12 /34 /56 /78 /90 qxzv bcdfg hjklm npqrst 0O/lI/2O24"
-  },
-  "tasks.demand.gapaudit.firm_words(letter)": {
-    "out": "# Demand for Settlement\n\nRe: Example Claimant v. Example Insured\nClaim No.: EX-0001\nDate of Loss: March 14, 2024\n\nDear Example Adjuster,\n\nOn 03/14/2024 our client was struck at an intersection in Exampletown. She was seen at Example Clinic on 3/15/24\nand again on 2024-04-02, and imaging on April 9, 2024 showed a disc protrusion (FILE: Example Clinic records.pdf, p. 2).\nThe deposition of Example Witness confirms the light was red (Example Witness Dep. 12:4).\n\"The light was red when the truck entered the intersection\" (FILE: Police Report.pdf, p. 1).\n\nMedical specials total $12,345.67, of which $1,200.00 is the emergency visit. The future care estimate is 8,500.\nWe demand $250,000 to settle. [ATTORNEY: confirm the policy limit] [TO BE SUPPLIED\n{{FILL: date of service | at service}}\n\nThe record shows a gap in treatment; the bill reconciliation found no missing bill. In this chunk the provider not identified.\n=== NEEDS THE ATTORNEY ===\nThe next visit is scheduled for 12/31/2099.\n\nSincerely,\nExample Counsel\n"
-  },
-  "tasks.drafting.citations.apply(letter)": {
-    "out": [
-      "# Demand for Settlement\n\nRe: Example Claimant v. Example Insured\nClaim No.: EX-0001\nDate of Loss: March 14, 2024\n\nDear Example Adjuster,\n\nOn 03/14/2024 our client was struck at an intersection in Exampletown. She was seen at Example Clinic on 3/15/24\nand again on 2024-04-02, and imaging on April 9, 2024 showed a disc protrusion (FILE: Example Clinic records.pdf, p. 2).\nThe deposition of Example Witness confirms the light was red.\n\"The light was red when the truck entered the intersection\" (FILE: Police Report.pdf, p. 1).\n\nMedical specials total $12,345.67, of which $1,200.00 is the emergency visit. The future care estimate is 8,500.\nWe demand $250,000 to settle. [ATTORNEY: confirm the policy limit] [TO BE SUPPLIED\n{{FILL: date of service | at service}}\n\nThe digest shows a gap in treatment; the preflight found no missing bill. In this chunk the provider not identified.\n=== NEEDS THE ATTORNEY ===\nThe next visit is scheduled for 12/31/2099.\n\nSincerely,\nExample Counsel\n",
-      [
-        "citation policy: 1 cite(s) to deposition (unquoted) removed (the firm's standing instruction); the sentences stay"
-      ]
-    ]
-  },
   "tasks.drafting.citations.check(letter)": {
     "out": [
       "citations: a cite the firm's policy forbids (deposition (unquoted)): (Example Witness Dep. 12:4)"
@@ -94,13 +80,6 @@
       }
     ]
   },
-  "tasks.proof.checks.future(dates(letter))": {
-    "out": [
-      {
-        "__date": "2099-12-31"
-      }
-    ]
-  },
   "tasks.proof.checks.money_in_sources(garbled)": {
     "out": {
       "__set": []
@@ -122,23 +101,5 @@
   },
   "tasks.proof.checks.system_vocabulary(letter)": {
     "out": ["in this chunk"]
-  },
-  "tasks.proof.review.complete(garbled)": {
-    "out": false
-  },
-  "tasks.proof.review.complete(letter)": {
-    "out": false
-  },
-  "tasks.proof.review.parse(review)": {
-    "out": [
-      {
-        "__type": "Finding",
-        "by": "model",
-        "check": "2",
-        "cite": "entry 03/14/2024",
-        "finding": "a date the record does not print",
-        "grade": "MUST-FIX"
-      }
-    ]
   }
 }

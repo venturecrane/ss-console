@@ -14,8 +14,7 @@ of 25 does). ``may_adopt``: such a file is a base only under a record of his acc
 of exactly these bytes; an Operator render nobody accepted never is, or our layout
 guesses become the firm's standard.
 
-The marks are three (2026-12-21), read apart by ``marked_by_properties``,
-``marked_by_smd_styles`` and ``marked_by_generic_styles`` (all at once by ``marks``):
+The marks are three (2026-12-21), read by ``marks``:
 ``operator_authored`` is their union, for a caller holding bytes alone. Marks are
 wrong both ways (an Operator upload with an empty creator and none of our names; a
 firm's paper carrying the renderer's generic style names), so where the seat's own
@@ -34,7 +33,6 @@ import hashlib
 import io
 import re
 import zipfile
-from dataclasses import dataclass
 
 from lxml import etree
 from smokeball_connector.docx_format_types import NAMED_STYLES
@@ -80,21 +78,6 @@ def _style_names(z: zipfile.ZipFile) -> list[str]:
     return [n.get(f"{_W}val") or "" for n in styles.iter(f"{_W}name")]
 
 
-def marked_by_properties(blob: bytes) -> bool:
-    """The file's creator or last saver names the Operator or its renderer."""
-    return _properties_name_us(zipfile.ZipFile(io.BytesIO(blob)))
-
-
-def marked_by_smd_styles(blob: bytes) -> bool:
-    """The file holds our own style names (``SMD ...``, the brief styles)."""
-    return any(_SMD_STYLES.match(n) for n in _style_names(zipfile.ZipFile(io.BytesIO(blob))))
-
-
-def marked_by_generic_styles(blob: bytes) -> bool:
-    """The file holds the renderer's generic style names, which a firm's own paper can carry too."""
-    return any(_GENERIC_STYLES.match(n) for n in _style_names(zipfile.ZipFile(io.BytesIO(blob))))
-
-
 def marks(blob: bytes) -> Marks:
     """All three of the file's own marks, the file opened once (``uploader.verdict`` weighs them)."""
     z = zipfile.ZipFile(io.BytesIO(blob))
@@ -122,25 +105,6 @@ def may_adopt(blob: bytes, source: Source) -> bool:
         return True
     recorded = all((source.matter_id, source.file_id, source.version, source.accepted))
     return recorded and hashlib.sha256(blob).hexdigest() == source.sha256
-
-
-@dataclass(frozen=True)
-class Candidate:
-    """A file that could be a class's base; ``saved_at`` is when it was last saved,
-    ISO 8601 UTC, read from the document system."""
-
-    source: Source
-    blob: bytes
-    saved_at: str
-
-
-def choose(candidates: list[Candidate]) -> Candidate | None:
-    """The rule: the most recent accepted save; a firm-authored past file only when no
-    accepted save exists; an Operator render nobody accepted, never. None: no base, so
-    the class keeps its config layout."""
-    usable = [c for c in candidates if may_adopt(c.blob, c.source)]
-    accepted = [c for c in usable if c.source.version and c.source.accepted]
-    return max(accepted or usable, key=lambda c: c.saved_at, default=None)
 
 
 def _blank_core(data: bytes) -> bytes:

@@ -1,17 +1,13 @@
 """Marked places read from a paragraph's whole text, so a save in Word cannot hide one,
 and read only from structure Word has been seen to write.
 
-``base.slot_names`` reads a marked place, ``[[name]]``, only when it sits in ONE
-text run. Word splits a paragraph's runs when it saves (a spelling mark, an
+A marked place, ``[[name]]``, is written in ONE text run. Word splits a paragraph's runs when it saves (a spelling mark, an
 edit to part of the line, a revision id), so a firm that opens its library file
 and saves it can leave ``[[`` + ``name`` + ``]]`` in three runs with a proofing
 mark between (design 2026-11-06, piece 4).
 
-Two readers:
+The reader:
 
-* :func:`slot_names`: what the text says. Each paragraph's own text with its
-  runs joined, matched against the marker pattern. For a paragraph the
-  single-run reader reads, it returns exactly what that reader returns.
 * :func:`marked`: what can be written into, the reader firmbase uses. It reads a
   paragraph's structure as well as its text (:func:`read`), DEFAULT-DENY: inside
   a paragraph that holds a marked place, only what :data:`CONTENT` and
@@ -250,11 +246,6 @@ def own_texts(paragraph: Any) -> list[Any]:
     return [t for t in paragraph.iter(_T) if _nearest_paragraph(t) is paragraph]
 
 
-def paragraph_text(paragraph: Any) -> str:
-    """The paragraph's own text with its runs joined."""
-    return "".join(t.text or "" for t in own_texts(paragraph))
-
-
 def _paragraph_names(paragraph: Any) -> list[str]:
     texts = own_texts(paragraph)
     single = [m.group(1) for t in texts for m in [SLOT.match(t.text or "")] if m]
@@ -266,12 +257,6 @@ def _paragraph_names(paragraph: Any) -> list[str]:
 
 def _paragraphs(el: Any) -> list[Any]:
     return ([el] if el.tag == _P else []) + [p for p in el.iter(_P) if p is not el]
-
-
-def slot_names(el: Any) -> list[str]:
-    """The marked places an element's paragraphs hold, in order, read from
-    each paragraph's whole text."""
-    return [name for p in _paragraphs(el) for name in _paragraph_names(p)]
 
 
 # ---- the reading for writing ----------------------------------------------------------
@@ -375,4 +360,4 @@ def unwritable(el: Any) -> list[str]:
     return out
 
 
-__all__ = ["CONTENT", "IN_RUN", "Reading", "marked", "own_texts", "paragraph_text", "read", "slot_names", "unwritable"]
+__all__ = ["CONTENT", "IN_RUN", "Reading", "marked", "own_texts", "read", "unwritable"]

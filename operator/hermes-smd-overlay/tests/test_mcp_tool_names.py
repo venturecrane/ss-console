@@ -26,7 +26,7 @@ if str(REPO_ROOT) not in sys.path:
 import __init__ as umbrella  # noqa: E402  (the fan-out module under test)
 from shared.action_classes import ActionClass, BannedToolError, classify_tool  # noqa: E402
 from shared.matter_binding import is_content_read  # noqa: E402
-from shared.mcp_tool_names import canonical_tool_name, is_wire_mcp_name  # noqa: E402
+from shared.mcp_tool_names import canonical_tool_name  # noqa: E402
 from shared.outbound_recipient import DIRECT_TO_SEND_TOOLS  # noqa: E402
 
 
@@ -46,7 +46,6 @@ class TestCanonicalToolName:
     )
     def test_wire_names_rewrite_to_the_tables_spelling(self, wire, canonical):
         assert canonical_tool_name(wire) == canonical
-        assert is_wire_mcp_name(wire) is True
 
     @pytest.mark.parametrize(
         "unchanged",
@@ -61,7 +60,6 @@ class TestCanonicalToolName:
     )
     def test_non_wire_names_pass_through_untouched(self, unchanged):
         assert canonical_tool_name(unchanged) == unchanged
-        assert is_wire_mcp_name(unchanged) is False
 
     def test_none_ish_input_does_not_raise(self):
         assert canonical_tool_name(None) is None  # type: ignore[arg-type]

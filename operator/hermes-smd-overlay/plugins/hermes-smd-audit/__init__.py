@@ -44,8 +44,6 @@ from shared.trust_decision import TRUST_DECISIONS
 
 from . import (  # noqa: F401 — surface for tests
     emit,
-    immutability,
-    integrity,
     schemas,
     skill_capture,
 )

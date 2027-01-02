@@ -108,7 +108,8 @@ def test_on_an_old_rule_with_no_recorded_kinds_keeps_what_it_compiled_to():
     """Existing rules are not rewritten: no recorded kinds, main's compile."""
     adj = _adj(TEXT)
     on = layout_reach.compile_adjustments([adj], True)
-    assert on == layout_rules.compile_adjustments([adj])
+    want = layout_rules.compile_rule(adj["text"], adj["at"])
+    assert {k: on["rules"][0][k] for k in want} == want
     assert on["rules"][0]["doc_classes"] == []
 
 

@@ -32,7 +32,7 @@ def lay_out(
     format the check reads). ``rules``: the firm's installed layout rules
     (``firm_rules``), already in ``fmt``; on a base they are edited into the
     rendered file in place, proven to touch only their own leaves. ``styles``: the
-    accepted styles file the renderer opens in place of ours (``library_pick``)."""
+    accepted styles file the renderer opens in place of ours."""
     if held is not None:
         make, checked = PLANS[cls]
         base = brief_base.load_base(*held, cls)

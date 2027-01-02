@@ -19,7 +19,6 @@ SIGNATURE = (
     "\n\nDated: __________\n\n**ASHTON EXAMPLE, LLP**\n\nBy: ______________________________\n"
     "Alpha Example, Esq.\nAttorneys for Plaintiff\n"
 )
-SPEC = pleading.Spec(lines=28, pitch_pt=24, margins_in=(0.5, 0.5, 0.69, 1.5), font="Times New Roman", size_pt=12)
 
 
 def _fmt(**layout):
@@ -89,64 +88,6 @@ DEMAND = {
         "sentence": "Plaintiff's opening demand is {total}.",
     }
 }
-
-
-def _chart(rows: list[tuple[str, str]], total: str = "") -> str:
-    body = "".join(f"| {a} | {b} |\n" for a, b in rows)
-    return (
-        "# III. DAMAGES SUMMARY\n\n| Category | Billed |\n| --- | --- |\n"
-        + body
-        + (f"| TOTAL | {total} |\n" if total else "")
-    )
-
-
-def _md(chart: str) -> str:
-    return chart + "\n# XI. CONCLUSION\n\nPlaintiff asks for a fair result.\n\n{{ATTORNEY: the opening demand}}\n"
-
-
-def test_the_opening_demand_is_the_charts_total_computed_by_code():
-    md = _md(
-        _chart(
-            [
-                ("Past medical expenses", "$12,500.00"),
-                ("Past lost income", "$4,250.50"),
-                ("Future lost income", "Not claimed"),
-            ],
-            "$16,750.50",
-        )
-    )
-    out, notes = opening_demand.fill(md, {"opening_demand": DEMAND}, CLS)
-    assert "Plaintiff's opening demand is $16,750.50." in out and "{{ATTORNEY: the opening demand}}" not in out
-    assert notes[0].endswith(", computed") and "by code" not in notes[0]  # review.py refuses "by code"
-
-
-@pytest.mark.parametrize(
-    "rows, total, why",
-    [
-        (
-            [
-                ("Past medical expenses", "$12,500.00"),
-                ("Past non-economic damages", "{{ATTORNEY: past non-economic value}}"),
-            ],
-            "",
-            "rows without a figure: Past non-economic damages",
-        ),
-        ([("Past medical expenses", "$12,500.00")], "$13,000.00", "is not the sum of its rows"),
-    ],
-)
-def test_a_chart_code_cannot_total_leaves_the_demand_to_the_attorney(rows, total, why):
-    md = _md(_chart(rows, total))
-    out, notes = opening_demand.fill(md, {"opening_demand": DEMAND}, CLS)
-    assert out == md and why in notes[0]
-
-
-def test_only_the_sections_first_table_is_the_chart():
-    chart = (
-        _chart([("Northfield PT", "$1,000.00")], "$1,000.00")
-        + "\nFuture care:\n\n| Item | Billed |\n| --- | --- |\n| Surgery | $50,000.00 |\n"
-    )
-    out, _ = opening_demand.fill(_md(chart), {"opening_demand": DEMAND}, CLS)
-    assert "Plaintiff's opening demand is $1,000.00." in out
 
 
 def test_the_opening_demand_config_is_closed():

@@ -152,12 +152,6 @@ def fill_update_dobs(ledger: Any, envelope: dict[str, Any]) -> dict[str, Any]:
     return {**envelope, "units": filled}
 
 
-# ---- the backfill, for tasks submitted before this table existed ----------------
-#: What ``backfill`` did with one task. Closed, so the CLI counts by outcome and
-#: never prints what a unit holds.
-BACKFILL_OUTCOMES = ("recorded", "already_recorded", "unknown_job", "no_dob", "names_differ")
-
-
 def recorded(ledger: Any, task_id: str) -> bool:
     """Whether this task's units are already kept."""
     conn = ledger._connect()
@@ -174,7 +168,7 @@ def backfill(ledger: Any, task_id: str, units: Any, *, dry_run: bool = False) ->
 
     The units come from the task's own envelope in the runner's task directory
     (``tasks.medchron.units_backfill``, root on the seat), which survives about 72
-    hours after delivery. Returns one of ``BACKFILL_OUTCOMES``:
+    hours after delivery. Returns one of these, and never what a unit holds:
 
     * ``already_recorded``: a row exists (written at submit, or by an earlier
       backfill). Never replaced, so a second run changes nothing.

@@ -340,13 +340,6 @@ def check_mediation(doc: Any, fmt: dict[str, Any], res: Result) -> None:
             )
 
 
-def headings(path: Path) -> list[str]:
-    """The rendered document's level-1 headings, in order (the sections a page limit spans)."""
-    import docx
-
-    return [p.text.strip() for p in _paras(docx.Document(str(path))) if _level(p) == 1]
-
-
 def doc_text(doc: Any) -> str:
     """The rendered document as text the shared rules read: paragraphs, and
     table rows as ``| a | b |`` (the identification block is a table)."""

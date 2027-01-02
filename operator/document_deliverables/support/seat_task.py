@@ -35,9 +35,8 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from document_deliverables.runs.core import store, work
+from document_deliverables.runs.core import store
 from document_deliverables.runs.core.registry import Registry
-from document_deliverables.runs.core.runner import Runner
 from document_deliverables.runs.ports.worker import Worker
 from document_deliverables.support import firm_answer, handed
 from document_deliverables.support.row_home import KIND_OF
@@ -108,19 +107,6 @@ def folder_name(document_class: str, task_id: str, day: time.struct_time) -> str
     from tasks.drafting import folder  # pyright: ignore[reportMissingImports] - the task runner, from this checkout
 
     return folder.folder_name(folder.TITLES[document_class], folder.date_stamp(day), task_id)
-
-
-def _drive(runner: Runner, st: store.Store, task_id: int, deadline: float) -> None:
-    while time.monotonic() < deadline:
-        runner.tick()
-        if str(store.task(st.conn, task_id)["state"]) not in ("queued", "running"):
-            return
-        if work.deferral(st.conn, task_id) is not None:
-            return  # a work run with no time left, or every account at its limit: this sitting gains nothing
-        if runner.sessions:
-            runner.wait_io(1.0)
-        elif runner.idle():
-            time.sleep(1.0)
 
 
 #: The worker's error code for a run whose output held a credential (worker_cli): the task is held for SMD.

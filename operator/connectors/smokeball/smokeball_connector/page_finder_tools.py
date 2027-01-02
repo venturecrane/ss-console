@@ -1,13 +1,6 @@
-"""``find_pages`` and the page-finder CLI (page_finder.py, ADR 0102).
+"""The page-finder CLI (page_finder.py, ADR 0102).
 
-``find_pages`` fetches one PDF on a matter (its own record must name the
-matter), finds which pages hold what a colleague asked for, and returns page
-ranges with the evidence each rests on. Only on a seat that authors
-``matter_file_delivery``. It was the in-turn tool ``find_pages_in_file`` until
-ADR 0102 amendment 4 (2026-11-03): a turn cannot stop its own spend, so the
-tool is no longer registered on any seat. The function stays importable.
-
-The CLI runs the same finder and the same send-side checks on a LOCAL copy, so
+It runs the finder and the send-side checks on a LOCAL copy, so
 an acceptance run in the ops workspace exercises exactly what the seat would
 do, without the documents leaving that workspace::
 
@@ -43,53 +36,6 @@ from typing import Any
 from . import matter_files as mf
 from .page_finder import FinderRefused, build_index, index_dir, locate, parse_window, probe, purge
 
-TOOL_NOTE = (
-    "If a record found here also exists on the matter as its OWN file (find_files_on_matter by "
-    "its name, provider or date), send that file rather than these pages cut from a larger set. "
-    "Otherwise, to send what was found, call stage_matter_files with these page ranges. A record this "
-    "file does not hold is reported found=false with what the index shows instead; say that, "
-    "never guess. complete=false means pages remain unread: call again before saying a record "
-    "is not here. The seat writes the attached files, their pages and the page counts into your "
-    "reply from this result: do not retype pages or counts yourself."
-)
-
-
-def _for_the_model(out: dict[str, Any]) -> dict[str, Any]:
-    """The result without its internal keys (``_modelReason``: the match model's
-    own sentence for an item that is not established, which is never shown)."""
-    out["items"] = [{k: v for k, v in item.items() if not k.startswith("_")} for item in out.get("items") or []]
-    return out
-
-
-def find_pages(client: Any, matter_id: str, file_id: str, what: str, pages: str | None = None) -> dict[str, Any]:
-    """The work behind ``find_pages_in_file``."""
-    if not mf.load_recipients():
-        return {"error": "this seat does not send matter files (matter_file_delivery is not authored)"}
-    for label, value in (("matter id", matter_id), ("file id", file_id)):
-        if not isinstance(value, str) or not mf._ID_RE.match(value.strip()):
-            return {"error": f"{value!r} is not a {label} (a UUID)"}
-    matter_id, file_id = matter_id.strip(), file_id.strip()
-    try:
-        window = parse_window(pages)
-        meta = client.get(f"/matters/{matter_id}/documents/files/{file_id}")
-        if not mf._on_matter(meta, matter_id):
-            raise FinderRefused("the file's own record does not name this matter")
-        if str(meta.get("fileExtension") or "").strip().lower().lstrip(".") != "pdf":
-            raise FinderRefused("only a PDF's pages can be found")
-        work = mf.spool_dir()
-        work.mkdir(parents=True, exist_ok=True)
-        with tempfile.TemporaryDirectory(prefix="smd-page-finder-", dir=work) as tmp:
-            source = Path(tmp) / "source.pdf"
-            mf._download_to(client, matter_id, file_id, source, mf.MAX_SOURCE_BYTES)
-            pages_dir = Path(tmp) / "pages"
-            pages_dir.mkdir()
-            out = _for_the_model(locate(source, what, pages_dir, window=window, matter_id=matter_id))
-    except (FinderRefused, mf.StageRefused) as exc:
-        return {"error": str(exc), "matterId": matter_id, "fileId": file_id}
-    except Exception as exc:  # noqa: BLE001 - could not look is never "not there"
-        return {"error": f"the pages could not be read ({exc.__class__.__name__}); nothing was found or ruled out"}
-    return {"matterId": matter_id, "fileId": file_id, "name": meta.get("name"), **out, "nextStep": TOOL_NOTE}
-
 
 # ---------------------------------------------------------------------------
 # CLI
@@ -114,7 +60,7 @@ def _import_send_checks(repo_operator: Path | None) -> tuple[Any, Any]:
 
 
 def _as_staged(source: Path, pages: tuple[int, int] | None) -> tuple[bytes, int]:
-    """The bytes ``stage_matter_files`` would attach, and embedded files removed.
+    """The bytes a reply would attach, and embedded files removed.
 
     The connector's own staging step (``matter_files.prepare_local``: the page
     cut, or the whole file restaged with embedded files stripped), never a copy."""
@@ -231,7 +177,7 @@ def _cmd_locate(args: argparse.Namespace) -> int:
     else:
         _print_locate(out, run_tokens)
     if checks:
-        print("\nSEND CHECK (what stage_matter_files would do):")
+        print("\nSEND CHECK (what a reply would do):")
         for item in out["items"]:
             for r in item["ranges"]:
                 first, last = (int(x) for x in r["pages"].split("-"))
@@ -298,4 +244,4 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
 
-__all__ = ["check_cut", "find_pages", "main"]
+__all__ = ["check_cut", "main"]

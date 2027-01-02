@@ -18,7 +18,6 @@ from typing import Any
 from .broker_context import BrokerContext
 from .digest_ref import valid_dispatch_ref
 
-VERB = "reply_dispatched"
 _REPLY_VERBS = ("msgraph_reply", "agentmail_reply")
 _SQL = (
     "SELECT metadata FROM audit_log WHERE action_type = 'CONFIRM_SEND_DISPATCHED'"
@@ -49,4 +48,4 @@ def verb(broker: BrokerContext, _action: str, request: dict[str, Any], _pid: int
     return {"ok": True, "dispatched": True, "sent_id": sent_id}
 
 
-__all__ = ["VERB", "verb"]
+__all__ = ["verb"]

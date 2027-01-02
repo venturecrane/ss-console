@@ -48,7 +48,7 @@ from bin.lib import console_d1, msgraph_channel, seam_pull, transient_http
 from bin.lib import work_health as wh
 from bin.lib import work_health_auth as auth
 from bin.lib import work_health_boot as boot
-from bin.lib import work_health_keeper as keeper_wh
+from bin.lib import work_health_machines as machines_wh
 from bin.lib import work_health_mail as mail
 from bin.lib import work_health_could_not as could_not
 from bin.lib import work_health_owed as owed_wh
@@ -239,7 +239,7 @@ class MachineWatch:
         self.state = boot.MachineState(None)
 
     def passing(self) -> Optional[bool]:
-        machines, _why = keeper_wh.read_machines(self.slug, CUSTOMERS.parents[1])
+        machines, _why = machines_wh.read_machines(self.slug, CUSTOMERS.parents[1])
         if machines is not None:
             self.state = boot.machine_state(machines)
             return self.state.passing
@@ -333,7 +333,6 @@ def _operator_items(
     # One task, one line: a hold that is about a task already listed is said on
     # that task's line, not again as a silent run (triage, 2026-11-04).
     listed_tasks = frozenset(it.task for it in items if it.task)
-    items += keeper_wh.keeper_items(slug, rows, now, config)
     items += page_store_wh.page_store_items(slug, rows, cfg, now)
     if has_smokeball:
         items += auth.smokeball_auth_items(slug, rows, cfg, now, probe_scheduled=why is None)
@@ -539,12 +538,12 @@ def runs_report(seats: list[str], offline: dict[str, str], now: datetime, days: 
 
 
 def _machine_check(slug: str, now: datetime, items: list[wh.Item], gaps: dict[str, list[str]]) -> None:
-    """One machine per seat (bin/lib/work_health_keeper.py); unreadable is a gap."""
-    machines, why = keeper_wh.read_machines(slug, CUSTOMERS.parents[1])
+    """One machine per seat (bin/lib/work_health_machines.py); unreadable is a gap."""
+    machines, why = machines_wh.read_machines(slug, CUSTOMERS.parents[1])
     if machines is None:
         gaps.setdefault(slug, []).append(f"machine count not checked: {why}.")
         return
-    items += keeper_wh.machine_items(slug, machines, now)
+    items += machines_wh.machine_items(slug, machines, now)
 
 
 def _evaluate_all(

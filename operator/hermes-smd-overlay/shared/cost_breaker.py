@@ -72,10 +72,8 @@ DEFAULT_DB_PATH = "/opt/data/smd/sticky_stop.db"
 LEARNING, LEARNING_SHARE_PCT, SEAT_USED_PCT = "_learning", 10, 50
 _LEARNING_NOW: contextvars.ContextVar[bool] = contextvars.ContextVar("learning_now", default=False)
 
-# Mirrors ss-console operator/migrations/0004_sticky_stop_state.sql. The
-# Machine bootstrap does not apply per-customer migrations (same posture as
-# the audit plugin's ensure_schema, ss-console #1285), so the glue creates
-# the table idempotently on first open.
+# The one home of this table's shape. Nothing else creates it (as with the
+# audit plugin's ensure_schema, ss-console #1285), so the glue creates it idempotently on first open.
 _CREATE_TABLE_SQL = """
 CREATE TABLE IF NOT EXISTS sticky_stop_state (
   customer                          TEXT NOT NULL,

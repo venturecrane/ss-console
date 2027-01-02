@@ -276,8 +276,7 @@ def test_a_chronology_hold_never_wakes_the_operator_and_always_pages_smd(tmp_pat
     """2026-10-24: the firm hears about a chronology only when it is delivered.
     No wake means no turn exists that could word the hold to the firm; SMD's
     page is the only notice, including for the two classes that used to page
-    nothing because the firm was told (already_current, which_chronology).
-    FALSIFIER: drop ``wake_owed`` from daemon._report and a wake is written."""
+    nothing because the firm was told (already_current, which_chronology)."""
     state, paged, st = _held(tmp_path, reason, stage)
     assert state == "held"
     assert holds.classify("medchron", reason)[0] == cls

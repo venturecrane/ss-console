@@ -118,13 +118,6 @@ def own_names(v: VisitPages, alias: dict[str, Hashable]) -> dict[str, Hashable]:
     return {**alias, **{nm: k[0] for k, nm in v.names.items() if isinstance(k[0], int)}}
 
 
-def same_date(pages: dict[Key, str], iso: str, pools: dict[Key, set[str]] | None = None) -> dict[Key, str]:
-    """The pages of `pages` printing the date `iso` (yyyy-mm-dd), in any spelling the check reads."""
-    y, m, d = iso.split("-")
-    day = f"{int(m)}/{int(d)}/{y}"
-    return {k: t for k, t in pages.items() if day in ((pools or {}).get(k) or key_pool(t))}
-
-
 def with_cited(e: Entry, v: VisitPages, alias: dict[str, Hashable]) -> VisitPages:
     """`v` with the `near` pages the entry cites added to its pages (``VisitPages.near``)."""
     if not v.near:
@@ -136,4 +129,4 @@ def with_cited(e: Entry, v: VisitPages, alias: dict[str, Hashable]) -> VisitPage
     return replace(v, pages={**v.pages, **add})
 
 
-__all__ = ["page_id", "repair_request", "request_pages", "same_date", "validator", "with_cited", "own_names"]
+__all__ = ["page_id", "repair_request", "request_pages", "validator", "with_cited", "own_names"]

@@ -8,8 +8,8 @@ operator/, load this file explicitly.
 
 The canonical frame for what the Operator _is_. Load this before any Operator strategy, marketing, competitive, or vertical-selection work, so it is built upon, not re-derived.
 
-1. **Competes with a hire, not with software. (mission-critical)** Every system does a subset; the human is the connective tissue between them, and the Operator is that human. Incumbent systems (Clio, the AMS, the PSA) are **connection targets, not competitors**; more disconnected systems = more value; price against a **salary**, not a software seat.
-2. **A configurable substrate, not a tool with a use case.** No fixed function; authored per engagement across skills, entitlements (initiation × exposure), voice, connectors, memory. The only hard limit is connectability — if we can connect, we can work with it.
+1. **Competes with a hire, not with software. (mission-critical)** Every system does a subset; the human is the connective tissue between them, and the Operator is that human. Incumbent systems (Clio, the AMS, the PSA) are **client systems to connect to, not competitors**; more disconnected systems = more value; price against a **salary**, not a software seat.
+2. **A configurable substrate, not a tool with a use case.** No fixed function; authored per engagement across skills, permissions (what it may do, and what it may start on its own), Style, connectors, memory. The only hard limit is connectability — if we can connect, we can work with it.
 3. **No imposed defaults.** Unconfigured is fail-closed (a safety state), not an identity. Ask "what did the engagement author?", never "what does the system assume?"
 4. **The moat is the harness + the guide + the memory — never a single feature.** Not voice, not audit, not draft-for-review. Calling one feature "the moat" is a category error.
 5. **Packs turn the universal into the recognizable.** "All things to all people" is the capability; "exactly your thing" is the package. Packs compose and cluster into families that compound. The magnitude is the strategy; the pack is the entry.
@@ -17,11 +17,11 @@ The canonical frame for what the Operator _is_. Load this before any Operator st
 
 ## Operator Architecture (locked 2026-05-24)
 
-The Phase 1 Operator SKU (productized retainer offering, per ADR 0004) runs as a per-customer Fly.io Machine hosting the Nous Research Hermes Agent runtime (`NousResearch/hermes-agent`, MIT). The architectural posture was substantially realigned on 2026-05-24 after six rounds of focused research. Three principles govern all Operator work:
+The Operator (ADR 0004) has two systems, the Core System on the seat and the Document Deliverables System in the ops workspace; `operator/README.md` says where each component is. The seat runs as a per-customer Fly.io Machine hosting the Nous Research Hermes Agent runtime (`NousResearch/hermes-agent`, MIT). The architectural posture was substantially realigned on 2026-05-24 after six rounds of focused research. Three principles govern all Operator work:
 
 1. **Hermes is the substrate. Trust it.** Skills, the Curator, profiles, the tool registry, the plugin hook surface, MCP integration, and approval/guardrail machinery are all native and not reinvented. Teknium's May 2026 hard rule applies: plugins MUST NOT modify Hermes core files. Our overlay is plugin code, and it lives in this repo at `operator/hermes-smd-overlay/` (ADR 0095; until 2026-10-22 it was the separate repo `venturecrane/hermes-smd-overlay`). It stays plugin-only: the fold changed where the code lives, not what it may touch. **Honcho is NOT deployed** — the 2026-05-30 revision of ADR 0016 deferred it to Phase 2 (demand-gated) after the first real boot exposed the in-container integration as fictional. Hermes' own flat files (`MEMORY.md`/`USER.md`) are off on every seat (2026-12-30): what a person tells the Operator is kept per person by `hermes-smd-peer-memory`.
-2. **Build only what Hermes won't.** Authored voice and format specifications per output class (ADR 0083; the sample-driven voice transform was removed 2026-11-07), compliance-grade audit emission, content-class trust ceilings, configurable send-posture routing (draft-for-review among the authored options), curated vertical skill catalogs, and the customer-facing business surface are what we build on top of Hermes — none are on its roadmap. (These are capabilities, not the moat: the moat is the harness + the guide + the memory, per [ADR 0037](../docs/adr/0037-operator-thesis.md) Tenet 4. No single feature is the moat.)
-3. **Mirror, don't gate.** Where Hermes' learning loop creates state (today: agent-authored skills; Honcho conclusions if/when Phase 2 activates it), our overlay captures a parallel record with provenance in Machine-local SQLite on the seat's own volume (code and older ADRs call this "per-customer D1"; the per-customer Cloudflare D1 was never built, ADR 0062 Context). Captain dismissal physically removes the state from Hermes. No approval queue stands between the agent and its work; safety is enforced by the authored entitlement ceilings (fail-closed when unauthored), not by an interposed gate.
+2. **Build only what Hermes won't.** Authored voice and format specifications per output class (ADR 0083; the sample-driven voice transform was removed 2026-11-07), a compliance-grade Record, permissions by kind of action, configurable send-posture routing (draft-for-review among the authored options), curated vertical skill catalogs, and the customer-facing business surface are what we build on top of Hermes — none are on its roadmap. (These are capabilities, not the moat: the moat is the harness + the guide + the memory, per [ADR 0037](../docs/adr/0037-operator-thesis.md) Tenet 4. No single feature is the moat.)
+3. **Mirror, don't gate.** Where Hermes' learning loop creates state (today: agent-authored skills; Honcho conclusions if/when Phase 2 activates it), our overlay captures a parallel record with provenance in Machine-local SQLite on the seat's own volume (code and older ADRs call this "per-customer D1"; the per-customer Cloudflare D1 was never built, ADR 0062 Context). Captain dismissal physically removes the state from Hermes. No approval queue stands between the agent and its work; safety is enforced by the permissions the client set (unset means no), not by an interposed gate.
 
 Load these ADRs before any Operator architectural work:
 
@@ -30,7 +30,7 @@ Load these ADRs before any Operator architectural work:
 - **ADR 0006** — Capability-adapter pattern (typed contracts as TS-side ergonomic; runtime via plugin + MCP)
 - **ADR 0007** — Per-customer Machine isolation
 - **ADR 0010** — Per-customer OAuth token storage on Fly volume
-- **ADR 0011** — Multi-persona per customer (persona = Hermes profile)
+- **ADR 0011** — Several identities on one Operator. Retired by the Captain, 2027-01-01: "a second identity is a second Operator". One Operator runs as one Hermes profile
 - **ADR 0094**: Customer configuration as built (supersedes ADR 0012, which described paths, triggers and a CLI that never ran): the authoring path, the validators and their parity test, the one writer of the R2 object a seat boots from and the signed seat spec it publishes (amended 2026-10-23: the reconciler only reads, the seat verifies the spec in shadow mode), the D1 projection, nightly reconciliation, boot adoption and the live allow-listed apply, what only reprovision applies, the portal runtime overrides, and retirement
 - **ADR 0044**: Live reconfiguration, **partially reverted**: the root `config_applier` (Decision 5) and the OP-P2-1 key strip are live; R2-as-source-of-truth, reprovision-reads-R2 and the R2-to-git reconciler were ripped 2026-07-14. Read its "Status by decision" table, not its 2026-07-14 banner
 - **ADR 0015** — Hermes fork posture (pin-only fork, plugin-only overlay; its separate-repo half superseded by ADR 0095)
@@ -43,10 +43,10 @@ Load these ADRs before any Operator architectural work:
 
 Decided since, and shaping code that exists today (load the ones your change touches):
 
-- **ADR 0050**: Task-execution framework: six execution classes (N/C/R/D/A/O); decides how any new task runs and what it may cost. Its `execution_class` skill frontmatter and the merge-gate lint that reads it (build item B5) are decided, not built: no skill under `operator/skills/` carries the field (0 of 87, 2026-11-09), and no lint checks it
+- **ADR 0050**: Task-execution framework: six execution classes (N/C/R/D/A/O); decides how any new task runs and what it may cost. Its `execution_class` skill frontmatter and the merge-gate lint that reads it (build item B5) are decided, not built: no skill under `operator/skills/` carries the field (0 of 81, 2027-01-01), and no lint checks it
 - **ADR 0052**: The client portal is a management console (Direct / Account / Administer), never a data surface; no portal action touches client work
 - **ADR 0053**: Author-built connectors are MCP servers in `operator/connectors/`, baked into the shared seat image and launched only on a seat whose `customer.yaml` binds them (the ADR's 2026-06-23 amendment; its title still says per-customer-installed); the overlay stays substrate-only
-- **ADR 0056**: Persona exposure plus skill initiation replace `trust_ceiling` and the other scalar ceilings; the entitlement model every gate reads
+- **ADR 0056**: The permission model every check reads: a level for each kind of action, and whether a skill may start on its own. Its older words are on `docs/plans/product-definition/alignment.md`
 - **ADR 0057**: Claude-connector access: Clerk proves who, the `mcp_issued_grants` row read per request decides whether (the kill switch)
 - **ADR 0086**: Matter identity binds at the send-scan seam through provenance pairs; the control against matter-A content reaching matter-B's recipient
 - **ADR 0088**: The obligation register (`client_obligations`): what SMD owes a client is derived from source systems and closed only by a probe
@@ -54,9 +54,9 @@ Decided since, and shaping code that exists today (load the ones your change tou
 
 The complete, maintained list with every amendment is `docs/adr/index.md` (`tests/adr-integrity.test.ts` fails when a numbered ADR is missing from it); this list is the load-first subset, not the canon.
 
-Connectors are wired by `customer.yaml.connectors{}` backend prefix: `mcp:` (vendor or vetted-community MCP server), `build:` (Python adapter we maintain), `synthetic:` (no_pm substrate). Composio is dropped (ADR 0020, 2026-05-30 revision) — we connect to MCPs directly, and long-tail vendors with no first-party MCP get a `build:` adapter.
+Connectors are wired by `customer.yaml.connectors{}` backend prefix: `mcp:` (vendor or vetted-community MCP server), `build:` (Python adapter we maintain), `synthetic:` (no_pm substrate), `native:` (a provider built into Hermes, for web search). Composio is dropped (ADR 0020, 2026-05-30 revision) — we connect to MCPs directly, and long-tail vendors with no first-party MCP get a `build:` adapter.
 
-The 2026-05-24 realignment burial is complete. Removed: `smd.hooks.*` dual-surface scaffolding, Honcho interceptor, Curator interceptor, GEPA boot-check (ADR 0018 superseded), in-tree YAML validator, the pre-realignment MS Graph adapter, and the `clio/` / `dotloop/` / `shipstation/` connector dirs whose MCP-first decisions superseded them. Author-built connectors we must write ourselves (no vendor/community MCP exists) are MCP servers living in `operator/connectors/` in this tree, per ADR 0053 — Smokeball is the first. The overlay (`operator/hermes-smd-overlay/`) stays substrate-only.
+Author-built connectors we must write ourselves (no vendor/community MCP exists) are MCP servers living in `operator/connectors/` in this tree, per ADR 0053 — Smokeball is the first. The overlay (`operator/hermes-smd-overlay/`) stays substrate-only.
 
 ## What code decides in a task, and what reasoning decides
 
@@ -72,8 +72,8 @@ The agent does the work of the task: in a step the kind of work declares, one ag
 
 **Do not run `hermes -p <profile> ...` one-shots, `hermes chat`, or any other
 full hermes runtime on a seat whose gateway is up.** A seat is small: its size
-is authored in `machine:` in its `customer.yaml`, from `shared-cpu-1x` with
-2048 MB up to `shared-cpu-4x` with 8192 MB (2026-11-09). A second runtime loads
+is authored in `machine:` in its `customer.yaml`, from `shared-cpu-2x` with
+2048 MB up to `shared-cpu-4x` with 8192 MB (2027-01-01). A second runtime loads
 the same plugin set and competes for the same shared CPU and memory with the
 process that is answering clients.
 

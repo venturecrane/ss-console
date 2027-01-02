@@ -1,7 +1,7 @@
 /**
  * Canonical application URL helpers.
  *
- * All outbound auth and portal links (magic links, invitation emails,
+ * All outbound auth and portal links (invitation emails,
  * follow-up emails, invoice notifications, signature webhook callbacks)
  * MUST be built from `APP_BASE_URL` rather than the inbound request's
  * host/protocol. Trusting the request is unsafe: if the edge does not

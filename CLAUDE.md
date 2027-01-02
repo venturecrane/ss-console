@@ -263,7 +263,7 @@ We do not write copy that implies pre-knowledge of a specific prospect's busines
 
 The problem framework, the six-category delivery taxonomy, pain clusters by vertical, engagement phases, the pricing ladder, the assessment-call thesis, the pre-launch priority checklist, and the buyer / competition / referral context live in `.claude/rules/venture-model.md`. It loads automatically when a session touches marketing pages, components, the handbook, ADRs, or vertical packs; for content, collateral, scoping, or pricing work that touches none of those paths, read it first.
 
-One rule from it applies everywhere: the six-category list is the **delivery taxonomy** and the marketing source of truth ([ADR 0001](docs/adr/0001-taxonomy-two-layer-model.md)); the five-category schema in `src/portal/assessments/extraction-schema.ts` is the **client-assessment extraction taxonomy**, a different layer. Agents editing either side must not silently change the other.
+One rule from it applies everywhere: the six-category list is the **delivery taxonomy** and the marketing source of truth ([ADR 0001](docs/adr/0001-taxonomy-two-layer-model.md)). It stands alone: the five-category assessment-extraction layer was removed with its code on 2027-01-01.
 
 ## The Web App
 

@@ -107,10 +107,6 @@ def verdict(result: Any, proof: dict[str, Any]) -> dict[str, Any]:
     return shortfall(result, proof["status"], proof["detail"])
 
 
-def is_shortfall(result: Any) -> bool:
-    return isinstance(result, dict) and result.get("status") in (MISMATCH, NOT_VISIBLE)
-
-
 def _ok(detail: str, **extra: Any) -> dict[str, Any]:
     return {"ok": True, "detail": detail, "extra": extra}
 
@@ -292,7 +288,6 @@ __all__ = [
     "WAITS",
     "confirmed",
     "file_and_prove",
-    "is_shortfall",
     "poll",
     "prove_file",
     "prove_file_deleted",

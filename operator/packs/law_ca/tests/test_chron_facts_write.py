@@ -30,6 +30,15 @@ def r(rid: str, fact: str, cat: str = "exam", pages: tuple[int, ...] = (1,), fil
     return Row(rid, cat, fact, bool(key.pop("neg", False)), tuple(("f1", file, p) for p in pages), **key)
 
 
+def states(row: Row, para: str) -> bool:
+    """Whether the live check reads ``row`` as stated in a one-paragraph entry."""
+    return FW.verdicts([row], [FW.Para(HEAD, para, [row.id])])[row.id] == "stated"
+
+
+def absent(rows: list[Row], paras: list[FW.Para]) -> list[str]:
+    return [k for k, v in FW.verdicts(rows, paras).items() if v == "absent"]
+
+
 def asker(answers: list[list[dict[str, Any]]]) -> tuple[Any, list[dict[str, Any]]]:
     """A scripted write: each request answered by the next paragraphs of `answers` (the last one repeats)."""
     seen: list[dict[str, Any]] = []
@@ -54,20 +63,20 @@ def test_a_rephrased_row_is_stated_and_never_repaired_or_appended() -> None:
 def test_a_row_split_over_two_sentences_of_one_paragraph_is_accepted() -> None:
     row = r("R1", "left neck pain rated 7/10, worsened by rotation", "complaint", concept="neck pain", side="left")
     para = "Neck pain worsened by rotation was reported. Neck: 7/10, on the left."
-    assert FC.missing_rows([row], para) and FW.in_paragraph(row, para)
-    assert not FW.in_paragraph(row, "Neck pain worsened by rotation was reported. Neck: 7/10."), "side"
-    assert not FW.in_paragraph(row, "Neck pain worsened by rotation was reported. It was rated 7/10 on the left."), (
+    assert FC.missing_rows([row], para) and states(row, para)
+    assert not states(row, "Neck pain worsened by rotation was reported. Neck: 7/10."), "side"
+    assert not states(row, "Neck pain worsened by rotation was reported. It was rated 7/10 on the left."), (
         "a number needs the row's own word in its sentence; a pronoun is not checked"
     )
-    assert not FW.in_paragraph(row, "Neck pain worsened by rotation on the left was reported."), "number"
-    assert not FW.unstated([row], [FW.Para(HEAD, para, ["R1"])])
+    assert not states(row, "Neck pain worsened by rotation on the left was reported."), "number"
+    assert not absent([row], [FW.Para(HEAD, para, ["R1"])])
 
 
 def test_a_negated_row_needs_its_cue_in_the_sentence_of_its_finding() -> None:
     row = r("R1", "no numbness in the right hand", neg=True, concept="numbness", site="hand", side="right")
-    assert FW.in_paragraph(row, "The right hand was examined. There was no numbness in the right hand.")
-    assert not FW.in_paragraph(row, "The right hand was examined. There was no numbness in it."), "site in the negation"
-    assert not FW.in_paragraph(row, "There was no swelling of the right hand. Numbness was reported.")
+    assert states(row, "The right hand was examined. There was no numbness in the right hand.")
+    assert not states(row, "The right hand was examined. There was no numbness in it."), "site in the negation"
+    assert not states(row, "There was no swelling of the right hand. Numbness was reported.")
 
 
 def test_list_rows_in_one_sentence_pass_the_check() -> None:
@@ -81,7 +90,7 @@ def test_list_rows_in_one_sentence_pass_the_check() -> None:
              FW.Para(EXAM, "Screens: fall risk low, depression screen negative.", ["R6", "R7"]),
              FW.Para(PLAN, "Ondansetron 4 mg IV was ordered at 10:12 and given at 10:30; ketorolac 15 mg IV was "
                            "given at 10:41.", ["R3", "R4", "R5"])]  # fmt: skip
-    assert FW.unstated(rows, paras) == []
+    assert absent(rows, paras) == []
 
 
 def test_a_truly_absent_row_is_appended_inside_its_category_paragraph_with_a_merged_citation() -> None:
@@ -96,7 +105,7 @@ def test_a_truly_absent_row_is_appended_inside_its_category_paragraph_with_a_mer
         (HEAD, "Neck pain. Headache at the back of the head.", ["R1", "R2"]),
         (EXAM, "Trapezius spasm.", ["R3"]),
     ], "appended as a sentence of its category's paragraph, never a paragraph of its own"
-    text = FW.entry("03/04/2025", "Northgate Clinic", w.paras, {x.id: x for x in rows})
+    text = FW.EP.render(FW.entry_parts("03/04/2025", "Northgate Clinic", w.paras, {x.id: x for x in rows}))
     assert "Neck pain. Headache at the back of the head. (FILE: a.pdf, p. 1, 5)" in text, text
     assert text.count("(FILE:") == 2
 
@@ -126,8 +135,8 @@ def sample() -> tuple[list[FW.Para], dict[str, Row]]:
 def test_one_citation_per_paragraph_with_ranges_cuts_the_citation_words() -> None:
     paras, by_id = sample()
     before = sum(len(cite_text({(c[1], c[2]) for c in by_id[p.rows[0]].cites}).split()) for p in paras)
-    text = FW.entry("03/04/2025", "Northgate Clinic", paras, by_id)
-    after = FW.cite_words(text)
+    text = FW.EP.render(FW.entry_parts("03/04/2025", "Northgate Clinic", paras, by_id))
+    after = sum(len(m.group(0).split()) for m in CITES.finditer(text))
     assert (before, after) == (44, 21), (before, after)  # one citation a writer paragraph, then one a paragraph
     blocks = [b for b in text.split("\n\n") if CITES.search(b)]
     assert len(blocks) == 3, text
@@ -139,7 +148,7 @@ def test_one_citation_per_paragraph_with_ranges_cuts_the_citation_words() -> Non
 
 def test_the_citation_form_names_every_page_of_every_row_once() -> None:
     paras, by_id = sample()
-    text = FW.entry("03/04/2025", "Northgate Clinic", paras, by_id)
+    text = FW.EP.render(FW.entry_parts("03/04/2025", "Northgate Clinic", paras, by_id))
     cited = set()
     for bracket in CITES.findall(text):
         name, _, spec = bracket[len("(FILE: ") : -1].partition(", p. ")
@@ -158,21 +167,21 @@ def test_joined_paragraphs_stop_at_the_word_limit() -> None:
 # ---- review fixes: the paragraph level --------------------------------------------------
 def test_a_paragraph_that_only_negates_a_positive_row_does_not_state_it() -> None:
     row = r("R1", "tenderness lumbar spine", concept="tenderness", site="lumbar spine")
-    assert not FW.in_paragraph(row, "The back was examined. No tenderness of the lumbar spine.")
-    assert FW.in_paragraph(row, "The back was examined. Tenderness of the lumbar spine.")
+    assert not states(row, "The back was examined. No tenderness of the lumbar spine.")
+    assert states(row, "The back was examined. Tenderness of the lumbar spine.")
 
 
 def test_a_negated_row_needs_its_site_in_the_negating_sentence() -> None:
     row = r("R1", "no tenderness lumbar spine", neg=True, concept="tenderness", site="lumbar spine")
-    assert not FW.in_paragraph(row, "Tenderness of the lumbar spine. No tenderness of the knee.")
-    assert FW.in_paragraph(row, "The back was examined. No tenderness of the lumbar spine.")
+    assert not states(row, "Tenderness of the lumbar spine. No tenderness of the knee.")
+    assert states(row, "The back was examined. No tenderness of the lumbar spine.")
 
 
 def test_a_paragraph_pairs_each_number_with_its_own_rows_words() -> None:
     neck = r("R1", "neck pain 8/10", "complaint")
     para = "Neck pain 3/10 was reported. Back pain 8/10 was reported."
-    assert not FW.in_paragraph(neck, para)
-    assert FW.in_paragraph(neck, "Neck pain was reported. Neck: 8/10.")
+    assert not states(neck, para)
+    assert states(neck, "Neck pain was reported. Neck: 8/10.")
 
 
 # ---- a row stated twice: one shorter request removes the second statement -----------------------
@@ -189,7 +198,7 @@ def test_a_row_stated_in_two_paragraphs_is_reduced_to_one_and_still_passes_the_c
     w = NF.write_group(ask, rows, HD, "v1", 30.0, [])
     assert [q["task"] for q in seen] == ["write", "shorten"] and seen[1]["restated"] == ["R1"]
     assert w.restated == ["R1"] and not w.refused and [p.text for p in w.paras][1] == "Trapezius spasm."
-    assert FW.unstated(rows, w.paras) == [] and FW.restated(rows, w.paras) == []
+    assert absent(rows, w.paras) == [] and FW.restated(rows, w.paras) == []
 
 
 def test_a_shorter_answer_that_drops_the_restated_row_entirely_is_kept_and_the_row_appended_once() -> None:
@@ -200,7 +209,7 @@ def test_a_shorter_answer_that_drops_the_restated_row_entirely_is_kept_and_the_r
     ask, seen = asker([twice, [{"heading": EXAM, "text": "Trapezius spasm.", "rows": ["R2"]}]])
     w = NF.write_group(ask, rows, HD, "v1", 30.0, [])
     assert [q["task"] for q in seen] == ["write", "shorten"] and not w.refused
-    assert w.appended == ["R1"] and FW.unstated(rows, w.paras) == []
+    assert w.appended == ["R1"] and absent(rows, w.paras) == []
     assert FW.restated(rows, w.paras) == [], "stated once, by code"
 
 

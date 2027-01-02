@@ -66,13 +66,12 @@ from typing import Any
 from . import delivered_record, msgraph_lookup
 from .broker_context import BrokerContext
 from .mail_text import html_to_text
-from .mailbox_keeper_classify import strip_quoted
+from .quoted_text import strip_quoted
 from .msgraph_ops import SENT_ITEMS_FOLDER, MsGraphRefused
 from .recipient_policy import normalize_address
 
 logger = logging.getLogger(__name__)
 
-VERBS: tuple[str, ...] = ("thread_recent", "thread_answered")
 MAX_SENT = 5
 PREVIEW_CHARS = 240
 #: The most of an answered message's text ``thread_answered`` gives, cut from the end.
@@ -511,7 +510,6 @@ __all__ = [
     "ANSWERED_CHARS",
     "MAX_SENT",
     "PREVIEW_CHARS",
-    "VERBS",
     "WINDOW_DAYS",
     "answered_verb",
     "delivered_for_refs",

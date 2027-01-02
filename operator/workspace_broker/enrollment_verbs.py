@@ -33,7 +33,6 @@ from .broker_context import BrokerContext
 from .recipient_policy import authored_policy, normalize_address, sender_key
 from . import seat_config, sender_enrollment as se
 
-VERBS: tuple[str, ...] = ("sender_enrollment_redeem", "sender_enrollment_issue")
 AUDIT_TYPE = "SENDER_ENROLLMENT_ATTEMPT"
 ISSUED_TYPE = "SENDER_ENROLLMENT_CODE_ISSUED"
 #: An administrator's code: how long, how many people, unless the tool says.
@@ -294,4 +293,4 @@ def _audit_issued(
     )
 
 
-__all__ = ["AUDIT_TYPE", "ISSUED_TYPE", "VERBS", "issue_verb", "redeem_verb"]
+__all__ = ["AUDIT_TYPE", "ISSUED_TYPE", "issue_verb", "redeem_verb"]

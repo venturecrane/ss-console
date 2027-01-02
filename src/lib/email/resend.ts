@@ -22,7 +22,7 @@
  *      double-count opens. See https://resend.com/docs/dashboard/emails/tracking.
  *
  * The base `sendEmail` API is unchanged so existing callers (transactional
- * emails — booking, magic link, invoices, payment confirmations) keep
+ * emails — booking, invoices, payment confirmations) keep
  * working without entity attribution.
  */
 

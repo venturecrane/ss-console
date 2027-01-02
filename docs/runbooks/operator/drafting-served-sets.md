@@ -1,5 +1,10 @@
 # Discovery responses: the served sets, found or named
 
+> **Most of this is past.** The seat's own drafting run was removed on 2026-12-14 and the code only it used on
+> 2027-01-01, the form-set switch and its reads included. The Document Deliverables System makes discovery responses now
+> (`operator/document_deliverables/README.md`). What follows says how the seat's run found and held served sets; of its
+> tools, `python -m tasks.drafting.served` is still in the tree.
+
 When an attorney asks for responses to discovery, the Operator first finds the
 served sets itself (on the seat's own drafting run this was the `find` stage, `drafting/served_find.py`,
 removed with that run 2026-12-14),
@@ -13,7 +18,7 @@ already in the task directory, the finder does nothing.
 
 - **Finds candidates by code**, from the first two pages of each file: an
   asking-party line (PROPOUNDING, REQUESTING or DEMANDING PARTY) and a
-  RESPONDING PARTY line (one reader for both, `served_slice._party_line`:
+  RESPONDING PARTY line (one reader for both:
   PARTY or PARTIES, with a colon in any case or with none in a caption's
   capitals, the label broken over two lines, the party on the same line or
   the next; a sentence that opens "Responding Party shall" is no line) and a title from the closed list (form, special or
@@ -140,11 +145,10 @@ hears nothing more. Read `found-report.json` in the task directory first.
 
 ## A served form interrogatory set
 
-Form sets are SMD's until the lead turns on the one switch,
-`FORM_SETS_BY_OPERATOR` in `operator/runners/tasks/tasks/drafting/served.py`
-(off). With it on, the finder marks a found form set `operator`, and the same
-`find` stage reads its checked boxes three ways (two model reads and the
-pixel read, `forms/read_stage.py`), writing `form`, `form_revision` and
+Form sets were SMD's until the one switch, `FORM_SETS_BY_OPERATOR`, was
+turned on (2026-11-24). It was deleted with the rest of that code on 2027-01-01. With it on, the finder marked a found form set
+`operator`, and the same `find` stage read its checked boxes three ways (two model reads and the
+pixel read; that stage's code was deleted on 2027-01-01), writing `form`, `form_revision` and
 `checked` into `served.json` and every read into `form-read.json`, one record
 per set under `sets`, keyed by the set's index. Every form set is read first.
 Then each one whose read stopped `form_incomplete` (its file missing too) or

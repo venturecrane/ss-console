@@ -88,25 +88,8 @@ def test_a_faint_photocopy_has_ink_against_its_own_paper(tmp_path):
     """FALSIFIER: against a fixed dark line of 200 the page reads 0 ink, is
     called blank, and is left out unread."""
     p = _faint_pdf(tmp_path)
-    assert X._ink(p, [1])[0] > X.BLANK_INK
     layers = X._layers(p)
     assert layers is not None and (layers[0]["blank"], layers[0].get("by_ink")) == (False, False)
-
-
-def test_a_blank_scan_and_a_grey_blank_scan_stay_blank(tmp_path):
-    """The paper is the page's own: an even grey back is as blank as a white one."""
-    import pymupdf
-
-    doc = pymupdf.open()
-    for shade in (255, 214):
-        pix = pymupdf.Pixmap(pymupdf.csRGB, pymupdf.IRect(0, 0, 170, 220), False)
-        pix.set_rect(pix.irect, (shade, shade, shade))
-        page = doc.new_page()
-        page.insert_image(page.rect, pixmap=pix)
-    p = tmp_path / "backs.pdf"
-    doc.save(str(p))
-    doc.close()
-    assert all(x < X.BLANK_INK for x in X._ink(p, [1, 2]))
 
 
 def test_a_scan_inside_a_mostly_q_and_a_document_keeps_its_read(tmp_path):

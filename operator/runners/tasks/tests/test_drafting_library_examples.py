@@ -13,7 +13,6 @@ from __future__ import annotations
 
 import ast
 import io
-from dataclasses import replace
 from functools import cache
 from pathlib import Path
 from types import SimpleNamespace
@@ -21,20 +20,15 @@ from types import SimpleNamespace
 import docx
 import pytest
 
-import library_testkit as lt
-from operator_connector_sdk.library import EXAMPLE, Entry, MemoryLibrary
 from operator_connector_sdk.library.ledger import (
     TYPED_EXAMPLE_KINDS,
-    AcceptanceInvalid,
 )
-from tasks.drafting import firm_rules, library_pick, set_items
+from tasks.drafting import firm_rules, set_items
 from tasks.drafting.set_types import SET_TYPES
 from tasks.library_setup import stock
-from test_drafting_exemplars_by_set_type import _composes, _firm, _text, pricing  # noqa: F401 - pytest fixture used by name
 
 RESPONSE, PROPOUNDED = "discovery_response", "discovery_set"
 RFA, SROG = "requests_for_admission", "special_interrogatories"
-STOCKED = "smd:from-firm-filing"
 
 
 @cache  # one paper per words: a docx package stamps the time it is saved
@@ -54,56 +48,6 @@ def spec(tmp_path, monkeypatch) -> Path:
     s.mkdir()
     monkeypatch.setenv(firm_rules.ENV_DIR, str(s))
     return s
-
-
-@pytest.fixture
-def lib(monkeypatch) -> MemoryLibrary:
-    m = MemoryLibrary()
-    monkeypatch.setattr(library_pick, "open_store", lambda _seat: m)
-    return m
-
-
-def _ex(lib: MemoryLibrary, fid: str, cls: str, set_type: str | None, *, attorney=None, stocked=True) -> Entry:
-    e = lt.entry(lib, fid, cls, _paper(fid), attorney=attorney)
-    by = f"{STOCKED}:{fid}" if stocked else "admin@firm.example"
-    return replace(e, contract=EXAMPLE, set_type=set_type, accepted_by=by)
-
-
-# ---- which example ------------------------------------------------------------------------------
-
-
-@pytest.mark.parametrize("cls", [RESPONSE, PROPOUNDED])
-def test_a_discovery_example_that_names_no_set_type_is_never_accepted(spec, lib, cls):
-    with pytest.raises(AcceptanceInvalid, match="set_type is required"):
-        lt.install(spec, _ex(lib, "lib-any", cls, None))
-
-
-# ---- the library holds no example: today, byte for byte ---------------------------------------
-
-
-# ---- reading the bytes ---------------------------------------------------------------------------
-
-
-# ---- the record and the notes ------------------------------------------------------------------
-
-
-# ---- a whole task ---------------------------------------------------------------------------------
-
-
-def test_an_example_of_the_same_file_is_not_in_the_bases_acceptance_chain(spec, lib):
-    """Layout precedence reads who accepted the base file and when; the same file
-    also accepted as an example is not a later acceptance of the base."""
-    from tasks.drafting import layout_facts
-
-    base = lt.entry(lib, "f-base", "discovery_set", _paper("base"))
-    lt.install(
-        spec,
-        base,
-        replace(
-            base, contract=EXAMPLE, set_type=RFA, accepted_by=f"{STOCKED}:f-base", accepted_at="2026-12-02T10:00:00Z"
-        ),
-    )
-    assert layout_facts._chain(spec, "f-base") == ((base.accepted_by, base.accepted_at),)
 
 
 # ---- the set types the root writer accepts are the ones the task drafts -------------------------

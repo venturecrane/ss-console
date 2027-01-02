@@ -46,8 +46,6 @@ export const TEXT_PIN_POLICY_SCANS: Readonly<Record<string, string>> = {
     'Policy: marketing pages carry no dollar amounts, keep we-voice, no mailto, no overclaim (CLAUDE.md tone standard).',
   'tests/intake-questionnaire.test.ts':
     'Policy: /get-started and /book share one intake questionnaire (CLAUDE.md shared-flow rule).',
-  'tests/extraction-prompt.test.ts':
-    'Model-read rule: the extraction prompt stays extractive and evidence-bound, no dollar amounts (CLAUDE.md).',
   'tests/staleness-detection.test.ts':
     'Contract: every doctrine primer line survives every staleness state (CLAUDE.md: the bash-hook coverage).',
   'tests/typography-tokens.test.ts':
@@ -88,8 +86,6 @@ export const TEXT_PIN_POLICY_SCANS: Readonly<Record<string, string>> = {
   'tests/canonical-app-url.test.ts':
     'Security: client links are built from configured base URLs, never the request host.',
   'tests/sentry-gating.test.ts': 'Secret: the Sentry DSN is read from env, never hardcoded.',
-  'tests/claude-extract.test.ts':
-    'Secret: the extract route reads its API key from env and refuses without it.',
   'tests/scaffold.test.ts':
     'Security order: 404, /book and / stay server-rendered (a prerendered page bypasses the middleware).',
   'tests/follow-ups.test.ts': 'Privacy: the admin layout is noindex.',
@@ -149,8 +145,6 @@ export const TEXT_PIN_POLICY_SCANS: Readonly<Record<string, string>> = {
     'Security: the image ships the advertising checker where the outbound gate loads it.',
   'operator/hermes-smd-overlay/tests/test_couples_surface.py':
     'Security: the router wires the couples toolset and the activation gate runs its check.',
-  'operator/templates/drafting/tests/test_corpus_measure.py':
-    'Money: corpus measurement never references the billable vision path.',
 
   // ---- Boot, provision and release order (the order is the safety property)
   'tests/operator-dockerfile.test.ts':
@@ -377,8 +371,6 @@ export const TEXT_PIN_POLICY_SCANS: Readonly<Record<string, string>> = {
     'Model-read rule: follow-up timing never reads protected-trait notes; a visitor is never contacted.',
   'tests/digest-pointer-no-ledger-date.test.ts':
     'Model-read rule: the digest escalation line names no person, routine or ledger date.',
-  'tests/voice-corrections.test.ts':
-    'Model-read rule: no path from a captured correction to a spec file; promoted text is authored.',
   'operator/runners/tasks/tests/test_allowance_decide.py':
     'Model-read rule: never name one client of a joint delivery alone.',
   'operator/runners/tasks/tests/test_deliver_by_smd.py':

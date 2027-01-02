@@ -19,7 +19,7 @@ import {
   isOperatorPaymentMethod,
   getOperatorServiceForSeat,
 } from '../src/lib/db/services'
-import { createEngagement } from '../src/lib/db/engagements'
+import { scheduledEngagement } from './_stubs/behavioural'
 import type { Service } from '../src/lib/db/services'
 import { createQuote } from '../src/lib/db/quotes'
 
@@ -180,32 +180,6 @@ describe('status projection (must match the backfill SQL CASE in 0069/0070)', ()
   })
 })
 
-describe('createEngagement spawns a linked service (ADR 0046 Stage 1b)', () => {
-  let db: D1Database
-  beforeEach(async () => {
-    db = createTestD1()
-    await runMigrations(db, { files: discoverNumericMigrations(migrationsDir) })
-    await seed(db)
-  })
-
-  it('creates a consulting service parent and links the engagement 1:1', async () => {
-    const quoteId = await seedQuote(db, 'ent-1')
-    const eng = await createEngagement(db, ORG, { entity_id: 'ent-1', quote_id: quoteId })
-
-    expect(eng.service_id).toBeTruthy()
-    expect(eng.service_id?.startsWith('svc_')).toBe(true)
-
-    const services = await servicesForEntity(db, 'ent-1')
-    expect(services).toHaveLength(1)
-    expect(services[0].id).toBe(eng.service_id)
-    expect(services[0].type).toBe('consulting')
-    expect(services[0].cadence).toBe('one_time')
-    // born active — projectConsultingStatus('scheduled') === 'active'
-    expect(services[0].status).toBe('active')
-    expect(services[0].quote_id).toBe(quoteId)
-  })
-})
-
 describe('findSpineDrift — consulting classes (ADR 0046)', () => {
   let db: D1Database
   beforeEach(async () => {
@@ -216,7 +190,7 @@ describe('findSpineDrift — consulting classes (ADR 0046)', () => {
 
   it('returns empty when every engagement has its service parent', async () => {
     const quoteId = await seedQuote(db, 'ent-1')
-    await createEngagement(db, ORG, { entity_id: 'ent-1', quote_id: quoteId })
+    await scheduledEngagement(db, ORG, { entity_id: 'ent-1', quote_id: quoteId })
 
     const drift = await findSpineDrift(db, ORG)
     expect(hasSpineDrift(drift)).toBe(false)

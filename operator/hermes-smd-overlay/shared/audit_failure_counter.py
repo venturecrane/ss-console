@@ -12,7 +12,7 @@ stopped being written looked identical to a ledger with nothing to write.
 WHY A FILE AND NOT A COUNTER IN MEMORY. The failures happen in the AGENT
 process (hooks), in cron ``pre_run`` children, and in the config applier. The
 heartbeat that reports them runs in the GATE process and opens the ledger
-read-only in its own process (:func:`shared.heartbeat.read_audit_timestamps`).
+read-only in its own process (:func:`shared.heartbeat.read_audit_facts`).
 A process variable cannot cross that boundary. This is the same crossing
 ``shared.audit_status`` and ``shared.webhook_surface_check`` already make, and
 it uses the same directory for the same reason: ``$HERMES_HOME/.smd/`` is on
@@ -176,11 +176,6 @@ def record_audit_write_failure(
 
 def _is_root() -> bool:
     return os.geteuid() == 0
-
-
-def root_dir(hermes_home: str | None = None) -> Path:
-    """Where ROOT writers keep their losses: ``<seat home>/.smd-root``."""
-    return seat_home(hermes_home) / _ROOT_DIRNAME
 
 
 def _record_as_root(agent_tally: Path, key: str, context: str) -> bool:
@@ -418,5 +413,4 @@ __all__ = [
     "read_audit_write_failures",
     "read_audit_write_failure_reasons",
     "seat_home",
-    "root_dir",
 ]

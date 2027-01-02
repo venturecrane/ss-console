@@ -20,23 +20,14 @@ look at before a client reads that a document was skipped.
 
 from __future__ import annotations
 
-import re
-from pathlib import Path
 from typing import Any
 
 REASON = "password-protected; it could not be opened without the password"
 
-_PASSWORD = re.compile(r"not been decrypted|password|encrypt", re.IGNORECASE)
-
-
-def is_password(error: object) -> bool:
-    return bool(_PASSWORD.search(str(error or "")))
-
 
 class Locked(ValueError):
     """A PDF a reader opened and found locked with a password. Its message is
-    ``REASON``, so ``is_password`` recognises it wherever it is recorded as a
-    file's error."""
+    ``REASON``, which is what a file's recorded error then says."""
 
     def __init__(self) -> None:
         super().__init__(REASON)
@@ -56,16 +47,3 @@ def refuse_locked(doc: Any) -> None:
     document stays the caller's (its ``with`` or ``finally``)."""
     if locked(doc):
         raise Locked()
-
-
-def password_protected(slug_dir: Path) -> dict[str, str]:
-    """``{id: name}`` for every extracted row whose error is the password class."""
-    # Imported here so the kinds of work that only call ``locked`` (litigation,
-    # negotiation, demand) do not load the stage machinery to do it.
-    from .stages.base import read_jsonl
-
-    return {
-        str(r["id"]): str(r.get("name") or "?")
-        for r in read_jsonl(slug_dir / "extracted.jsonl")
-        if r.get("id") and is_password(r.get("error"))
-    }

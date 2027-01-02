@@ -229,8 +229,6 @@ _OPEN_SQL = (
     "AND id NOT IN (SELECT id FROM drafting_tasks WHERE state='delivered') ORDER BY created_at"
 )
 
-VERBS: tuple[str, ...] = ("smd_owed_record", "smd_owed_open")
-
 
 def alert_row(kind: str, owed_id: str, request_ref: str, detail: str) -> dict[str, Any]:
     """The audit row that pages SMD (an internal task's, :data:`INTERNAL_KINDS`,
@@ -692,9 +690,6 @@ def open_verb(
     if not broker.audit_db_path:
         raise ValueError("no audit database on this broker")
     return {"ok": True, **open_items(broker.audit_db_path)}
-
-
-HANDLERS = {"smd_owed_record": record_verb, "smd_owed_open": open_verb}
 
 
 # -- staff: open a refused request as a task, so the hand delivery can be recorded

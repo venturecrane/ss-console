@@ -204,10 +204,6 @@ def parse_covered(raw: Any) -> tuple[list[str] | None, list[str] | None]:
         return None, None
 
 
-#: What ``recompute`` decided for one task.
-RECOMPUTE_OUTCOMES = ("recomputed", "unchanged", "unknown_job", "not_delivered", "no_record")
-
-
 def recompute(ledger: Any, task_id: str, covered: Any, *, dry_run: bool = False) -> tuple[str, dict[str, int]]:
     """Replace a DELIVERED task's coverage record with one recomputed from its
     own task directory on the seat (``tasks.medchron.covered_backfill``, root).

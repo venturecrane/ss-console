@@ -36,10 +36,7 @@
       "rate (input cents/M, output cents/M, own cache-read multiplier)": {
         "budget.Pricing.load x adapter/cost_telemetry/anthropic_pricing.json": null,
         "budget.Pricing.load x hermes-smd-overlay/shared/anthropic_pricing.json": "refused: BudgetError: <CARD>: _meta.multipliers is missing ['batch', 'cache_write_5m', 'cache_read']; the cap cannot price batch or cache rows without them (ss#2613)",
-        "budget.Pricing.load x tests/jobs_testkit.PRICING": null,
-        "drafting.evidence_cost.load_pricing x adapter/cost_telemetry/anthropic_pricing.json": null,
-        "drafting.evidence_cost.load_pricing x hermes-smd-overlay/shared/anthropic_pricing.json": null,
-        "drafting.evidence_cost.load_pricing x tests/jobs_testkit.PRICING": null
+        "budget.Pricing.load x tests/jobs_testkit.PRICING": null
       }
     },
     "claude-fable-5-1": {
@@ -70,10 +67,7 @@
       "rate (input cents/M, output cents/M, own cache-read multiplier)": {
         "budget.Pricing.load x adapter/cost_telemetry/anthropic_pricing.json": null,
         "budget.Pricing.load x hermes-smd-overlay/shared/anthropic_pricing.json": "refused: BudgetError: <CARD>: _meta.multipliers is missing ['batch', 'cache_write_5m', 'cache_read']; the cap cannot price batch or cache rows without them (ss#2613)",
-        "budget.Pricing.load x tests/jobs_testkit.PRICING": null,
-        "drafting.evidence_cost.load_pricing x adapter/cost_telemetry/anthropic_pricing.json": null,
-        "drafting.evidence_cost.load_pricing x hermes-smd-overlay/shared/anthropic_pricing.json": null,
-        "drafting.evidence_cost.load_pricing x tests/jobs_testkit.PRICING": null
+        "budget.Pricing.load x tests/jobs_testkit.PRICING": null
       }
     },
     "claude-fable-5-2": {
@@ -104,10 +98,7 @@
       "rate (input cents/M, output cents/M, own cache-read multiplier)": {
         "budget.Pricing.load x adapter/cost_telemetry/anthropic_pricing.json": null,
         "budget.Pricing.load x hermes-smd-overlay/shared/anthropic_pricing.json": "refused: BudgetError: <CARD>: _meta.multipliers is missing ['batch', 'cache_write_5m', 'cache_read']; the cap cannot price batch or cache rows without them (ss#2613)",
-        "budget.Pricing.load x tests/jobs_testkit.PRICING": null,
-        "drafting.evidence_cost.load_pricing x adapter/cost_telemetry/anthropic_pricing.json": null,
-        "drafting.evidence_cost.load_pricing x hermes-smd-overlay/shared/anthropic_pricing.json": null,
-        "drafting.evidence_cost.load_pricing x tests/jobs_testkit.PRICING": null
+        "budget.Pricing.load x tests/jobs_testkit.PRICING": null
       }
     },
     "claude-haiku-4-5-20251001": {
@@ -146,18 +137,7 @@
       "rate (input cents/M, output cents/M, own cache-read multiplier)": {
         "budget.Pricing.load x adapter/cost_telemetry/anthropic_pricing.json": [80, 400, null],
         "budget.Pricing.load x hermes-smd-overlay/shared/anthropic_pricing.json": "refused: BudgetError: <CARD>: _meta.multipliers is missing ['batch', 'cache_write_5m', 'cache_read']; the cap cannot price batch or cache rows without them (ss#2613)",
-        "budget.Pricing.load x tests/jobs_testkit.PRICING": [80, 400, null],
-        "drafting.evidence_cost.load_pricing x adapter/cost_telemetry/anthropic_pricing.json": [
-          80,
-          400,
-          null
-        ],
-        "drafting.evidence_cost.load_pricing x hermes-smd-overlay/shared/anthropic_pricing.json": [
-          80,
-          400,
-          null
-        ],
-        "drafting.evidence_cost.load_pricing x tests/jobs_testkit.PRICING": [80, 400, null]
+        "budget.Pricing.load x tests/jobs_testkit.PRICING": [80, 400, null]
       }
     },
     "claude-haiku-5-5": {
@@ -196,18 +176,7 @@
       "rate (input cents/M, output cents/M, own cache-read multiplier)": {
         "budget.Pricing.load x adapter/cost_telemetry/anthropic_pricing.json": [10, 50, null],
         "budget.Pricing.load x hermes-smd-overlay/shared/anthropic_pricing.json": "refused: BudgetError: <CARD>: _meta.multipliers is missing ['batch', 'cache_write_5m', 'cache_read']; the cap cannot price batch or cache rows without them (ss#2613)",
-        "budget.Pricing.load x tests/jobs_testkit.PRICING": null,
-        "drafting.evidence_cost.load_pricing x adapter/cost_telemetry/anthropic_pricing.json": [
-          10,
-          50,
-          null
-        ],
-        "drafting.evidence_cost.load_pricing x hermes-smd-overlay/shared/anthropic_pricing.json": [
-          10,
-          50,
-          null
-        ],
-        "drafting.evidence_cost.load_pricing x tests/jobs_testkit.PRICING": null
+        "budget.Pricing.load x tests/jobs_testkit.PRICING": null
       }
     },
     "claude-mythos-5-1": {
@@ -248,10 +217,7 @@
       "rate (input cents/M, output cents/M, own cache-read multiplier)": {
         "budget.Pricing.load x adapter/cost_telemetry/anthropic_pricing.json": null,
         "budget.Pricing.load x hermes-smd-overlay/shared/anthropic_pricing.json": "refused: BudgetError: <CARD>: _meta.multipliers is missing ['batch', 'cache_write_5m', 'cache_read']; the cap cannot price batch or cache rows without them (ss#2613)",
-        "budget.Pricing.load x tests/jobs_testkit.PRICING": null,
-        "drafting.evidence_cost.load_pricing x adapter/cost_telemetry/anthropic_pricing.json": null,
-        "drafting.evidence_cost.load_pricing x hermes-smd-overlay/shared/anthropic_pricing.json": null,
-        "drafting.evidence_cost.load_pricing x tests/jobs_testkit.PRICING": null
+        "budget.Pricing.load x tests/jobs_testkit.PRICING": null
       }
     },
     "claude-opus-4-7": {
@@ -290,18 +256,7 @@
       "rate (input cents/M, output cents/M, own cache-read multiplier)": {
         "budget.Pricing.load x adapter/cost_telemetry/anthropic_pricing.json": [1500, 7500, null],
         "budget.Pricing.load x hermes-smd-overlay/shared/anthropic_pricing.json": "refused: BudgetError: <CARD>: _meta.multipliers is missing ['batch', 'cache_write_5m', 'cache_read']; the cap cannot price batch or cache rows without them (ss#2613)",
-        "budget.Pricing.load x tests/jobs_testkit.PRICING": null,
-        "drafting.evidence_cost.load_pricing x adapter/cost_telemetry/anthropic_pricing.json": [
-          1500,
-          7500,
-          null
-        ],
-        "drafting.evidence_cost.load_pricing x hermes-smd-overlay/shared/anthropic_pricing.json": [
-          1500,
-          7500,
-          null
-        ],
-        "drafting.evidence_cost.load_pricing x tests/jobs_testkit.PRICING": null
+        "budget.Pricing.load x tests/jobs_testkit.PRICING": null
       }
     },
     "claude-opus-4-8": {
@@ -340,18 +295,7 @@
       "rate (input cents/M, output cents/M, own cache-read multiplier)": {
         "budget.Pricing.load x adapter/cost_telemetry/anthropic_pricing.json": [500, 2500, null],
         "budget.Pricing.load x hermes-smd-overlay/shared/anthropic_pricing.json": "refused: BudgetError: <CARD>: _meta.multipliers is missing ['batch', 'cache_write_5m', 'cache_read']; the cap cannot price batch or cache rows without them (ss#2613)",
-        "budget.Pricing.load x tests/jobs_testkit.PRICING": null,
-        "drafting.evidence_cost.load_pricing x adapter/cost_telemetry/anthropic_pricing.json": [
-          500,
-          2500,
-          null
-        ],
-        "drafting.evidence_cost.load_pricing x hermes-smd-overlay/shared/anthropic_pricing.json": [
-          500,
-          2500,
-          null
-        ],
-        "drafting.evidence_cost.load_pricing x tests/jobs_testkit.PRICING": null
+        "budget.Pricing.load x tests/jobs_testkit.PRICING": null
       }
     },
     "claude-opus-5": {
@@ -380,14 +324,7 @@
       "rate (input cents/M, output cents/M, own cache-read multiplier)": {
         "budget.Pricing.load x adapter/cost_telemetry/anthropic_pricing.json": [500, 2500, null],
         "budget.Pricing.load x hermes-smd-overlay/shared/anthropic_pricing.json": "refused: BudgetError: <CARD>: _meta.multipliers is missing ['batch', 'cache_write_5m', 'cache_read']; the cap cannot price batch or cache rows without them (ss#2613)",
-        "budget.Pricing.load x tests/jobs_testkit.PRICING": [500, 2500, null],
-        "drafting.evidence_cost.load_pricing x adapter/cost_telemetry/anthropic_pricing.json": [
-          500,
-          2500,
-          null
-        ],
-        "drafting.evidence_cost.load_pricing x hermes-smd-overlay/shared/anthropic_pricing.json": null,
-        "drafting.evidence_cost.load_pricing x tests/jobs_testkit.PRICING": [500, 2500, null]
+        "budget.Pricing.load x tests/jobs_testkit.PRICING": [500, 2500, null]
       }
     },
     "claude-opus-5-5": {
@@ -418,16 +355,7 @@
       "rate (input cents/M, output cents/M, own cache-read multiplier)": {
         "budget.Pricing.load x adapter/cost_telemetry/anthropic_pricing.json": [400, 2000, 0.05],
         "budget.Pricing.load x hermes-smd-overlay/shared/anthropic_pricing.json": "refused: BudgetError: <CARD>: _meta.multipliers is missing ['batch', 'cache_write_5m', 'cache_read']; the cap cannot price batch or cache rows without them (ss#2613)",
-        "budget.Pricing.load x tests/jobs_testkit.PRICING": [500, 2500, null],
-        "drafting.evidence_cost.load_pricing x adapter/cost_telemetry/anthropic_pricing.json": [
-          400, 2000, 0.05
-        ],
-        "drafting.evidence_cost.load_pricing x hermes-smd-overlay/shared/anthropic_pricing.json": [
-          400,
-          2000,
-          null
-        ],
-        "drafting.evidence_cost.load_pricing x tests/jobs_testkit.PRICING": [500, 2500, null]
+        "budget.Pricing.load x tests/jobs_testkit.PRICING": [500, 2500, null]
       }
     },
     "claude-opus-5-6": {
@@ -458,16 +386,7 @@
       "rate (input cents/M, output cents/M, own cache-read multiplier)": {
         "budget.Pricing.load x adapter/cost_telemetry/anthropic_pricing.json": [400, 2000, 0.05],
         "budget.Pricing.load x hermes-smd-overlay/shared/anthropic_pricing.json": "refused: BudgetError: <CARD>: _meta.multipliers is missing ['batch', 'cache_write_5m', 'cache_read']; the cap cannot price batch or cache rows without them (ss#2613)",
-        "budget.Pricing.load x tests/jobs_testkit.PRICING": [500, 2500, null],
-        "drafting.evidence_cost.load_pricing x adapter/cost_telemetry/anthropic_pricing.json": [
-          400, 2000, 0.05
-        ],
-        "drafting.evidence_cost.load_pricing x hermes-smd-overlay/shared/anthropic_pricing.json": [
-          400,
-          2000,
-          null
-        ],
-        "drafting.evidence_cost.load_pricing x tests/jobs_testkit.PRICING": [500, 2500, null]
+        "budget.Pricing.load x tests/jobs_testkit.PRICING": [500, 2500, null]
       }
     },
     "claude-sonnet-4-6": {
@@ -506,18 +425,7 @@
       "rate (input cents/M, output cents/M, own cache-read multiplier)": {
         "budget.Pricing.load x adapter/cost_telemetry/anthropic_pricing.json": [300, 1500, null],
         "budget.Pricing.load x hermes-smd-overlay/shared/anthropic_pricing.json": "refused: BudgetError: <CARD>: _meta.multipliers is missing ['batch', 'cache_write_5m', 'cache_read']; the cap cannot price batch or cache rows without them (ss#2613)",
-        "budget.Pricing.load x tests/jobs_testkit.PRICING": null,
-        "drafting.evidence_cost.load_pricing x adapter/cost_telemetry/anthropic_pricing.json": [
-          300,
-          1500,
-          null
-        ],
-        "drafting.evidence_cost.load_pricing x hermes-smd-overlay/shared/anthropic_pricing.json": [
-          300,
-          1500,
-          null
-        ],
-        "drafting.evidence_cost.load_pricing x tests/jobs_testkit.PRICING": null
+        "budget.Pricing.load x tests/jobs_testkit.PRICING": null
       }
     },
     "claude-sonnet-5": {
@@ -546,14 +454,7 @@
       "rate (input cents/M, output cents/M, own cache-read multiplier)": {
         "budget.Pricing.load x adapter/cost_telemetry/anthropic_pricing.json": [200, 1000, null],
         "budget.Pricing.load x hermes-smd-overlay/shared/anthropic_pricing.json": "refused: BudgetError: <CARD>: _meta.multipliers is missing ['batch', 'cache_write_5m', 'cache_read']; the cap cannot price batch or cache rows without them (ss#2613)",
-        "budget.Pricing.load x tests/jobs_testkit.PRICING": [200, 1000, null],
-        "drafting.evidence_cost.load_pricing x adapter/cost_telemetry/anthropic_pricing.json": [
-          200,
-          1000,
-          null
-        ],
-        "drafting.evidence_cost.load_pricing x hermes-smd-overlay/shared/anthropic_pricing.json": null,
-        "drafting.evidence_cost.load_pricing x tests/jobs_testkit.PRICING": [200, 1000, null]
+        "budget.Pricing.load x tests/jobs_testkit.PRICING": [200, 1000, null]
       }
     },
     "claude-sonnet-5-5": {
@@ -584,16 +485,7 @@
       "rate (input cents/M, output cents/M, own cache-read multiplier)": {
         "budget.Pricing.load x adapter/cost_telemetry/anthropic_pricing.json": [200, 1000, 0.05],
         "budget.Pricing.load x hermes-smd-overlay/shared/anthropic_pricing.json": "refused: BudgetError: <CARD>: _meta.multipliers is missing ['batch', 'cache_write_5m', 'cache_read']; the cap cannot price batch or cache rows without them (ss#2613)",
-        "budget.Pricing.load x tests/jobs_testkit.PRICING": [200, 1000, null],
-        "drafting.evidence_cost.load_pricing x adapter/cost_telemetry/anthropic_pricing.json": [
-          200, 1000, 0.05
-        ],
-        "drafting.evidence_cost.load_pricing x hermes-smd-overlay/shared/anthropic_pricing.json": [
-          200,
-          1000,
-          null
-        ],
-        "drafting.evidence_cost.load_pricing x tests/jobs_testkit.PRICING": [200, 1000, null]
+        "budget.Pricing.load x tests/jobs_testkit.PRICING": [200, 1000, null]
       }
     },
     "claude-sonnet-5-6": {
@@ -624,16 +516,7 @@
       "rate (input cents/M, output cents/M, own cache-read multiplier)": {
         "budget.Pricing.load x adapter/cost_telemetry/anthropic_pricing.json": [200, 1000, 0.05],
         "budget.Pricing.load x hermes-smd-overlay/shared/anthropic_pricing.json": "refused: BudgetError: <CARD>: _meta.multipliers is missing ['batch', 'cache_write_5m', 'cache_read']; the cap cannot price batch or cache rows without them (ss#2613)",
-        "budget.Pricing.load x tests/jobs_testkit.PRICING": [200, 1000, null],
-        "drafting.evidence_cost.load_pricing x adapter/cost_telemetry/anthropic_pricing.json": [
-          200, 1000, 0.05
-        ],
-        "drafting.evidence_cost.load_pricing x hermes-smd-overlay/shared/anthropic_pricing.json": [
-          200,
-          1000,
-          null
-        ],
-        "drafting.evidence_cost.load_pricing x tests/jobs_testkit.PRICING": [200, 1000, null]
+        "budget.Pricing.load x tests/jobs_testkit.PRICING": [200, 1000, null]
       }
     }
   },
@@ -660,10 +543,7 @@
   "loaders": {
     "budget.Pricing.load x adapter/cost_telemetry/anthropic_pricing.json": "loaded",
     "budget.Pricing.load x hermes-smd-overlay/shared/anthropic_pricing.json": "refused: BudgetError: <CARD>: _meta.multipliers is missing ['batch', 'cache_write_5m', 'cache_read']; the cap cannot price batch or cache rows without them (ss#2613)",
-    "budget.Pricing.load x tests/jobs_testkit.PRICING": "loaded",
-    "drafting.evidence_cost.load_pricing x adapter/cost_telemetry/anthropic_pricing.json": "loaded",
-    "drafting.evidence_cost.load_pricing x hermes-smd-overlay/shared/anthropic_pricing.json": "loaded",
-    "drafting.evidence_cost.load_pricing x tests/jobs_testkit.PRICING": "loaded"
+    "budget.Pricing.load x tests/jobs_testkit.PRICING": "loaded"
   },
   "sent_in_paid_call_goldens": {
     "claude-sonnet-5": {

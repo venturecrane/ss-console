@@ -16,9 +16,7 @@ each item it can (citations of a kind gone, counts per section, spacing and
 table styling in the Word XML), files new versions in place with a
 compare-and-stop and a read-back by id, size and sha256.
 
-Modules: ``sections`` (the brief as sections), ``checklist`` (the request as
-items), ``edit`` (the section edits), ``checks`` (code checks and invariants),
-``reading`` (the narrow model check of what code cannot), ``prior`` (the filed
-brief as markdown, proven), ``versions`` (new versions in place), ``run`` (the
-task), ``rehearse`` (the $0 rehearsal against an answer key).
+Modules: ``inplace`` (the edit inside the filed Word file), ``charts`` and ``layout``
+(its tables and its look), ``xmlproof`` (nothing else changed), ``filed`` (the
+filed copy).
 """

@@ -187,16 +187,6 @@ def test_the_operator_agents_file_puts_what_was_learned_last_under_what_it_may_n
         assert word in wording_rules_store.LEARNED_HEADING
 
 
-def test_a_task_is_given_what_was_learned_apart_from_the_stated_rules(tmp_path):
-    items = [_learned(1), _adj(2, "Open with the issues.")]
-    rules = wording_rules_store.read(_apply(tmp_path, voice=items)).rules
-    stated, learned = wording_rules_store.block(rules).split("\n\n## ")
-    assert stated == wording_rules_store.block([rules[1]])
-    assert learned.startswith(wording_rules_store.LEARNED_HEADING)
-    assert "[learned 9a000001]" in learned and "[rule 9a000002]" in stated
-    assert wording_rules_store.block([]) == ""
-
-
 # -- the store's door -----------------------------------------------------------------------------------------------
 
 

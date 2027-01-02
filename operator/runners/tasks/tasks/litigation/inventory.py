@@ -53,12 +53,6 @@ def roster_of(rows: list[dict[str, Any]]) -> dict[str, str]:
     }
 
 
-def staff_roster(seat: Any) -> dict[str, str]:
-    """``{staff id: "First Last"}``. A roster that cannot be read raises: the
-    workbook's responsible column is never left to a guess."""
-    return roster_of(staff_rows(seat))
-
-
 def court_hits(files: list[dict[str, Any]], firm: LitigationFirm) -> int:
     rx = firm.court_rx
     return sum(1 for f in files if not f.get("deleted") and any(p.search(str(f.get("name") or "")) for p in rx))

@@ -40,7 +40,6 @@ _FINISH_RE = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,6})?Z$")
 #: The fields a stage note carries. A record with these alone, in ``running``,
 #: is progress, not a transition.
 NOTE_FIELDS = frozenset({"stage", "expected_finish"})
-ACTIVE = ("submitted", "running", "held")
 
 
 def kind_of(envelope: dict[str, Any]) -> str:

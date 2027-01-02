@@ -151,8 +151,6 @@ MODE_BLOCK = "block"
 MODE_VERIFY_RECURRING = "verify_recurring"
 MODE_REPORT_LEVER = "report"
 
-LEVER_ENV = "SMD_IDENTIFIER_GATE_MODE"
-
 #: The only identifier kinds a policy may relax. Everything else that blocks is
 #: a floor. Defined by inclusion so a new kind added to the vendored filter is a
 #: floor by default.
@@ -656,7 +654,6 @@ __all__ = [
     "ADVERTISING_CA_LAW_FIRM",
     "ADVERTISING_VALUES",
     "FLOOR_KINDS",
-    "LEVER_ENV",
     "MODE_BLOCK",
     "MODE_REPORT_LEVER",
     "MODE_VERIFY_RECURRING",

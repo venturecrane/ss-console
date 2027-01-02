@@ -39,7 +39,7 @@ from tasks import (  # noqa: E402 - the path is set just above
 )
 from tasks.daemon import Daemon  # noqa: E402 - the path is set just above
 from tasks.demand import deliver_by_smd  # noqa: E402 - the path is set just above
-from tasks.drafting import exhibit_stage, served  # noqa: E402 - the path is set just above
+from tasks.drafting import served  # noqa: E402 - the path is set just above
 from tasks.drafting.forms import saved  # noqa: E402 - the path is set just above
 from tasks.litigation import finalload, workspace_task  # noqa: E402 - the path is set just above
 from tasks.medchron import allowance  # noqa: E402 - the path is set just above
@@ -546,15 +546,6 @@ def test_a_tasks_saved_files_are_read(tmp_path, how) -> None:
 
     _write(tmp_path / "job.json", how({"task_id": TASK}))
     assert finalload._task_id(tmp_path / "data" / "final.json") == TASK
-
-
-@spelled
-def test_the_price_a_tasks_exhibits_were_approved_under_is_kept(tmp_path, how, monkeypatch) -> None:
-    _write(tmp_path / exhibit_stage.PRICE, how({exhibit_stage.CAP_FIELD: 7.5}))
-    caps: list[float] = []
-    monkeypatch.setattr(exhibit_stage, "use_cap", lambda _run, cap: caps.append(cap))
-    exhibit_stage.resume_cap(SimpleNamespace(data=tmp_path))
-    assert caps == [7.5]
 
 
 @spelled

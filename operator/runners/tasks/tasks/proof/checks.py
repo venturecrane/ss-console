@@ -12,7 +12,6 @@ from __future__ import annotations
 
 import re
 from datetime import date
-from typing import Iterable
 
 from ..text_rules import SENTINEL_LINE as _SENTINEL
 
@@ -123,13 +122,8 @@ def dates(text: str) -> list[date]:
     return out
 
 
-def future(ds: Iterable[date], today: date) -> list[date]:
-    return sorted({d for d in ds if d > today})
-
-
 __all__ = [
     "dates",
-    "future",
     "money_in_sources",
     "sentinels",
     "system_vocabulary",

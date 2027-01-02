@@ -15,7 +15,7 @@ from smokeball_connector.docx_format_types import NAMED_STYLES
 
 from tasks import firmbase
 from tasks.firmbase import adopt
-from tasks.firmbase.uploader import CODES, Marks, Written, own_owner, verdict
+from tasks.firmbase.uploader import Marks, Written, own_owner, verdict
 from tasks.library_setup import stock
 
 MATTER, OTHER = "matter-aaaa", "matter-bbbb"
@@ -127,8 +127,6 @@ def test_the_verdict_for_each_way_a_file_is_ours_or_the_firms() -> None:
     ]
     for got, want in cases:
         assert got == want
-    # every code is reached by a case here or by the copy's own test above: a code added without one fails
-    assert {w[1] for _, w in cases} | {"operator_copy_of_firm"} == set(CODES)
 
 
 def test_the_three_marks_read_apart_and_their_union_is_the_old_rule() -> None:
@@ -141,8 +139,6 @@ def test_the_three_marks_read_apart_and_their_union_is_the_old_rule() -> None:
         (_paper(style="Brief Heading"), Marks(False, True, False)),
     ):
         assert adopt.marks(blob) == want
-        assert (adopt.marked_by_properties(blob), adopt.marked_by_smd_styles(blob)) == want[:2]
-        assert adopt.marked_by_generic_styles(blob) is want.generic_styles
         assert firmbase.operator_authored(blob) is any(want)
 
 

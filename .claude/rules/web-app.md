@@ -10,7 +10,7 @@ Moved here from the root `CLAUDE.md` on 2026-12-01 so it loads when a session wo
 
 ## Three-subdomain architecture
 
-One Astro app on Cloudflare Workers, one Worker (`ss-web`), three custom domains, routed by `src/middleware.ts`. Its header comment documents the rewrite, the Clerk-primary auth model, and the legacy magic-link fallback; `src/lib/auth/admin-session-shim.ts` is the admin bridge.
+One Astro app on Cloudflare Workers, one Worker (`ss-web`), three custom domains, routed by `src/middleware.ts`. Its header comment documents the rewrite, and the Clerk auth model; `src/lib/auth/admin-session-shim.ts` is the admin bridge.
 
 | Host                  | Serves                                   | Auth role |
 | --------------------- | ---------------------------------------- | --------- |

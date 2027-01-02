@@ -27,14 +27,10 @@ Design notes
   bytes object and computes its SHA-256 digest. The bytes themselves are
   the caller's responsibility to persist to R2 per r2-vectorize-naming.md.
 
-* The executor interface is pluggable: production uses an `HttpD1Executor`
-  that calls the Cloudflare D1 HTTP API; tests use a `SqliteExecutor`
-  pointed at a tmp_path sqlite database. The interface is one method:
-  `execute(sql: str, params: list) -> None`.
-
-* The writer is async because the production HTTP executor uses httpx
-  AsyncClient. Tests with the sqlite executor still run inside an asyncio
-  event loop; sqlite calls block, which is acceptable in test scope.
+* The executor interface is pluggable and is one method:
+  `execute(sql: str, params: list) -> None`. Decommission and the evidence
+  packet pass a `SqliteExecutor`. The writer is async; a sqlite call blocks
+  the loop, which those one-shot tools can take.
 
 Performance target
 ------------------
@@ -65,12 +61,11 @@ import enum
 import hashlib
 import json
 import logging
-import os
 import secrets
 import time
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
-from typing import Awaitable, Callable, Optional, Protocol
+from typing import Callable, Optional, Protocol
 
 from .work_kinds import both_actions
 
@@ -374,7 +369,7 @@ DECLARED_ACTION_TYPES = frozenset(
         "DEMAND_TASK_FAILED",
         "DEMAND_TASK_RESUME_REQUESTED",
         # The note that a demand waits, and two rows more. Nothing writes those two, or the resume request above,
-        # since 2026-12-31; they stay so past entries read (workspace_broker/demand_ledger.py RETIRED_AUDIT_TYPES).
+        # since 2026-12-31; they stay so past entries read.
         "DEMAND_TASK_RELEASED",
         "DEMAND_TASK_KIND_HELD",
         "DEMAND_TASK_PROGRESS",
@@ -540,10 +535,8 @@ def _sha256(payload: Optional[bytes]) -> Optional[str]:
 # ---------------------------------------------------------------------------
 # Executor interface
 #
-# The writer talks to D1 through a thin Protocol so tests can swap in a
-# sqlite-backed executor without touching network code. Production uses
-# `HttpD1Executor` (Cloudflare D1 HTTP API). Tests use `SqliteExecutor`
-# from tests/conftest.py or equivalent.
+# The writer reaches its database through a thin Protocol, which
+# `SqliteExecutor` below implements.
 # ---------------------------------------------------------------------------
 
 
@@ -613,15 +606,9 @@ class AuditLogWriter:
 
     A production wiring looks like:
 
-        from operator_adapter.audit_log import AuditLogWriter
-        from operator_adapter.audit_log import HttpD1Executor
+        from adapter.audit_log import AuditLogWriter, SqliteExecutor
 
-        executor = HttpD1Executor(
-            account_id=os.environ["CF_ACCOUNT_ID"],
-            database_id=os.environ["AIE_D1_DATABASE_ID"],
-            api_token=os.environ["CF_API_TOKEN"],
-        )
-        writer = AuditLogWriter(executor)
+        writer = AuditLogWriter(SqliteExecutor(connection))
     """
 
     def __init__(
@@ -686,79 +673,18 @@ class AuditLogWriter:
 
 
 # ---------------------------------------------------------------------------
-# HTTP D1 executor (production)
+# Sqlite executor
 #
-# Calls the Cloudflare D1 HTTP API. Lazy-imported httpx so the module can be
-# imported in test environments that don't pull httpx.
-# ---------------------------------------------------------------------------
-
-
-class HttpD1Executor:
-    """Cloudflare D1 HTTP API executor.
-
-    Uses the `query` endpoint per the D1 HTTP API spec:
-    POST /accounts/{account_id}/d1/database/{database_id}/query
-
-    Requires a CF API token with D1:Edit permission. Account ID and database
-    ID come from the per-customer Hermes Machine's bound secrets, set by
-    `bin/provision-customer.sh` at provision time.
-    """
-
-    def __init__(
-        self,
-        *,
-        account_id: str,
-        database_id: str,
-        api_token: str,
-        timeout_seconds: float = 5.0,
-    ) -> None:
-        self._url = f"https://api.cloudflare.com/client/v4/accounts/{account_id}/d1/database/{database_id}/query"
-        self._headers = {
-            "Authorization": f"Bearer {api_token}",
-            "Content-Type": "application/json",
-        }
-        self._timeout = timeout_seconds
-        self._client: Optional[object] = None
-
-    async def execute(self, sql: str, params: list) -> None:
-        try:
-            import httpx
-        except ImportError as e:
-            raise RuntimeError("HttpD1Executor requires httpx; install operator[adapter] extras") from e
-
-        if self._client is None:
-            self._client = httpx.AsyncClient(timeout=self._timeout, headers=self._headers)
-
-        body = {"sql": sql, "params": params}
-        resp: Awaitable = self._client.post(self._url, json=body)  # type: ignore[assignment]
-        result = await resp
-        if result.status_code != 200:
-            raise RuntimeError(f"D1 HTTP API returned {result.status_code}: {result.text[:200]}")
-        payload = result.json()
-        if not payload.get("success"):
-            raise RuntimeError(f"D1 query failed: {payload.get('errors') or payload}")
-
-    async def aclose(self) -> None:
-        if self._client is not None:
-            await self._client.aclose()  # type: ignore[attr-defined]
-            self._client = None
-
-
-# ---------------------------------------------------------------------------
-# Sqlite executor (tests + local dev)
-#
-# Backs the writer with an in-process sqlite3 connection. Used by
-# tests/test_audit_log.py and any local-dev script that wants to exercise
-# the writer without a real D1.
+# Backs the writer with a sqlite3 connection: what decommission and the
+# evidence packet write their rows through.
 # ---------------------------------------------------------------------------
 
 
 class SqliteExecutor:
-    """Sqlite3-backed executor for tests and local dev.
+    """Sqlite3-backed executor.
 
     The caller supplies a `sqlite3.Connection` that already has the
-    audit_log schema applied (either via 0001_per_customer_schema.sql or
-    a hand-built CREATE TABLE in test setup).
+    audit_log table.
     """
 
     def __init__(self, connection) -> None:
@@ -796,7 +722,6 @@ class SuppressedWakeWriter:
     Use:
 
         async def main() -> int:
-            executor = namespaced_executor_from_env(...)
             writer = AuditLogWriter(executor)
             sww = SuppressedWakeWriter(writer)
             anomalies = compute_anomalies(...)
@@ -917,42 +842,6 @@ class SuppressedWakeWriter:
         return await self._writer.write(event)
 
 
-# ---------------------------------------------------------------------------
-# Convenience: read the env-bound HTTP executor used by bootstrap.sh
-# ---------------------------------------------------------------------------
-
-
-def writer_from_env() -> AuditLogWriter:
-    """Return an AuditLogWriter wired to the env-bound D1 HTTP executor.
-
-    Reads `CF_ACCOUNT_ID`, `CF_API_TOKEN`, `AIE_D1_DATABASE_ID` from the
-    process env. Raises `RuntimeError` if any is missing — that is a
-    bootstrap-time invariant failure and should abort container start.
-    """
-    missing = [k for k in ("CF_ACCOUNT_ID", "CF_API_TOKEN", "AIE_D1_DATABASE_ID") if not os.environ.get(k)]
-    if missing:
-        raise RuntimeError(
-            f"audit_log.writer_from_env: missing required env vars {missing}; "
-            "bootstrap.sh must set these from the per-customer secret bundle"
-        )
-    executor = HttpD1Executor(
-        account_id=os.environ["CF_ACCOUNT_ID"],
-        database_id=os.environ["AIE_D1_DATABASE_ID"],
-        api_token=os.environ["CF_API_TOKEN"],
-    )
-    return AuditLogWriter(executor)
-
-
-# Public surface (`from adapter.audit_log import *`) excludes the raw
-# `HttpD1Executor` and `SqliteExecutor` constructors as of issue #861's
-# TOCTOU hardening: external callers MUST go through
-# `adapter.d1_env.namespaced_executor_from_env(...)` so every D1 access
-# is bound to a customer slug. The raw classes remain importable by
-# explicit name for the in-tree writer path (per the audit-log
-# immutability design in
-# `hermes-smd-overlay/plugins/hermes-smd-audit/immutability.py`) and for tests,
-# but they are not advertised. A future PR can mark them
-# underscore-private once the in-tree consumers migrate.
 __all__ = [
     "ACCEPTED_ACTION_TYPES",
     "DECLARED_ACTION_TYPES",
@@ -962,5 +851,4 @@ __all__ = [
     "AuditWriteError",
     "Executor",
     "SuppressedWakeWriter",
-    "writer_from_env",
 ]

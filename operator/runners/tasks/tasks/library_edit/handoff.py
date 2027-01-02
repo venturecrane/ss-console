@@ -2,8 +2,8 @@
 after the child (design 2026-11-06, piece 4).
 
 The child made its draft in the firm's cleaned save and left the acceptance in
-its data folder (``library_edit.leave``), or left the code it refused the save
-for. This, after the child, for the drafting and demand kinds of work:
+its data folder (``EDIT_JSON``, ``EDIT_DOCX``), or left the code it refused the
+save for. This, after the child, for the drafting and demand kinds of work:
 
 * a REFUSED save pages SMD once (``library_edit_refused``, the code, the
   version; never a word of the file). The draft was made in the accepted copy.
@@ -51,8 +51,6 @@ MAX_BYTES = 700_000
 #: The intake's words when the slot moved on under this acceptance (``library_accept._slot_problems``).
 RACE_LOST = "not the one this acceptance says it replaces"
 INSTALLED = ("installed", "accepted_pending_install")
-#: What the handled hand-off is renamed to, so it is handed once.
-HANDED = f"{EDIT_JSON}.handed"
 
 
 def read(data_dir: Path, name: str = EDIT_JSON) -> dict[str, Any] | None:

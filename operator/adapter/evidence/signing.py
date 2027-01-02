@@ -77,10 +77,6 @@ DETACHED_SIGNATURE_FILENAME = "manifest.sig"
 #: Algorithm recorded in the manifest when a real signature is produced.
 ALGORITHM_ED25519 = "ed25519"
 
-#: Algorithm recorded when no key is configured. Distinct from the legacy
-#: ``"stub-noop"`` only in that it is paired with an explicit disclosure.
-ALGORITHM_UNSIGNED = "unsigned"
-
 #: Manifest ``signature`` value when no key is configured. Retained verbatim
 #: from the pre-#2122 builder so existing honesty gates keep matching.
 UNSIGNED = "unsigned-stub"
@@ -99,44 +95,9 @@ class EvidenceSigningError(RuntimeError):
     """
 
 
-@dataclass(frozen=True)
-class SigningResult:
-    """Outcome of a signing attempt over the canonical manifest bytes.
-
-    ``signature`` is the raw detached signature to be written to
-    :data:`DETACHED_SIGNATURE_FILENAME`, or ``None`` when unsigned.
-    """
-
-    signed: bool
-    algorithm: str
-    key_id: str
-    manifest_signature_value: str
-    signature: Optional[bytes] = None
-
-    @property
-    def detached_filename(self) -> Optional[str]:
-        return DETACHED_SIGNATURE_FILENAME if self.signed else None
-
-
-def _unsigned() -> SigningResult:
-    return SigningResult(
-        signed=False,
-        algorithm=ALGORITHM_UNSIGNED,
-        key_id=os.environ.get("EVIDENCE_SIGNER_KEY_ID", "unconfigured"),
-        manifest_signature_value=UNSIGNED,
-        signature=None,
-    )
-
-
 def key_id_from_public_der(public_der: bytes) -> str:
     """SHA-256 hex of the DER public key. Derivable from the published PEM."""
     return hashlib.sha256(public_der).hexdigest()
-
-
-def signing_configured(env: Optional[dict] = None) -> bool:
-    """True when a signing key is present in the environment."""
-    source = os.environ if env is None else env
-    return bool((source.get(SIGNING_KEY_ENV) or "").strip())
 
 
 @dataclass(frozen=True)
@@ -189,25 +150,6 @@ def load_signer(env: Optional[dict] = None) -> Optional[Signer]:
         algorithm=ALGORITHM_ED25519,
         key_id=key_id_from_public_der(public_der),
         _key=key,
-    )
-
-
-def sign_manifest_bytes(payload: bytes, env: Optional[dict] = None) -> SigningResult:
-    """Sign canonical manifest bytes, or report an honest unsigned result.
-
-    Returns an unsigned :class:`SigningResult` when no key is configured.
-    Raises :class:`EvidenceSigningError` when a key IS configured but the
-    signature cannot be produced — never degrades to unsigned.
-    """
-    signer = load_signer(env)
-    if signer is None:
-        return _unsigned()
-    return SigningResult(
-        signed=True,
-        algorithm=signer.algorithm,
-        key_id=signer.key_id,
-        manifest_signature_value=SIGNATURE_DETACHED_MARKER,
-        signature=signer.sign(payload),
     )
 
 

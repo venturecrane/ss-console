@@ -40,8 +40,6 @@ from collections.abc import Sequence
 from typing import Protocol
 
 ACCOUNTS_TOOL = "ops-claude-accounts"
-#: Every account the shim lists is one letter, or ``login`` (the stored /login).
-LOGIN = "login"
 TIMEOUT_S = 30
 
 
@@ -62,24 +60,6 @@ class Accounts(Protocol):
 class MachineAccounts:
     def __init__(self, order: list[str], tool: str | None) -> None:
         self.order, self.tool = order, tool
-
-    @classmethod
-    def detect(cls) -> MachineAccounts | None:
-        """The Machine's accounts when there is more than one to move between; otherwise None."""
-        tool = shutil.which(ACCOUNTS_TOOL)
-        claude = shutil.which("claude")
-        if tool is None or claude is None:
-            return None
-        listed = subprocess.run(  # noqa: S603 - the shim on PATH with its documented listing setting; no shell
-            [claude],
-            env={**os.environ, "OPS_CLAUDE_LIST_ACCOUNTS": "1"},
-            capture_output=True,
-            text=True,
-            timeout=TIMEOUT_S,
-            check=False,
-        )
-        order = [a for a in listed.stdout.split() if a == LOGIN or (len(a) == 1 and a.isupper())]
-        return cls(order, tool) if listed.returncode == 0 and len(order) > 1 else None
 
     def next(self, tried: list[str]) -> str | None:
         left = [a for a in self.order if a not in tried]

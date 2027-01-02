@@ -108,7 +108,6 @@ from shared import request_index
 
 logger = logging.getLogger(__name__)
 
-DB_PATH_ENV = "SMD_HELP_STATE_DB_PATH"
 DEFAULT_DB_PATH = "/opt/data/smd/help_state.db"
 
 #: Offer rows are deleted after this.
@@ -478,7 +477,6 @@ def sender_signals(
 
 
 __all__ = [
-    "DB_PATH_ENV",
     "DEFAULT_DB_PATH",
     "KINDS",
     "KINDS_RECORDED_BY_SIGNALS",

@@ -136,12 +136,6 @@ def tier1_phrase(text: str, html: str) -> str:
     return ""
 
 
-def tier1_problem(text: str, html: str) -> str:
-    """:func:`tier1_phrase` worded as a block-rule problem, or ``""``."""
-    phrase = tier1_phrase(text, html)
-    return f'must not describe how the work is done ("{phrase}")' if phrase else ""
-
-
 #: A tier-1 hold's own redraft instruction (review 2026-11-19): it names the
 #: phrase to take out. The fixed-wording text was wrong on a turn with no
 #: fixed sentence.
@@ -491,5 +485,4 @@ __all__ = [
     "MECHANICS_REDRAFT",
     "mechanics_hold",
     "tier1_phrase",
-    "tier1_problem",
 ]

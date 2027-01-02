@@ -230,10 +230,8 @@ def test_explicit_config_seam():
     assert space.person_for_sender("", config=cfg) is None
 
 
-def test_chat_for_space_and_keys():
+def test_a_key_nobody_has_is_no_space():
     cfg = space.parse_space_config(couples_yaml())
     assert cfg is not None
-    assert cfg.chat_for_space(cfg.space_for_key("shared", source="x")) == GROUP
-    assert cfg.chat_for_space(cfg.space_for_key("person:p1", source="x")) == A_TG
     assert cfg.space_for_key("person:nobody", source="x") is None
     assert cfg.space_for_key("everyone", source="x") is None

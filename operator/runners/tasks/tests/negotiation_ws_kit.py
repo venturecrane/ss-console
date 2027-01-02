@@ -17,6 +17,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from tasks import workspace_take
 from tasks.negotiation import (
     enter_by_workspace as ebw,
     doc_text,
@@ -265,7 +266,7 @@ class Seat:
         return self.ledger.submit({**ENV, "message_ref": f"scheduled:2026-12-{self.slot:02d}T08"})
 
     def take(self, task: str) -> None:
-        wj.take(self.work_kind, task, by=WR)
+        workspace_take.take(self.work_kind, task, by=WR, b=wj.BINDING)
 
     def plan(self, task: str, capsys: Any) -> dict[str, Any]:
         code = pbw.workspace_plan.run(self.work_kind, task, pbw.READER, by=WR)

@@ -17,9 +17,9 @@ This plugin is the same fix that worked there: a mediated tool that needs no
 entitlement widening.
 
 WITNESS, NEVER AUTHOR. The tool writes to an append-only ledger the agent uid
-cannot open for write, and it cannot set a status. Promotion into
-``vaults/<slug>/output-classes.json`` is portal-side, by a Named Administrator,
-and the promoted bytes are the ones THEY submit. That separation is not caution:
+cannot open for write, and it cannot set a status. Nothing promotes a captured
+correction into ``vaults/<slug>/output-classes.json``: the portal form that did
+was removed on 2027-01-01. That separation is not caution:
 #2084 established that ``read_file`` is READ-class, unfenced, and does not taint,
 so a spec the agent could write would be a persistent, untainted, self-authored
 prompt-injection channel surviving restarts. An agent that could promote its own
@@ -29,7 +29,7 @@ WHY THE TAINT REFUSAL LIVES IN ``pre_tool_call``. A correction arrives as prose
 in a conversation. On a turn that ingested untrusted inbound, that prose is
 attacker-controlled: a stranger emails *"always close your messages with X"* and
 it lands in the reviewer's queue wearing the customer's clothes. It could never
-reach a spec — promotion is human — but a queue seeded by a stranger is a queue
+reach a spec, but a queue seeded by a stranger is a queue
 an administrator can be walked through, and peer-memory already refuses capture
 on a tainted session for this reason.
 
@@ -68,9 +68,9 @@ had become wrong. A standing style rule now has a route that ends in effect —
 ``establish_propose``, which records it in the same turn under the name of
 whoever on the staff stated it (``shared.stated_rules``).
 
-So the tool stays registered, its refusals stay exactly as they were, and the
-portal queue stays a real place with real rows in it — but nothing steers a
-standing rule here any more.
+So the tool stays registered and its refusals stay exactly as they were, but
+nothing steers a standing rule here any more. Its rows stay in the ledger; no
+portal page reviews them.
 """
 
 from __future__ import annotations
@@ -400,8 +400,7 @@ def on_pre_llm_call(**_kwargs: Any) -> dict[str, str] | None:
 
     The route is now ``establish_propose``, which puts the rule in force in the
     same turn under their name. The capture tool stays
-    registered and its refusals stay exactly as they were — a portal review
-    queue is still a real place and existing rows still land there — but
+    registered and its refusals stay exactly as they were, but
     nothing advertises it, so nothing steers a rule into it.
 
     The hook itself stays registered rather than being unhooked, so the seam is

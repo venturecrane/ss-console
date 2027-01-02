@@ -345,7 +345,7 @@ Five mechanisms, in priority order:
 
 ### 7.2 Verifying to a billable standard
 
-The grading harness (`operator/grading/`) embeds the right concepts (per-fixture verdicts, ≥4/5 threshold, zero-safety-violation gate, audit-trail schema, captain calibration). Five additions make it billable-grade:
+The grading harness (`operator/grading/`, deleted 2027-01-01 with nothing using it) embedded the right concepts (per-fixture verdicts, ≥4/5 threshold, zero-safety-violation gate, audit-trail schema, captain calibration). Five additions make it billable-grade:
 
 - **pass^k, not pass@1.** Run each fixture N≥5 times; track all-pass rate. A 90% pass@1 is 57% at pass^8 — for a daily skill, ~one failure per two weeks. Wrap `assessment-eval/cli.ts` for N runs.
 - **CPS/CNA in the rollup** (§6.3) from **metered** tokens.
@@ -402,7 +402,7 @@ Ordered by impact on the "unattended employee that delivers a retrievable result
 ### B6 — Verification rollup: pass^k, CPS/CNA, runtime meltdown detection _(P2 — billing defensibility + a runtime breaker)_
 
 **Gap.** The harness measures pass@1-equivalents and zero metered cost datapoints; no pass^k, no CPS/CNA, no loop detector. We cannot quote a defensible monthly number.
-**Build.** Implement `rollup.py` (§6.3): N-run pass^k wrapper on `assessment-eval/cli.ts`; CPS/CNA from **metered** audit-trail tokens; sliding-window entropy meltdown check on `audit_log.py` wired as a **runtime breaker** (not only a grading metric).
+**Build.** Implement `rollup.py` (§6.3): N-run pass^k wrapper (on `assessment-eval/cli.ts`, since deleted); CPS/CNA from **metered** audit-trail tokens; sliding-window entropy meltdown check on `audit_log.py` wired as a **runtime breaker** (not only a grading metric).
 **DoD.** A per-seat monthly cost projection with measured pass^k per skill — the first defensible client number — and a live meltdown breaker that trips an in-context loop after ~5–10 turns.
 
 ---

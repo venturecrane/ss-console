@@ -44,7 +44,6 @@ from .catalog import Catalogue, load
 from .render_body import FormPolicy, PolicyError, policy_from_mapping
 
 KEY = "form_responses"
-BODY_SLOT = "{{FORM RESPONSES}}"
 KEYS = (
     "sentences",
     "per_number",
@@ -62,8 +61,6 @@ KEYS = (
 )
 #: Keys a policy may leave out.
 OPTIONAL = ("rules",)
-#: The document kind a response task's wording rules are frozen for (``firm_wording.freeze``).
-RESPONSE_KIND = "discovery_response"
 RULE_KEYS = ("apply", "not_for_form_sets")
 
 
@@ -180,43 +177,3 @@ def referenced_paths(data: Mapping[str, Any]) -> list[tuple[str, str]]:
     if isinstance(body, Mapping) and isinstance(body.get("skeleton"), str):
         return [(f"{KEY}.skeleton", str(body["skeleton"]))]
     return []
-
-
-class PolicyMissing(ValueError):
-    """The firm authored no usable form-response policy."""
-
-
-def load_policy(firm_data: Mapping[str, Any], cat: Catalogue | None = None) -> ResponsePolicy:
-    if KEY not in firm_data:
-        raise PolicyMissing(f"the firm's {KEY} section is not authored")
-    pol, problems = _parse(firm_data[KEY], cat or load())
-    if pol is None:
-        raise PolicyMissing("; ".join(problems)[:300])
-    return pol
-
-
-def authored(firm_data: Mapping[str, Any]) -> bool:
-    """The firm wrote a form-response policy: its form sets are the Operator's
-    (``lane_hook.by_operator``). A section present but broken still counts, so
-    the task stops ``policy_missing`` for SMD rather than passing quietly to SMD."""
-    return isinstance(firm_data, Mapping) and KEY in firm_data
-
-
-def placed(policy: ResponsePolicy, rules: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], list[str]]:
-    """(the frozen rules a form set follows, the ids of rules nothing places).
-
-    The firm's override lists win; otherwise a rule follows its own recorded
-    ``doc_kinds``. Order is the frozen order (oldest first)."""
-    apply, skip = set(policy.rules_apply), set(policy.rules_skip)
-    keep: list[dict[str, Any]] = []
-    left: list[str] = []
-    for r in rules:
-        rid = str(r.get("rule_id"))
-        kinds = r.get("doc_kinds")
-        if rid in skip:
-            continue
-        if rid in apply or (isinstance(kinds, list) and RESPONSE_KIND in kinds):
-            keep.append(r)
-        elif not kinds:
-            left.append(rid)
-    return keep, left

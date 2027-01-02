@@ -1,11 +1,10 @@
-"""The audience labels a voice corpus is fetched and surveyed under.
+"""The audience labels a voice corpus is fetched under.
 
 What remains of the voice-corpus tracer after the sample-transform mechanism
 was removed (ss ADR 0083 decision 6, 2026-11-07). The ingest into vault
 samples, its structural differ and its leak invariant went with it. The
-read-in-place bridge (``bin/voice-fetch-corpus.py``) and its survey step
-(``bin/voice-survey-corpus.py``) stay, repointed at distillation, and still
-label each fetched document with the reader it was written for.
+read-in-place bridge (``bin/voice-fetch-corpus.py``) stays, repointed at
+distillation, and still labels each fetched document with the reader it was written for.
 
 The labels are a fixed vocabulary in code. A seat's ``customer.yaml`` no longer
 authors them: the block that did is refused by both validators.

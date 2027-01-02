@@ -15,6 +15,7 @@ import yaml
 from lifecycle_matrix import Life
 from test_medchron_workspace_task import BY, REC, _billed, _fill, _newest, _scene, _waiting
 
+from tasks import workspace_take
 from tasks.medchron import allowance, deliver_by_smd as dbs, workspace_task as wj
 from workspace_broker.task_measures import KEY, MODE
 
@@ -35,7 +36,7 @@ def test_with_the_setting_the_overage_is_approved_once_by_the_setting_and_billed
         _set_overage(life, "proceed")
         jid = _waiting(life)
         _fill(life, 2)
-        wj.take(life.work_kind, jid, by=BY)
+        workspace_take.take(life.work_kind, jid, by=BY, b=wj.BINDING)
         first = allowance.approve_standing(life.work_kind, jid, need=3, pages=5, left=2)
         newest = _newest(life, jid)
         with pytest.raises(wj.Already):  # a replay (a sitting run again) writes nothing
@@ -75,7 +76,7 @@ def test_without_the_setting_it_is_refused_and_nothing_is_written(
         _set_overage(life, value)
         jid = _waiting(life)
         _fill(life, 2)
-        wj.take(life.work_kind, jid, by=BY)
+        workspace_take.take(life.work_kind, jid, by=BY, b=wj.BINDING)
         with pytest.raises(allowance.Refused):
             allowance.approve_standing(life.work_kind, jid, need=3, pages=5, left=2)
         return {

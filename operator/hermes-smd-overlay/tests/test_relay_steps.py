@@ -460,19 +460,6 @@ def test_transmit_returns_the_sent_id_or_decided(mod: Any, monkeypatch) -> None:
     assert [c[0] for c in mod.calls][-2:] == ["_commit_reply", "_send_failed"]
 
 
-def test_audit_sent_writes_the_reply_sent_row(mod: Any, monkeypatch) -> None:
-    opened = []
-    monkeypatch.setattr(mod.request_index, "record_reply_opening", lambda *a, **k: opened.append(a))
-    mod._relay_audit_sent(
-        "s1", _origin(), SENDER, None, False, "msgraph", "sent-1", "scan", ("t", ""), (None, None)
-    )
-    (row,) = mod.calls
-    assert row[2]["action_type"] == "REPLY_SENT"
-    assert row[2]["metadata"]["sent_message_id"] == "sent-1"
-    assert row[2]["metadata"]["recipient_class"] == "unclassified"
-    assert opened == [("msg-1", "t")]
-
-
 def test_sent_commits_audits_and_marks_transmitted(mod: Any, monkeypatch) -> None:
     monkeypatch.setattr(mod.request_index, "record_reply_opening", lambda *a, **k: None)
     mod._relay_sent(

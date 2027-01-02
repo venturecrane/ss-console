@@ -96,10 +96,6 @@ def build() -> Any:
     return litigation_work_kind.build_work_kind(daemon_mod.build())
 
 
-def take(d: Any, task_id: str, *, by: str) -> dict[str, Any]:
-    return wt.take(d, task_id, by=by, b=BINDING)
-
-
 def progress(
     d: Any, task_id: str, *, by: str, marker: str, cents: int | None = None, counts: dict[str, Any] | None = None
 ) -> dict[str, Any]:
@@ -124,14 +120,6 @@ def _counts(raw: str) -> dict[str, Any]:
     if not isinstance(got, dict):
         raise ValueError("--counts must be one JSON object")
     return got
-
-
-def release(d: Any, task_id: str, *, by: str) -> dict[str, Any]:
-    return wt.release(d, task_id, by=by, b=BINDING)
-
-
-def end(d: Any, task_id: str, *, by: str, code: str, cents: int | None = None) -> dict[str, Any]:
-    return wt.end(d, task_id, by=by, code=code, b=BINDING, cents=cents)
 
 
 def files_of(root: Path, most: int, what: str) -> dict[str, str]:
@@ -405,14 +393,11 @@ __all__ = [
     "allowance",
     "build",
     "deliver",
-    "end",
     "files_of",
     "inputs",
     "main",
     "progress",
-    "release",
     "state",
-    "take",
     "textcache",
 ]
 

@@ -6,8 +6,7 @@ import { resolve } from 'path'
  * Source-level guards for the auth subsystem.
  *
  * Post 2026-05-25 Clerk-unified migration, this file covers:
- *   - session.ts (the magic-link path that survived for client invites)
- *   - middleware.ts (admin shim + portal Clerk + legacy fallback)
+ *   - middleware.ts (admin shim + portal Clerk)
  *   - AdminLayout.astro (Clerk SignOutButton chrome)
  *   - admin-session-shim.ts (Clerk userId → SessionData adapter)
  *
@@ -17,71 +16,6 @@ import { resolve } from 'path'
  *   - auth: API endpoints (logout/login)
  *   - auth: login endpoint rate limiting
  */
-
-describe('auth: session module', () => {
-  it('admin session duration is 7 days', () => {
-    const source = readFileSync(resolve('src/lib/auth/session.ts'), 'utf-8')
-    expect(source).toContain('7 * 24 * 60 * 60 * 1000')
-  })
-
-  it('uses cryptographically random session tokens', () => {
-    const source = readFileSync(resolve('src/lib/auth/session.ts'), 'utf-8')
-    expect(source).toContain('crypto.randomUUID()')
-  })
-
-  it('cookie is HttpOnly, Secure, SameSite=Lax', () => {
-    const source = readFileSync(resolve('src/lib/auth/session.ts'), 'utf-8')
-    expect(source).toContain('HttpOnly')
-    expect(source).toContain('Secure')
-    expect(source).toContain('SameSite=Lax')
-  })
-
-  it('validates via KV first then falls back to D1', () => {
-    const source = readFileSync(resolve('src/lib/auth/session.ts'), 'utf-8')
-    expect(source).toContain('kv.get')
-    expect(source).toContain('SELECT * FROM sessions WHERE token')
-  })
-
-  it('client session duration is 30 days', () => {
-    const source = readFileSync(resolve('src/lib/auth/session.ts'), 'utf-8')
-    expect(source).toContain('30 * 24 * 60 * 60 * 1000')
-  })
-})
-
-describe('auth: buildSessionCookie behavior', () => {
-  it('pins the cookie attributes the CSRF and XSS posture rests on', async () => {
-    // HttpOnly keeps the token from page script; Secure keeps it off plain
-    // HTTP; SameSite=Lax is the first CSRF layer (src/lib/security/cross-site.ts
-    // is the second). A change to any of these is a security change and should
-    // turn this red (2026-09-09 review, Security LOW 7).
-    const { buildSessionCookie } = await import('../src/lib/auth/session')
-    const attrs = buildSessionCookie('test-token', 'client')
-      .split(';')
-      .map((part) => part.trim())
-    expect(attrs).toContain('HttpOnly')
-    expect(attrs).toContain('Secure')
-    expect(attrs).toContain('SameSite=Lax')
-    expect(attrs).toContain('Path=/')
-  })
-
-  it('sets 30-day Max-Age for client role', async () => {
-    const { buildSessionCookie } = await import('../src/lib/auth/session')
-    const cookie = buildSessionCookie('test-token', 'client')
-    expect(cookie).toContain('Max-Age=2592000')
-  })
-
-  it('sets 7-day Max-Age for admin role', async () => {
-    const { buildSessionCookie } = await import('../src/lib/auth/session')
-    const cookie = buildSessionCookie('test-token', 'admin')
-    expect(cookie).toContain('Max-Age=604800')
-  })
-
-  it('defaults to admin duration when role omitted', async () => {
-    const { buildSessionCookie } = await import('../src/lib/auth/session')
-    const cookie = buildSessionCookie('test-token')
-    expect(cookie).toContain('Max-Age=604800')
-  })
-})
 
 describe('auth: admin session shim', () => {
   it('shim file exists', () => {
@@ -93,7 +27,7 @@ describe('auth: admin session shim', () => {
     expect(source).toContain("WHERE clerk_user_id = ? AND role = 'admin'")
   })
 
-  it('returns SessionData shape matching legacy locals.session', () => {
+  it('returns SessionData shape for locals.session', () => {
     const source = readFileSync(resolve('src/lib/auth/admin-session-shim.ts'), 'utf-8')
     expect(source).toContain('userId:')
     expect(source).toContain('orgId:')
@@ -129,11 +63,6 @@ describe('auth: middleware', () => {
   it('attaches session to locals', () => {
     const source = readFileSync(resolve('src/middleware.ts'), 'utf-8')
     expect(source).toContain('context.locals.session = sessionData')
-  })
-
-  it('renews session on each authenticated request', () => {
-    const source = readFileSync(resolve('src/middleware.ts'), 'utf-8')
-    expect(source).toContain('renewSession')
   })
 
   it('populates locals.session for admin paths via the Clerk shim', () => {

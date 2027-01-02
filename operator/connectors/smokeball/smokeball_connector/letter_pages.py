@@ -72,16 +72,6 @@ class PageReadError(RuntimeError):
 
 
 @dataclass(frozen=True)
-class PagedText:
-    """Per-page text plus the marked composition the model reads."""
-
-    pages: list[str]
-    text: str
-    page_count: int
-    scanned_pages: int
-
-
-@dataclass(frozen=True)
 class PdfPage:
     """One page as its text layer left it. ``has_image`` and ``has_content``
     are read only for a page with no text (``read_pages``); a page with text
@@ -679,7 +669,6 @@ __all__ = [
     "PAGE_TEXT_FLOOR",
     "FiledPages",
     "PageReadError",
-    "PagedText",
     "UnsupportedDocumentError",
     "LEGIBLE_WORD_SHARE",
     "MIN_TOKENS_FOR_LEGIBILITY",

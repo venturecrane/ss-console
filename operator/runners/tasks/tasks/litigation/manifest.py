@@ -78,11 +78,6 @@ def load_manifest(state: Path, matter_id: str) -> dict[str, str]:
     return {str(k): str(x or "") for k, x in v.items()} if isinstance(v, dict) else {}
 
 
-def load_baseline(state: Path) -> dict[str, Any] | None:
-    v = _read(state / "baseline.json")
-    return v if isinstance(v, dict) else None
-
-
 def tracked(state: Path) -> set[str]:
     d = state / "matters"
     return {p.stem for p in d.glob("*.json")} if d.is_dir() else set()
@@ -165,10 +160,6 @@ def _recent_iso(f: dict[str, Any], today: dt.date, days: int = 45) -> bool:
         return True
 
 
-def is_candidate(f: dict[str, Any], firm: LitigationFirm, today: dt.date) -> bool:
-    return classify(f, firm, today) is not None
-
-
 def _newest_first(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return sorted(rows, key=lambda f: (file_date(f), str(f.get("modified") or "")), reverse=True)
 
@@ -247,11 +238,6 @@ def select(files: list[dict[str, Any]], firm: LitigationFirm, today: dt.date) ->
     take(_newest_first(by.get("email", [])), "email", caps["email"])
     take(_newest_first(by.get("settlement", [])), "settlement", caps.get("settlement", 10))
     return out
-
-
-def candidates(files: list[dict[str, Any]], firm: LitigationFirm, today: dt.date) -> list[str]:
-    """The ids ``select`` hands a read, in order."""
-    return [fid for fid, _c in select(files, firm, today)]
 
 
 #: Which field groups a new or changed paper of each class can change: a

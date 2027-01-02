@@ -19,8 +19,7 @@
  * stateless token is the natural shape.
  *
  * Replay protection: the callback caller is responsible for binding the
- * decoded `reviewer_id` to the currently authenticated reviewer (Clerk or
- * magic-link session). A leaked state with a valid signature but for the
+ * decoded `reviewer_id` to the currently authenticated reviewer (Clerk). A leaked state with a valid signature but for the
  * wrong reviewer must be rejected. Expiry is 10 minutes from issue.
  *
  * Encoding format (the shared codec in src/lib/security/signed-payload.ts):

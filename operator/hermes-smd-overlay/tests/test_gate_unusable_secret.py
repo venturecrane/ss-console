@@ -130,19 +130,6 @@ def test_a_console_turn_under_it_answers_503(served, monkeypatch) -> None:
     assert _post(served, "/mcp/turn", body, headers) == 503
 
 
-def test_a_tools_call_under_it_answers_503_with_a_json_rpc_error(monkeypatch) -> None:
-    monkeypatch.setenv("WEBHOOK_SECRET_MCP", _LOOSE)
-    req = {
-        "jsonrpc": "2.0",
-        "id": 7,
-        "method": "tools/call",
-        "params": {"name": gate.ASK_TOOL_NAME, "arguments": {"message": "status?"}},
-    }
-    status, body = gate._mcp_dispatch(req, principal_subject="user-1")
-    assert status == 503
-    assert body is not None and body["id"] == 7 and "error" in body
-
-
 def test_boot_names_each_unusable_route_secret_and_never_its_value() -> None:
     env = {
         "WEBHOOK_SECRET_AGENTMAIL": _LOOSE,

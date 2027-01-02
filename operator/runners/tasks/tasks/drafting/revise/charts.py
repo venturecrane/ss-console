@@ -29,15 +29,6 @@ TCPR = (
     "cnfStyle", "tcW", "gridSpan", "hMerge", "vMerge", "tcBorders", "shd", "noWrap", "tcMar", "textDirection",
     "tcFitText", "vAlign", "hideMark", "headers", "cellIns", "cellDel", "cellMerge", "tcPrChange",
 )  # fmt: skip
-RPR = (
-    "rStyle", "rFonts", "b", "bCs", "i", "iCs", "caps", "smallCaps", "strike", "dstrike", "outline", "shadow",
-    "emboss", "imprint", "noProof", "snapToGrid", "vanish", "webHidden", "color", "spacing", "w", "kern",
-    "position", "sz", "szCs", "highlight", "u", "effect", "bdr", "shd", "fitText", "vertAlign", "rtl", "cs", "em",
-    "lang", "eastAsianLayout", "specVanish", "oMath",
-)  # fmt: skip
-#: tblPr children carried whole: the box and rules, width, layout, margins.
-_TBL_CARRIED = ("tblW", "tblLayout", "tblCellMar")
-_TC_CARRIED = ("tcW", "tcMar")
 
 
 def put(parent: Any, tag: str, src: Any, order: tuple[str, ...]) -> None:
@@ -53,43 +44,6 @@ def put(parent: Any, tag: str, src: Any, order: tuple[str, ...]) -> None:
             child.addprevious(el)
             return
     parent.append(el)
-
-
-def _sig(el: Any) -> Any:
-    """An element as comparable data: its tag, attributes and children."""
-    if el is None:
-        return None
-    return (el.tag.rsplit("}", 1)[-1], tuple(sorted(el.attrib.items())), tuple(_sig(c) for c in el))
-
-
-def _child(parent: Any, tag: str) -> Any:
-    return parent.find(f"{_W}{tag}") if parent is not None else None
-
-
-def _run_colour(r: Any) -> Any:
-    return _sig(_child(r._r.rPr, "color"))
-
-
-def _cell(c: Any) -> tuple[Any, ...]:
-    pr = c._tc.tcPr
-    paras = c.paragraphs
-    return (
-        tuple(_sig(_child(pr, t)) for t in ("shd", "tcBorders", *_TC_CARRIED)),
-        tuple(str(p.paragraph_format.alignment) for p in paras),
-        tuple(bool(p.paragraph_format.keep_with_next) for p in paras),
-        tuple(_run_colour(r) for p in paras for r in p.runs if r.text.strip()),
-    )
-
-
-def look(t: Any) -> tuple[Any, ...]:
-    """Everything a reader sees of the table's look, as comparable data."""
-    pr = t._tbl.tblPr
-    grid = _child(t._tbl, "tblGrid")
-    return (
-        tuple(_sig(_child(pr, tag)) for tag in ("tblBorders", *_TBL_CARRIED)),
-        _sig(grid),
-        tuple(tuple(_cell(c) for c in row.cells) for row in t.rows),
-    )
 
 
 def split(doc: Any) -> tuple[Any | None, list[Any]]:

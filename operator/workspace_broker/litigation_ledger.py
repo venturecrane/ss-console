@@ -192,7 +192,6 @@ CREATE_SPEND_SQL = (
     "CREATE TABLE IF NOT EXISTS litigation_spend (task_id TEXT NOT NULL, at TEXT NOT NULL, cents INTEGER NOT NULL)"
 )
 CREATE_SPEND_INDEX_SQL = "CREATE INDEX IF NOT EXISTS idx_litigation_spend_at ON litigation_spend(at)"
-UNFINISHED = ("queued", "running")
 #: The reads a reassignment's yes needs (litigation_asks.py).
 ASK_READS = {
     "waiting": "SELECT * FROM litigation_tasks WHERE report='reassign' AND state='held' AND ask_id IS NOT NULL "

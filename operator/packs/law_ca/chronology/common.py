@@ -30,8 +30,6 @@ SORT_CEILING_MICROS = 4_000_000
 SORT_TIMEOUT_S = 1800
 #: One image-read run of about 20 cited pages (about 1 dollar measured), returning only the values each shows.
 IMAGE_CEILING_MICROS = 3_000_000
-WRITE_CEILING_MICROS = 60_000_000
-CHECK_CEILING_MICROS = 40_000_000
 
 #: The visit-facts method's runs: a label run of 10 pages, a transcription of about 20 page pictures, a facts or
 #: gap run of at most 12 pages, one entry's write, repair or shorten, the page check's repair, the firm's form.
@@ -49,7 +47,6 @@ COMPOSE_CEILING_MICROS = 12_000_000
 READ_TIMEOUT_S = 3600
 IMAGE_TIMEOUT_S = 1800
 WRITE_TIMEOUT_S = 3600
-CHECK_TIMEOUT_S = 3600
 
 
 class BriefTooNew(ValueError):

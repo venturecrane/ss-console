@@ -42,10 +42,6 @@ def path_of(entry: Any) -> str:
     return str(entry["path"]) if isinstance(entry, dict) else str(entry)
 
 
-def _type_of(entry: Any) -> str | None:
-    return str(entry["set_type"]) if isinstance(entry, dict) else None
-
-
 def _entry_error(cls: str, at: str, entry: Any) -> tuple[str | None, str | None]:
     """(the problem, or None; the entry's path when it has a usable one)."""
     if isinstance(entry, dict):
@@ -78,20 +74,3 @@ def validate(cls: str, entries: Any) -> list[str]:
         else:
             seen.add(str(path))
     return out
-
-
-def pick(entries: list[Any], cls: str, set_type: str | None) -> list[str]:
-    """The paths a unit of ``cls`` drafting ``set_type`` learns from, best first."""
-    kind = set_type if cls in SET_CLASSES else None
-    tagged = [path_of(e) for e in entries if kind is not None and _type_of(e) == kind]
-    return tagged + [path_of(e) for e in entries if _type_of(e) is None]
-
-
-def note(entries: list[Any], cls: str, set_type: str | None) -> list[str]:
-    """The attorney's line when the firm has exemplars of this class but none of
-    this unit's kind; ``[]`` otherwise (an empty list says nothing, as before)."""
-    if not entries or pick(entries, cls, set_type):
-        return []
-    label = SET_TYPES[set_type][0].lower() if set_type in SET_TYPES else ""
-    kind = f"responses to {label}" if label and cls == "discovery_response" else label or "document of this kind"
-    return [f"The firm's own files had no finished {kind} to model this draft on, so it follows the house style alone."]

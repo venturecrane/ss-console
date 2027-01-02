@@ -58,7 +58,6 @@ MAX_FIXED_STRINGS, MAX_FIXED_CHARS = 200, 300
 _CHUNK = 280
 #: A front paragraph dropped for a case fact: a hole the draft fills.
 HOLE = ""
-VOCAB = K.VOCAB
 _FOOTER = re.compile(r"^word/footer\d*\.xml$")
 #: A bare year left in the closing (a date's remnant), not a code section ("2015.5").
 _YEAR = re.compile(r"\b(?:19|20)\d{2}\b(?![.\d])")
@@ -380,7 +379,6 @@ def make_frame(kind: str, blob: bytes, identity: list[str], blocks: Iterable[Ite
 
 __all__ = [
     "HOLE",
-    "VOCAB",
     "FrameMade",
     "blank_regions",
     "facts_of",

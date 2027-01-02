@@ -4,7 +4,7 @@
  * Exercises:
  *   - DAL helpers (listSignalsForEntity, getDefaultOriginatingSignalId,
  *     getSignalById)
- *   - createQuote / createEngagement default-resolution behavior
+ *   - createQuote default-resolution behavior
  *     (undefined → most recent signal, null → unattributed,
  *     explicit string → stored as-is)
  *   - update paths persist the new column
@@ -26,7 +26,8 @@ import type { D1Database } from '@cloudflare/workers-types'
 import { createEntity } from '../src/lib/db/entities'
 import { appendContext } from '../src/lib/db/context'
 import { createQuote } from '../src/lib/db/quotes'
-import { createEngagement, updateEngagement } from '../src/lib/db/engagements'
+import { scheduledEngagement } from './_stubs/behavioural'
+import { updateEngagement } from '../src/lib/db/engagements'
 import {
   listSignalsForEntity,
   getDefaultOriginatingSignalId,
@@ -150,7 +151,7 @@ describe('signal attribution: DAL helpers (#589)', () => {
   })
 })
 
-describe('signal attribution: createQuote/createEngagement (#589)', () => {
+describe('signal attribution: createQuote/updateEngagement (#589)', () => {
   let s: Setup
   beforeEach(async () => {
     s = await bootstrap()
@@ -186,33 +187,6 @@ describe('signal attribution: createQuote/createEngagement (#589)', () => {
     expect(quote.originating_signal_id).toBe(sigId)
   })
 
-  it('createEngagement defaults to most-recent signal', async () => {
-    const sigId = await seedSignal(s.entityA, 'review_mining')
-
-    // Build the upstream chain (assessment → quote) so the engagement FK is
-    // satisfiable. We don't care about pricing — just the attribution column.
-    await s.db
-      .prepare(
-        `INSERT INTO assessments (id, org_id, entity_id, scheduled_at, status, created_at)
-         VALUES (?, ?, ?, ?, 'scheduled', datetime('now'))`
-      )
-      .bind('mtg-eng', ORG, s.entityA, null)
-      .run()
-    const quote = await createQuote(s.db, ORG, {
-      entityId: s.entityA,
-      assessmentId: 'mtg-eng',
-      lineItems: [],
-      rate: 175,
-    })
-
-    const eng = await createEngagement(s.db, ORG, {
-      entity_id: s.entityA,
-      quote_id: quote.id,
-    })
-
-    expect(eng.originating_signal_id).toBe(sigId)
-  })
-
   it('updateEngagement clears attribution when null is passed', async () => {
     const sigId = await seedSignal(s.entityA, 'review_mining')
     await s.db
@@ -228,9 +202,10 @@ describe('signal attribution: createQuote/createEngagement (#589)', () => {
       lineItems: [],
       rate: 175,
     })
-    const eng = await createEngagement(s.db, ORG, {
+    const eng = await scheduledEngagement(s.db, ORG, {
       entity_id: s.entityA,
       quote_id: quote.id,
+      originating_signal_id: sigId,
     })
     expect(eng.originating_signal_id).toBe(sigId)
 

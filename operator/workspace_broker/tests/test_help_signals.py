@@ -173,7 +173,7 @@ def test_the_window_is_clamped():
 
 def test_the_verb_is_the_agent_uid_and_root_only():
     """FALSIFIER: open it to ANY and an unauthenticated peer reads task outcomes."""
-    verb = verbs.TABLE[help_signals.VERB]
+    verb = verbs.TABLE["help_task_signals"]
     assert verb.auth == frozenset({verbs.GATEWAY, verbs.ROOT, verbs.AGENT})
 
 

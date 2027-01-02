@@ -44,14 +44,12 @@ INSERT_SQL = (
 )
 
 # Canonical CREATE for the per-customer audit_log, beside INSERT_SQL/COLUMNS as
-# the single schema source. The Machine's bootstrap does NOT apply the
-# ss-console operator/migrations, so the audit writer ensures the table exists on
-# its own (ss-console#1285 — without this, writes hit "no such table" and
-# audit_log is never created). IF NOT EXISTS keeps it idempotent and safe if a
-# future bootstrap migration step lands. Column names are asserted equal to
-# COLUMNS by the contract test so the two cannot drift. Mirrors
-# ss-console operator/migrations/0001 (immutability is enforced at the Worker
-# layer via D1Executor, not DB triggers — there are none to replicate).
+# the single schema source. Nothing else creates the table, so the
+# audit writer ensures it exists (ss-console#1285: without this, writes hit "no
+# such table"). IF NOT EXISTS keeps it idempotent. Column names are asserted equal to
+# COLUMNS by the contract test so the two cannot drift. There are no
+# edit-blocking triggers: the broker holds the only writable handle and has no
+# verb that edits a row, and the hash chain finds one changed behind its back.
 CREATE_TABLE_SQL = (
     "CREATE TABLE IF NOT EXISTS audit_log ("
     "id TEXT PRIMARY KEY, "
@@ -92,9 +90,7 @@ CHAIN_COLUMN_ALTERS: tuple[str, ...] = (
 # other (ss-console #2312). Pinned here beside the column contract because this
 # is the same class of drift COLUMNS exists to prevent.
 #
-# ``trace_id`` is NOT a synonym: the safety substrate documents it as an opaque
-# request/turn id (ss-console operator/safety_substrate/trust_ceiling_log.py),
-# and a turn contains many tool calls. It survives on the per-tool path as a
+# ``trace_id`` is NOT a synonym: it is an opaque request/turn id, and a turn contains many tool calls. It survives on the per-tool path as a
 # deprecated alias only so queries still reach rows written before the fix.
 CANONICAL_TOOL_CALL_KEY = "tool_call_id"
 DEPRECATED_TOOL_CALL_KEY = "trace_id"

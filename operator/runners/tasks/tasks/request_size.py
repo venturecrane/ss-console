@@ -34,8 +34,7 @@ An API refusal for size (HTTP 413, or a 400 that says too long / too large)
 raised by the send is translated into ``RequestTooLarge`` with no measured
 figure: the API bills nothing for a refused request.
 
-How a kind of work ends on it is the kind's: the chronology driver holds with
-``CHRONOLOGY_HOLD`` (``as_hold``), the other kinds of work end ``failed`` and
+How a kind of work ends on it is the kind's: it ends ``failed`` and
 resumable with the SMD-facing reason ``str(exc)``, which starts with the
 reason code ``request_too_large``.
 
@@ -88,8 +87,6 @@ DEFAULT_WINDOW = 200_000
 LARGE_WINDOW = 1_000_000
 _FAMILIES = frozenset({"fable", "mythos", "opus", "sonnet", "haiku"})
 _MODEL = re.compile(r"^claude-([a-z]+)-(\d+)(?:-(\d+))?(?:-|$)")
-#: What the chronology's hold says: fixed, no token counts (the firm can read it).
-CHRONOLOGY_HOLD = "One part of the file is larger than a single reading allows; nothing was charged for that step."
 #: The request fields ``messages.count_tokens`` takes, as the doorway builds them.
 _COUNTED = ("model", "messages", "system", "tools", "tool_choice", "thinking", "output_config")
 
@@ -260,25 +257,3 @@ def refused(
         max_tokens=int(params["max_tokens"]),
     )
     raise _unsent(door, rtl, batch=False, pages=pages) from exc
-
-
-def as_hold(exc: BaseException) -> Any:
-    """The chronology's hold for a stage exception: the ``LimitHold`` itself, or
-    a ``LimitHold`` with ``CHRONOLOGY_HOLD`` when a ``RequestTooLarge`` is in
-    its explicit chain (``raise ... from``, or a wrapper's ``.cause``, as
-    ``entry_audit_io.ModelError`` carries it); None otherwise. The implicit
-    ``__context__`` is not followed: a stage that caught a size stop and split
-    the work would otherwise have an unrelated later crash read as a size hold."""
-    from .limits import LimitHold
-
-    if isinstance(exc, LimitHold):
-        return exc
-    seen: set[int] = set()
-    cur: BaseException | None = exc
-    while cur is not None and id(cur) not in seen:
-        seen.add(id(cur))
-        if isinstance(cur, RequestTooLarge):
-            return LimitHold("request_size", CHRONOLOGY_HOLD)
-        nxt = getattr(cur, "cause", None)
-        cur = nxt if isinstance(nxt, BaseException) else cur.__cause__
-    return None

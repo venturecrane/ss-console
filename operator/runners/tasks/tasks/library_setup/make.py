@@ -51,7 +51,6 @@ from ..firmbase import FirmBase, FirmBaseUnfit, Source
 from ..firmbase.base import DOCUMENT, W
 from ..firmbase.markers import unwritable
 
-_REL = "{http://schemas.openxmlformats.org/package/2006/relationships}"
 _CT = "{http://schemas.openxmlformats.org/package/2006/content-types}"
 CONTENT_TYPES = "[Content_Types].xml"
 SETTINGS = "word/settings.xml"

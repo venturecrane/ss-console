@@ -28,13 +28,11 @@ import json
 from pathlib import Path
 
 import pytest
-from drafting_testkit import CAPTION, make_inputs, seat_with, standard_docs
+from drafting_testkit import make_inputs
 from tasks.drafting import outcome, parties, served, sets
 from tasks.drafting import asked
-from test_drafting_review import Client
 
 DELTA, CITY = "DELTA EXAMPLE CORPORATION", "CITY OF EXAMPLETOWN"
-DEFENSE = "Please draft discovery to send to the defense on this one.\n\nThanks"
 DEFAULTS = {"sets": ["special_interrogatories", "requests_for_production", "requests_for_admission"]}
 SROG, RFP, RFA = "Special Interrogatories", "Requests for Production", "Requests for Admission"
 
@@ -53,23 +51,6 @@ def pricing(tmp_path):
     p = tmp_path / "pricing.json"
     p.write_text(json.dumps(PRICING), encoding="utf-8")
     return p
-
-
-def _record(*others: str) -> dict:
-    return {
-        "case_number": "CV-0001",
-        "court": "Superior Court",
-        "county": "Exampletown",
-        "parties": [{"side": "client", "name": "Gamma Example"}, *({"side": "other", "name": o} for o in others)],
-        "attorney_email": "",
-    }
-
-
-def _two_defendants():
-    cap = json.dumps({**CAPTION, "defendants": [DELTA, CITY]})
-    return Client(caption=[cap]), seat_with(
-        standard_docs(), record=_record("Delta Example Corporation", "City of Exampletown")
-    )
 
 
 # ---- 2. "the defense" and its look-alikes ---------------------------------------------------
@@ -129,21 +110,6 @@ def test_the_backstop_never_plans_fewer_parties_than_the_caption_names(monkeypat
         parties.resolve("Please draft discovery to send to the defense.", NESTED)
 
 
-def test_the_defense_when_our_client_is_a_defendant_stops_for_smd(tmp_path):
-    """FALSIFIER: our client defends, so "the defense" is our own side; it must
-    never select the plaintiffs."""
-    data = tmp_path / "data"
-    data.mkdir()
-    cap = {
-        "fields": {"plaintiffs": [{"value": "ZETA EXAMPLE"}], "defendants": [{"value": "GAMMA EXAMPLE"}]},
-        "parties": [{"side": "client", "name": "Gamma Example"}, {"side": "other", "name": "Zeta Example"}],
-    }
-    (data / "caption.json").write_text(json.dumps(cap))
-    (data / "facts.json").write_text(json.dumps({"client_names": ["Gamma Example"]}))
-    with pytest.raises(parties.PartyUnknown, match="our client is a defendant"):
-        parties.served_on(data, tmp_path, "Please draft discovery to send to the defense")
-
-
 @pytest.mark.parametrize(
     "text",
     [
@@ -157,17 +123,10 @@ def test_the_defense_when_our_client_is_a_defendant_stops_for_smd(tmp_path):
 def test_the_defense_followed_by_counsel_an_expert_or_a_possessive_is_not_every_defendant(text):
     assert not parties._DEFENSE.search(text) and not parties._EVERY.search(text)
     got = parties.resolve(text, [DELTA, CITY]).planned
-    assert len(got) == 1 and parties.same(got[0], DELTA), got
+    assert got == [DELTA], got
 
 
 # ---- 3b. a request naming no kind of set ------------------------------------------------------
-
-
-def test_a_request_naming_a_kind_the_work_kind_does_not_split_never_takes_the_defaults():
-    assert sets.names_any_set("Please draft form interrogatories to the defense")
-    assert not sets.names_any_set(DEFENSE)
-    assert [u.key for u in sets.default_variants({sets.DEFAULTS_KEY: DEFAULTS})] == DEFAULTS["sets"]
-    assert sets.default_variants({}) is None
 
 
 @pytest.mark.parametrize(
@@ -181,7 +140,6 @@ def test_a_request_naming_a_kind_the_work_kind_does_not_split_never_takes_the_de
 )
 def test_the_firm_default_sets_input_is_a_closed_shape(body, match):
     assert any(match in e for e in sets.validate_defaults(body))
-    assert sets.default_variants({sets.DEFAULTS_KEY: body}) is None
 
 
 def test_one_default_set_keeps_its_own_unit_and_instruction():
@@ -276,46 +234,7 @@ def test_a_lettered_subpart_belongs_to_its_number():
     assert asked.gaps(text, SERVED_SET) == NO_GAPS
 
 
-# ---- 5b. end to end: two documents filed, one set with SMD ------------------------------------
-
-
-def _response_doc(label: str, title: str, n: int) -> str:
-    items = "\n\n".join(
-        f"{label} NO. {i}:\n\nExample request {i}.\n\nRESPONSE TO {label} NO. {i}:\n\nResponding party responds."
-        for i in range(1, n + 1)
-    )
-    return (
-        "| | |\n| --- | --- |\n| GAMMA EXAMPLE, Plaintiff, v. DELTA EXAMPLE CORPORATION, Defendant. | Case No. CV-0001 |\n"
-        f"| | **PLAINTIFF GAMMA EXAMPLE'S RESPONSES TO {title}, SET ONE** |\n\n"
-        "| | |\n| --- | --- |\n| PROPOUNDING PARTY: | DELTA EXAMPLE CORPORATION |\n| RESPONDING PARTY: | GAMMA EXAMPLE |\n"
-        f"| SET NO.: | ONE |\n\n# RESPONSES\n\n{items}\n\nDated: {{{{ATTORNEY: date}}}}\n\n"
-        "=== ATTORNEY NOTES ===\n\n## REQUEST BASIS\n\nNone.\n"
-    )
-
-
-class ResponsesClient(Client):
-    def __init__(self, *a, by_label: dict[str, str], **kw):
-        super().__init__(*a, **kw)
-        self.by_label = by_label
-
-    def _answer(self, params):
-        system = json.dumps(params.get("system"))
-        if "COMPOSE-PROMPT" in system and "REPAIR-PROMPT" not in system:
-            user = json.dumps(params.get("messages"))
-            for label, text in self.by_label.items():
-                if f"draft ONLY the {label}," in user:
-                    return text
-        return super()._answer(params)
-
-
 # ---- the lead's follow-ups: codes, the firm input, the reply, the page, the CLI ---------------
-
-
-def test_the_delivered_verdict_carries_served_sets_and_every_other_verdict_is_unchanged():
-    plain = outcome.Verdict("delivered", files=[{"name": "A.docx"}]).to_list()[0]
-    assert "served_sets" not in plain
-    rows = [{"set": "Responses to Special Interrogatories, Set One", "status": "filed", "document": "A.docx"}]
-    assert outcome.Verdict("delivered", served_sets=rows).to_list()[0]["served_sets"] == rows
 
 
 @pytest.mark.parametrize(

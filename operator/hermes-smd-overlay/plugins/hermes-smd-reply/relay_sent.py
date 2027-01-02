@@ -3,7 +3,7 @@
 ``_relay_transmit`` (the plugin's ``__init__``) hands the reply to the
 transport; once it returns the sent message's id, the reply is in the firm's
 inbox, and ``sent`` commits it, notes the bytes, writes the REPLY_SENT row
-(``audit_sent``) and clears the working drafts. A fault in any of that is
+and clears the working drafts. A fault in any of that is
 never silent and never sends the reply twice (known defect
 ``fault-after-transmit-leaves-no-trace``, fixed in wave 4): ``trace_incomplete``
 counts the reply as carried, writes its REPLY_SENT row if none was written yet
@@ -117,48 +117,6 @@ def sent(
             matter,
         )
         raise
-
-
-def audit_sent(
-    session_id: str,
-    origin: Any,
-    reply_to: Any,
-    recipient_class: Any,
-    internal: bool,
-    adapter: str,
-    sent_id: Any,
-    scan_text: str,
-    wire: tuple[str, str],
-    matter: tuple[Any, Any],
-) -> None:
-    """(g) Audit the send, then send any file continuations and card the reply's
-    opening: what ``sent`` does after the commit, for a caller that wants only
-    that."""
-    cited_matter_ref, prepared = matter
-    _plugin._emit_reply_event(
-        action_type="REPLY_SENT",
-        metadata=sent_metadata(
-            origin,
-            reply_to,
-            recipient_class,
-            internal,
-            adapter,
-            sent_id,
-            scan_text,
-            wire,
-            matter,
-        ),
-        session_id=session_id,
-        matter_ref=cited_matter_ref,
-    )
-    if prepared is not None and len(prepared.batches) > 1:
-        _plugin._send_file_continuations(
-            prepared, origin, session_id=session_id, matter_ref=cited_matter_ref
-        )
-    request_index.record_reply_opening(origin.message_id, wire[0], sent_message_id=sent_id)
-    # The reply is out: what keys off a SENT reply runs now (shared/reply_sent.py):
-    # the read-back binding and the help line's offered mark.
-    reply_sent.notify(origin, sent_id, wire[0])
 
 
 def sent_metadata(

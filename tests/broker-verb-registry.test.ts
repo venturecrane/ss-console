@@ -177,13 +177,6 @@ const EXPECTED_VERBS = [
   'litigation_task_resume',
   'litigation_task_status',
   'litigation_task_submit',
-  // The mailbox keeper (mailbox_keeper_verbs.py, 2026-11-13; decisions
-  // 2026-11-16): files SMD Ops mail, has a no-tools model read the rest when the
-  // seat authors classify, and sends the one daily list to the authored
-  // digest_recipient. Agent uid (the cron pre_run, or the dry-run rehearsal
-  // through seat-probe) or root; the caller names the mode and nothing else
-  // but whether the cost breaker allows model spend.
-  'mailbox_keeper_run',
   // ss#2614 routine 11: the chronology-package task seam. Bodies live in
   // operator/workspace_broker/medchron_verbs.py; the table declares the
   // compound gates (submit: gateway or root; record: root only).

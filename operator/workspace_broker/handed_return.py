@@ -64,7 +64,6 @@ from . import (
 )
 from .audit_ledger import _iso_utc
 from .broker_context import BrokerContext
-from .delivered_record import attorney_of as attorney_of
 from .delivered_record import handed_on_matter
 
 CREATE_SQL = (
@@ -75,15 +74,6 @@ CREATE_SQL = (
 ADD_ATTACH = "ALTER TABLE handed_deliveries ADD COLUMN attach_json TEXT NOT NULL DEFAULT '[]'"
 _ULID = re.compile(r"^[0-9A-HJKMNP-TV-Z]{26}$")
 _KIND = re.compile(r"^[a-z][a-z0-9_]{0,63}$")
-VERBS: tuple[str, ...] = (
-    "handed_row",
-    "handed_mail",
-    "handed_deliver",
-    "handed_end",
-    "handed_stage",
-    "handed_stop_open",
-    "handed_answered",
-)
 
 
 class Refused(ValueError):
@@ -651,7 +641,6 @@ def verb(broker: BrokerContext, action: str, request: dict[str, Any], _pid: int,
 
 
 __all__ = [
-    "VERBS",
     "HandedLedger",
     "Refused",
     "deliver",

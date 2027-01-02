@@ -8,14 +8,14 @@ Five steps, every side effect injected so the module is fully unit-testable:
 :class:`SpecApplyResult`. It raises only on an R2 fault the caller cannot
 recover from, and even then the installed tree is untouched.
 
-THE SOURCE OBJECT. ``vaults/<slug>/output-classes.json``, written by the portal
-AND by the root-side establishment intake (``establish_intake``), which
+THE SOURCE OBJECT. ``vaults/<slug>/output-classes.json``, written by
+the root-side establishment intake (``establish_intake``), which
 merge-writes the adjustments and provenance a conversational establishment
 produces, after its compiler gates pass. The git→R2 config publisher
 (ss-console #2082) writes ``customer.yaml`` and is structurally barred from this
 key: the vault object and the config object are separate key spaces, never the
-same object. That separation is why a portal edit can reach a
-seat at all without a portal actor being able to write git.
+same object. That separation is why what a firm confirms can reach
+its seat without anything on the seat being able to write git.
 
 WHAT THE DECLARED HASH IS AND IS NOT. Each spec body carries a ``sha256`` its
 author computed. Verifying it catches a truncated body, a torn portal write, and

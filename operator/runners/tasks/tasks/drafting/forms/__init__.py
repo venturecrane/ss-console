@@ -12,11 +12,8 @@ never typed from memory. The modules here are pure code around that data:
 * ``checked``: a checked list ("2.1-2.13, 6.1-6.7") parsed against the form;
 * ``checkbox``: reading the checked boxes off rendered page images, in code
   (``tasks/matter/pdf.py`` opens and renders the pages);
-* ``reader``: the model readers' instruction, the strict parser of a reply,
-  and the reconciliation of two readers with the pixel read;
-* ``answers``: the shape a model returns for one section, and its validation;
-* ``render_body``: the response body laid out by code from the answers;
-* ``checks``: the deterministic checks over a rendered body before filing.
+* ``render_body``: the firm's own sentences and labels for a fixed answer;
+* ``checks``: the restated requests of a finished body held to the form's text.
 
 And the propounding side (2026-12-13), form interrogatories the Operator sends
 out on the firm's own copy of the form, all code:

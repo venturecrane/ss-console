@@ -1,4 +1,4 @@
-"""find_pages_in_file and the page-finder CLI (ADR 0102 amendment 2).
+"""The page finder and its CLI (ADR 0102 amendment 2).
 
 The model is faked at the HTTP seam (``vision._http_client``). It never sees a
 real record: it answers from the CODE-WRITTEN page labels, which is exactly the
@@ -22,7 +22,7 @@ from smokeball_connector import page_finder as pf
 from smokeball_connector import page_finder_tools as pft
 from smokeball_connector import vision
 
-from .test_matter_files import MATTER, OTHER, FakeClient, _pdf
+from .test_matter_files import MATTER, OTHER, _pdf
 
 #: What the fake model "reads" on each page of the fixture set: the shape of
 #: the review's cut table (a visit on 1-4, a discharge on 29-38).
@@ -96,11 +96,6 @@ class FakeModel:
 
     def index_calls(self) -> int:
         return sum(1 for b in self.bodies if "pages" in b["output_config"]["format"]["schema"]["properties"])
-
-
-@pytest.fixture(autouse=True)
-def _spool(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv(mf.SPOOL_DIR_ENV, str(tmp_path / "spool"))
 
 
 @pytest.fixture
@@ -255,49 +250,6 @@ def test_purge_by_matter_and_all(model: FakeModel, tmp_path: Path) -> None:
     assert pf.purge(matter_id=MATTER) == 1
     assert pf.purge(everything=True) == 1
     assert list(pf.index_dir().glob("*.json")) == []
-
-
-# ---- the tool ---------------------------------------------------------------
-
-
-def _staff_seat(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    cfg = tmp_path / "customer.yaml"
-    cfg.write_text("matter_file_delivery:\n  recipients: ['@firm.example']\n")
-    monkeypatch.setattr(mf, "load_recipients", lambda: ("@firm.example",))
-
-
-def test_tool_finds_pages_on_a_file_of_this_matter(
-    model: FakeModel, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    _staff_seat(tmp_path, monkeypatch)
-    c = FakeClient()
-    fid = c.add(1, "Clinic records", _pdf(40))
-    out = pft.find_pages(c, MATTER, fid, "the visit")
-    assert out["name"] == "Clinic records" and out["items"][0]["ranges"][0]["pages"] == "1-4"
-    assert "stage_matter_files" in out["nextStep"]
-
-
-@pytest.mark.parametrize("case", ["unauthored", "other_matter", "not_pdf", "bad_id", "download_fails"])
-def test_tool_refusals_say_why_and_find_nothing(
-    case: str, model: FakeModel, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    c = FakeClient()
-    fid = c.add(
-        1,
-        "R",
-        _pdf(2),
-        matter=OTHER if case == "other_matter" else MATTER,
-        ext=".docx" if case == "not_pdf" else ".pdf",
-    )
-    if case == "unauthored":
-        monkeypatch.setattr(mf, "load_recipients", lambda: ())
-    else:
-        _staff_seat(tmp_path, monkeypatch)
-    if case == "download_fails":
-        c.request = lambda *a, **k: (_ for _ in ()).throw(RuntimeError("boom"))  # type: ignore[method-assign]
-    out = pft.find_pages(c, MATTER, "nope" if case == "bad_id" else fid, "x")
-    assert out.get("error") and "items" not in out
-    assert model.bodies == []
 
 
 # ---- the send check: strip embedded files, keep structural refusals ---------
@@ -804,10 +756,6 @@ def test_the_index_asks_for_the_note_label_separately(model: FakeModel, tmp_path
     assert "note_label" in required and "running_header" in required
     assert "not the encounter banner" in prompts.INDEX_INSTRUCTION
     assert pf.PROMPT_VERSION >= 4
-
-
-def test_the_tool_prefers_a_records_own_file() -> None:
-    assert "OWN file" in pft.TOOL_NOTE and "rather than these pages" in pft.TOOL_NOTE
 
 
 def test_a_not_established_item_carries_no_flat_negative(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:

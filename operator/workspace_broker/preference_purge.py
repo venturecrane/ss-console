@@ -50,7 +50,6 @@ from .broker_context import BrokerContext
 from .rule_record_words import RecordRefused
 
 VERB, PROBE = "preference_purge", "preference_purge_probe"
-VERBS = (VERB, PROBE)
 ACTION_TYPE = "PREFERENCE_PURGED"
 SCOPE = "firm_retire"
 WITHDRAWN_BY = rule_reach_said.RECORDED_BY

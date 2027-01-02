@@ -140,8 +140,8 @@ def test_a_symlinked_entry_is_never_read(spool: Path, tmp_path: Path) -> None:
         ai.read_handle(spool, out["handle"], out["sha256"])
 
 
-def test_write_and_read_spooled_for_root_side_callers(spool: Path) -> None:
-    out = ai.write_spooled(PDF, "flyer.pdf")
+def test_a_closed_file_is_read_back_and_an_unknown_handle_refused(spool: Path) -> None:
+    out = _put_whole(spool, PDF)
     assert ai.read_spooled(out["handle"]) == PDF and out["sha256"] == hashlib.sha256(PDF).hexdigest()
     with pytest.raises(ai.IntakeRefused):
         ai.read_spooled("f" * 32)

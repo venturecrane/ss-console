@@ -755,9 +755,8 @@ def test_the_seats_sentence_passes_the_replys_other_checks():
     """A rule whose own words read like a limit or name nothing of ours still goes out."""
     say = SAY.replace('"x"', '"Always say we cannot provide records without a signed release"')
     text = f"Hi Pat,\n\n{say}\n\nThanks,"
-    assert (
-        reply_could_not.stated_limit(text) in ("", None) and turn_says.tier1_problem(text, "") == ""
-    )
+    assert reply_could_not.stated_limit(text) in ("", None)
+    assert not turn_says.tier1_phrase(text, "")
 
 
 def test_a_reply_on_an_unrecorded_rule_may_not_promise_later_work():

@@ -764,14 +764,11 @@ def _settle_failed_post(
     _audit(broker, "send_unknown", raw, v=v, reason=str(exc))
 
 
-VERBS: tuple[str, ...] = ("msgraph_reply_bind", "msgraph_reply_bound")
-
 __all__ = [
     "AUDIT_TYPE",
     "KINDS",
     "MODE_NEW_MESSAGE",
     "MODE_REPLY",
-    "VERBS",
     "BindingRefused",
     "Verified",
     "bind_verb",

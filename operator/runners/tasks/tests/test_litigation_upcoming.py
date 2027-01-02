@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import copy
 import datetime as dt
-import json
 from pathlib import Path
 
 import pytest
@@ -440,7 +439,14 @@ def test_upcoming_puts_discovery_depositions_and_defendant_dates_on_each_shown_m
     shown = [m]
     upcoming.add(shown, {"m1": EVENTS}, {}, lambda _mid: FILES, text_of, TODAY)
     assert shown[0]["discovery"] == {"details_read": False, "rows": []}
-    assert shown[0]["depositions"]["rows"][0]["date_taken"]["tag"] in upcoming.TAGS
+    assert shown[0]["depositions"]["rows"][0]["date_taken"]["tag"] in {
+        "calendar",
+        "Discovery Details",
+        "papers",
+        "computed",
+        "file name",
+        "file saved date",
+    }
     [d] = shown[0]["defendant_dates"]
     assert d["name"] == "Delta Example"
     assert d["filed"] == {"date": "2026-03-02", "tag": "papers", "source": {"name": "Complaint.pdf"}}
@@ -494,8 +500,3 @@ def test_a_clean_matter_is_unchanged():
     m["responsible"] = "Alpha Example"
     before = copy.deepcopy(m)
     assert _settle(m, texts={"f0": "COMPLAINT filed 03/02/2026"}) == [] and m == before
-
-
-def test_the_tags_name_every_source_the_spec_lists():
-    assert set(upcoming.TAGS) == {"calendar", "Discovery Details", "papers", "computed", "file name", "file saved date"}
-    assert json.dumps(upcoming.TAGS)  # plain strings, as the layout prints them

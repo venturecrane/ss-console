@@ -216,12 +216,6 @@ class PendingSendRegister:
                 return rec
         return None
 
-    def mark_approved(
-        self, source: str, approver: Principal | None = None, *, sole_principal: bool = True
-    ) -> bool:
-        """:meth:`approve`, as a bool."""
-        return self.approve(source, approver, sole_principal=sole_principal) is not None
-
     # -- match / consume (pre_tool_call, on the re-invoked send) ------------
     def approved_match(
         self, tool_name: str, recipients: Iterable[str] | None, turn: Principal | None = None
@@ -241,16 +235,6 @@ class PendingSendRegister:
             if _may_consume(rec.requester, turn):
                 return rec
         return None
-
-    def has_approved_match(
-        self, tool_name: str, recipients: Iterable[str] | None, turn: Principal | None = None
-    ) -> bool:
-        """True iff an approved record matches this send — WITHOUT consuming it.
-
-        The gate calls this to resolve ``current_turn_approval`` before enforcing;
-        it only consumes (``take_for_send``) once the send has cleared every other
-        gate and is actually about to ship."""
-        return self.approved_match(tool_name, recipients, turn) is not None
 
     def take_for_send(
         self, tool_name: str, recipients: Iterable[str] | None, turn: Principal | None = None

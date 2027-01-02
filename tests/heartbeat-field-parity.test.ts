@@ -49,6 +49,7 @@ import { seedMachineCredential } from './helpers/machine-credential'
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { POST } from '../src/pages/api/internal/heartbeat'
+import { HEARTBEAT_FIELDS_OUTPUT, renderHeartbeatFields } from '../scripts/lib/heartbeat-fields'
 import { env as testEnv } from 'cloudflare:workers'
 
 installWorkerdPolyfills()
@@ -168,6 +169,13 @@ describe('heartbeat field parity — every emitted field has a reader (ss#2287)'
     expect(new Set(names).size).toBe(names.length)
     expect(names).toContain('webhook_surface_ok')
     expect(names).toContain('webhook_surface')
+  })
+
+  it('the console type is the one generated from the manifest', () => {
+    expect(
+      readFileSync(path.join(repoRoot, HEARTBEAT_FIELDS_OUTPUT), 'utf8'),
+      'stale: run `npx tsx scripts/gen-heartbeat-fields.ts`'
+    ).toBe(renderHeartbeatFields(repoRoot))
   })
 
   it('every manifest field lands in its fleet_status column', async () => {

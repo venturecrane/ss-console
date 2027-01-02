@@ -84,8 +84,6 @@ BUILT = "litigation-built.json"
 PRICING = Path(__file__).resolve().parents[2] / "adapter" / "cost_telemetry" / "anthropic_pricing.json"
 #: The child's endings, as ``jobs litigate`` writes them.
 ENDINGS = ("delivered", "held", "failed")
-#: How long before the sitting's wall the child is stopped, so the ending is recorded inside it.
-MARGIN_S = 1800
 #: The longest one ``build`` may take: it has no sitting's wall, and one stopped here goes on from where it was.
 BUILD_WALL_S = 86_400.0
 Run = Callable[..., Any]

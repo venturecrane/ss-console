@@ -38,8 +38,6 @@ from .broker_client import BrokerError, BrokerUnanswered
 from .hand_delivery import Refused
 
 DONE, REFUSED, RETRY = 0, 2, 3
-#: The shared gate's refusals, every kind's alike (in the registry).
-SHARED = plan_refusals.SHARED
 #: A bare ``Refused`` that reached a plan read's answer with no code: a raise site left unlabelled.
 UNLABELLED = plan_refusals.UNLABELLED
 
@@ -137,7 +135,6 @@ __all__ = [
     "DONE",
     "REFUSED",
     "RETRY",
-    "SHARED",
     "UNLABELLED",
     "PlanRefused",
     "Reader",

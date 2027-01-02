@@ -77,22 +77,3 @@ def entries(authored: list[dict[str, Any]], roster: Any) -> list[dict[str, Any]]
     if roster.status != roster_mod.OK:
         raise DraftingFailed(f"roster_unreadable: the firm's attorney roster could not be read ({roster.reason})")
     return [{"email": e, "block": list(p.caption_block)} for p in roster.attorneys if p.caption_block for e in p.emails]
-
-
-def pick(entries: list[dict[str, Any]], responsible: str | None, requester: str | None) -> dict[str, Any] | None:
-    """The block for this task: the responsible attorney's, else the requester's, else None."""
-    by_email = {str(e["email"]).strip().lower(): e for e in entries or []}
-    for who in (responsible, requester):
-        hit = by_email.get(str(who or "").strip().lower())
-        if hit:
-            return {"email": str(hit["email"]).strip().lower(), "lines": [str(x) for x in hit["block"]]}
-    return None
-
-
-def text(chosen: dict[str, Any]) -> str:
-    """The block as compose and audit receive it."""
-    return (
-        f"THE ATTORNEY BLOCK (authored by the firm for {chosen['email']}; print these lines exactly, "
-        "in this order, as the caption's attorney block, in place of any attorney block the court's "
-        "paper carries; a valid source for each line):\n" + "\n".join(f"- {ln}" for ln in chosen["lines"])
-    )

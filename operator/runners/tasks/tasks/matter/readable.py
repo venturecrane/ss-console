@@ -13,8 +13,7 @@ delivered runs.
 * ``negotiation``: the floor alone, with the same 3 + 2 deferral.
 * ``chronology``: the whole file is a scan when its layer is absent, glyph
   indices or a cipher; otherwise a page is sent to vision when it is an image
-  its thin or garbled layer does not carry, or its words are drawn as shapes
-  (:func:`vision_pages`).
+  its thin or garbled layer does not carry, or its words are drawn as shapes.
 * ``demand``: a page under the floor that carries an image, or a layer of
   control, private-use or replacement characters, glyph indices or a cipher.
 """
@@ -24,7 +23,6 @@ from __future__ import annotations
 import re
 import unicodedata
 from dataclasses import dataclass, field
-from pathlib import Path
 from typing import Any
 
 from .policy import DEMAND, LITIGATION, NEGOTIATION, Policy
@@ -237,38 +235,14 @@ def drawn_text(page: Any) -> bool:
     return glyph_curves(page) >= DRAWN_CURVES
 
 
-def vision_pages(path: Path, pages: list[tuple[int, str]]) -> list[int]:
-    """Pages of a text-layer PDF that are IMAGES the text layer does not
-    carry, or carries garbled: a thin or garbled (``garbled``) text layer over
-    an embedded image. Decided per page, because one scanned page inside a
-    typed record (an 834-page file held 64) is never read when the document as
-    a whole has text, and a garbled OCR layer turned Z94.0 into 294.0 and a
-    client's own date of birth into "another person". A thin page with no
-    image is a short typed page or a blank one: vision would read nothing more,
-    unless its words are drawn as shapes (``drawn_text``), which is checked on
-    every image-free page whose text layer is short, thin or not: a print
-    header and a URL line carried 285 characters over a drawn office visit
-    (2026-11-09)."""
-    cand = [(n, t) for n, t in pages if vision_candidate(t)]
-    if not cand:
-        return []
-    import pymupdf
-
-    from .pdf import PageImages
-
-    with pymupdf.open(str(path)) as doc:
-        images = PageImages(doc)
-        return [n for n, t in cand if vision_page(doc, images, n, t)]
-
-
 def vision_candidate(text: str) -> bool:
-    """A page :func:`vision_pages` looks at: a thin, garbled or short text layer."""
+    """A page :func:`vision_page` looks at: a thin, garbled or short text layer."""
     return thin(text) or garbled(text) or len(re.sub(r"\s", "", text or "")) < DRAWN_TEXT_CHARS
 
 
 def vision_page(doc: Any, images: Any, n: int, text: str) -> bool:
     """One candidate page (:func:`vision_candidate`) of an open document is a
-    picture to read (:func:`vision_pages`); ``images`` is the document's
+    picture to read; ``images`` is the document's
     ``pdf.PageImages``. Its own function so a caller that also renders the
     page (the exhibit build's ink test) asks both of one open document, which
     keeps the page's decoded pictures for the second question."""
@@ -322,7 +296,7 @@ class Plan:
 def plan(pages: list[str], policy: Policy, images: list[bool] | None = None) -> Plan:
     """The kind's own decision over a PDF's page texts (``images``: whether each
     page carries an image, demand's rule). The chronology's per-page image
-    test needs the open document and is :func:`vision_pages`."""
+    test needs the open document and is :func:`vision_page`."""
     family = policy.readable
     if family == "litigation":
         read = litigation_ocr_pages(pages, policy.head or 0, policy.tail or 0)
@@ -372,5 +346,4 @@ __all__ = [
     "plan",
     "text_layer_absent",
     "thin",
-    "vision_pages",
 ]

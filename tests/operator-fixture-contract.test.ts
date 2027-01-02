@@ -12,8 +12,8 @@
  * with `source: API` in its event and `'via an integration'` in
  * `body_must_contain`. Five such fixtures exist for this skill.
  *
- * NOTHING RAN THEM. `operator/grading/rubric.md:18` says "Run the skill against
- * every fixture" — an instruction to a person. No test, no CI job, and no
+ * NOTHING RAN THEM. A grading rubric, since deleted, said "Run the skill against
+ * every fixture", an instruction to a person. No test, no CI job, and no
  * script referenced `operator/fixtures/` anywhere in this repo. The check
  * existed, stated the correct answer, and could never fail: the ss#2280 class
  * one layer up — not a control that cannot catch what it claims, but a correct

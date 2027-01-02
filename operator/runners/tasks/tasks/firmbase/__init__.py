@@ -23,12 +23,11 @@ firm's matters and ranks what it finds; it reads and adopts nothing itself.
 
 from __future__ import annotations
 
-from .adopt import Candidate, choose, clean_package, may_adopt, operator_authored
+from .adopt import clean_package, may_adopt, operator_authored
 from .base import Fill, FirmBase, FirmBaseLost, FirmBaseUnfit, Line, Rows, Slot, Source, open
-from .proof import Proof, layout_diff, prove
+from .proof import Proof, prove
 
 __all__ = [
-    "Candidate",
     "Fill",
     "FirmBase",
     "FirmBaseLost",
@@ -38,9 +37,7 @@ __all__ = [
     "Rows",
     "Slot",
     "Source",
-    "choose",
     "clean_package",
-    "layout_diff",
     "may_adopt",
     "open",
     "operator_authored",

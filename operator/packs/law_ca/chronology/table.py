@@ -11,7 +11,6 @@ bytes are carried over whole, which is what lets update.py prove it unchanged.
 from __future__ import annotations
 
 import html
-from dataclasses import dataclass
 
 from records_contract.wordxml import DOCUMENT, Span, WordError, first, outside_unchanged, spans, text_of, with_xml
 from records_contract.wordxml import read_xml as _read_xml
@@ -21,15 +20,12 @@ from records_contract.wordxml import read_xml as _read_xml
 __all__ = [
     "DOCUMENT",
     "Span",
-    "Table",
     "TableError",
     "cell_with",
     "cells_of",
-    "find",
     "make_row",
     "outside_unchanged",
     "read_xml",
-    "replace_data",
     "spans",
     "text_of",
     "with_xml",
@@ -42,34 +38,6 @@ class TableError(WordError):
 
 def cells_of(row_xml: str) -> list[str]:
     return [text_of(row_xml[c.start : c.end]) for c in spans(row_xml, "w:tc")]
-
-
-@dataclass
-class Table:
-    """One table of the body: its rows as their own bytes, and where the chronology's header row is."""
-
-    xml: str  # the whole document.xml
-    span: Span
-    rows: list[Span]
-    header: int  # index of the header row in rows
-
-    def row_xml(self, i: int) -> str:
-        return self.xml[self.rows[i].start : self.rows[i].end]
-
-    def data(self) -> list[str]:
-        """The rows under the header, each as its own bytes."""
-        return [self.row_xml(i) for i in range(self.header + 1, len(self.rows))]
-
-
-def find(xml: str, columns: list[str]) -> Table:
-    """The table whose header row reads ``columns`` cell for cell (spacing aside)."""
-    want = [" ".join(c.split()) for c in columns]
-    for t in spans(xml, "w:tbl"):
-        rows = spans(xml, "w:tr", t.start + 1, t.end)
-        for i, r in enumerate(rows):
-            if [" ".join(c.split()) for c in cells_of(xml[r.start : r.end])] == want:
-                return Table(xml, t, rows, i)
-    raise TableError("no table in the document has the header row " + repr(want))
 
 
 def cell_with(cell_xml: str, text: str) -> str:
@@ -95,13 +63,6 @@ def make_row(template: str, cells: list[str]) -> str:
     tail = template[found[-1].end :]
     middle = "".join(cell_with(template[c.start : c.end], text) for c, text in zip(found, cells, strict=True))
     return head + middle + tail
-
-
-def replace_data(table: Table, rows: list[str]) -> str:
-    """document.xml with the table's rows under its header replaced by ``rows`` (each a whole row)."""
-    cut = table.rows[table.header].end
-    end = table.rows[-1].end
-    return table.xml[:cut] + "".join(rows) + table.xml[end:]
 
 
 def read_xml(docx: bytes) -> str:

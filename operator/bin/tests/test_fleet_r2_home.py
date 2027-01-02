@@ -1,9 +1,9 @@
 """bin/lib/fleet/r2.py as the one Python home of the laptop/CI R2 names.
 
-The four callers that read R2_* themselves (publish- and retire-output-class-spec,
+The three callers that read R2_* themselves (publish-output-class-spec,
 audit-chain-watch, decommission_inventory) now go through it. Each test pins the
 home to what the inline code it replaced did, argument for argument: the boto3
-client the two spec scripts built, the credentials audit-chain-watch derived,
+client the spec script built, the credentials audit-chain-watch derived,
 and the "vault loaded" test decommission ran.
 """
 
@@ -33,7 +33,7 @@ ENV = {
 
 
 def _old_inline_client_kwargs(environ: dict[str, str]) -> tuple[tuple[Any, ...], dict[str, Any]]:
-    """What publish/retire-output-class-spec.py passed to boto3.client before the home existed."""
+    """What publish-output-class-spec.py passed to boto3.client before the home existed."""
     return (
         ("s3",),
         {
@@ -93,7 +93,7 @@ def _load_script(name: str) -> types.ModuleType:
     return mod
 
 
-def test_both_spec_scripts_reach_r2_through_the_home(
+def test_the_spec_script_reaches_r2_through_the_home(
     fake_boto3: dict[str, Any], monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     """FALSIFIER: a script that builds its own client with other arguments, or reads another bucket."""
@@ -105,10 +105,8 @@ def test_both_spec_scripts_reach_r2_through_the_home(
     assert publish.main(["--slug", "pilot-smokeball", "--class", "demand", "--body", str(body)]) == 0
     key = ("cfg-bucket", "vaults/pilot-smokeball/output-classes.json")
     assert key in fake_boto3["s3"].objects
-    retire = _load_script("retire-output-class-spec")
-    assert retire.main(["--slug", "pilot-smokeball", "--all"]) == 0
-    assert json.loads(fake_boto3["s3"].objects[key])["classes"] == {}
-    assert fake_boto3["calls"] == [_old_inline_client_kwargs(ENV)] * 2
+    assert list(json.loads(fake_boto3["s3"].objects[key])["classes"]) == ["demand"]
+    assert fake_boto3["calls"] == [_old_inline_client_kwargs(ENV)]
 
 
 def _old_inline_derivation(environ: dict[str, str], token_id: Any) -> tuple[str, str, str]:

@@ -36,7 +36,6 @@ from shared import automatic_mail
 # normalizer registry below and ss-console's ACCEPTED_SEND_PROVIDERS.
 PROVIDER_AGENTMAIL = "agentmail"
 PROVIDER_MSGRAPH = "msgraph"
-ACCEPTED_PROVIDERS: frozenset[str] = frozenset({PROVIDER_AGENTMAIL, PROVIDER_MSGRAPH})
 
 
 @dataclass(frozen=True)
@@ -375,11 +374,6 @@ NORMALIZERS: dict[str, Callable[[dict], InboundMessage | None]] = {
 }
 
 
-def has_normalizer(source: object) -> bool:
-    """Whether ``source`` is a bound seam adapter (structural D3 input)."""
-    return isinstance(source, str) and source in NORMALIZERS
-
-
 def normalize_inbound(source: str, payload: dict) -> InboundMessage | None:
     """Normalize ``payload`` from ``source`` into the seam DTO, or ``None``.
 
@@ -399,11 +393,9 @@ def normalize_inbound(source: str, payload: dict) -> InboundMessage | None:
 
 
 __all__ = [
-    "ACCEPTED_PROVIDERS",
     "NORMALIZERS",
     "PROVIDER_AGENTMAIL",
     "PROVIDER_MSGRAPH",
     "InboundMessage",
-    "has_normalizer",
     "normalize_inbound",
 ]

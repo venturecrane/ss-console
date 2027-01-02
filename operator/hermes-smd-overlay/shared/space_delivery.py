@@ -109,11 +109,6 @@ def split_title(text: str) -> tuple[str, str]:
     return FALLBACK_SUBJECT, text
 
 
-def subject_for(text: str) -> str:
-    """The subject :func:`split_title` gives ``text``."""
-    return split_title(text)[0]
-
-
 def _remember(store: OrderedDict[str, None], session_id: str) -> bool:
     """Record ``session_id`` in ``store``; True the first time. Caller holds ``_lock``."""
     if session_id in store:

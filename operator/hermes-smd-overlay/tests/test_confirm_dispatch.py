@@ -67,7 +67,7 @@ def _capture_and_approve(trust, body="the reviewed body", session="s1"):
         session_id=session,
     )
     assert PENDING_SEND.peek() is not None
-    PENDING_SEND.mark_approved(f"telegram:{ALLOWED}")
+    PENDING_SEND.approve(f"telegram:{ALLOWED}")
 
 
 def test_dispatch_sends_stored_payload_and_consumes(monkeypatch):
@@ -210,7 +210,7 @@ def _capture_staff(trust, body, approver=f"telegram:{ALLOWED}"):
         session_id="s1",
     )
     assert PENDING_SEND.peek() is not None
-    PENDING_SEND.mark_approved(approver)
+    PENDING_SEND.approve(approver)
 
 
 def test_an_approved_send_carrying_a_utc_clock_is_not_sent(monkeypatch, checklist_rows, notices):
@@ -287,7 +287,7 @@ def _hold_and_approve(trust, compose_session):
         session_id=compose_session,
     )
     assert PENDING_SEND.peek() is not None
-    PENDING_SEND.mark_approved(f"telegram:{ALLOWED}")
+    PENDING_SEND.approve(f"telegram:{ALLOWED}")
 
 
 def test_an_approval_in_another_session_scans_under_the_composing_session(monkeypatch):

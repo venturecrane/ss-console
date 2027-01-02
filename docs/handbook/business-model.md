@@ -70,7 +70,7 @@ No dollar ranges attach to a category. Price comes from scoping each engagement.
 
 ### Two lists that must not be merged
 
-The six categories above are the **delivery taxonomy**, the source of truth for marketing ([ADR 0001](https://github.com/venturecrane/ss-console/blob/main/docs/adr/0001-taxonomy-two-layer-model.md)). A separate five-item list (`process_design`, `tool_systems`, `data_visibility`, `customer_pipeline`, `team_operations`, in `src/portal/assessments/extraction-schema.ts`) structures what the assessment captures. It began as the lead-generation list; that use was retired with the lead-gen machine (ADR 0060). If you ask an agent to change one list, tell it not to change the other.
+The six categories above are the **delivery taxonomy**, the source of truth for marketing ([ADR 0001](https://github.com/venturecrane/ss-console/blob/main/docs/adr/0001-taxonomy-two-layer-model.md)). A separate five-item list once structured what the assessment call captured; its code was removed on 2027-01-01 and nothing uses it.
 
 ## How a consulting project runs
 

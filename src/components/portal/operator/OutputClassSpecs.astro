@@ -8,18 +8,16 @@ import type { OutputClasses } from '../../../lib/operator/customer-yaml/types'
  * Output shape — a WINDOW on what has been established, not a door (ADR 0085 §7).
  *
  * WHAT CHANGED, AND WHY. This component used to be the authoring entry: a form
- * of textareas that POSTed to `/api/portal/operator/settings/output-class-specs`.
- * ADR 0085 found that inverted the model it was built to serve. ADR 0083 §4
+ * of textareas. ADR 0085 found that inverted the model it was built to serve. ADR 0083 §4
  * defines authoring as plain speech — a customer authors a property by saying
  * it — and an employee whose firm-level standards can only be shaped through an
  * administrative web form is not the remote worker the client was sold. So
  * establishment moves to the Operator itself, through the channels the firm
  * already uses with it, and this surface contracts to visibility and audit.
  *
- * THE PLUMBING BELOW IT DID NOT MOVE. Server-side hashing, merge-preserve, and
- * read-back verification remain the write seam the mediated establishment path
- * lands on; the vault object this reads is the same object that path writes.
- * The form demoted, the storage stayed (ADR 0085, Consequences).
+ * THE STORAGE DID NOT MOVE. The vault object this reads is the one the
+ * Operator's establishment writes. The form's own writer and endpoint were
+ * removed 2027-01-01.
  *
  * WHAT IS SHOWN. Per declared class, per property: the established body as
  * prose, and — for the format property, where the seat's gate binds — the
@@ -27,15 +25,12 @@ import type { OutputClasses } from '../../../lib/operator/customer-yaml/types'
  * The prose is preformatted-with-wrapping rather than reflowed, because it was
  * authored conversationally and its line breaks are the author's.
  *
- * NO PROVENANCE IS SHOWN. A stored `SpecBody` is a body, a digest, (for format)
- * rules, and the fields another writer owns, carried opaquely (`carried`: the
- * overlay's `adjustments` and `provenance`, OY-3). This view reads none of the
- * carried fields, so it states no by-whom and no when. Rendering either would
- * mean deriving a client-facing fact from a field never authored as one, which
- * is the Pattern B
- * fabrication this repo treats as P0. The provenance trail lives in D1
- * (`voice-corrections`) and gets its own surface with the corrections queue;
- * absent is the honest display of absent.
+ * NO PROVENANCE IS SHOWN. `SpecBody` is a body, a digest and (for format)
+ * rules; the reader does not return the stored `adjustments` and `provenance`,
+ * so this view states no by-whom and no when. Rendering either would mean
+ * deriving a client-facing fact from a field never authored as one, which is the
+ * Pattern B fabrication this repo treats as P0. Absent is the honest display of
+ * absent.
  *
  * WHAT IS STILL NOT SHOWN HERE. Which classes exist, and whether each EXPECTS a
  * spec. That declaration is a commitment, so it lives in `customer.yaml` behind

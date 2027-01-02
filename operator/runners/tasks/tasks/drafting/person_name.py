@@ -38,13 +38,3 @@ def spans(words: list[str], given: list[str], surname: list[str], skip: frozense
                 out.append((i, j + len(surname) - 1))
                 break
     return out
-
-
-def spellings(name: str, given: str, surname: str) -> list[str]:
-    """``name`` as the caption prints it, then given name first, with and
-    without a middle name."""
-    giv, sur = " ".join(given.split()), " ".join(surname.split())
-    out = [name, f"{giv} {sur}"]
-    if len(giv.split()) > 1:
-        out.append(f"{giv.split()[0]} {sur}")
-    return out

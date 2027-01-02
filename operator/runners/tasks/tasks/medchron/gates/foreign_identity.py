@@ -18,7 +18,7 @@ two things a medical record labels its patient with:
 A hit is never a silent skip and never a fold. Until 2026-10-24 it was a HOLD
 at the caller and the firm was asked whose the record was. Since then (the
 Captain: a chronology reaches the firm only when it is delivered) a hit is
-WITHHELD BY RULE (``withhold_by_rule``): the document joins no unit, the run
+WITHHELD BY RULE: the document joins no unit, the run
 goes on, and the delivered package says it was left out and why, without a
 word about the other person. The decision is written where a person's would be
 (``identity_release.json`` in the task's matter directory,
@@ -33,7 +33,6 @@ from __future__ import annotations
 
 import json
 import re
-import time
 from pathlib import Path
 from typing import Any
 
@@ -64,7 +63,7 @@ RELEASE_FILE = "identity_release.json"
 #: the person it names is another client's or a stranger's, and the chronology
 #: is the wrong place to say either.
 WITHHELD_REASON = "left out at the firm's direction"
-#: Who records a withhold the rule made (``record_decision``'s ``by``).
+#: The ``by`` of a withhold the rule made.
 RULE_BY = "rule"
 #: The rule's two grounds, each with its disclosure. Factual, about the file
 #: only: never the other person's name or date of birth.
@@ -74,8 +73,6 @@ RULE_REASONS = {
     RULE_ANOTHER_PERSON: "names a person other than the client, so it was left out of this chronology",
     RULE_UNPLACED: "could not be placed with one client on this matter, so it was left out of this chronology",
 }
-#: Every disclosure a withheld document can carry: what counts as accounted for.
-WITHHELD_REASONS = frozenset({WITHHELD_REASON, *RULE_REASONS.values()})
 
 
 def _norm_dob(mo: str, dy: str, yr: str) -> str | None:
@@ -128,11 +125,6 @@ def _conflicts(name: str, sur: set[str], firsts: set[str], text: str) -> bool:
         return False
     first_only = any(_has(f, name) for f in firsts)
     return not (first_only and any(_has(s, text) for s in sur))
-
-
-def first_names(units: list[Any]) -> set[str]:
-    """The first word of each unit's client name."""
-    return {str(u.client_name).split()[0] for u in units if str(getattr(u, "client_name", "") or "").split()}
 
 
 def findings(
@@ -189,50 +181,10 @@ def matches(rid: str, ids: set[str]) -> bool:
     return rid in ids or rid.removeprefix("msgatt-") in ids or f"msgatt-{rid}" in ids
 
 
-def record_decision(slug_dir: Path, *, action: str, ids: list[str], by: str, source: str, at: str) -> dict[str, Any]:
-    """Add one identity decision to `RELEASE_FILE`, keeping every earlier one.
-
-    `action` is ``release`` (the document is the client's) or ``withhold``
-    (leave it out). A document is never both: the later decision replaces the
-    earlier one, so the file always says what the next run will do. Who decided
-    and where they said it ride in ``decisions``, because a withheld record is
-    a choice about the firm's own file and has to be traceable to the person
-    who made it."""
-    if action not in ("release", "withhold"):
-        raise ValueError(f"action must be release or withhold, not {action!r}")
-    if not ids or not by.strip() or not source.strip():
-        raise ValueError("a decision needs the documents, who decided, and where they said it")
-    p = slug_dir / RELEASE_FILE
-    body: dict[str, Any] = {}
-    if p.is_file():
-        body = json.loads(p.read_text(encoding="utf-8")) or {}
-    other = "withhold" if action == "release" else "release"
-    keep = [x for x in body.get(other) or [] if not any(matches(str(x), {i}) or matches(i, {str(x)}) for i in ids)]
-    body[other] = keep
-    body[action] = sorted({*(str(x) for x in body.get(action) or []), *ids})
-    body.setdefault("decisions", []).append({"action": action, "ids": list(ids), "by": by, "source": source, "at": at})
-    p.write_text(json.dumps(body, indent=1, sort_keys=True), encoding="utf-8")
-    return body
-
-
 #: The tests a finding comes from, as the codes a withhold records (codes
 #: only, never the value found): a labelled date of birth that is not the
 #: client's, and a labelled patient name without the client's surname.
 TEST_DOB, TEST_NAME = "dob", "name"
-ALL_TESTS = frozenset({TEST_DOB, TEST_NAME})
-#: Why a by-rule withhold stood on a run that could not run its test again.
-KEPT_CANNOT_RETEST = "cannot re-test"
-
-
-def tests_of(found: list[str]) -> list[str]:
-    """The test codes behind `found` (``findings``' own strings)."""
-    out = set()
-    for f in found:
-        if "date of birth" in f:
-            out.add(TEST_DOB)
-        if "patient name" in f:
-            out.add(TEST_NAME)
-    return sorted(out)
 
 
 def runnable(surnames: set[str], dobs: set[str]) -> set[str]:
@@ -242,76 +194,10 @@ def runnable(surnames: set[str], dobs: set[str]) -> set[str]:
     return ({TEST_DOB} if any(dobs) else set()) | ({TEST_NAME} if any(surnames) else set())
 
 
-def withhold_by_rule(
-    slug_dir: Path, ids: list[str], *, ground: str, at: str | None = None, tests: dict[str, list[str]] | None = None
-) -> dict[str, Any]:
-    """Withhold `ids` by rule (2026-10-24): the decision
-    ``identity_decide --withhold`` records, made by the rule instead of a
-    person. ``ground`` is a key of ``RULE_REASONS``; it rides as the decision's
-    ``source`` so the disclosure can say why. `tests`: {id: the test codes
-    that withheld it} (``tests_of``), recorded on the decision so a later run
-    clears it only by running the same test (``clear_by_rule``)."""
-    if ground not in RULE_REASONS:
-        raise ValueError(f"ground must be one of {sorted(RULE_REASONS)}, not {ground!r}")
-    stamp = at or time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
-    body = record_decision(slug_dir, action="withhold", ids=list(ids), by=RULE_BY, source=f"rule:{ground}", at=stamp)
-    if tests:
-        body["decisions"][-1]["tests"] = {str(i): sorted(set(t)) for i, t in tests.items() if str(i) in set(ids)}
-        (slug_dir / RELEASE_FILE).write_text(json.dumps(body, indent=1, sort_keys=True), encoding="utf-8")
-    return body
-
-
-def rule_tests(slug_dir: Path, rid: str) -> set[str] | None:
-    """The tests the rule's latest withhold of `rid` recorded, or None when
-    that decision recorded none (a withhold made before 2026-11-17)."""
-    p = slug_dir / RELEASE_FILE
-    try:
-        decisions = (json.loads(p.read_text(encoding="utf-8")) or {}).get("decisions") or [] if p.is_file() else []
-    except (OSError, ValueError, AttributeError):
-        return None
-    for dec in reversed(decisions):
-        if isinstance(dec, dict) and dec.get("action") == "withhold" and dec.get("by") == RULE_BY:
-            if any(matches(str(rid), {str(i)}) for i in dec.get("ids") or []):
-                got = (dec.get("tests") or {}).get(str(rid)) if isinstance(dec.get("tests"), dict) else None
-                return {str(t) for t in got} if isinstance(got, list) and got else None
-    return None
-
-
 def by_rule(slug_dir: Path, rid: str, ground: str) -> bool:
     """Whether `rid` is withheld and the latest decision naming it was the
     rule's on `ground` (never a person's: the firm's direction is sticky)."""
     return matches(str(rid), withheld(slug_dir)) and withheld_reason(slug_dir, rid) == RULE_REASONS[ground]
-
-
-def clear_by_rule(
-    slug_dir: Path, ids: list[str], *, ground: str, can_run: set[str], at: str | None = None
-) -> tuple[list[str], list[str]]:
-    """Take back the rule's withhold of `ids`, which this run's tests no
-    longer find (2026-11-17): (cleared, kept). A WITHHOLD FAILS TOWARD
-    WITHHOLDING: it is cleared only when this run could run every test that
-    withheld it (`can_run`, ``runnable``) and so its finding nothing means
-    something. A task with no date of birth makes no date-of-birth finding at
-    all, so a withhold that rested on one (a same-surname relative's record)
-    is KEPT, ``KEPT_CANNOT_RETEST``. A withhold that recorded no test is kept
-    unless every test can run. Only ids the rule itself withheld on `ground`
-    are touched; a person's decision is never undone here. A clear is
-    recorded as a decision row (``action: "cleared"``)."""
-    mine = [i for i in ids if by_rule(slug_dir, i, ground)]
-    kept = [i for i in mine if not (rule_tests(slug_dir, i) or ALL_TESTS) <= can_run]
-    gone = [i for i in mine if i not in kept]
-    if not gone:
-        return [], kept
-    p = slug_dir / RELEASE_FILE
-    body = json.loads(p.read_text(encoding="utf-8")) or {}
-    body["withhold"] = [
-        x for x in body.get("withhold") or [] if not any(matches(str(x), {i}) or matches(i, {str(x)}) for i in gone)
-    ]
-    stamp = at or time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
-    body.setdefault("decisions", []).append(
-        {"action": "cleared", "ids": gone, "by": RULE_BY, "source": f"rule:{ground}", "at": stamp}
-    )
-    p.write_text(json.dumps(body, indent=1, sort_keys=True), encoding="utf-8")
-    return gone, kept
 
 
 def withheld_reason(slug_dir: Path, rid: str) -> str:
@@ -332,25 +218,3 @@ def withheld_reason(slug_dir: Path, rid: str) -> str:
             return WITHHELD_REASON
         return RULE_REASONS.get(str(dec.get("source") or "").removeprefix("rule:"), WITHHELD_REASON)
     return WITHHELD_REASON
-
-
-def identities(units: list[Any]) -> tuple[set[str], set[str]]:
-    """(surnames, dobs) of the task's units."""
-    return {u.surname for u in units if u.surname}, {u.dob for u in units if u.dob}
-
-
-def pdf_text(path: Path) -> str:
-    """The text layer of a PDF (or a Word file), '' for anything without one."""
-    suffix = path.suffix.lower()
-    try:
-        if suffix == ".pdf":
-            from ...matter import pdf as matter_pdf
-
-            return "\n".join(matter_pdf.page_texts(path))
-        if suffix == ".docx":
-            import docx
-
-            return "\n".join(p.text for p in docx.Document(str(path)).paragraphs)
-    except Exception:  # noqa: BLE001 - an unreadable attachment has no text to name anyone; vision reads it later and the identity stage checks again
-        return ""
-    return ""

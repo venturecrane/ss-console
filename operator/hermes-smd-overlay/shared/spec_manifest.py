@@ -184,31 +184,6 @@ def load_entries(directory: Path | None = None) -> dict[str, SpecEntry]:
     return entries
 
 
-def entry_for_path(read_path: str, directory: Path | None = None) -> SpecEntry | None:
-    """Resolve a path the agent is about to read to its manifest entry.
-
-    Returns ``None`` when the path is outside the spec dir or is not named by
-    the manifest. A path under the spec dir that the manifest does not name is
-    NOT an error — it is a file the applier pruned or never wrote — but it is
-    also not a spec, so reading it establishes nothing.
-
-    Symlinks are resolved before the containment check so a link planted inside
-    the spec dir cannot make an arbitrary file answer to a spec's identity. The
-    spec dir is root-owned, so planting one requires root; resolving anyway
-    costs nothing and removes the need to reason about it.
-    """
-    base = directory if directory is not None else spec_dir()
-    if base is None or not isinstance(read_path, str) or not read_path:
-        return None
-    try:
-        resolved = Path(read_path).resolve()
-        root = base.resolve()
-        rel = resolved.relative_to(root).as_posix()
-    except (ValueError, OSError):
-        return None
-    return load_entries(base).get(rel)
-
-
 def verify(entry: SpecEntry, directory: Path | None = None) -> bool:
     """True iff the file on disk still hashes to what root recorded.
 
@@ -241,7 +216,6 @@ __all__ = [
     "STATE_UNREADABLE",
     "SpecEntry",
     "entries_for_class",
-    "entry_for_path",
     "load_entries",
     "manifest_state",
     "spec_dir",

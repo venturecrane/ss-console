@@ -88,19 +88,11 @@ def _stop(exc: BaseException) -> bool:
     return isinstance(exc, LimitHold) or is_transient(exc)
 
 
-# MEMORY: every MuPDF use of this kind of work runs under the one MuPDF lock and ends by
-# releasing MuPDF's process-wide store (``matter/pdf`` says why).
-_MUPDF = matter_pdf.MUPDF
-_release = matter_pdf.release
 RENDER_LONG_SIDE = matter_policy.COURT_LONG_SIDE
 
 
 def _open_pdf(src: bytes | Path) -> Any:
     return matter_pdf.open_pdf(src)
-
-
-def _png(doc: Any, page: int, long_side: int) -> bytes:
-    return matter_pdf.png(doc, page, long_side)
 
 
 def render_png(pdf: bytes | Path, page: int, long_side: int = RENDER_LONG_SIDE) -> bytes:
@@ -131,7 +123,6 @@ def pdf_text(data: bytes | Path, ocr: Ocr | None) -> tuple[str, int]:
 
 
 #: This kind's "no text" rules (``matter/readable``), under the names it always used.
-_REAL_WORD = readable._REAL_WORD
 garbled = readable.litigation_garbled
 _no_text = readable.litigation_no_text
 

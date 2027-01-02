@@ -1,6 +1,6 @@
 name: hermes-smd-corrections
 version: "0.1.0"
-description: "Correction capture (ss-console #2091, ADR 0083 §4): correction_capture records a customer's stated correction through the broker's uid-gated correction_propose verb, which stamps status='proposed' broker-side and writes to the append-only ledger the agent uid cannot open. The agent is a witness, never an author — promotion into the vault is portal-side by a Named Administrator. Closes the execute_code dependency the verb shipped with (the path WP-D found dead for the escalation ledger, ss #1915). Refuses capture on a tainted turn via pre_tool_call, and nudges the write side via pre_llm_call so the kind of work does not repeat overlay #170's zero rows."
+description: "Correction capture (ss-console #2091, ADR 0083 §4): correction_capture records a customer's stated correction through the broker's uid-gated correction_propose verb, which stamps status='proposed' broker-side and writes to the append-only ledger the agent uid cannot open. The agent is a witness, never an author: nothing promotes a captured correction into the vault. Closes the execute_code dependency the verb shipped with (the path WP-D found dead for the escalation ledger, ss #1915). Refuses capture on a tainted turn via pre_tool_call, and nudges the write side via pre_llm_call so the kind of work does not repeat overlay #170's zero rows."
 requires_env:
   - SMD_WORKSPACE_BROKER_SOCKET
 hooks:

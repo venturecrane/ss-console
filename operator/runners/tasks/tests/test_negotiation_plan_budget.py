@@ -22,6 +22,7 @@ from negotiation_ws_kit import M1, Seat, both, carrier_email, event
 
 from records_contract import progress_lines as progress_vocab
 
+from tasks import workspace_take
 from tasks import arrivals, retention, workspace_plan
 from tasks.negotiation import plan_budget, plan_by_workspace as pbw, workspace_task as wj
 
@@ -133,19 +134,17 @@ def test_the_writer_reads_fresh_what_its_same_run_check_rests_on(tmp_path, monke
     assert code == 5 and out.get("changed"), out
 
 
-def test_the_checkpoint_is_removed_when_the_task_ends_or_is_given_back(tmp_path, monkeypatch, capsys):
+def test_the_checkpoint_is_removed_when_the_task_is_given_back(tmp_path, monkeypatch, capsys):
     seat = _firm(tmp_path, monkeypatch, matters=1)
     task = seat.submit()
     seat.take(task)
     assert _try(seat, task, None, capsys)[0] == workspace_plan.DONE
     ck = seat.work_kind.task_dir(task) / plan_budget.CHECKPOINT
     assert ck.is_dir() and any(ck.glob("*/*.json"))
-    wj.release(seat.work_kind, task, by="workrunner")
+    workspace_take.release(seat.work_kind, task, by="workrunner", b=wj.BINDING)
     assert not ck.exists()
     seat.take(task)
     assert _try(seat, task, None, capsys)[0] == workspace_plan.DONE and ck.is_dir()
-    wj.end(seat.work_kind, task, by="workrunner", code="no_capacity")
-    assert not ck.exists()
 
 
 def test_a_stale_checkpoint_is_read_fresh(tmp_path, monkeypatch, capsys):

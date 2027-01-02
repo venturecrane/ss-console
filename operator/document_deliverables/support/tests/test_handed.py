@@ -208,12 +208,6 @@ def test_a_named_matter_attorney_is_the_voices_and_the_rules_not_the_librarys() 
     assert handed.of_matter(_Seat(whose=held), "m-invented", "") == handed.Signer()
 
 
-def test_held_counts_the_library_and_leaves_nothing_to_draft_from(tmp_path: Path) -> None:
-    seat = _Seat()
-    assert handed.held(seat, "memo", tmp_path) == {"ok": True, "base": 0, "examples": 1}
-    assert list(tmp_path.iterdir()) == [] and [op for op, _a in seat.calls] == ["library"]
-
-
 # The check (result_format.voice_findings): a NEW Word document of a drafting kind's row.
 
 ROW = {"id": "row-invented", "document_class": "memo"}

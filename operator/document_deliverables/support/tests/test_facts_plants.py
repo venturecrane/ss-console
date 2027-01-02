@@ -37,7 +37,6 @@ def test_nothing_plantable_is_no_copy() -> None:
 
 def test_caught_and_the_rate_are_recorded_as_counts_only(tmp_path: Path) -> None:
     assert facts_plants.caught([1, 3], [{"n": 3}, {"n": 2}]) == [3]
-    assert facts_plants.rate(9, 12) == 0.75 and facts_plants.rate(0, 0) is None
     assert facts_plants.record(tmp_path, "facts", 0, 0, read=False) is None  # no copy read this run
     assert facts_plants.record(tmp_path, "facts", 0, 0) == {"code": "checker_catch_rate", "at": [0, 0, 0, 0]}
     assert facts_plants.record(tmp_path, "facts", 9, 12, 1, 40) == {"code": "checker_catch_rate", "at": [9, 12, 1, 40]}

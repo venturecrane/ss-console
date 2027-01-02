@@ -408,20 +408,3 @@ class OpsRequests(ProposalLifecycle):
                 "no longer open; nothing was changed"
             )
         return {"ok": True, "proposal_id": proposal_id, "ask_sent": True}
-
-
-def _close_view(row: dict[str, Any]) -> dict[str, Any]:
-    """The fields a close changes or is judged by, for the CLI's before/after."""
-    keys = (
-        "kind",
-        "instructed_by",
-        "text",
-        "consumed_at",
-        "declined_at",
-        "lapsed_at",
-        "lapse_notified_at",
-        "smd_closed_at",
-        "notify_claimed_at",
-        "resolved_by",
-    )
-    return {"state": proposal_state(row), **{k: row.get(k) for k in keys}}

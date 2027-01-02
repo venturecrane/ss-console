@@ -1092,14 +1092,10 @@ describe('retired persona name stays retired (Captain directive 2026-07-13)', ()
   // kept resurfacing in configs, fixtures, and agent conversation. This guard
   // makes any reintroduction a CI failure.
   //
-  // Historical records keep the word legitimately and are excluded: dated
-  // grading run logs (rewriting dated records would falsify them). This test
-  // file excludes itself (it must spell the pattern to ban it). The A&P
-  // correspondence archive was a third exclusion until the engagement material
-  // moved to venturecrane/engagements; it is no longer in this tree to scan.
+  // This test file excludes itself (it must spell the pattern to ban it).
   const RETIRED_NAME = /quinn/i
   const SCAN_ROOTS = ['operator', 'src', 'tests', 'scripts', 'docs/design', 'docs/handbook']
-  const EXCLUDED = [resolve('operator/grading/runs'), resolve('tests/forbidden-strings.test.ts')]
+  const EXCLUDED = [resolve('tests/forbidden-strings.test.ts')]
 
   function scanFiles(dir: string): string[] {
     const out: string[] = []

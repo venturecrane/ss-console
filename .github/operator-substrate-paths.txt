@@ -25,8 +25,7 @@ operator/connectors/**
 operator/customers/**
 # #1688 (2026-07-04 review): whole-directory coverage. The prior filter
 # named 4 contract files, Dockerfile, and bootstrap.sh, so skill bodies,
-# vertical packs, migrations, the broker, templates/tests, and the
-# migration tests could all change without this workflow running.
+# vertical packs, the broker and templates/tests could all change without this workflow running.
 operator/contracts/**
 # ss#2389: the shadow firm. Its scope guard is the mechanism that keeps an
 # adversarial scenario off a client seat, so a change to a scenario file
@@ -47,7 +46,6 @@ operator/skills/**
 operator/roles/**
 operator/npm/**
 operator/verticals/**
-operator/migrations/**
 operator/workspace_broker/**
 # 2026-12-05: the Document Deliverables System's workspace code (docs/plans/document-deliverables/
 # piece-1-frame.md). Its suites run here; it is on the artifact list, so a change

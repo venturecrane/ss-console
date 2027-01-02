@@ -56,11 +56,6 @@ def deliveries(db_path: str) -> list[dict[str, Any]]:
     return [{**r, "files": [f for f in files if isinstance(f, dict) and f.get("file_id")]} for r, files in given]
 
 
-def attorney_of(db_path: str, file_id: str) -> str | None:
-    """Whose document a file we delivered was; None when no delivery says."""
-    return people_of(db_path).get(file_id) or None
-
-
 def handed_on_matter(
     db_path: str, matter: str, work_kind: str, klass: str | None, owed_id: str
 ) -> list[dict[str, Any]]:
@@ -167,4 +162,4 @@ def _saved(row: sqlite3.Row, labels: dict[str, str]) -> list[dict[str, Any]]:
     return out
 
 
-__all__ = ["attorney_of", "called", "deliveries", "handed_on_matter", "names_of", "people_of", "saved_in_thread"]
+__all__ = ["called", "deliveries", "handed_on_matter", "names_of", "people_of", "saved_in_thread"]

@@ -35,7 +35,6 @@ CORE = (
     "tasks.work_kind_modules",
     "tasks.child",
     "tasks.llm",
-    "tasks.firm_levers",
     "tasks.budget",
     "tasks.ledger",
     "tasks.limits",

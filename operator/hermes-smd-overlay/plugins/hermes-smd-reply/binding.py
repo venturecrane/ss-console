@@ -45,8 +45,6 @@ from shared.turn_sources import (
     TASK_KIND,
     TASK_KINDS,
     TURN_SOURCES,
-    WAKE_TASK,
-    WAKE_TRIGGER,
     TurnSources,
 )
 
@@ -56,14 +54,7 @@ TOOL_NAME = "reply_bind"
 BOUND_INBOX = "verified-binding"
 
 
-#: The wake vocabulary lives in ``shared.turn_sources`` (moved there so the
-#: trust plugin's send paths can read a wake's task as their participant-fence
-#: anchor). The chronology wake was missing until 2026-10-07: a held
-#: chronology's wake was unfenced, and the Operator wrote a NEW email to the
-#: requester and the matter's attorney, who was not on the request.
-_WAKE_TASK = WAKE_TASK
 _TASK_KIND = TASK_KIND
-_WAKE_TRIGGER = WAKE_TRIGGER
 _LABEL = {kind: f"{word} task" for word, kind in _TASK_KIND.items()}
 
 #: A SCHEDULED wake has no request email: a litigation list the calendar ran,

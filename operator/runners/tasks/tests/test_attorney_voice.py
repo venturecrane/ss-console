@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import io
 import json
 import sys
 from dataclasses import replace
@@ -21,12 +22,11 @@ from typing import Any
 
 import pytest
 
+import docx
 import library_testkit as lt
 from operator_connector_sdk.library import EXAMPLE, MemoryLibrary, voice
-from operator_connector_sdk.library.caller import VOICE, record_problems
 from tasks import wording_rules_store
-from tasks.drafting import firm_rules, library_pick
-from test_drafting_library_examples import _paper
+from tasks.drafting import firm_rules
 
 OPERATOR = Path(__file__).resolve().parents[3]
 if str(OPERATOR) not in sys.path:
@@ -62,6 +62,15 @@ def _rule(rule_id: str, attorney: str | None) -> dict[str, Any]:
 RULES = [_rule("f1f1f1f1", None), _rule("a1a1a1a1", ANN), _rule("b1b1b1b1", BO)]
 
 
+def _paper(words: str) -> bytes:
+    d = docx.Document()
+    d.core_properties.author = d.core_properties.last_modified_by = "Firm Staff"  # the firm's own paper
+    d.add_paragraph(f"The invented firm's finished words for {words}.")
+    buf = io.BytesIO()
+    d.save(buf)
+    return buf.getvalue()
+
+
 @pytest.fixture
 def seat(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
     """A seat with a roster, a library holding the firm's and two attorneys' finished responses, wording
@@ -77,7 +86,6 @@ def seat(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
     yaml.write_text("logic_in_code:\n  wording_rules: enforce\n", "utf-8")
     monkeypatch.setenv("SMD_CUSTOMER_YAML_PATH", str(yaml))
     lib = MemoryLibrary()
-    monkeypatch.setattr(library_pick, "open_store", lambda _seat: lib)
     entries = []
     for fid, who in (("firm-srog", None), ("ann-srog", "ann field"), ("bo-srog", "bo grant")):
         e = lt.entry(lib, fid, RESPONSE, _paper(fid), attorney=who)
@@ -109,16 +117,8 @@ def seat(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
 
 def test_the_record_carries_the_voice_by_ids_and_codes() -> None:
     v = voice.select([], SROG, "ann field").to_json()
-    base = {
-        "schema_version": 1,
-        "path": "drafting_task",
-        "kind": RESPONSE,
-        "resolution": {},
-        "base": {},
-        "overridden": None,
-    }
     assert voice.record_problems({"u1": v}) == []
-    assert any("voice.u1" in p for p in record_problems({**base, VOICE: {"u1": {**v, "code": "made_up"}}}))
+    assert any("u1" in p for p in voice.record_problems({"u1": {**v, "code": "made_up"}}))
 
 
 def _workspace_examples(seat: SimpleNamespace) -> list[dict[str, Any]]:

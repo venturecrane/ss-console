@@ -65,8 +65,6 @@ def test_two_mints_never_share_key_or_salt() -> None:
 def test_slug_is_validated_before_it_reaches_sql(bad: str) -> None:
     with pytest.raises(ValueError):
         mc.mint(bad)
-    with pytest.raises(ValueError):
-        mc.count_sql(bad)
 
 
 def test_prev_ttl_is_honoured_and_bounded() -> None:

@@ -50,7 +50,6 @@ LAYOUT_KEYS = {
     # this many inches (subparts.py; one of the two rules promised 2026-12-01).
     "subpart_indent_in": "indent",  # 0 to 3 inches, as the revise checklist
 }
-
 #: Where each firm-authored format key belongs (ADR 0083 amendment 2026-11-10).
 #: ``template``: a Word paragraph, character, table or section style can carry
 #: it, so it belongs in the firm's template (item 1); the yaml copy is a known

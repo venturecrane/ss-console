@@ -52,9 +52,8 @@
       "reason": "approval is recorded on the Machine when the reviewer approves; the ss-console send-approved.ts surface is a consumer/initiator, not the audit producer."
     },
     "DRAFT_REJECTED": {
-      "side": "ss-console",
-      "producerFile": "operator/safety_substrate/refusal.py",
-      "note": "the refusal handler writes DRAFT_REJECTED when a draft is refused by the substrate."
+      "side": "past",
+      "reason": "Nothing writes it. Its one writer was a refusal handler nothing called, removed 2027-01-01; the name stays so the portal and the evidence packet still read it."
     },
     "DRAFT_EXPIRED": {
       "side": "overlay",
@@ -203,9 +202,8 @@
       "reason": "the identifier gate runs on the Machine; report-only, non-blocking."
     },
     "ESCALATION_FIRED": {
-      "side": "ss-console",
-      "producerFile": "operator/safety_substrate/refusal.py",
-      "note": "the refusal handler fires the Captain escalation cascade."
+      "side": "past",
+      "reason": "Nothing writes it. Its one writer was a refusal handler nothing called, removed 2027-01-01; the name stays so the portal and the evidence packet still read it."
     },
     "ESCALATION_ACKNOWLEDGED": {
       "side": "overlay",
@@ -483,13 +481,11 @@
       "reason": "A demand job failed or stopped at a spend cap; resumable by a person."
     },
     "DEMAND_TASK_RESUME_REQUESTED": {
-      "side": "ss-console",
-      "producerFile": "operator/workspace_broker/demand_ledger.py",
+      "side": "past",
       "reason": "Nothing writes it since 2026-12-31 (demands are made on the firm's workspace, so there is no run on the seat to resume); past entries stay readable. A person asked the runner to resume a failed demand job (demand_task_resume, root only), with a reason."
     },
     "DEMAND_TASK_RELEASED": {
-      "side": "ss-console",
-      "producerFile": "operator/workspace_broker/demand_ledger.py",
+      "side": "past",
       "reason": "Nothing writes it since 2026-12-31 (the firm's workspace is handed a demand's whole request and takes no demand off the seat); past entries stay readable. 2026-12-11. The firm's workspace handed a demand it took back to the lane gate's wait (the release edge running -> submitted, reason 'task_for_workspace: <key>'). Its own row so it is never read as a second submission. The job id, the state, the reason, the cents."
     },
     "DEMAND_TASK_KIND_HELD": {
@@ -498,8 +494,7 @@
       "reason": "2026-12-11. The lane gate's same-state note on a waiting demand (submitted, reason 'task_for_workspace: <key>'), its own row so the ops machine's pickup and the hourly work-health read the wait. Written by demand_verbs.py. The job id, the state, the reason, the cents; never a matter fact."
     },
     "DEMAND_TASK_PROGRESS": {
-      "side": "ss-console",
-      "producerFile": "operator/workspace_broker/demand_ledger.py",
+      "side": "past",
       "reason": "Nothing writes it since 2026-12-31 (the firm's workspace is handed a demand's whole request and takes no demand off the seat); past entries stay readable. 2026-12-11. A same-state note while the firm's workspace runs a demand (running, a 'workrunner' reason): its stage or its cost so far. Not a new start. The job id, the state, the stage, the cents; never a matter fact."
     },
     "DRAFTING_TASK_SUBMITTED": {
@@ -663,8 +658,7 @@
       "reason": "2026-12-28. Appended when an open act is closed without being performed: a Named Administrator said no, or the broker replaced its question with a newer one. Carries the proposal id, who closed it and where from."
     },
     "RULE_DECLINED": {
-      "side": "ss-console",
-      "producerFile": "operator/workspace_broker/establishment_constants.py",
+      "side": "past",
       "reason": "Nothing writes it since 2026-12-28 (no rule waits for an administrator); past entries stay readable. ss#2546. The broker appends one row when an administrator refuses a rule somebody else asked for. Before this verb a \"no\" did nothing at all: the rule sat open until it expired and the only record of the decision was whatever the model happened to say in a reply. The row carries the proposal id, who stated the rule, who declined it, and the text digest - never the sentence - so it joins to RULE_PROPOSED on the digest and the ledger shows WHICH rule was refused without holding a second copy of the firm's words. Written under a conditional UPDATE, so a second decline changes nothing and writes nothing."
     },
     "RULE_LAPSED": {
@@ -708,8 +702,7 @@
       "reason": "2026-12-22. Appended once, at the read-back that sees the rules SMD removed through preference_purge (rules and lessons the seat kept from a person's own words or corrections, rule_record_stated.py) gone from the store, after their rows in the broker's rule store are deleted; a removal the intake refused writes none. Ids and the document kind only; never a rule's words or the attorney."
     },
     "RULE_CLOSED_BY_SMD": {
-      "side": "ss-console",
-      "producerFile": "operator/workspace_broker/establishment_constants.py",
+      "side": "past",
       "reason": "Nothing writes it since 2026-12-28 (no rule is left open to close); past entries stay readable. 2026-11-20, the rules-by-hand stopgap. Appended when SMD, as root, ends a stated rule through rule_close_by_smd so the seat sends no lapse, decline or outcome letter about it: SMD records the firm's rules by hand on that seat. Ids only: proposal id, closed_by, instructed_by, text digest, state_before and has_reason; never the reason or the rule text."
     },
     "SEND_AS_PROPOSED": {

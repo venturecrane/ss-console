@@ -42,11 +42,6 @@ import re
 from dataclasses import dataclass, field
 from functools import lru_cache
 
-
-class ContentFloorCategory(str):
-    """String-enum-ish category labels (kept as plain strings for audit JSON)."""
-
-
 # Category → list of case-insensitive patterns. Each pattern is matched with
 # word boundaries where it is a word/phrase, or as an explicit regex for the
 # structured cases (currency amounts). Curated to the four Captain-named
@@ -275,4 +270,4 @@ def classify(text: str | None) -> ContentFloorResult:
     )
 
 
-__all__ = ["ContentFloorCategory", "ContentFloorResult", "classify"]
+__all__ = ["ContentFloorResult", "classify"]

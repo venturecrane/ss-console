@@ -10,11 +10,8 @@ a SECOND task over the same files and store: what it downloads and pays for
 again is the store's reuse.
 
 The entry points are the contract a refactor keeps (the docstring of
-``test_reader_goldens.py``): ``LitigationRun`` + ``_fetch`` / ``_extract``,
-``negotiation.doc_text.read`` (the workspace route's reader), and the demand
-kind's ``preflight.extract_one`` / ``transcribe.run``. (The seat's negotiation
-run and chronology run, and their own readers, were removed with the seat's
-closed routes, 2026-12-14.)
+``test_reader_goldens.py``): ``LitigationRun`` + ``_fetch`` / ``_extract``
+and ``negotiation.doc_text.read`` (the workspace route's reader).
 """
 
 from __future__ import annotations
@@ -31,7 +28,6 @@ MID = "11111111-1111-4111-8111-111111111111"
 #: The fixtures each kind of work is handed: what its readers are written for, and
 #: the kinds it must refuse by name.
 ALL = list(FIXTURES)
-NO_MSG = [k for k in ALL if k != "outlook_msg"]
 #: Three model ids the litigation store's method hash is pinned for.
 MODELS = ("claude-sonnet-5", "claude-opus-5-5", "claude-haiku-4-5")
 JOB_IDS = {
@@ -150,37 +146,6 @@ def negotiation_workspace(tmp: Path, mp: Any) -> dict[str, Any]:
     return rk.scrub({"files": files, "seat": seat.events}, tmp)
 
 
-# ---- demand --------------------------------------------------------------------
-def demand(tmp: Path, mp: Any) -> dict[str, Any]:
-    from tasks.demand import preflight, transcribe
-    from tasks.ledger import Ledger
-    from tasks.llm import Doorway
-
-    rk.Sleeps(mp)
-    data = tmp / "demand"
-    (data / "raw").mkdir(parents=True)
-    (data / "text").mkdir()
-    # Paths relative to the task's dir: a reader's error message carries the
-    # path, cut at a fixed length, so an absolute temp path would move it.
-    mp.chdir(data)
-    rows = []
-    for k in NO_MSG:
-        f = FIXTURES[k]
-        p = Path("raw") / f"{f.id}{f.ext}"
-        p.write_bytes(f.data)
-        rows.append(
-            {"id": f.id, "name": f.full, "folder": "/MEDICAL", "kind": "document", "ext": f.ext, "path": str(p)}
-        )
-    extracted = [preflight.extract_one(r, Path("text")) for r in rows]
-    preflight.write_extracted(data, extracted)
-    model = rk.Model()
-    doorway = Doorway(ledger=Ledger(data / "usage-ledger.jsonl"), client=model, log=lambda _m: None)
-    machine = transcribe.run(data, doorway, "claude-sonnet-5", lambda _m: None, 1)
-    names = rk.by_id()
-    files = {names[r["id"]]: {"record": r, "text": rk.paged(_read(r.get("text_path")))} for r in extracted}
-    return rk.scrub({"files": files, "transcribed": machine, "paid": model.record()}, tmp)
-
-
 # ---- an Outlook container -----------------------------------------------------------------
 class FakeMsg:
     """``extract_msg.Message`` for the ``.msg`` fixture: a real container needs
@@ -214,7 +179,6 @@ def _fake_msg(mp: Any) -> None:
 WORK_KINDS = {
     "litigation": litigation,
     "negotiation_workspace": negotiation_workspace,
-    "demand": demand,
 }
 
 __all__ = ["WORK_KINDS", "MODELS", "FakeMsg"]

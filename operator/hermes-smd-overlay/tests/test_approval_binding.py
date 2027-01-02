@@ -79,13 +79,13 @@ def test_partner_b_cannot_approve_partner_as_send():
     ``_may_approve`` and B's yes releases A's send."""
     reg = PendingSendRegister()
     _hold(reg, dm(A))
-    assert reg.mark_approved(f"telegram:{B}", dm(B), sole_principal=False) is False
+    assert reg.approve(f"telegram:{B}", dm(B), sole_principal=False) is None
     assert reg.peek().approved is False
     # The case only the user term catches: A raised it in the shared group and B
     # says yes in that same group.
     reg.clear()
     _hold(reg, in_group(A))
-    assert reg.mark_approved(f"telegram:{B}", in_group(B), sole_principal=False) is False
+    assert reg.approve(f"telegram:{B}", in_group(B), sole_principal=False) is None
     assert reg.peek().approved is False
 
 
@@ -93,16 +93,16 @@ def test_a_group_yes_never_approves_a_send_raised_in_a_dm():
     """FALSIFIER: drop ``_same_chat`` from the person-raised branch."""
     reg = PendingSendRegister()
     _hold(reg, dm(A))
-    assert reg.mark_approved(f"telegram:{A}", in_group(A), sole_principal=False) is False
+    assert reg.approve(f"telegram:{A}", in_group(A), sole_principal=False) is None
     # Holds on a single-principal seat too: the owner's group yes is not a DM yes.
-    assert reg.mark_approved(f"telegram:{A}", in_group(A), sole_principal=True) is False
+    assert reg.approve(f"telegram:{A}", in_group(A), sole_principal=True) is None
     assert reg.peek().approved is False
 
 
 def test_a_dm_yes_never_approves_a_send_raised_in_a_group():
     reg = PendingSendRegister()
     _hold(reg, in_group(A))
-    assert reg.mark_approved(f"telegram:{A}", dm(A), sole_principal=False) is False
+    assert reg.approve(f"telegram:{A}", dm(A), sole_principal=False) is None
     assert reg.peek().approved is False
 
 
@@ -110,13 +110,13 @@ def test_a_chat_type_disagreement_is_refused_even_on_the_same_chat_id():
     reg = PendingSendRegister()
     _hold(reg, dm(A))
     forged = Principal(platform="telegram", user_id=A, chat_id=A, chat_type="group")
-    assert reg.mark_approved(f"telegram:{A}", forged, sole_principal=False) is False
+    assert reg.approve(f"telegram:{A}", forged, sole_principal=False) is None
 
 
 def test_the_same_person_in_the_same_chat_approves():
     reg = PendingSendRegister()
     _hold(reg, dm(A))
-    assert reg.mark_approved(f"telegram:{A}", dm(A), sole_principal=False) is True
+    assert reg.approve(f"telegram:{A}", dm(A), sole_principal=False) is not None
     rec = reg.peek()
     assert rec.approved is True and rec.approval_source == f"telegram:{A}"
 
@@ -125,14 +125,14 @@ def test_expiry_still_holds_for_a_bound_send():
     reg = PendingSendRegister(ttl_seconds=900)
     _hold(reg, dm(A))
     reg.peek().created_at -= 901
-    assert reg.mark_approved(f"telegram:{A}", dm(A), sole_principal=False) is False
+    assert reg.approve(f"telegram:{A}", dm(A), sole_principal=False) is None
     assert reg.pending() == []
 
 
 def test_an_approval_expires_before_it_is_spent():
     reg = PendingSendRegister(ttl_seconds=900)
     _hold(reg, dm(A))
-    reg.mark_approved(f"telegram:{A}", dm(A), sole_principal=False)
+    reg.approve(f"telegram:{A}", dm(A), sole_principal=False)
     reg.peek().created_at -= 901
     assert reg.take_for_send(TOOL, {"client@example.com"}, turn=dm(A)) is None
 
@@ -161,7 +161,7 @@ def test_a_partners_turn_cannot_spend_the_others_approved_send():
     B's. FALSIFIER: make ``_may_consume`` return True."""
     reg = PendingSendRegister()
     _hold(reg, dm(A))
-    reg.mark_approved(f"telegram:{A}", dm(A), sole_principal=False)
+    reg.approve(f"telegram:{A}", dm(A), sole_principal=False)
     assert reg.take_for_send(TOOL, {"client@example.com"}, turn=dm(B)) is None
     assert reg.take_for_send(TOOL, {"client@example.com"}, turn=in_group(A)) is None
     rec = reg.take_for_send(TOOL, {"client@example.com"}, turn=dm(A))
@@ -172,7 +172,7 @@ def test_a_partners_turn_cannot_spend_the_others_approved_send():
 def test_a_new_compose_by_the_same_person_in_the_same_chat_supersedes():
     reg = PendingSendRegister()
     _hold(reg, dm(A), to="first@example.com")
-    reg.mark_approved(f"telegram:{A}", dm(A), sole_principal=False)
+    reg.approve(f"telegram:{A}", dm(A), sole_principal=False)
     _hold(reg, dm(A), to="second@example.com")
     assert [r.recipients for r in reg.pending()] == [frozenset({"second@example.com"})]
     assert reg.peek().approved is False
@@ -188,15 +188,15 @@ def test_an_unbound_send_on_a_two_principal_seat_is_not_approvable():
     end of ``_may_approve``."""
     reg = PendingSendRegister()
     reg.capture(TOOL, {"to": ["c@example.com"]}, {"c@example.com"}, requester=UNBOUND)
-    assert reg.mark_approved(f"telegram:{A}", dm(A), sole_principal=False) is False
+    assert reg.approve(f"telegram:{A}", dm(A), sole_principal=False) is None
 
 
 def test_a_cron_send_is_approvable_only_from_the_chat_it_was_delivered_to():
     reg = PendingSendRegister()
     cron = Principal(platform="telegram", chat_id=GROUP)
     reg.capture(TOOL, {"to": ["c@example.com"]}, {"c@example.com"}, requester=cron)
-    assert reg.mark_approved(f"telegram:{A}", dm(A), sole_principal=False) is False
-    assert reg.mark_approved(f"telegram:{B}", in_group(B), sole_principal=False) is True
+    assert reg.approve(f"telegram:{A}", dm(A), sole_principal=False) is None
+    assert reg.approve(f"telegram:{B}", in_group(B), sole_principal=False) is not None
 
 
 # ---------------------------------------------------------------------------
@@ -259,17 +259,19 @@ def test_end_to_end_partner_b_cannot_release_partner_as_send(monkeypatch):
 
     # B, in B's own DM, then in the shared group: neither approves.
     _turn(monkeypatch, dm(B))
-    assert approval.maybe_capture_approval("telegram", B, "Yes, send it") is None
+    assert approval.capture_approval("telegram", B, "Yes, send it") is None
     _turn(monkeypatch, in_group(B))
-    assert approval.maybe_capture_approval("telegram", B, "Yes, send it") is None
+    assert approval.capture_approval("telegram", B, "Yes, send it") is None
     # A in the group: still not the chat the send was raised in.
     _turn(monkeypatch, in_group(A))
-    assert approval.maybe_capture_approval("telegram", A, "Yes, send it") is None
+    assert approval.capture_approval("telegram", A, "Yes, send it") is None
     assert PENDING_SEND.peek().approved is False
 
     # A in A's DM: approved, and A's turn releases exactly the stored payload.
     _turn(monkeypatch, dm(A))
-    assert approval.maybe_capture_approval("telegram", A, "Yes, send it") == f"telegram:{A}"
+    assert (
+        approval.capture_approval("telegram", A, "Yes, send it").approval_source == f"telegram:{A}"
+    )
     live = {"to": ["client@example.com"], "subject": "Report", "text": "drifted"}
     assert enforce.evaluate_tool_call(TOOL, live, "smd", session_id="s1") is None
     assert live["text"] == "A's reviewed body"
@@ -304,7 +306,7 @@ def test_a_sender_that_disagrees_with_the_session_user_approves_nothing(monkeypa
     monkeypatch.setenv("TELEGRAM_ALLOWED_USERS", f"{A},{B}")
     PENDING_SEND.capture(TOOL, {"to": ["c@example.com"]}, {"c@example.com"}, requester=dm(A))
     _turn(monkeypatch, dm(B))
-    assert approval.maybe_capture_approval("telegram", A, "send it") is None
+    assert approval.capture_approval("telegram", A, "send it") is None
     assert PENDING_SEND.peek().approved is False
 
 
@@ -327,7 +329,9 @@ def test_single_principal_dm_flow_is_unchanged(monkeypatch):
     _compose(enforce, "second body")
     assert [r.recipients for r in PENDING_SEND.pending()] == [frozenset({"client@example.com"})]
 
-    assert approval.maybe_capture_approval("telegram", A, "Yes, send it") == f"telegram:{A}"
+    assert (
+        approval.capture_approval("telegram", A, "Yes, send it").approval_source == f"telegram:{A}"
+    )
     live = {"to": ["client@example.com"], "subject": "Report", "text": "drifted"}
     assert enforce.evaluate_tool_call(TOOL, live, "smd", session_id="s1") is None
     assert live["text"] == "second body"
@@ -346,12 +350,12 @@ def test_single_principal_unbound_and_cron_sends_approve_from_anywhere(monkeypat
     _turn(monkeypatch, dm(A))
 
     PENDING_SEND.capture(TOOL, {"to": ["c@example.com"]}, {"c@example.com"})
-    assert approval.maybe_capture_approval("telegram", A, "approve") == f"telegram:{A}"
+    assert approval.capture_approval("telegram", A, "approve").approval_source == f"telegram:{A}"
 
     PENDING_SEND.clear()
     cron = Principal(platform="telegram", chat_id=GROUP)
     PENDING_SEND.capture(TOOL, {"to": ["c@example.com"]}, {"c@example.com"}, requester=cron)
-    assert approval.maybe_capture_approval("telegram", A, "approve") == f"telegram:{A}"
+    assert approval.capture_approval("telegram", A, "approve").approval_source == f"telegram:{A}"
 
 
 def test_single_principal_turn_without_session_context_still_approves(monkeypatch):
@@ -360,7 +364,7 @@ def test_single_principal_turn_without_session_context_still_approves(monkeypatc
     approval = _trust().approval
     monkeypatch.setenv("TELEGRAM_ALLOWED_USERS", A)
     PENDING_SEND.capture(TOOL, {"to": ["c@example.com"]}, {"c@example.com"})
-    assert approval.maybe_capture_approval("telegram", A, "send it") == f"telegram:{A}"
+    assert approval.capture_approval("telegram", A, "send it").approval_source == f"telegram:{A}"
 
 
 # ---------------------------------------------------------------------------

@@ -334,7 +334,7 @@ def _capture_and_approve_msgraph(trust, body="the reviewed body", session="s1"):
         session_id=session,
     )
     assert PENDING_SEND.peek() is not None
-    PENDING_SEND.mark_approved(f"telegram:{_ALLOWED}")
+    PENDING_SEND.approve(f"telegram:{_ALLOWED}")
 
 
 def test_confirm_dispatch_routes_msgraph_send_via_broker(monkeypatch):
@@ -573,7 +573,7 @@ def test_confirm_dispatch_routes_by_adapter_when_the_tool_is_the_shared_one(monk
         session_id="s1",
     )
     assert PENDING_SEND.peek() is not None
-    PENDING_SEND.mark_approved(f"telegram:{_ALLOWED}")
+    PENDING_SEND.approve(f"telegram:{_ALLOWED}")
     ctx = trust._dispatch_approved_send("s1", "scott")
     assert ctx is not None and "Dispatched" in ctx
     assert len(graph) == 1 and agentmail == []

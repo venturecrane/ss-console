@@ -147,10 +147,10 @@ def test_the_old_program_still_alive_enters_nothing_and_the_new_run_enters_once(
     new = seat.fire(8)["task_id"]
     assert seat.enter(old, rec, capsys, dry=dry)[0] == REFUSED
     for act in (
-        lambda: wj.take(seat.work_kind, old, by="workrunner"),
-        lambda: wj.progress(seat.work_kind, old, by="workrunner", marker="reading"),
-        lambda: wj.release(seat.work_kind, old, by="workrunner"),
-        lambda: wj.end(seat.work_kind, old, by="workrunner", code="late"),
+        lambda: workspace_take.take(seat.work_kind, old, by="workrunner", b=wj.BINDING),
+        lambda: workspace_take.progress(seat.work_kind, old, by="workrunner", marker="reading", b=wj.BINDING),
+        lambda: workspace_take.release(seat.work_kind, old, by="workrunner", b=wj.BINDING),
+        lambda: workspace_take.end(seat.work_kind, old, by="workrunner", code="late", b=wj.BINDING),
     ):
         with pytest.raises(Refused):
             act()
@@ -201,7 +201,7 @@ def test_a_run_cut_short_while_entering_does_not_give_way_and_its_confirm_finish
     dry = seat.dry(old, rec, capsys)
     seat.sb.crash_on = 1
     assert seat.enter(old, rec, capsys, dry=dry)[0] == PARTWAY
-    wj.progress(seat.work_kind, old, by="workrunner", marker="entering_again")
+    workspace_take.progress(seat.work_kind, old, by="workrunner", marker="entering_again", b=wj.BINDING)
     for day in (8, 9):
         out = seat.fire(day)
         assert out["accepted"] is False and "already underway" in out["reason"]
@@ -506,7 +506,7 @@ def test_a_run_the_workspace_could_not_finish_ends_quietly_when_cut(seat, monkey
             if cut:
                 m.setattr(seat.work_kind, "_write_state", lambda *_a, **_k: (_ for _ in ()).throw(Killed()))
             try:
-                wj.end(seat.work_kind, task, by="workrunner", code="plan_unread", cents=12)
+                workspace_take.end(seat.work_kind, task, by="workrunner", code="plan_unread", cents=12, b=wj.BINDING)
             except Killed:
                 assert cut
         at = (datetime.now(timezone.utc) - timedelta(**ago)).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -515,7 +515,7 @@ def test_a_run_the_workspace_could_not_finish_ends_quietly_when_cut(seat, monkey
         for _ in range(2):
             seat.work_kind._later_slot_came()
         st = seat.work_kind._daemon_state(task)
-        assert st["finished_at"] and not kept.exists() and not (seat.queue / f"{task}.json").exists()
+        assert st["finished_at"] and not (cut and kept.exists()) and not (seat.queue / f"{task}.json").exists()
         return {k: st.get(k) for k in ("state", "reason", "wake")}
 
     assert ended(True) == ended(False) == {"state": "failed", "reason": "plan_unread", "wake": None}

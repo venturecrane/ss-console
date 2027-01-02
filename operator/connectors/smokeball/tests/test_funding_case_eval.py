@@ -31,7 +31,6 @@ from typing import Any
 import pytest
 from pypdf import PdfReader, PdfWriter
 from pypdf.generic import ArrayObject, DictionaryObject, NameObject, NumberObject, StreamObject, TextStringObject
-from smokeball_connector import form_letters as fl
 from smokeball_connector import funding_case_eval as fce
 from smokeball_connector.library import NotResolved, ResolvedTemplate
 
@@ -240,7 +239,6 @@ def _values(blob: bytes) -> dict[str, str]:
 
 def _render(monkeypatch: pytest.MonkeyPatch, rec: _Record, form: bytes = FORM) -> Any:
     monkeypatch.setattr(fce, "_client", lambda: rec)
-    monkeypatch.setattr(fl, "SLEEP", lambda _s: None)
     monkeypatch.setattr(
         fce,
         "resolve_template",

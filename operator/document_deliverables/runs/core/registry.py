@@ -24,14 +24,6 @@ class Kind:
     decl: KindDecl
     dir: Path
 
-    @property
-    def plugin_path(self) -> Path:
-        return self.dir / self.decl.plugin
-
-    @property
-    def module_name(self) -> str:
-        return private_module_name(self.dir, self.decl.kind, self.decl.version)
-
 
 @dataclass(frozen=True)
 class Refused:

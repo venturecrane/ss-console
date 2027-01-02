@@ -2,9 +2,8 @@
 
 A seat's past entries keep the names it wrote before the Product Definition's, so a reader has to hear both. Here the
 name before is turned into the one the readers hold, and nothing past this file sees two. What is said TO a seat is
-said in today's names only: every running seat hears them. Two scripts run alone on a seat and cannot import this file
-(``participant-fence-replay.py``, ``laptop/requests_digest.py``): they keep their own names, and
-``tests/test_stored_names_heard.py`` holds them to these.
+said in today's names only: every running seat hears them. One script runs alone on a seat and cannot import this file
+(``laptop/requests_digest.py``): it keeps its own names, and ``tests/test_stored_names_heard.py`` holds it to these.
 """
 
 from __future__ import annotations

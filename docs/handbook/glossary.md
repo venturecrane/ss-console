@@ -95,7 +95,7 @@ Definitions are short on purpose - one to three sentences each. Where a term car
 
 **hand work.** Work on a client's request done by a person's Claude session in the client's ops workspace, because the Operator could not finish it. It is a stopgap and a defect to close, never the normal way a request ends (CLAUDE.md).
 
-**hand-over.** A request passed from the Operator Agent to the client's ops workspace, to be made there. Every request for a chronology, a demand, a drafted document, papers from a file or a litigation list goes this way as it arrives, on a seat switched for it; so does a request the seat has no recipe for or has not answered 30 minutes after it last did anything on it. The work is checked, saved and answered from there with nobody at SMD reading it first; SMD is told when it cannot be finished ([Client Ops Workspaces](/admin/playbook/ops-machine)).
+**handed (once called a hand-over).** Said of a request passed from the Operator Agent to the client's ops workspace, to be made there. Every request for a chronology, a demand, a drafted document, papers from a file or a litigation list goes this way as it arrives, on a seat switched for it; so does a request the seat has no recipe for or has not answered 30 minutes after it last did anything on it. The work is checked, saved and answered from there with nobody at SMD reading it first; SMD is told when it cannot be finished ([Client Ops Workspaces](/admin/playbook/ops-machine)).
 
 **READY.** The word for a feature that is truly done: built and merged, rehearsed at no cost on real saved inputs, running on the seat, with every gate open for the client's request, and watched by the hourly triage. Merged or tested alone is not READY (CLAUDE.md, "Done means the client can do it").
 
@@ -137,7 +137,7 @@ Definitions are short on purpose - one to three sentences each. Where a term car
 
 ## The Operator's vocabulary
 
-The Captain set these words on 2026-12-26, in the [Product Definition](/admin/playbook/product-definition), which governs. Each definition says how the product should work; where the product does not do that yet, the entry says what it does today. Names stored in code, files, settings and databases are kept as they are and translated where a person reads them, so a file may still say `job`, `lane`, `entitlements` or `connectors`.
+The Captain set these words on 2026-12-26, in the [Product Definition](/admin/playbook/product-definition), which governs. Each definition says how the product should work; where the product does not do that yet, the entry says what it does today. Names stored in code, files, settings and databases are being changed to these words, and are translated where a person reads them, so until [that work](https://github.com/venturecrane/ss-console/blob/main/docs/plans/product-definition/alignment.md) is done a file may still say `job`, `lane` or `entitlements`.
 
 ### What it is and how it is built
 
@@ -159,7 +159,7 @@ The Captain set these words on 2026-12-26, in the [Product Definition](/admin/pl
 
 **Core System.** Every Operator has it, and every request goes through it. It lives in the seat workspace and has one agent, the Operator Agent. Its nine components follow.
 
-**Operator Agent.** The agent that reads requests, thinks, talks with people and does the smaller tasks. It hands the bigger ones to the Coordinator and delivers what comes back. Always both words. Today what comes back is saved and answered by plain code in the ops workspace, acting through the seat, not by the agent itself. In the names of some finished documents "Operator Agent" is an older stamp that means the whole product.
+**Operator Agent.** The agent that reads requests, thinks, talks with people and does the smaller tasks. It hands the bigger ones to the Coordinator. The Document Deliverables System's code saves the checked document once and sends the one checked reply, acting through the seat; the Operator Agent doesn't write it again. Always both words. In the names of some finished documents "Operator Agent" is an older stamp that means the whole product.
 
 **Gatekeeper.** Checks that each incoming message is genuine and who sent it.
 
@@ -225,7 +225,7 @@ The Captain set these words on 2026-12-26, in the [Product Definition](/admin/pl
 
 ### Authority: what is it allowed to do?
 
-**Permissions.** What the client allows the Operator to do. Our product sets and enforces them. Access level and permissions must both allow an act, and the tighter one wins. Unset means no. If nobody has set a permission, the answer is no. The settings store them as `entitlements`.
+**Permissions.** What the client allows the Operator to do. Our product sets and enforces them. Access level and permissions must both allow an act, and the tighter one wins. Unset means no. If nobody has set a permission, the answer is no. The settings store them as `permissions`, or as `entitlements` in a file not yet changed.
 
 **the permission scale: Surfaces it, Prepares it, Asks first, Handles it.** One scale for everything it does. Surfaces it: tells you about it. Prepares it: gets it ready for you. Asks first: does it once you say yes. Handles it: does it. The client portal shows this one scale, set per kind of action, and a routine shows the level of the kind it depends on. A routine list uses the same four words, or an older spelling that is read as one of them; the settings the Operator's machine enforces still use older ones for them (see **draft-for-review and confirm**).
 
@@ -269,6 +269,14 @@ The Captain set these words on 2026-12-26, in the [Product Definition](/admin/pl
 | Admin console | Admin portal |
 | Hosted agent, or a self-serve version | The Operator |
 | The roles | The Document Deliverables System, or the component by name |
+| Persona | The Operator; a second identity is a second Operator |
+| Principal | Administrator |
+| Lane | Kind of work |
+| Work runner | Document Deliverables System |
+| Handover | Handed to the Document Deliverables System |
+| Finisher | Coordinator |
+| Monitor, for the agent | Supervisor |
+| Trust ceiling, tier | Permissions, level |
 
 ## The technology under the Operator
 
@@ -278,7 +286,7 @@ The Captain set these words on 2026-12-26, in the [Product Definition](/admin/pl
 
 **the overlay (hermes-smd-overlay).** SMD's own code that runs on top of Hermes, at `operator/hermes-smd-overlay/` in this repo and baked into every seat image. Until 2026-10-22 it was the separate repo `venturecrane/hermes-smd-overlay`, pinned by `OVERLAY_REF` (ADR 0095). It is plugin-only: it MUST NOT modify Hermes core files. We build only what Hermes won't (CLAUDE.md, Operator Architecture; ADR 0015).
 
-**customer.yaml.** The file that holds everything set for one client's Operator: skills, permissions (stored as `entitlements`), voice, connectors, personas, memory, schedules. Git is its source of truth, with portal D1 and per-customer R2 as materialized replicas (ADR 0094, which superseded ADR 0012). It is also a security boundary (ADR 0026).
+**customer.yaml.** The file that holds everything set for one client's Operator: its name, skills, permissions, voice, connectors, memory and schedules. Git is its source of truth, with portal D1 and per-customer R2 as materialized replicas (ADR 0094, which superseded ADR 0012). It is also a security boundary (ADR 0026).
 
 **vertical pack.** A quick-start template that configures an Operator for a specific industry (law, marketing, insurance, etc.). Packs turn the universal capability into something recognizable to a customer (ADR 0037 Tenet 5; architecture in ADR 0022). A pack is a starting point, not a claim of expertise in the client's business. See [Vertical Packs](/admin/playbook/vertical-packs).
 
@@ -292,7 +300,7 @@ The Captain set these words on 2026-12-26, in the [Product Definition](/admin/pl
 
 **Named Administrator.** The client's person, named in the signed agreement, who may administer their Operator: apply client-wide rules, establish its voice, and change what it may do, by kind of action. In configuration these people are `scope.admins` (ADR 0085). A rule about how documents are written needs no administrator: anyone on the client's staff states it in their own words, the Operator says it back, does it, and they take it back the same way; an administrator can take back anyone's. Corrections and permissions are still an administrator's.
 
-**hosted agent.** Retired name for the Operator bought online: a published-price personal agent subscription bought at `/agent` and set up by SMD from the online-purchase preset (ADR 0067). It is the same Operator, not a second product (ADR 0100); only its commercial terms differ. Its rows carry the product slug `operator-online` (migration 0160); the old value survives only as a `seat.product` value, read as an Operator.
+**hosted agent.** Retired name for the Operator bought online: a published-price personal agent subscription bought at `/agent` and set up by SMD from the online-purchase preset (ADR 0067). It is the same Operator, not a second product (ADR 0100); only its commercial terms differ. Its rows carry the product slug `operator-online` (migration 0160); the old value survives as a `seat.product` value, read as an Operator, and in where a buyer came from (`hosted-agent-self-serve`).
 
 **heartbeat.** The status report each seat posts to `POST /api/internal/heartbeat` about every 60 seconds. The console upserts it into `fleet_status`, and the `ss-fleet-alerts` pager pages when it goes stale (ADR 0023; `src/pages/api/internal/heartbeat.ts`).
 
@@ -348,7 +356,7 @@ The Captain set these words on 2026-12-26, in the [Product Definition](/admin/pl
 
 ## The two-layer taxonomy
 
-**The two-layer taxonomy.** SMD keeps two deliberately distinct lists of what it does (ADR 0001). The **delivery taxonomy** has six categories (process design, custom internal tools, systems integration, operational visibility, vendor/platform selection, AI & automation) and is the marketing and doctrine source of truth. The **client-assessment extraction taxonomy** has five IDs (`process_design`, `tool_systems`, `data_visibility`, `customer_pipeline`, `team_operations`, in `src/portal/assessments/extraction-schema.ts`) and structures what the assessment call captures. It began as the observation taxonomy of the automated lead-gen layer, which ADR 0060 retired on 2026-07-01. Assessments speak the extraction taxonomy, marketing speaks delivery, and the consultant translates between them - do not conflate them.
+**The delivery taxonomy.** The six categories of what SMD does (process design, custom internal tools, systems integration, operational visibility, vendor/platform selection, AI & automation), the source of truth for marketing and doctrine (ADR 0001). That ADR set a second, five-item list beside it for what the assessment call captures; its code was removed on 2027-01-01, so the six categories stand alone.
 
 ## Related
 

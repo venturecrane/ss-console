@@ -704,7 +704,7 @@ def test_a_derived_status_its_events_do_not_give_is_refused() -> None:
         ("100001", "Delta Example", vocab.D_DISMISSED, vocab.SERVED_NO_ANSWER)
     ]
     # A status a read stated on a report stored earlier is not asked to follow its events.
-    assert _gate_issues(_stored_matter({**ok, "status": vocab.D_DISMISSED, "status_from": vocab.FROM_SEED})) == {}
+    assert _gate_issues(_stored_matter({**ok, "status": vocab.D_DISMISSED, "status_from": "seed"})) == {}
 
 
 def _status_change(prior: dict, new: dict, **kw: object) -> dict:

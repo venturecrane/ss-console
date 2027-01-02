@@ -1,8 +1,7 @@
 """A firm's demand-letter library file: its house reference, made stockable.
 Pure: bytes in, bytes out. No model call.
 
-HOW THE DEMAND TASK READS ITS FILE (``demand/house.py`` ``HouseWriter``, and the
-numbered and boxed writers). The file is a "prototypes" file: one of the
+HOW A DEMAND IS MADE FROM ITS FILE. The file is a "prototypes" file: one of the
 firm's own demands with one element per paragraph or table kind, each tagged
 ``PROTO:<kind>`` in its first paragraph. The writer keeps the page setup,
 styles, headers and footers, clones each prototype for its formatting (fonts,
@@ -43,7 +42,6 @@ from ..firmbase.base import DOCUMENT, W
 from . import frame_facts as K, make as make_mod
 from .make import Unusable
 
-TAG = re.compile(r"^PROTO:(\w+)$")
 _TAG_START = re.compile(r"^\s*PROTO:(\w+)")
 _HEAD_FOOT = re.compile(r"^word/(header|footer)\d*\.xml$")
 
@@ -162,4 +160,4 @@ def make_prototypes(blob: bytes, layout: str, identity: Iterable[str]) -> Demand
     return DemandMade(made, tuple(dict.fromkeys(fixed)), tuple(kinds), counts)
 
 
-__all__ = ["LAYOUTS", "TAG", "DemandMade", "blank_body", "judge_headers", "layout_kinds", "make_prototypes"]
+__all__ = ["LAYOUTS", "DemandMade", "blank_body", "judge_headers", "layout_kinds", "make_prototypes"]

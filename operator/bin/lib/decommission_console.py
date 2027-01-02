@@ -43,9 +43,6 @@ from bin.lib.decommission_inventory import (
 
 HEALTHCHECKS_API = "https://healthchecks.io/api/v3"
 
-#: Back-compat name: the tables step 09 empties for the slug.
-CONSOLE_SEAT_TABLES: tuple[str, ...] = SEAT_PROJECTION_TABLES
-
 _OPEN_STATES_SQL = " AND state NOT IN (" + ", ".join(f"'{s}'" for s in TERMINAL_OBLIGATION_STATES) + ")"
 
 
@@ -214,4 +211,4 @@ class HealthchecksAndFleetStatusCleanup:
         return manifest
 
 
-__all__ = ["CONSOLE_SEAT_TABLES", "HEALTHCHECKS_API", "HealthchecksAndFleetStatusCleanup", "healthchecks_check_name"]
+__all__ = ["HEALTHCHECKS_API", "HealthchecksAndFleetStatusCleanup", "healthchecks_check_name"]

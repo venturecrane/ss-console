@@ -242,18 +242,12 @@ def case_fact(text: str, allowed: frozenset[str], identity: Iterable[re.Pattern[
     return ""
 
 
-def is_case_fact(text: str, allowed: frozenset[str], identity: Iterable[re.Pattern[str]]) -> bool:
-    """True when the marked paragraph still holds what may be a case fact."""
-    return bool(case_fact(text, allowed, identity))
-
-
 __all__ = [
     "DATE",
     "FRAGMENT",
     "VOCAB",
     "caption_parties",
     "case_fact",
-    "is_case_fact",
     "mark_names",
     "name_marks",
     "party_values",

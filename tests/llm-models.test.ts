@@ -1,49 +1,25 @@
 import { describe, it, expect } from 'vitest'
-import { readdirSync, readFileSync, statSync } from 'fs'
+import { existsSync, readdirSync, readFileSync, statSync } from 'fs'
 import { resolve } from 'path'
-import {
-  ANTHROPIC_API_URL,
-  ANTHROPIC_VERSION,
-  QUALITY_MODEL,
-  modelFor,
-} from '../src/lib/llm/models'
+import { NEW_OPERATOR_MODEL } from '../src/lib/llm/models'
 
 describe('llm/models: central model selection', () => {
-  it('exposes the shared Anthropic API constants', () => {
-    expect(ANTHROPIC_API_URL).toBe('https://api.anthropic.com/v1/messages')
-    expect(ANTHROPIC_VERSION).toBe('2023-06-01')
-  })
-
-  it('defines the current tier defaults', () => {
-    // This is the ONE place model IDs live. Bumping a tier (e.g. the Opus 4.8-era
-    // refresh) is a one-line change here plus this assertion.
-    expect(QUALITY_MODEL).toBe('claude-sonnet-4-6')
-  })
-
-  it('modelFor returns tier defaults when no env override is present', () => {
-    expect(modelFor('QUALITY')).toBe(QUALITY_MODEL)
-    expect(modelFor('QUALITY', {})).toBe(QUALITY_MODEL)
-  })
-
-  it('modelFor honors per-tier env overrides', () => {
-    const env = { LLM_MODEL_QUALITY: 'claude-opus-4-8', LLM_MODEL_FAST: 'claude-haiku-5' }
-    expect(modelFor('QUALITY', env)).toBe('claude-opus-4-8')
-    expect(modelFor('FAST', env)).toBe('claude-haiku-5')
-  })
-
-  it('modelFor ignores blank/whitespace overrides and trims valid ones', () => {
-    expect(modelFor('QUALITY', { LLM_MODEL_QUALITY: '' })).toBe(QUALITY_MODEL)
-    expect(modelFor('QUALITY', { LLM_MODEL_QUALITY: '   ' })).toBe(QUALITY_MODEL)
-    expect(modelFor('QUALITY', { LLM_MODEL_QUALITY: '  claude-opus-4-8  ' })).toBe(
-      'claude-opus-4-8'
+  it('starts a new Operator on a model an Operator already runs', () => {
+    const customers = resolve('operator/customers')
+    const running = new Set(
+      readdirSync(customers)
+        .map((slug) => `${customers}/${slug}/customer.yaml`)
+        .filter((file) => existsSync(file))
+        .map((file) => /^model: (\S+)/m.exec(readFileSync(file, 'utf-8'))?.[1])
     )
+    expect(running).toContain(NEW_OPERATOR_MODEL)
   })
 })
 
 describe('llm/models: single-source guardrail', () => {
   // Every Anthropic model ID in the main app must come from llm/models.ts.
   // No other source file under src/ may hardcode a claude-* model literal.
-  const MODEL_LITERAL = /['"]claude-(sonnet|haiku|opus)-/
+  const MODEL_LITERAL = /['"]claude-(fable|sonnet|haiku|opus)-/
 
   function walk(dir: string, out: string[] = []): string[] {
     for (const entry of readdirSync(dir)) {
@@ -55,7 +31,7 @@ describe('llm/models: single-source guardrail', () => {
       } else if (full.endsWith('.test.ts') || full.endsWith('.test.tsx')) {
         // Test files legitimately assert against model IDs at runtime.
         continue
-      } else if (full.endsWith('.ts') || full.endsWith('.tsx')) {
+      } else if (/\.(ts|tsx|astro)$/.test(full)) {
         out.push(full)
       }
     }

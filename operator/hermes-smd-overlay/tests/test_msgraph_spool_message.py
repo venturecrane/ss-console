@@ -151,7 +151,7 @@ def test_bad_message_id_is_refused_before_a_call(monkeypatch, tmp_path, authored
 
 def test_staff_list_normalizes_and_drops_unsafe_entries(authored):
     authored({"mailboxes": [" A@Firm.Example ", "bad/@firm.example", 7, "a@firm.example"]})
-    assert staff_mailboxes.authored() == ("a@firm.example",)
+    assert staff_mailboxes.load().mailboxes == ("a@firm.example",)
 
 
 # ---- an approver's mailbox holds the approve links (ADR 0089 amendment 5a) --

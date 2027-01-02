@@ -41,10 +41,6 @@ const CALL_OR_IMPORT = new RegExp(
 
 /** Routes that legitimately bind no tenant. Path, then why. */
 const EXEMPT = new Map<string, string>([
-  [
-    'src/pages/api/portal/operator/settings/trust-ceiling.ts',
-    '410 tombstone: refuses every verb, reads nothing (ADR 0056 retired the ceiling)',
-  ],
   ...(['account', 'configure', 'people', 'scope', 'work'] as const).map(
     (segment) =>
       [

@@ -115,7 +115,7 @@ def require_address(value: Any, field: str) -> str:
 def normalize_rule_text(value: Any) -> str:
     """The spoken rule, reduced to the one line a person can be shown.
 
-    CRLF and lone CR fold to LF (the portal writer's precedent), and every
+    CRLF and lone CR fold to LF (``normalize_lf``), and every
     remaining line break folds to a single space. The second step is not
     cosmetic: the readback is one quoted line, the rendered adjustment is one
     bullet, and a rule that renders differently from the sentence the person
@@ -257,8 +257,7 @@ def safe_slug(name: Any) -> str:
 def normalize_lf(text: str) -> str:
     """Collapse CRLF and lone CR to LF.
 
-    The portal writer's precedent (src/lib/operator/output-class-specs.ts):
-    the stored bytes are LF-only, so the byte ceiling, the hash, and the
+    The stored bytes are LF-only, so the byte ceiling, the hash, and the
     installed file agree — and agree on LF.
     """
     return text.replace("\r\n", "\n").replace("\r", "\n")

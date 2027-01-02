@@ -196,12 +196,6 @@ def key_of(raw: dict[str, Any]) -> dict[str, str]:
             "when": _field(raw, "when", lower=False)}  # fmt: skip
 
 
-def key_fields(r: Row) -> dict[str, str]:
-    """A row's canonical key as a dict, for the visit's record."""
-    return {"concept": r.concept, "site": r.site, "side": r.side, "status": r.status, "value": r.value,
-            "when": r.when}  # fmt: skip
-
-
 def row_of(raw: Any, ids: dict[str, str], have: dict[str, set[int]], n: int, label: str) -> Row | None:
     """One reply row, or None when it does not parse."""
     if not isinstance(raw, dict):
@@ -238,5 +232,5 @@ def codes(replies: list[dict[str, Any]]) -> str:
     return ", ".join(dict.fromkeys(got)) or "--"
 
 
-__all__ = ["LISTS", "PAGES", "chunks", "codes", "gap_request", "headers", "key_fields", "on_pages", "pages",
+__all__ = ["LISTS", "PAGES", "chunks", "codes", "gap_request", "headers", "on_pages", "pages",
            "rows_of", "valid"]  # fmt: skip

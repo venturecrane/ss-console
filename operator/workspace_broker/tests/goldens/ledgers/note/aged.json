@@ -1,5 +1,5 @@
 {
-  "_why": "Each schema an empty file got from one historical version of this lane's ledger (bin/goldens/ledger-aged-schemas.py, from git history). test_ledger_goldens.py opens each with today's ledger class and compares the migrated schema with its golden.",
+  "_why": "Each schema an empty file got from one historical version of this lane's ledger (read once from git history by a script deleted 2027-01-01). test_ledger_goldens.py opens each with today's ledger class and compares the migrated schema with its golden.",
   "steps": [
     {
       "commit": "15ba382db4e6",

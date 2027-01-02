@@ -404,9 +404,3 @@ def defect_detail(exc: BaseException) -> str:
     if isinstance(cause, OSError):
         return f"io_failed:{errno.errorcode.get(cause.errno or 0, 'unknown')}"
     return type(exc).__name__
-
-
-def open_runner(rt: Runtime, *, slots: int = DEFAULT_SLOTS) -> Runner:
-    runner = Runner(rt, slots=slots)
-    runner.start()
-    return runner

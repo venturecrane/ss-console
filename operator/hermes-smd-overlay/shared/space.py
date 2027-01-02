@@ -185,13 +185,6 @@ class SpaceConfig:
         person = self.person(space.person_id or "")
         return person.telegram_id if person is not None and person.reached_by_telegram else ""
 
-    def chat_for_space(self, space: Space) -> str:
-        """The Telegram chat a space's messages go to ("" when not bound yet)."""
-        if space.kind == "shared":
-            return self.shared_telegram_chat
-        person = self.person(space.person_id or "")
-        return person.telegram_id if person is not None else ""
-
 
 def person_key(person_id: str) -> str:
     return f"{_PERSON_PREFIX}{person_id}"

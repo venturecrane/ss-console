@@ -1,4 +1,4 @@
-"""The cut as the chronology kind calls it (``chronology.cut.visits``): pages and the reader's labels in,
+"""The cut as the chronology kind calls it (``chronology.cut.cut_records``): pages and the reader's labels in,
 visits with their line ranges out, at $0. Every file, name and date here is invented."""
 
 from __future__ import annotations
@@ -23,7 +23,7 @@ THERAPY = [
 
 
 def test_a_page_with_two_sessions_is_cut_by_its_lines_and_a_continuation_page_rides_with_its_note():
-    got = cut.visits(THERAPY, {}, None)
+    got = cut.cut_records(THERAPY, {}, None).visits
     assert [(v.vid, v.date, v.facility, v.key) for v in got] == [
         ("v001", "2025-04-01", CLINIC, "desert bloom physical therapy"),
         ("v002", "2025-04-02", CLINIC, "desert bloom physical therapy"),
@@ -67,7 +67,7 @@ def test_a_repeat_print_is_set_aside_and_the_lines_it_adds_are_read():
         f"Axial slice group {k} shows normal lung parenchyma with no consolidation in zone {k}." for k in range(1, 9)
     )
     pages = [page("ct-a.pdf", 1, report), page("ct-b.pdf", 1, report + "\nADDENDUM 03/06/2025: 4 mm nodule.")]
-    (v,) = cut.visits(pages, {}, None)
+    (v,) = cut.cut_records(pages, {}, None).visits
     assert v.spans == (cut.Span("ct-a.pdf", 1, 0, 11), cut.Span("ct-b.pdf", 1, 10, 12))
     assert v.set_aside == (cut.Span("ct-b.pdf", 1, 0, 10),)
 
@@ -76,14 +76,14 @@ def test_the_firms_names_key_one_visit_across_two_spellings():
     pages = [page("a.pdf", 1, "Northgate Med Ctr\nPhysician Note\nDate of Service: 03/04/2025\nCervical strain."),
              page("b.pdf", 1, "NORTHGATE MEDICAL CTR\nNursing Note\nDate of Service: 03/04/2025\nIce applied.")]  # fmt: skip
     aliases = {"Northgate Medical Center": ["Northgate Med Ctr", "Northgate Medical Ctr"]}
-    (v,) = cut.visits(pages, {}, None, aliases=aliases)
+    (v,) = cut.cut_records(pages, {}, None, aliases=aliases).visits
     assert v.facility == "Northgate Medical Center" and v.pages == (("a.pdf", 1), ("b.pdf", 1))
-    assert len(cut.visits(pages, {}, None)) == 2, "control: without the firm's names, two visits"
+    assert len(cut.cut_records(pages, {}, None).visits) == 2, "control: without the firm's names, two visits"
 
 
 def test_an_unknown_switch_is_refused():
     with pytest.raises(ValueError, match="unknown cut switch"):
-        cut.visits(THERAPY, {}, None, off=("no_such_rule",))
+        cut.cut_records(THERAPY, {}, None, off=("no_such_rule",)).visits
 
 
 # ---------------------------------------------------------------------------
@@ -117,7 +117,7 @@ def test_a_dotted_number_with_a_two_digit_last_part_is_no_date_and_a_dotted_four
 
 def test_an_undated_run_is_named_by_the_firms_name_its_letterhead_prints():
     pages = [page("a.pdf", 1, "Northgate Med Ctr\nHOME EXERCISE PROGRAM\nChin tucks ten times, three times a day.")]
-    (run,) = cut.visits(pages, {}, None, aliases={"Northgate Medical Center": ["Northgate Med Ctr"]})
+    (run,) = cut.cut_records(pages, {}, None, aliases={"Northgate Medical Center": ["Northgate Med Ctr"]}).visits
     assert (run.date, run.facility) == (None, "Northgate Medical Center")
 
 
@@ -126,13 +126,13 @@ def test_a_visit_gives_its_kept_prints_the_pages_a_citation_may_name_and_the_lin
         f"Axial slice group {k} shows normal lung parenchyma with no consolidation in zone {k}." for k in range(1, 9)
     )
     pages = [page("ct-a.pdf", 1, report), page("ct-b.pdf", 1, report + "\nADDENDUM 03/06/2025: 4 mm nodule.")]
-    (v,) = cut.visits(pages, {}, None)
+    (v,) = cut.cut_records(pages, {}, None).visits
     (kept,) = v.kept
     assert (kept.file, kept.pages, kept.kind) == ("ct-a.pdf", (1,), "study") and kept.text == report
     assert kept.spans == (cut.Span("ct-a.pdf", 1, 0, 11),)
     assert [(a.file, a.pages) for a in v.added] == [("ct-b.pdf", (1,))] and "4 mm nodule" in v.added[0].text
     assert v.cited == (("ct-a.pdf", 1), ("ct-b.pdf", 1))
-    (whole,) = cut.visits([page("ct-a.pdf", 1, report), page("ct-c.pdf", 1, report)], {}, None)
+    (whole,) = cut.cut_records([page("ct-a.pdf", 1, report), page("ct-c.pdf", 1, report)], {}, None).visits
     assert whole.pages == (("ct-a.pdf", 1),) and whole.cited == (("ct-a.pdf", 1), ("ct-c.pdf", 1)), (
         "a reprint set aside whole is read nowhere but may be cited"
     )

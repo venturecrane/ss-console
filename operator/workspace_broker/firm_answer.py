@@ -73,7 +73,6 @@ MAX_FILE_BYTES = 8 * 1024 * 1024
 MAX_ATTACHMENT_BYTES = 48 * 1024 * 1024
 #: Asked for whole, a file larger than one answer: ask again by ``offset``.
 IN_PIECES = "file_in_pieces"
-VERBS = ("firm_answer_thread", "firm_answer_file")
 
 
 class Refused(ValueError):
@@ -426,7 +425,6 @@ __all__ = [
     "IN_PIECES",
     "MAX_ATTACHMENT_BYTES",
     "MAX_FILE_BYTES",
-    "VERBS",
     "Refused",
     "attachments",
     "file",

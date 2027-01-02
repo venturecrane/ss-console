@@ -33,7 +33,7 @@ def _args(body: str = "the report is ready") -> dict:
 def test_capture_approve_consume_returns_stored_payload():
     reg = _reg()
     reg.capture(TOOL, _args(), {"bob@acme.com"})
-    assert reg.mark_approved("telegram:7367659986") is True
+    assert reg.approve("telegram:7367659986") is not None
     rec = reg.take_for_send(TOOL, {"bob@acme.com"})
     assert rec is not None
     assert rec.args == _args()
@@ -52,7 +52,7 @@ def test_stored_payload_survives_mutation_of_the_original_args():
     reg.capture(TOOL, original, {"bob@acme.com"})
     original["text"] = "TAMPERED"
     original["to"] = "attacker@evil.com"
-    reg.mark_approved("telegram:7367659986")
+    reg.approve("telegram:7367659986")
     rec = reg.take_for_send(TOOL, {"bob@acme.com"})
     assert rec is not None
     assert rec.args["text"] == "original body"
@@ -65,7 +65,7 @@ def test_body_drift_ships_stored_not_regenerated():
     call's body."""
     reg = _reg()
     reg.capture(TOOL, _args("carefully reviewed body"), {"bob@acme.com"})
-    reg.mark_approved("telegram:7367659986")
+    reg.approve("telegram:7367659986")
     rec = reg.take_for_send(TOOL, {"bob@acme.com"})
     assert rec is not None
     assert rec.args["text"] == "carefully reviewed body"
@@ -85,7 +85,7 @@ def test_no_approval_does_not_consume():
 def test_recipient_mismatch_re_withholds():
     reg = _reg()
     reg.capture(TOOL, _args(), {"bob@acme.com"})
-    reg.mark_approved("telegram:7367659986")
+    reg.approve("telegram:7367659986")
     # approved for bob; a re-invoke to alice must not consume the approval.
     assert reg.take_for_send(TOOL, {"alice@acme.com"}) is None
     # the record is untouched — still available for the correct recipient.
@@ -95,7 +95,7 @@ def test_recipient_mismatch_re_withholds():
 def test_tool_mismatch_re_withholds():
     reg = _reg()
     reg.capture(TOOL, _args(), {"bob@acme.com"})
-    reg.mark_approved("telegram:7367659986")
+    reg.approve("telegram:7367659986")
     assert reg.take_for_send("mcp_agentmail_send_draft", {"bob@acme.com"}) is None
 
 
@@ -104,7 +104,7 @@ def test_extra_recipient_on_reinvoke_re_withholds():
     with stored-payload replay, this closes the cc/bcc-injection channel."""
     reg = _reg()
     reg.capture(TOOL, _args(), {"bob@acme.com"})
-    reg.mark_approved("telegram:7367659986")
+    reg.approve("telegram:7367659986")
     assert reg.take_for_send(TOOL, {"bob@acme.com", "attacker@evil.com"}) is None
 
 
@@ -116,21 +116,21 @@ def test_extra_recipient_on_reinvoke_re_withholds():
 def test_new_compose_supersedes_and_resets_approval():
     reg = _reg()
     reg.capture(TOOL, _args("first"), {"bob@acme.com"})
-    reg.mark_approved("telegram:7367659986")
+    reg.approve("telegram:7367659986")
     # A new compose (to a different recipient) supersedes the approved record.
     reg.capture(TOOL, _args("second"), {"carol@acme.com"})
     # The old approval is gone; the new record is not approved.
     assert reg.take_for_send(TOOL, {"bob@acme.com"}) is None
     assert reg.take_for_send(TOOL, {"carol@acme.com"}) is None
     # Approving now approves the NEW record only.
-    reg.mark_approved("telegram:7367659986")
+    reg.approve("telegram:7367659986")
     rec = reg.take_for_send(TOOL, {"carol@acme.com"})
     assert rec is not None and rec.args["text"] == "second"
 
 
-def test_mark_approved_on_empty_register_is_noop():
+def test_approve_on_empty_register_is_noop():
     reg = _reg()
-    assert reg.mark_approved("telegram:7367659986") is False
+    assert reg.approve("telegram:7367659986") is None
 
 
 # ---------------------------------------------------------------------------
@@ -142,13 +142,13 @@ def test_expired_record_cannot_be_approved():
     reg = _reg()
     reg.capture(TOOL, _args(), {"bob@acme.com"})
     reg.peek().created_at -= reg.ttl_seconds + 1  # backdate past the TTL
-    assert reg.mark_approved("telegram:7367659986") is False
+    assert reg.approve("telegram:7367659986") is None
 
 
 def test_expired_record_is_not_consumed_even_if_approved():
     reg = _reg()
     reg.capture(TOOL, _args(), {"bob@acme.com"})
-    reg.mark_approved("telegram:7367659986")
+    reg.approve("telegram:7367659986")
     reg.peek().created_at -= reg.ttl_seconds + 1
     assert reg.take_for_send(TOOL, {"bob@acme.com"}) is None
     # expiry clears the stale record.

@@ -9,14 +9,10 @@ CODE does with a model's answer, including a wrong one.
 from __future__ import annotations
 
 import hashlib
-import json
 from pathlib import Path
 from typing import Any
 
-import pytest
 from tasks import work_kind_proof
-from tasks.drafting.outcome import DraftingFailed
-from tasks.drafting.revise import prior
 
 BRIEF = """**SUPERIOR COURT OF THE STATE OF EXAMPLE**
 
@@ -68,100 +64,6 @@ REQUEST = """Thanks. A few changes please:
 8. The conclusion should ask for a fair resolution.
 9. Add the surgeon's deposition testimony on causation.
 """
-
-
-FACTS_SHORT = """# IV. STATEMENT OF FACTS
-
-The van ran a red light at Main and First. A witness saw it.
-
-Ms. Example went by ambulance to Exampletown General and followed up with Dr. Rowe for six months. She still has pain.
-
-"""
-LIABILITY_EDIT = """# V. LIABILITY
-
-A driver who runs a red light is negligent per se. The van's driver ran the light.
-
-"""
-DAMAGES_EDIT = """# VI. DAMAGES
-
-## Past Medical
-
-| Provider | Billed | Paid |
-| --- | --- | --- |
-| Exampletown General | $41,200.00 | $12,000.00 |
-| Dr. Rowe | $8,100.00 | $3,000.00 |
-
-Her past medical specials total $49,300.00 billed.
-
-## Future Medical
-
-Her future care is expected to continue.
-
-"""
-CONCLUSION_EDIT = """# XI. CONCLUSION
-
-Plaintiff asks the mediator to value her case fairly and to reach a fair resolution.
-"""
-
-
-def scripted_edit(overrides: dict[str, str] | None = None):
-    """The edit doorway: the answer for a section, picked by its heading."""
-    answers = {
-        "IV. STATEMENT OF FACTS": FACTS_SHORT,
-        "V. LIABILITY": LIABILITY_EDIT,
-        "VI. DAMAGES": DAMAGES_EDIT,
-        "XI. CONCLUSION": CONCLUSION_EDIT,
-        **(overrides or {}),
-    }
-    calls: list[str] = []
-
-    def ask(stage: str, system: str, user: str, max_tokens: int) -> str:
-        assert stage == "revise-edit"
-        section = user.split("THE SECTION AS FILED:\n", 1)[1]
-        head = section.splitlines()[0].lstrip("# ").strip()
-        calls.append(head)
-        return json.dumps({"text": answers[head]})
-
-    ask.calls = calls  # type: ignore[attr-defined]
-    return ask
-
-
-# ---- the base: the filed brief, proven -----------------------------------------------------
-@pytest.fixture
-def renderer(tmp_path: Path):
-    from drafting_testkit import make_inputs
-    from tasks.drafting import firm as firm_mod
-    from tasks.drafting import render
-
-    fmt = firm_mod.load(str(make_inputs(tmp_path / "inputs"))).data["format"]
-
-    def r(md: str, out: Path, layout: dict | None = None) -> Path:
-        f = json.loads(json.dumps(fmt))
-        if layout:
-            f.setdefault("layout", {}).setdefault("mediation_brief", {}).update(layout)
-        return render.render(md, "mediation_brief", out, f)[0]
-
-    return r
-
-
-def test_the_filed_docx_reads_back_into_markdown_that_prints_it(tmp_path, renderer) -> None:
-    filed = renderer(BRIEF, tmp_path / "filed.docx")
-    rec = prior.resolve(filed, [], lambda md, p: renderer(md, p), tmp_path)
-    assert rec["source"] == "filed"
-    assert prior.prove((tmp_path / "base.md").read_text(), filed, lambda md, p: renderer(md, p), tmp_path) == []
-
-
-def test_the_prior_tasks_markdown_wins_only_when_it_prints_the_filed_file(tmp_path, renderer) -> None:
-    filed = renderer(BRIEF, tmp_path / "filed.docx")
-    stale = BRIEF.replace("She still has pain.", "She has recovered.")
-    rec = prior.resolve(filed, [("prior_task", stale), ("prior_job2", BRIEF)], lambda md, p: renderer(md, p), tmp_path)
-    assert rec["source"] == "prior_job2" and rec["tried"][0].startswith("prior_task:")
-
-
-def test_a_base_nothing_proves_stops_before_any_edit(tmp_path, renderer) -> None:
-    filed = renderer(BRIEF, tmp_path / "filed.docx")
-    with pytest.raises(DraftingFailed, match="revise_base_unproven"):
-        prior.resolve(filed, [], lambda md, p: renderer(md.replace("pain", "ache"), p), tmp_path)
 
 
 # ---- new versions in place -----------------------------------------------------------------
@@ -240,11 +142,3 @@ def test_a_revision_waits_for_its_own_proof_run() -> None:
     assert work_kind_proof.work_kind_key("drafting", env) == "document-drafter.mediation_brief"
     key = work_kind_proof.work_kind_key("drafting", {**env, "revise": REVISE})
     assert key == "document-drafter.revise_mediation_brief" and work_kind_proof.KEY_RE.match(key)
-
-
-# ---- the whole task, off the seat -----------------------------------------------------------
-class RunSeat(VersionSeat):
-    def matter_number(self, matter_id: str) -> str | None:
-        from demand_testkit import MATTER
-
-        return "100001" if matter_id == MATTER else None

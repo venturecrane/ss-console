@@ -3,10 +3,6 @@
     "type": "str",
     "value": "ACT_COMMITTED"
   },
-  "ACT_DECLINED_ACTION_TYPE": {
-    "type": "str",
-    "value": "ACT_DECLINED"
-  },
   "ACT_CONFIG_KEYS": {
     "type": "tuple",
     "value": ["self_initiation", "document_library", "operator_matter"]
@@ -165,10 +161,6 @@
     "type": "int",
     "value": 4
   },
-  "PROPOSAL_KINDS": {
-    "type": "frozenset",
-    "value": ["ops_request", "rule", "tool_call"]
-  },
   "PROPOSAL_TTL_SECONDS": {
     "type": "int",
     "value": 86400
@@ -200,14 +192,6 @@
   "RESULT_TTL_SECONDS": {
     "type": "int",
     "value": 1800
-  },
-  "RULE_CLOSED_BY_SMD_ACTION_TYPE": {
-    "type": "str",
-    "value": "RULE_CLOSED_BY_SMD"
-  },
-  "RULE_DECLINED_ACTION_TYPE": {
-    "type": "str",
-    "value": "RULE_DECLINED"
   },
   "RULE_LAPSED_ACTION_TYPE": {
     "type": "str",

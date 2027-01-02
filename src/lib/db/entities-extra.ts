@@ -1,13 +1,10 @@
 /**
- * Additional entity queries (lost-reason lookup and merge).
+ * Additional entity queries (lost-reason lookup).
  * Extracted from entities.ts to keep that file within the 500-line ceiling.
  * Re-exported from entities.ts for backward compatibility.
  */
 
 import { isLostReasonCode, type LostReasonCode } from './lost-reasons.js'
-import { recomputeDeterministicCache } from '../entities/recompute.js'
-import { getEntity } from './entities.js'
-import type { Entity } from './entities.js'
 
 export async function getLatestLostReasonsByEntity(
   db: D1Database,
@@ -48,47 +45,4 @@ export async function getLatestLostReasonsByEntity(
     }
   }
   return result
-}
-
-/**
- * Merge two entities. All context from `sourceId` moves to `targetId`.
- * The source entity is deleted after merge.
- */
-export async function mergeEntities(
-  db: D1Database,
-  orgId: string,
-  targetId: string,
-  sourceId: string
-): Promise<Entity | null> {
-  const target = await getEntity(db, orgId, targetId)
-  const source = await getEntity(db, orgId, sourceId)
-  if (!target || !source) return null
-
-  await db
-    .prepare('UPDATE context SET entity_id = ? WHERE entity_id = ? AND org_id = ?')
-    .bind(targetId, sourceId, orgId)
-    .run()
-  await db
-    .prepare('UPDATE contacts SET entity_id = ? WHERE entity_id = ? AND org_id = ?')
-    .bind(targetId, sourceId, orgId)
-    .run()
-
-  const content = `Merged entity "${source.name}" (${sourceId}) into this entity.`
-  await db
-    .prepare(
-      `INSERT INTO context (id, entity_id, org_id, type, content, source, content_size, metadata, created_at) VALUES (?, ?, ?, 'note', ?, 'system', ?, ?, datetime('now'))`
-    )
-    .bind(
-      crypto.randomUUID(),
-      targetId,
-      orgId,
-      content,
-      content.length,
-      JSON.stringify({ merged_from: sourceId, merged_name: source.name, merged_slug: source.slug })
-    )
-    .run()
-
-  await db.prepare('DELETE FROM entities WHERE id = ? AND org_id = ?').bind(sourceId, orgId).run()
-  await recomputeDeterministicCache(db, orgId, targetId)
-  return getEntity(db, orgId, targetId)
 }

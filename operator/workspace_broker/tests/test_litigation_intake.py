@@ -24,20 +24,21 @@ def test_recipients_are_a_scalar_list() -> None:
 
 def test_attorney_resolution() -> None:
     roster = {"Avery Stone": "a", "Blake Stone": "b", "Casey Ng": "c"}
-    assert li.resolve_attorneys(["casey ng", "Avery"], roster) == (["a", "c"], None)
-    assert li.resolve_attorneys(["Stone"], roster)[1]
-    assert li.resolve_attorneys(["Dana"], roster)[1]
-    assert li.resolve_attorneys([], roster)[1]
-    assert "is not an attorney" in li.resolve_attorneys(["Dana"], roster)[1]
+    assert li.named_attorneys(["casey ng", "Avery"], roster) == ([("Avery Stone", "a"), ("Casey Ng", "c")], None)
+    assert li.named_attorneys(["Stone"], roster)[1]
+    assert li.named_attorneys(["Dana"], roster)[1]
+    assert li.named_attorneys([], roster)[1]
+    assert "is not an attorney" in li.named_attorneys(["Dana"], roster)[1]
 
 
 def test_paralegal_resolution_and_roster() -> None:
     firm = {"paralegals": {" Irma Campos ": "AAA", "Payton Dildine": "b", "bad": 3}, "attorneys": {"Chris": "c"}}
     roster = li.paralegal_roster(firm)
     assert roster == {"Irma Campos": "aaa", "Payton Dildine": "b"}
-    assert li.resolve_paralegals(["Irma's"], roster) == (["aaa"], None)
-    assert li.resolve_paralegals(["irma campos", "Payton"], roster) == (["aaa", "b"], None)
-    why = li.resolve_paralegals(["Chris"], roster)[1]
+    assert li.named_paralegals(["Irma's"], roster) == ([("Irma Campos", "aaa")], None)
+    both = li.named_paralegals(["irma campos", "Payton"], roster)
+    assert both == ([("Irma Campos", "aaa"), ("Payton Dildine", "b")], None)
+    why = li.named_paralegals(["Chris"], roster)[1]
     assert why.startswith('"Chris" is not a paralegal on the firm\'s list') and why.endswith("nothing was queued")
     assert li.paralegal_roster({}) == {}
 

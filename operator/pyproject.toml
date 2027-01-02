@@ -35,28 +35,23 @@
 # imports behind a shim); its modules and tests import each other and adapter
 # by package name. On the seat, bootstrap.sh and entrypoint.sh run the three
 # invariant invocations with PYTHONPATH=/app, which is where this tree and
-# adapter/ are copied. The two /opt/connectors/smokeball shims (jobs
-# seat.py's ssh script, drafting/corpus_measure.py) were inert: that path
-# holds only the connector's venv, and both already run under an interpreter
-# that has the connector installed. Proven by a reprovision (boot smoke step 8
+# adapter/ are copied. The /opt/connectors/smokeball shim (jobs
+# seat.py's ssh script) was inert: that path holds only the connector's
+# venv, and it already runs under an interpreter that has the connector installed. Proven by a reprovision (boot smoke step 8
 # is the invariant run).
 #
 # STILL SHIMMED, on purpose, and why (recounted 2026-09-25, code review
 # Architecture 9: `grep -rn "sys.path.insert" --include=*.py . | grep -v
-# /tests/`; the two voice CLIs also still inserted this tree's root, which
+# /tests/`; the voice CLIs also still inserted this tree's root, which
 # Stage 2 said was gone, and that insert is removed now):
-#   * bin/voice-fetch-corpus.py and bin/voice-survey-corpus.py put
+#   * bin/voice-fetch-corpus.py puts
 #     connectors/smokeball on the path for the real extractor: that is a
 #     separate distributable (connectors/smokeball/pyproject.toml), not this
-#     project, so those two go with the connector install story.
+#     project, so it goes with the connector install story.
 #   * bin/seed-staging-matter.py inserts /app/connectors/smokeball inside
 #     _client(), lazily: that path exists only on a Machine, where the
 #     connector ships, so a module-level import would make its consistency
 #     tests skip everywhere they actually run.
-#   * customers/pilot-smokeball's seed and l2 scripts insert their own
-#     directory to import a sibling: the ordinary run-as-a-file idiom under a
-#     dashed customer directory that cannot be a package path, not a packaging
-#     gap in this project.
 
 [project]
 name = "smd-operator"

@@ -89,15 +89,6 @@ def test_a_rising_number_column_that_starts_late_is_untouched() -> None:
     assert pm.strip_page(page) == page
 
 
-def test_the_transcription_stage_writes_a_scanned_answer_without_its_margin_numbers() -> None:
-    from tasks.demand import transcribe
-
-    merged = transcribe._merge("[p.1]\n\x01\x02\n", {1: _transcribed(BODY, {2, 3, 4})}, 1)
-    assert merged.startswith("[p.1] (machine transcription)\n")
-    assert all(q in _flat(merged) for q in QUOTES), merged
-    assert not re.search(r"(?m)^\s*\d{1,2}\s*$", merged)
-
-
 def test_a_page_that_is_not_pleading_paper_is_untouched() -> None:
     page = "1 cup flour\n2 eggs\n3 Mix well.\nServes 4"
     assert pm.strip_page(page) == page

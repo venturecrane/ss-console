@@ -80,7 +80,6 @@ DEFENDANT_ROLES = (ROLE_UIM, ROLE_FIRM_CLIENT)
 #: ``seed`` is a hand run's text; no key is a status a read asserted before the
 #: derivation existed, on a report already stored on a seat (``defstatus``).
 FROM_DERIVED = "derived"
-FROM_SEED = "seed"
 
 FIRM_ROLES = ("plaintiff", "defense")
 
@@ -96,7 +95,3 @@ GROUP_FIELDS = {
     GROUP_DEFENDANTS: ("defendants",),
     GROUP_DISCOVERY: ("discovery_propounded", "discovery_served_on_client"),
 }
-
-#: The internal document reference the model cites by. It is never client
-#: text: the leak scan refuses a workbook that carries one.
-DOC_REF = "[doc {n}]"

@@ -104,8 +104,12 @@ from . import attorneys as attorneys_mod, citations, counts, evidence_config, fi
 from . import exemplars as exemplars_mod, exhibit_plan, paper_profiles, response_scope, rules_uncoded
 from . import levers as levers_mod
 from . import sets as sets_mod
-from .firm_format import FORMAT_KEY_HOME as FORMAT_KEY_HOME, LAYOUT_KEYS as LAYOUT_KEYS
-from .firm_format import PLEADING_KEYS as PLEADING_KEYS, _pleading
+from .firm_format import (
+    FORMAT_KEY_HOME as FORMAT_KEY_HOME,
+    LAYOUT_KEYS as LAYOUT_KEYS,
+    PLEADING_KEYS as PLEADING_KEYS,
+    _pleading,
+)
 from .forms import policy as form_policy
 from .rulebook import book as phrase_book
 from .verify import config as verify_config
@@ -464,11 +468,6 @@ class DraftingFirm:
 
     def prompt(self, cls: str, stage: str) -> str:
         return self.read(self.data["classes"][cls]["prompts"][stage])
-
-    def exemplar_paths(self, cls: str, set_type: str | None = None) -> list[Path]:
-        """The class's exemplars a unit drafting ``set_type`` reads, best first
-        (``exemplars.pick``); every one, in order, when none is tagged."""
-        return [self.root / p for p in exemplars_mod.pick(self.data["classes"][cls]["exemplars"], cls, set_type)]
 
     def _pinned_base(self, cls: str, contract: str) -> tuple[Path, dict[str, str]] | None:
         b = (self.data["format"].get("firm_bases") or {}).get(cls)

@@ -102,11 +102,6 @@ class Units:
     def sections(self) -> list[Unit]:
         return [u for u in self.units if u.kind == "section"]
 
-    def sections_named(self, request_words: str) -> list[Unit]:
-        """The sections whose heading's every word appears in ``request_words``."""
-        have = set(words(request_words))
-        return [u for u in self.sections() if words(u.label) and set(words(u.label)) <= have]
-
     def quoted(self, text: str) -> list[Unit]:
         """The units with a part whose words hold ``text``'s words in a row."""
         want = " ".join(words(text))

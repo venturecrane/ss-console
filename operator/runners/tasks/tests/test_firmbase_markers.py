@@ -20,6 +20,16 @@ from tasks.firmbase import markers
 from tasks.firmbase.base import W
 
 
+def _names(el) -> list[str]:
+    """The marked places the live reader names in an element's paragraphs, in order."""
+    return [name for p in el.iter(f"{W}p") for name in markers.read(p).names]
+
+
+def _one_run_names(el) -> list[str]:
+    """The marked places each held in one text run: what a reader that never joins runs would see."""
+    return [m.group(1) for t in el.iter(f"{W}t") for m in [markers.SLOT.match(t.text or "")] if m]
+
+
 def _marked_file() -> bytes:
     d = docx.Document()
     d.add_paragraph("The firm's own fixed line")
@@ -57,7 +67,7 @@ def _split(body, pieces_for: dict[int, int], between: str | None) -> None:
     with a ``between`` element (``proofErr`` or ``bookmarkStart``) after the first."""
     for p in body.iter(f"{W}p"):
         texts = [t.text or "" for t in p.iter(f"{W}t")]
-        if len(texts) != 1 or not fb.SLOT.match(texts[0]):
+        if len(texts) != 1 or not markers.SLOT.match(texts[0]):
             continue
         text = texts[0]
         n = pieces_for.get(len(text), pieces_for.get(0, 2))
@@ -78,33 +88,33 @@ def _split(body, pieces_for: dict[int, int], between: str | None) -> None:
 @pytest.mark.parametrize("between", [None, "proofErr", "bookmarkStart"])
 def test_a_split_marker_reads_the_same_names_as_the_unsplit_original(pieces, between) -> None:
     original = _body(_marked_file())
-    want = fb.slot_names(original)
+    want = _one_run_names(original)
     assert want == ["who", "body.h", "body.t", "body.t", "body.t", "body.t", "sign"]
     split = copy.deepcopy(original)
     _split(split, {0: pieces}, between)
-    assert fb.slot_names(split) != want, "the fixture really is split: the single-run reader misses it"
-    assert markers.slot_names(split) == want
+    assert _one_run_names(split) != want, "the fixture really is split: the single-run reader misses it"
+    assert _names(split) == want
 
 
 def test_every_element_of_an_unsplit_file_reads_as_the_single_run_reader_reads_it() -> None:
     body = _body(_marked_file())
     for el in body:
-        assert markers.slot_names(el) == fb.slot_names(el)
+        assert _names(el) == _one_run_names(el)
 
 
 def test_a_one_run_marker_beside_other_runs_keeps_the_single_run_readers_answer() -> None:
     p = etree.Element(f"{W}p")
     p.append(_run("[[who]]"))
     p.append(_run(" and more words"))
-    assert fb.slot_names(p) == ["who"]
-    assert markers.slot_names(p) == ["who"]
+    assert _one_run_names(p) == ["who"]
+    assert _names(p) == ["who"]
 
 
 def test_a_split_marker_inside_other_words_is_not_a_marked_place() -> None:
     p = etree.Element(f"{W}p")
     for text in ("See [[", "who", "]] here"):
         p.append(_run(text))
-    assert markers.slot_names(p) == []
+    assert _names(p) == []
 
 
 def test_a_text_box_paragraph_reads_its_own_text_only() -> None:
@@ -114,5 +124,5 @@ def test_a_text_box_paragraph_reads_its_own_text_only() -> None:
     for text in ("[[in", "ner]]"):
         box.append(_run(text))
     outer.append(_run("outer]]"))
-    assert markers.paragraph_text(outer) == "[[outer]]"
-    assert markers.slot_names(outer) == ["outer", "inner"]
+    assert "".join(t.text or "" for t in markers.own_texts(outer)) == "[[outer]]"
+    assert _names(outer) == ["outer", "inner"]

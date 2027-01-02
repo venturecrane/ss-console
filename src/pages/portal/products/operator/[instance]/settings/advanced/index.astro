@@ -178,50 +178,6 @@ const STATUS_BANNERS: Record<string, BannerStatus> = {
     text: 'A server error occurred while saving. Try again or contact SMD.',
     tone: 'error',
   },
-  // Output-shape statuses. Only `spec_saved` follows a write that was made and
-  // read back byte-identical.
-  //
-  // THEY STAY, THOUGH NO FORM ON THIS PAGE POSTS ANY MORE. ADR 0085 §7 demoted
-  // the authoring form, not the endpoint: `output-class-specs.ts` still writes
-  // the vault object and still redirects here with each of these statuses, and
-  // it is the seam the mediated establishment path lands on. A status whose
-  // banner had been deleted would render as no message at all — the person
-  // returned to the page, nothing said. `tests/output-class-specs.test.ts`
-  // pins the parity in both directions.
-  spec_saved: { text: 'Output shape saved to your Operator.', tone: 'success' },
-  // One refusal, one sentence. The endpoint maps each build failure to its own
-  // status precisely so that a person who wrote too much is told to shorten it
-  // rather than being handed a catch-all and left to resubmit the same text.
-  spec_too_long: {
-    text: 'The output shape was not saved. One of your descriptions is longer than your Operator accepts. Shorten it and resubmit.',
-    tone: 'error',
-  },
-  spec_empty: {
-    text: 'The output shape was not saved, because every description was empty. Removing the last one is not something this page can do. Contact SMD.',
-    tone: 'error',
-  },
-  spec_invalid: {
-    text: 'The output shape was not saved and nothing changed on your Operator. Contact SMD.',
-    tone: 'error',
-  },
-  // A rule the client CAN fix, so it gets its own sentence rather than the
-  // catch-all: the specific problem is listed under the rule on the form.
-  spec_invalid_rule: {
-    text: 'The output shape was not saved. One of your shape rules cannot be applied as written. Check the rules below and resubmit.',
-    tone: 'error',
-  },
-  spec_no_classes: {
-    text: 'No output classes are set up for this Operator, so there is nothing to save.',
-    tone: 'error',
-  },
-  spec_unreadable: {
-    text: 'Your saved output shape could not be read, so it was not replaced. Contact SMD.',
-    tone: 'error',
-  },
-  spec_write_failed: {
-    text: 'The output shape could not be saved to your Operator. Nothing changed. Try again or contact SMD.',
-    tone: 'error',
-  },
 }
 const banner = status ? (STATUS_BANNERS[status] ?? null) : null
 

@@ -27,8 +27,6 @@ _TIMEOUT_SECONDS = 10
 VERB = "smd_owed_record"
 KIND_HELP = "help_question"
 KIND_RULE = "rule_stated"  # rules_by_hand, the stopgap of 2026-11-20
-#: A confirmed own rule the seat could not record (rule confirmation by reply).
-KIND_NOT_RECORDED = "rule_not_recorded"
 #: A stated rule the seat could not record as stated (rules_by_hand, 2026-12-08). It pages SMD.
 KIND_RULE_UNRECORDED = "rule_stated_unrecorded"
 #: What leads the ``request_ref`` of a stated rule said in a chat, which has no email: the chat's session follows
@@ -301,7 +299,6 @@ __all__ = [
     "KIND_HELP",
     "KIND_NOT_FULFILLED",
     "KIND_NO_REPLY",
-    "KIND_NOT_RECORDED",
     "KIND_RULE",
     "KIND_RULE_UNRECORDED",
     "KIND_SEAT_ANSWERED",

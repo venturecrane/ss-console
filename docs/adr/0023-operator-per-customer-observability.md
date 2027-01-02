@@ -16,6 +16,8 @@ related-issue: TBD
 
 > **Forward-note (2026-07-13).** The **cost-telemetry** portions of this ADR are now owned by [ADR 0062](./0062-operator-cost-plane.md) (Operator cost plane, 2026-07-03), the current source of truth for cost — it moves `cost_telemetry` + `captain_time_events` to the central console D1 with a `customer_slug` column and defines the sticky-stop breaker. The observability composition here (Sentry, heartbeat, fleet view, alert routing) stands; read 0062 for the cost plane. The rollup this ADR names (`cost-attribution-rollup.md`, `compute_monthly_rollup` in `operator/adapter/cost_rollup.py`) read a per-customer D1 that was never built and was deleted 2026-12-26; the live one is `src/lib/admin/cost-query.ts`, described in [cost-telemetry-events.md](../specs/operator/cost-telemetry-events.md).
 
+> **Correction (2027-01-01): what protects the Record is the hash chain, not an edit block and a mirror comparison.** This ADR planned a wrapper that refused an edit to `audit_log`, a Logpush mirror in R2 Object Lock, and a periodic comparison of the two. The mirror was never built, so the wrapper (`immutability.py`) and the comparison (`integrity.py`) in the `hermes-smd-audit` plugin never ran; both were deleted on 2027-01-01. What runs: the broker holds the only writable handle to the Record and has no verb that edits or deletes an entry; each entry carries the hash of the one before it, and `operator/workspace_broker/chain.py` finds a changed, removed, forked or missing one; the newest hash is pinned off the seat (`operator/bin/lib/chain_pin.py`), which finds a cut-off end; and `.github/workflows/audit-chain-verify.yml` checks every seat daily and keeps a full export in R2. [`audit-log-immutability.md`](../specs/operator/audit-log-immutability.md) is the current spec. Wave 2 below is closed by this.
+
 **Source:** Per-customer Fly Machine isolation (ADR 0007) is the runtime architecture, but no ADR ties together what observability looks like across an engagement. Several detailed specs in `docs/specs/operator/` cover individual observability primitives — audit log, retention, cost telemetry, cost rollup, dashboard roles — but they were authored independently and there is no single document naming what composes the stack, what is genuinely new, and which cross-cutting calls are locked.
 
 ---
@@ -26,7 +28,7 @@ The Operator runs as one Fly.io Machine per customer per [ADR 0007](./0007-per-c
 
 The substrate has five existing specs:
 
-- [`audit-log-immutability.md`](../specs/operator/audit-log-immutability.md) (issue #892) — D1 wrapper + Logpush mirror to R2 Object Lock + integrity check. **Pending rehome** to the overlay's `hermes-smd-audit` plugin per [ADR 0015](./0015-hermes-fork-vs-upstream.md).
+- [`audit-log-immutability.md`](../specs/operator/audit-log-immutability.md) (issue #892) — the hash chain over the Record, checked daily and exported to R2 (see the correction above; when this ADR was written it specified a D1 wrapper, a Logpush mirror and an integrity check).
 - [`audit-retention.md`](../specs/operator/audit-retention.md) (issue #893) — per-vertical retention defaults, `memory.retention.audit_log_days` override-up-only rule, decommission audit-log carve-out.
 - [`cost-telemetry-events.md`](../specs/operator/cost-telemetry-events.md) (issue #804) — 17 drivers, per-call emission, nightly Worker at `infra/workers/cost-telemetry/worker.ts`, COGS/MRR > 0.40 / two-consecutive-month threshold, Captain CLI `crane operator log-time`.
 - `cost-attribution-rollup.md` (issue #884) — `compute_monthly_rollup` reader contract, nine driver categories, basis-point math.
@@ -51,16 +53,16 @@ The per-customer observability stack is composed from existing specs (cited, not
 
 ### Composed from existing specs
 
-| Layer                                                                                               | Owner                                                           | Status                                                   |
-| --------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- | -------------------------------------------------------- |
-| Audit truth substrate                                                                               | `audit-log-immutability.md` (post-rehome to `hermes-smd-audit`) | spec done; implementation pending #892 + ADR 0015 rehome |
-| Audit retention policy                                                                              | `audit-retention.md`                                            | spec done                                                |
-| Cost telemetry emission                                                                             | `cost-telemetry-events.md`                                      | spec done; instrumentation tagged Phase 2                |
-| Cost rollup + COGS/MRR computation                                                                  | `cost-attribution-rollup.md`                                    | spec done; v1 on-demand reader                           |
-| Customer-facing dashboard surfaces (Today / Queue / Memory / Audit / Persona / Skills / Voice tabs) | `dashboard-roles.md`                                            | spec done; multi-role v1 ships beta-1                    |
-| Per-customer cost drill-down at `/admin/operator/costs/{customer_slug}`                             | `cost-telemetry-events.md` §Per-customer rollup view            | implemented                                              |
-| Customer-list / COGS overview at `/admin/operator/costs/`                                           | issue #885                                                      | implemented                                              |
-| Cost-anomaly alert detection (`src/lib/admin/cost-anomaly.ts`, `listOpenAlerts`)                    | (predates this ADR)                                             | implemented                                              |
+| Layer                                                                                               | Owner                                                | Status                                         |
+| --------------------------------------------------------------------------------------------------- | ---------------------------------------------------- | ---------------------------------------------- |
+| Audit truth substrate                                                                               | `audit-log-immutability.md`                          | implemented: the hash chain (correction above) |
+| Audit retention policy                                                                              | `audit-retention.md`                                 | spec done                                      |
+| Cost telemetry emission                                                                             | `cost-telemetry-events.md`                           | spec done; instrumentation tagged Phase 2      |
+| Cost rollup + COGS/MRR computation                                                                  | `cost-attribution-rollup.md`                         | spec done; v1 on-demand reader                 |
+| Customer-facing dashboard surfaces (Today / Queue / Memory / Audit / Persona / Skills / Voice tabs) | `dashboard-roles.md`                                 | spec done; multi-role v1 ships beta-1          |
+| Per-customer cost drill-down at `/admin/operator/costs/{customer_slug}`                             | `cost-telemetry-events.md` §Per-customer rollup view | implemented                                    |
+| Customer-list / COGS overview at `/admin/operator/costs/`                                           | issue #885                                           | implemented                                    |
+| Cost-anomaly alert detection (`src/lib/admin/cost-anomaly.ts`, `listOpenAlerts`)                    | (predates this ADR)                                  | implemented                                    |
 
 ### Introduced by this ADR
 
@@ -122,7 +124,7 @@ The router has two distinct surfaces:
 
 6. **Audit-log substrate rehome is a prerequisite for the audit layer only**, not for the whole ADR. The `audit-log-immutability.md` rehome to `hermes-smd-audit` per [ADR 0015](./0015-hermes-fork-vs-upstream.md) gates the audit-immutability + Logpush-mirror pieces. Sentry, `/health`, healthchecks.io, fleet view, and alert routing are independent — they can ship before the rehome lands. This ADR's implementation proceeds in two waves:
    - **Wave 1 (pre-rehome).** Sentry on Machines, `/health` + heartbeat, fleet view extension, alert routing (with audit-integrity ingestion stubbed).
-   - **Wave 2 (post-rehome).** Audit-log Logpush wiring per #892, against the rewritten spec; alert routing wires the audit-integrity report consumer.
+   - **Wave 2 (post-rehome; replaced by the hash chain, correction above).** Audit-log Logpush wiring per #892, against the rewritten spec; alert routing wires the audit-integrity report consumer.
 
 7. **Fly's native observability is the resource-metrics substrate.** No SMD-hosted Prometheus stack; no duplicate metrics pipeline. Fly's free tier covers what this ADR needs.
 
@@ -170,7 +172,7 @@ No customer-owned vendor fields. Adding them is a follow-on ADR.
 - Sentry alert rules are configured manually per customer in Sentry UI. Manageable for the first few customers; at ~50 customers this becomes an operational burden, triggering an auto-provisioning follow-on.
 - The fleet view depends on a Machine-to-control-plane HTTP write per heartbeat. A control-plane outage degrades the fleet view but does not affect Machine operation. We accept.
 - `fleet_status` is a control-plane table that crosses customer boundaries by design. [ADR 0009](./0009-cross-machine-query-prohibition.md) explicitly permits this for fleet health; the choice is auditable but worth re-stating loudly here.
-- Wave 1 ships without audit-log Logpush. The audit log still writes to per-customer D1 (the immutability invariant in `audit-log-immutability.md` Layer 1 holds via the Worker wrapper), but the tamper-resistant R2 mirror is deferred to Wave 2. We accept; the compliance posture between "D1-only" and "D1 + Logpush mirror" is acceptable for the pre-customer-zero window. The delta is real (the Worker wrapper defends against application-level mistakes but not against privileged D1 manipulation), so Wave 2 is on the critical path before the first paying regulated-vertical customer.
+- (Replaced by the hash chain; correction above.) Wave 1 ships without audit-log Logpush. The audit log still writes to per-customer D1 (the immutability invariant in `audit-log-immutability.md` Layer 1 holds via the Worker wrapper), but the tamper-resistant R2 mirror is deferred to Wave 2. We accept; the compliance posture between "D1-only" and "D1 + Logpush mirror" is acceptable for the pre-customer-zero window. The delta is real (the Worker wrapper defends against application-level mistakes but not against privileged D1 manipulation), so Wave 2 is on the critical path before the first paying regulated-vertical customer.
 
 **Out of scope.**
 
@@ -178,7 +180,7 @@ No customer-owned vendor fields. Adding them is a follow-on ADR.
 - Audit log immutability or retention — owned by `audit-log-immutability.md` (post-rehome) and `audit-retention.md`.
 - Dashboard role / permission matrix — owned by `dashboard-roles.md`.
 - Audit-log-immutability rehome to `hermes-smd-audit` — prerequisite, separate spec rewrite + PR in the overlay.
-- Logpush mirror implementation (#892) — prerequisite, lands with the rehome.
+- Logpush mirror implementation (#892) — never built; the hash chain replaced it (correction above).
 - Customer-owned vendor accounts (premium / compliance tier) — follow-on ADR triggered by real demand.
 - Cost enforcement / auto-disable mechanisms — Captain decision is alert-only.
 - Time-machine retrospect (`ADR 0022` design intent locked; implementation deferred).
@@ -211,6 +213,8 @@ No customer-owned vendor fields. Adding them is a follow-on ADR.
 
 ### Wave 2 — post-rehome (gates on audit-log-immutability rehome)
 
+None of this was built. The hash chain does its job (correction above).
+
 - `docs/specs/operator/audit-log-immutability.md` — rewrite against post-ADR-0015 architecture (overlay-side `hermes-smd-audit` plugin).
 - Wire #892 (Logpush mirror) in the overlay.
 - Alert-router pull surface adds `audit_log_integrity` report consumer.
@@ -222,7 +226,7 @@ No customer-owned vendor fields. Adding them is a follow-on ADR.
 - `src/lib/admin/cost-query.ts` — `listCostCustomers`, `fetchCustomerCostRows`, `cogsRatio`, `thirtyDayCogsToMonthlyEstimateCents`.
 - `subscriptions.settings_json.monthly_price_cents` — existing MRR source.
 - `compute_monthly_rollup` from `operator/adapter/cost_rollup.py`.
-- `audit_log_integrity` from `operator/adapter/audit_log_integrity.py` (post-rehome).
+- `operator/workspace_broker/chain.py` (`verify_chain`) — the Record's check.
 - `crane operator log-time` CLI.
 
 ## Verification
@@ -239,7 +243,7 @@ No customer-owned vendor fields. Adding them is a follow-on ADR.
 8. **Fleet view** — extended `/admin/operator/costs/` page shows synthetic-test with new heartbeat / error / uptime columns; kill Machine; heartbeat column flips to red within grace window; drill-down to existing `/admin/operator/costs/{customer_slug}` works unchanged.
 9. **Decommission** — `bin/decommission-customer.sh synthetic-test` completes all nine steps; healthchecks check cancelled; `fleet_status` row removed.
 
-### Wave 2
+### Wave 2 (never built; replaced by the hash chain, correction above)
 
 10. **Audit immutability** — insert audit row via writer; R2 Object Lock bucket contains the mirror row within Logpush window; UPDATE / DELETE against `audit_log` raises `AuditLogImmutabilityError`; periodic integrity check reports clean.
 11. **Audit-immutability alert routing** — seed an `IN_MIRROR_NOT_IN_D1` finding; writer emits a `cost_anomaly_alerts` row with `source='audit_integrity'`; admin dashboard banner surfaces it.
@@ -251,7 +255,7 @@ No customer-owned vendor fields. Adding them is a follow-on ADR.
 - [ADR 0009](./0009-cross-machine-query-prohibition.md) — cross-Machine query prohibition; control-plane carve-out
 - [ADR 0010](./0010-per-customer-oauth-token-storage.md) — per-customer OAuth token storage; SMD-secret push mechanism
 - [ADR 0015](./0015-hermes-fork-vs-upstream.md) — Hermes fork posture; overlay-only code surface
-- `docs/specs/operator/audit-log-immutability.md` — audit-log immutability (pending rehome)
+- `docs/specs/operator/audit-log-immutability.md` — audit-log immutability (the hash chain)
 - `docs/specs/operator/audit-retention.md` — retention defaults, override-up-only, decommission carve-out
 - `docs/specs/operator/cost-telemetry-events.md` — cost telemetry emission, COGS/MRR threshold
 - `docs/specs/operator/cost-attribution-rollup.md` — monthly rollup contract

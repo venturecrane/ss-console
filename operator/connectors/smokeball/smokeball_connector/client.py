@@ -656,13 +656,6 @@ class SmokeballClient(UploadHalves):
         async — returns the tracking Link). DESTRUCTIVE at the overlay."""
         return self.request("DELETE", f"/matters/{matter_id}/documents/files/{file_id}")
 
-    # ---- webhook subscription management ----------------------------------
-    def delete_webhook_subscription(self, subscription_id: str) -> Any:
-        """Unsubscribe — ``DELETE /webhooks/{id}`` (Smokeball webhook CRUD). Used by
-        the egress reconciler to remove a stale/duplicate op-managed subscription;
-        a plain client method (not an MCP tool), so it carries no manifest class."""
-        return self.request("DELETE", f"/webhooks/{subscription_id}")
-
     # ---- health -----------------------------------------------------------
     def _decode_token_scopes(self) -> list[str]:
         """Decode the current access token's granted scopes from its JWT ``scope``

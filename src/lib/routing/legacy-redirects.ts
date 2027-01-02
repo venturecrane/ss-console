@@ -198,12 +198,17 @@ const PORTAL_IA_REDIRECTS: RedirectRule = {
   status: 301,
 }
 
-/** Old dual-auth-era paths → the unified Clerk sign-in/up. Query preserved. */
+/**
+ * Old dual-auth-era paths → the unified Clerk sign-in/up. Query preserved.
+ * `/auth/verify` is where emailed sign-in links landed; the emails are still in
+ * inboxes, and their links expired 15 minutes after they were sent.
+ */
 const LEGACY_AUTH_PATHS: Record<string, string> = {
   '/auth/login': '/auth/sign-in',
   '/auth/portal-sign-in': '/auth/sign-in',
   '/auth/portal-sign-up': '/auth/sign-up',
   '/auth/portal-login': '/auth/sign-in',
+  '/auth/verify': '/auth/sign-in',
 }
 
 const LEGACY_AUTH: RedirectRule = {

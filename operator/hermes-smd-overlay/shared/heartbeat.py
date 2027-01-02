@@ -1631,13 +1631,6 @@ def read_audit_facts(db_path: str | None) -> AuditLedgerFacts:
         conn.close()
 
 
-def read_audit_timestamps(db_path: str | None) -> tuple[str | None, str | None]:
-    """(last_audit_ts, last_skill_ts). Kept as the pre-#2498 name for callers
-    that want only the pair; :func:`read_audit_facts` is the full read."""
-    facts = read_audit_facts(db_path)
-    return (facts.last_audit_ts, facts.last_skill_ts)
-
-
 #: The broker's attempt row (ss-console workspace_broker/enrollment_verbs.py
 #: AUDIT_TYPE) and its failure outcomes (workspace_broker/sender_enrollment.py
 #: FAILURES, mirrored in shared/sender_enrollment.py). The pin lives in
@@ -2633,7 +2626,6 @@ __all__ = [
     "count_tool_failures",
     "emitter_from_env",
     "read_audit_facts",
-    "read_audit_timestamps",
     "read_sender_enrollment",
     "read_uptime_seconds",
 ]

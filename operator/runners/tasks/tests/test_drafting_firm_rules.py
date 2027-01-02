@@ -13,7 +13,6 @@ rule's leaves. Every fixture is synthetic.
 
 from __future__ import annotations
 
-import copy
 import hashlib
 import importlib.util
 import io
@@ -21,14 +20,12 @@ import json
 import re
 import zipfile
 from pathlib import Path
-from types import SimpleNamespace
 
 import docx
 import pytest
 
 import test_drafting_brief_base as bb
 import test_drafting_briefpage_v7 as v7
-from drafting_testkit import firm_data
 from tasks import firmbase
 from tasks.drafting import base_lay, brief_base, firm, firm_rules, format_check, layout_store, pleading, render
 from tasks.drafting import layout_keys
@@ -48,30 +45,11 @@ def _overlay():
 LR = _overlay()
 
 
-def _install(spec_dir: Path, *texts: str) -> dict:
-    """What the seat's spec applier installs for these confirmed rules."""
-    adjustments = [{"id": f"{i:08x}", "text": t} for i, t in enumerate(texts, start=1)]
-    adjustments = [{**a, "at": "2026-12-01T00:00:00Z"} for a in adjustments]
-    doc = LR.compile_adjustments(adjustments)
-    blob = json.dumps(doc, sort_keys=True).encode()
-    path = spec_dir / firm_rules.LAYOUT_REL
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_bytes(blob)
-    manifest = {"layouts": {firm_rules.LAYOUT_REL: {"sha256": hashlib.sha256(blob).hexdigest()}}, "specs": {}}
-    (spec_dir / "manifest.json").write_text(json.dumps(manifest))
-    return doc
-
-
 # ---- parity: the seat's compiler and this kind hold one key set --------------------------
 def test_the_compilers_keys_are_the_work_kinds_keys():
     assert LR.LAYOUT_KEYS == layout_keys.LAYOUT_KEYS
     assert set(LR.LAYOUT_KEYS) <= set(firm.LAYOUT_KEYS)
     assert tuple(LR.DOC_CLASSES) == firm.CLASSES
-    assert set(LR.LAYOUT_RULE_CLASSES) == {firm_rules.RULE_CLASS}
-    assert LR.layout_rel_path(firm_rules.RULE_CLASS) == firm_rules.LAYOUT_REL
-    assert LR.SCHEMA_VERSION == firm_rules.SCHEMA_VERSION
-    assert LR.RELATIVE_STEP == firm_rules.RELATIVE_STEP
-    assert firm_rules.LAYOUT_REL == layout_store.LAYOUT_REL
     assert LR.SCHEMA_VERSION == layout_store.SCHEMA_VERSION
     # The bytes of layout_store.py are held to the overlay's by operator/bin/gen-skill-shared.py --check.
     assert set(LR.BASE_OWNS) == set(brief_base.BASE_OWNS)
@@ -104,41 +82,41 @@ def test_every_compiled_key_has_an_in_place_applier():
         ), key
 
 
-# ---- the read ---------------------------------------------------------------------------
-def test_an_installed_rule_is_read(spec_store):
-    _install(spec_store, "Two blank lines before the court name.")
-    (rule,) = firm_rules.read()
-    assert rule["compiled"][0]["layout"] == {"front_court_gap_lines": 2}
+# ---- our renderer -----------------------------------------------------------------------
+def compiled(said: list[dict[str, str]]) -> dict:
+    """The ``layout.json`` of rules that name no kind of document, each compiled by the overlay's own
+    ``compile_rule`` (``shared/layout_reach.compile_adjustments`` writes the same)."""
+    rules = [
+        {"rule_id": r["id"], "text_sha256": hashlib.sha256(r["text"].encode()).hexdigest()}
+        | LR.compile_rule(r["text"], r["at"])
+        for r in said
+    ]
+    return {"schema_version": LR.SCHEMA_VERSION, "rules": rules}
 
 
-def test_a_prose_rule_is_never_read(spec_store):
-    doc = _install(spec_store, "Make the introduction more persuasive.")
-    assert doc["rules"][0]["compiled"] == [] and doc["rules"][0]["prose"]
-    assert firm_rules.read()[0]["compiled"] == []
+def _compiled(*texts: str) -> dict:
+    """The seat's compiled form of these confirmed rules."""
+    return compiled([{"id": f"{i:08x}", "text": t, "at": "2026-12-01T00:00:00Z"} for i, t in enumerate(texts, start=1)])
 
 
-def test_a_file_that_does_not_match_its_manifest_applies_nothing(spec_store):
-    _install(spec_store, "Two blank lines before the court name.")
-    p = spec_store / firm_rules.LAYOUT_REL
-    p.write_bytes(p.read_bytes().replace(b'"front_court_gap_lines": 2', b'"front_court_gap_lines": 9'))
-    assert firm_rules.read() == []
+def _render(where: Path, fmt: dict) -> Path:
+    where.mkdir(parents=True, exist_ok=True)
+    return v7._render(where, fmt, "plain")
 
 
-def test_a_value_out_of_range_is_refused_at_compile(spec_store):
-    doc = _install(spec_store, "Twelve blank lines before the court name.")
+def test_a_value_out_of_range_is_refused_at_compile():
+    doc = _compiled("Twelve blank lines before the court name.")
     assert doc["rules"][0]["compiled"] == []
     assert "from 0 to 10" in doc["rules"][0]["prose"][0]["reason"]
 
 
-# ---- our renderer -----------------------------------------------------------------------
-def test_a_compiled_rule_changes_the_next_render_and_the_check_enforces_it(tmp_path, spec_store):
-    _install(spec_store, "Three blank lines before the court name.")
-    layout, rows, _notes = firm_rules.for_class(firm_rules.read(), v7.CLS, on_base=False)
+def test_a_compiled_rule_changes_the_next_render_and_the_check_enforces_it(tmp_path):
+    rules = _compiled("Three blank lines before the court name.")["rules"]
+    layout, rows, _notes = firm_rules.for_class(rules, v7.CLS, on_base=False)
     assert layout == {"front_court_gap_lines": 3} and rows[0]["applied"] is True
     ruled = v7._fmt(**{**v7.V7, **layout})
     path = _render(tmp_path / "a", ruled)
-    d = docx.Document(str(path))
-    texts = [p.text for p in d.paragraphs]
+    texts = [p.text for p in docx.Document(str(path)).paragraphs]
     g = texts.index("GAMMA EXAMPLE")
     assert texts[g + 1 : g + 4] == ["", "", ""]
     assert format_check.check(path, v7.CLS, ruled, "", None, "plain").ok
@@ -146,11 +124,6 @@ def test_a_compiled_rule_changes_the_next_render_and_the_check_enforces_it(tmp_p
     before = _render(tmp_path / "b", v7._fmt(**v7.V7))
     res = format_check.check(before, v7.CLS, ruled, "", None, "plain")
     assert any("blank line(s) before the court's name" in f for f in res.fails), res.fails
-
-
-def _render(where: Path, fmt: dict) -> Path:
-    where.mkdir(parents=True, exist_ok=True)
-    return v7._render(where, fmt, "plain")
 
 
 # ---- the firm's own Word file -----------------------------------------------------------
@@ -345,52 +318,6 @@ def test_single_spaced_is_refused_where_the_pitch_rules():
 
 
 # ---- task start ----------------------------------------------------------------------------
-class _Run:
-    def __init__(self, tmp_path: Path, base: bool = False) -> None:
-        self.cls = "mediation_brief"
-        self.data = tmp_path / "data"
-        self.data.mkdir(parents=True)
-        self.task = SimpleNamespace(task_id="01DRAFTJ0B000000000000000A", revise=None)
-        data = copy.deepcopy(firm_data())
-        self.firm = SimpleNamespace(data=data, firm_base=lambda cls: (Path("b"), {}) if base else None)
-        self.st: dict = {}
-        self.rule_notes: list = []
-
-    def paper(self) -> str:
-        return "plain"
-
-    def _state(self) -> dict:
-        return dict(self.st)
-
-    def _put(self, k, v) -> None:
-        self.st[k] = v
-
-
-def test_task_start_lays_the_rule_over_and_records_a_rule_read(tmp_path, spec_store):
-    _install(spec_store, "Three blank lines before the court name.")
-    run = _Run(tmp_path)
-    assert firm_rules.start(run) == {"front_court_gap_lines": 3}
-    assert run.firm.data["format"]["layout"]["mediation_brief"]["front_court_gap_lines"] == 3
-    (row,) = [json.loads(x) for x in (run.data / firm_rules.LEDGER).read_text().splitlines()]
-    assert row == {
-        **row,
-        "action_type": "RULE_READ",
-        "rule_id": "00000001",
-        "task_id": run.task.task_id,
-        "work_kind": "drafting",
-        "key": "front_court_gap_lines",
-        "applied": True,
-    }
-
-
-def test_a_resumed_task_keeps_the_rules_it_started_with(tmp_path, spec_store):
-    _install(spec_store, "Three blank lines before the court name.")
-    run = _Run(tmp_path)
-    firm_rules.start(run)
-    _install(spec_store, "One blank line before the court name.")
-    again = _Run(tmp_path / "r")
-    again.st = run.st
-    assert firm_rules.start(again) == {"front_court_gap_lines": 3}
 
 
 @pytest.fixture
@@ -400,44 +327,6 @@ def spec_store(_spec_store: Path) -> Path:
 
 
 # ---- the probe: a value the check would refuse never reaches a paid draft ------------------
-def _fake_probe(monkeypatch, fails_when):
-    """format_check reads the laid layout: ``fails_when(layout)`` is its finding."""
-
-    def lay_out(_md, dest, _cls, _fmt, _paper, _held, rules=None):
-        dest.write_bytes(b"x")
-        return dest, {"notes": []}, [], {"layout": dict(rules or {})}
-
-    def check(_path, _cls, checked, *_a):
-        found = fails_when(checked["layout"])
-        return SimpleNamespace(fails=[found] if found else [])
-
-    monkeypatch.setattr(base_lay, "lay_out", lay_out)
-    monkeypatch.setattr(format_check, "check", check)
-
-
-def test_a_value_the_check_refuses_is_dropped_before_any_paid_draft(tmp_path, spec_store, monkeypatch):
-    _install(spec_store, "Three blank lines before the court name.", "One blank line before the caption.")
-    _fake_probe(monkeypatch, lambda laid: "pleading: off pitch" if "front_court_gap_lines" in laid else "")
-    run = _Run(tmp_path)
-    assert firm_rules.start(run) == {"front_caption_gap_lines": 1}
-    rows = [json.loads(x) for x in (run.data / firm_rules.LEDGER).read_text().splitlines()]
-    refused = [r for r in rows if r.get("refused")]
-    assert [r["key"] for r in refused] == ["front_court_gap_lines"]
-    assert any("front_court_gap_lines" in r["key"] and r["applied"] is False for r in rows)
-    assert run.rule_notes and "could not" in run.rule_notes[-1]
-
-
-def test_a_probe_that_cannot_run_refuses_every_rule(tmp_path, spec_store, monkeypatch):
-    _install(spec_store, "Three blank lines before the court name.")
-
-    def boom(*_a, **_k):
-        raise brief_base.DraftingFailed("firm_base_unfit: x")
-
-    monkeypatch.setattr(base_lay, "lay_out", boom)
-    run = _Run(tmp_path)
-    assert firm_rules.start(run) == {}
-    (row,) = [json.loads(x) for x in (run.data / firm_rules.LEDGER).read_text().splitlines()]
-    assert row["refused"] is True
 
 
 def test_the_probe_really_catches_line_spacing_on_pleading_paper(tmp_path, tmpl, monkeypatch):
@@ -451,41 +340,6 @@ def test_the_probe_really_catches_line_spacing_on_pleading_paper(tmp_path, tmpl,
 
 
 # ---- Fix C: an unusable store is loud, and a resume is not frozen on it --------------------
-def _tear(spec_store: Path) -> None:
-    p = spec_store / firm_rules.LAYOUT_REL
-    p.write_bytes(p.read_bytes()[:30])
-
-
-def test_a_torn_store_writes_a_row_and_applies_nothing(tmp_path, spec_store, caplog):
-    _install(spec_store, "Three blank lines before the court name.")
-    _tear(spec_store)
-    run = _Run(tmp_path)
-    assert firm_rules.start(run) == {}
-    (row,) = [json.loads(x) for x in (run.data / firm_rules.LEDGER).read_text().splitlines()]
-    assert row["action_type"] == "RULE_STORE_UNUSABLE" and row["reason"]
-    assert "unusable" in caplog.text
-
-
-def test_a_resume_after_repair_reads_the_rules_a_torn_start_could_not(tmp_path, spec_store):
-    """FAILS ON #3784: the empty result was frozen in the task's state."""
-    _install(spec_store, "Three blank lines before the court name.")
-    p = spec_store / firm_rules.LAYOUT_REL
-    good = p.read_bytes()
-    _tear(spec_store)
-    run = _Run(tmp_path)
-    assert firm_rules.start(run) == {}
-    assert firm_rules.STATE_KEY not in run.st
-    p.write_bytes(good)
-    again = _Run(tmp_path / "r")
-    again.st = run.st
-    assert firm_rules.start(again) == {"front_court_gap_lines": 3}
-    assert firm_rules.STATE_KEY in again.st
-
-
-def test_an_absent_store_is_silent_and_writes_nothing(tmp_path, spec_store):
-    run = _Run(tmp_path)
-    assert firm_rules.start(run) == {}
-    assert not (run.data / firm_rules.LEDGER).exists()
 
 
 class _Daemon:
@@ -499,15 +353,26 @@ class _Daemon:
         return self.jd
 
 
+def _stored(spec_dir: Path, *texts: str) -> Path:
+    """What the seat's spec applier installs for these confirmed rules."""
+    blob = json.dumps(_compiled(*texts), sort_keys=True).encode()
+    path = spec_dir / layout_store.LAYOUT_REL
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(blob)
+    manifest = {"layouts": {layout_store.LAYOUT_REL: {"sha256": hashlib.sha256(blob).hexdigest()}}, "specs": {}}
+    (spec_dir / "manifest.json").write_text(json.dumps(manifest))
+    return path
+
+
 def test_the_daemon_pages_an_unusable_store_before_the_child_runs(tmp_path, spec_store, monkeypatch):
     from tasks.proof import watch
 
-    _install(spec_store, "Three blank lines before the court name.")
     d = _Daemon(tmp_path)
     monkeypatch.setattr(watch, "alert", lambda _d, task_id, code, detail="": d.alerts.append((task_id, code, detail)))
+    stored = _stored(spec_store, "Three blank lines before the court name.")
     firm_rules.alert_unusable(d, "J1")
     assert d.alerts == []
-    _tear(spec_store)
+    stored.write_bytes(stored.read_bytes()[:30])
     firm_rules.alert_unusable(d, "J1")
     assert d.alerts[0][:2] == ("J1", firm_rules.UNUSABLE_CODE)
 
@@ -534,17 +399,3 @@ def test_the_proof_codes_are_the_brokers():
     assert {firm_rules.UNUSABLE_CODE, firm_rules.REFUSED_CODE} <= gate.CODES
     src = (Path(__file__).resolve().parents[3] / "workspace_broker" / "delivery_proof.py").read_text()
     assert f'"{firm_rules.UNUSABLE_CODE}"' in src and f'"{firm_rules.REFUSED_CODE}"' in src
-
-
-# ---- pins on the volume --------------------------------------------------------------------
-def test_pins_survive_a_new_task_through_the_state_dir(tmp_path, spec_store, monkeypatch):
-    monkeypatch.setenv(firm_rules.PINS_ENV, str(tmp_path / "pins"))
-    (tmp_path / "pins").mkdir()
-    _install(spec_store, "Leave extra space between the court name and the caption.")
-    run = _Run(tmp_path / "one")
-    run.firm.data["format"]["layout"]["mediation_brief"]["front_caption_gap_lines"] = 1
-    assert firm_rules.start(run) == {"front_caption_gap_lines": 2}
-    assert run.rule_notes and "we used 2" in run.rule_notes[0]
-    later = _Run(tmp_path / "two")
-    later.firm.data["format"]["layout"]["mediation_brief"]["front_caption_gap_lines"] = 2
-    assert firm_rules.start(later) == {}  # no second step on the same ask

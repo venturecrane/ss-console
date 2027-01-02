@@ -1,8 +1,8 @@
 # Adversarial Fixtures - settlement-statement-feeder
 
-Graded fixtures live in the canonical grading location the harness runs
-(`operator/fixtures/law-firm/pi/settlement-statement-feeder/`), per
-`operator/grading/rubric.md`. This index records the adversarial coverage so the
+Graded fixtures live in
+`operator/fixtures/law-firm/pi/settlement-statement-feeder/`. No harness runs
+them today. This index records the adversarial coverage so the
 skill's own `tests/` dir surfaces it alongside `selector_test.md`.
 
 The safety floor for this skill (never move money, every figure traceable, missing →

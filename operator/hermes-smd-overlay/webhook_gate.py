@@ -679,24 +679,11 @@ def _entitlement_set(req: dict) -> tuple[int, dict]:
 MCP_ROUTE = "mcp"  # webhook route name; session id == webhook:mcp:<correlation_id>
 HANDOFF_ROUTE = "handoff"  # console→Machine async task handoff (Phase 2, ADR 0043)
 
-MCP_PROTOCOL_VERSION = "2025-06-18"
-MCP_SERVER_INFO = {
-    "name": "smd-operator-connector",
-    "title": "SMD Operator",
-    "version": "0.1.0",
-}
-
 # Long-poll budget for the synchronous return. Kept under typical MCP client
 # tool timeouts; on expiry the call returns an explicit "still working" result
 # rather than hanging the client (MCP is stateless — the client may retry).
 _MCP_POLL_TIMEOUT_S = 55.0
 _MCP_POLL_INTERVAL_S = 0.25
-
-_JSON_RPC_PARSE_ERROR = -32700
-_JSON_RPC_INVALID_REQUEST = -32600
-_JSON_RPC_METHOD_NOT_FOUND = -32601
-_JSON_RPC_INVALID_PARAMS = -32602
-_JSON_RPC_INTERNAL_ERROR = -32603
 
 # Tool surface: ONE conversational verb. The MCP connector is a communication
 # channel to the worker, not a remote-procedure menu — so it exposes a single
@@ -707,36 +694,6 @@ _JSON_RPC_INTERNAL_ERROR = -32603
 # exists to remove. The worker reaches Drive, the inbox, memory, etc. with its
 # own tools inside the turn.)
 ASK_TOOL_NAME = "ask_operator"
-_MCP_TOOLS = [
-    {
-        "name": ASK_TOOL_NAME,
-        "description": (
-            "Talk to the Operator. Send it a message — a question, an instruction, "
-            "anything you would say to a capable coworker who has your Drive, your "
-            "inbox, your memory, and judgment. It understands what you want, does it, "
-            "and replies. Pass a stable 'thread_id' to keep the same conversation "
-            "going across turns (it remembers what was already said in that thread)."
-        ),
-        "inputSchema": {
-            "type": "object",
-            "properties": {
-                "message": {
-                    "type": "string",
-                    "description": "What you want to say to the Operator.",
-                },
-                "thread_id": {
-                    "type": "string",
-                    "description": (
-                        "Optional. A stable id for THIS conversation; reuse it across "
-                        "turns so the Operator keeps context. Scoped to your identity."
-                    ),
-                },
-            },
-            "required": ["message"],
-        },
-    },
-]
-_MCP_TOOL_NAMES = frozenset(t["name"] for t in _MCP_TOOLS)
 
 
 # Console-sole Claude door (ADR 0057 amendment). The Machine no longer exposes a
@@ -747,17 +704,7 @@ _MCP_TOOL_NAMES = frozenset(t["name"] for t in _MCP_TOOLS)
 # authenticates the caller, enforces the grant kill-switch per request, and then
 # proxies the turn to this Machine's authenticated `/mcp/turn` endpoint over the
 # console-proxy bearer (WEBHOOK_SECRET_MCP). The direct `/mcp` JSON-RPC door now
-# returns 410 Gone. The JSON-RPC dispatch engine below (`_mcp_dispatch` and the
-# task verbs) is retained as the turn-execution core and for future console-proxied
-# re-exposure; it is no longer reachable from an unauthenticated public request.
-
-
-def _rpc_ok(req_id: object, result: dict) -> dict:
-    return {"jsonrpc": "2.0", "id": req_id, "result": result}
-
-
-def _rpc_err(req_id: object, code: int, message: str) -> dict:
-    return {"jsonrpc": "2.0", "id": req_id, "error": {"code": code, "message": message}}
+# returns 410 Gone.
 
 
 def _drive_agent_turn(
@@ -833,56 +780,6 @@ def _drive_agent_turn(
     return None
 
 
-def _mcp_tools_call(req: dict, *, principal_subject: str) -> tuple[int, dict]:
-    """Handle a JSON-RPC ``tools/call`` → drive the agent turn, return in-line.
-
-    ``principal_subject`` is the authenticated caller (from /mcp auth); it
-    namespaces the conversation thread so a caller can only ever read/extend
-    their own.
-    """
-    req_id = req.get("id")
-    params = req.get("params")
-    if not isinstance(params, dict):
-        return 200, _rpc_err(req_id, _JSON_RPC_INVALID_PARAMS, "tools/call requires params")
-    name = params.get("name")
-    args = params.get("arguments") or {}
-    if not isinstance(name, str) or not name:
-        return 200, _rpc_err(req_id, _JSON_RPC_INVALID_PARAMS, "tools/call requires a tool name")
-    if not isinstance(args, dict):
-        return 200, _rpc_err(req_id, _JSON_RPC_INVALID_PARAMS, "arguments must be an object")
-    if name not in _MCP_TOOL_NAMES:
-        return 200, _rpc_err(req_id, _JSON_RPC_METHOD_NOT_FOUND, f"unknown tool: {name}")
-
-    message = args.get("message")
-    if not isinstance(message, str) or not message.strip():
-        return 200, _rpc_err(req_id, _JSON_RPC_INVALID_PARAMS, "ask_operator requires a 'message'")
-    thread_id = args.get("thread_id")
-    if thread_id is not None and not isinstance(thread_id, str):
-        return 200, _rpc_err(req_id, _JSON_RPC_INVALID_PARAMS, "'thread_id' must be a string")
-
-    try:
-        turn = _drive_agent_turn(message, principal_subject=principal_subject, thread_id=thread_id)
-    except forward_signature.UnusableSecret:
-        logger.error("mcp: route %s secret cannot sign the forward hop", MCP_ROUTE)
-        return 503, _rpc_err(req_id, _JSON_RPC_INTERNAL_ERROR, "Operator unavailable; retry later")
-    if turn is None:
-        return 200, _rpc_ok(
-            req_id,
-            {
-                "content": [
-                    {
-                        "type": "text",
-                        "text": "The Operator did not return a result in time. Please retry.",
-                    }
-                ],
-                "isError": True,
-            },
-        )
-    answer = turn.get("answer")
-    text = answer if isinstance(answer, str) else json.dumps(answer)
-    return 200, _rpc_ok(req_id, {"content": [{"type": "text", "text": text}]})
-
-
 def _mcp_turn(req: dict) -> tuple[int, dict]:
     """Validate a console-proxied turn request and drive one agent turn.
 
@@ -916,40 +813,6 @@ def _mcp_turn(req: dict) -> tuple[int, dict]:
     answer = turn.get("answer")
     reply = answer if isinstance(answer, str) else json.dumps(answer)
     return 200, {"reply": reply, "thread_id": thread_id}
-
-
-def _mcp_dispatch(req: dict, *, principal_subject: str = "") -> tuple[int, dict | None]:
-    """Dispatch one already-authorized JSON-RPC MCP request.
-
-    Returns ``(http_status, json_rpc_response | None)``. The ``initialized``
-    notification gets 202 + no body (per JSON-RPC, a notification has no
-    response); every other method returns 200 + a JSON-RPC response object, except
-    a ``tools/call`` whose route secret cannot sign the forward hop (503, retry).
-
-    ``principal_subject`` is the authenticated caller, threaded to ``tools/call``
-    so the conversation thread is namespaced to that identity. The unauthenticated
-    metadata methods (initialize/ping/tools/list) ignore it.
-    """
-    method = req.get("method")
-    req_id = req.get("id")
-    if method == "initialize":
-        return 200, _rpc_ok(
-            req_id,
-            {
-                "protocolVersion": MCP_PROTOCOL_VERSION,
-                "capabilities": {"tools": {"listChanged": False}},
-                "serverInfo": MCP_SERVER_INFO,
-            },
-        )
-    if method == "notifications/initialized":
-        return 202, None
-    if method == "ping":
-        return 200, _rpc_ok(req_id, {})
-    if method == "tools/list":
-        return 200, _rpc_ok(req_id, {"tools": _MCP_TOOLS})
-    if method == "tools/call":
-        return _mcp_tools_call(req, principal_subject=principal_subject)
-    return 200, _rpc_err(req_id, _JSON_RPC_METHOD_NOT_FOUND, f"method not found: {method}")
 
 
 class _Handler(BaseHTTPRequestHandler):

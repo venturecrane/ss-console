@@ -3,38 +3,27 @@
 Deterministic, pure. The load-bearing assertions are the SPOOF vectors: a loose
 match here is a path to an autonomous send to an attacker-controlled address, so
 each canonicalization rule has an adversarial test. UNKNOWN must never silently
-mean "internal" and must never be swallowed into a draft — it is the caller's
-hard-error signal (that silent default was the "nothing ever sends" bug, in
-reverse).
-
-Moved from operator/adapter/tests on 2026-11-12. It already tested the overlay's
-``shared/recipient_classifier.py`` (the adapter copy went in #3977); its one
-parity check now reads the gateway's ``shared.action_classes.ActionClass``
-instead of the deleted adapter enum.
+mean "internal": it is the caller's hard-error signal.
 """
 
 from __future__ import annotations
 
-import pytest
-
-from shared.recipient_classifier import (
-    ACTION_CLASS_EXTERNAL_SEND,
-    ACTION_CLASS_EXTERNAL_SEND_CLIENT,
-    ACTION_CLASS_EXTERNAL_SEND_INTERNAL,
-    ACTION_CLASS_EXTERNAL_SEND_VENDOR,
-    RecipientClass,
-    UnclassifiedRecipientError,
-    classify_recipient,
-    classify_recipients,
-    classify_recipients_typed,
-    send_action_class,
-)
+from shared.recipient_classifier import RecipientClass, classify_recipients_typed
 
 ROSTER = ["@firm.example", "scott@smd.services"]
 # Typed outbound roster: the firm's own client (a consumer on gmail) and a records
 # vendor. Exact addresses — a whole-@domain grant at a public provider is rejected
 # by the validator; the classifier matches these exactly.
 TYPED = [("jane@gmail.com", "client"), ("records@radiology.com", "records_vendor")]
+
+
+def classify_recipients(recipients, roster, **k):
+    """A seat with the firm's roster and no typed outbound roster."""
+    return classify_recipients_typed(recipients, roster, [], **k)
+
+
+def classify_recipient(recipient, roster, **k):
+    return classify_recipients([recipient], roster, **k)
 
 
 # ---- core behaviour -------------------------------------------------------
@@ -153,23 +142,6 @@ def test_malformed_roster_entry_never_widens_a_match():
     assert classify_recipient("anyone@evil.com", bad_roster) is RecipientClass.OUTSIDE
 
 
-# ---- the fail-closed router (UNKNOWN → hard error, never a draft) ----------
-
-
-def test_router_internal_maps_to_external_send_internal():
-    assert send_action_class(RecipientClass.INTERNAL) == ACTION_CLASS_EXTERNAL_SEND_INTERNAL
-
-
-def test_router_outside_maps_to_external_send():
-    assert send_action_class(RecipientClass.OUTSIDE) == ACTION_CLASS_EXTERNAL_SEND
-
-
-def test_router_unknown_is_a_hard_error_not_a_draft():
-    # The keystone anti-regression guarantee: an unresolved recipient stops loudly.
-    with pytest.raises(UnclassifiedRecipientError):
-        send_action_class(RecipientClass.UNKNOWN)
-
-
 # ---- ADR 0075: typed outbound roster (CLIENT / VENDOR) --------------------
 
 
@@ -261,23 +233,3 @@ def test_typed_iterables_not_exhausted_across_recipients():
     typed_gen = (t for t in TYPED)
     rs = ["records@radiology.com", "jane@gmail.com"]  # client + vendor mix → OUTSIDE
     assert classify_recipients_typed(rs, roster_gen, typed_gen) is RecipientClass.OUTSIDE
-
-
-# ---- router maps the typed classes ----------------------------------------
-
-
-def test_router_client_and_vendor_map_to_their_action_classes():
-    assert send_action_class(RecipientClass.CLIENT) == ACTION_CLASS_EXTERNAL_SEND_CLIENT
-    assert send_action_class(RecipientClass.VENDOR) == ACTION_CLASS_EXTERNAL_SEND_VENDOR
-
-
-# ---- cross-module parity: classifier constants == the gateway's enum values ----
-
-
-def test_classifier_constants_match_gateway_enum_values():
-    from shared.action_classes import ActionClass
-
-    assert ACTION_CLASS_EXTERNAL_SEND == ActionClass.EXTERNAL_SEND.value
-    assert ACTION_CLASS_EXTERNAL_SEND_INTERNAL == ActionClass.EXTERNAL_SEND_INTERNAL.value
-    assert ACTION_CLASS_EXTERNAL_SEND_CLIENT == ActionClass.EXTERNAL_SEND_CLIENT.value
-    assert ACTION_CLASS_EXTERNAL_SEND_VENDOR == ActionClass.EXTERNAL_SEND_VENDOR.value

@@ -177,7 +177,7 @@ def qualify(items: list[dict[str, Any]], unreadable: dict[str, str], remaining: 
             # The model's own sentence is dropped from ``reason``, not prefixed:
             # written from the pages it saw, it can read "there is no X" when
             # the pages it did not see may hold X. It is kept under an internal
-            # key the tool never returns (page_finder_tools.find_pages).
+            # key nothing prints.
             item["_modelReason"] = item.get("reason", "")
             item["notEstablishedBecause"] = "; ".join(gaps)
             item["reason"] = (

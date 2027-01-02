@@ -37,7 +37,7 @@ Formal specs, each the implementation contract for a build issue. Two subtrees:
 
 ### `docs/plans/` - Build plans
 
-Dated plans. Only `plans/job-runner/` is live: its `map.md` is the authority on the Document Deliverables System. The others stay because code cites them; finished ones move to `docs/archive/plans/`.
+Dated plans. Two are live: `plans/document-deliverables/`, whose `map.md` is the authority on the Document Deliverables System, and `plans/product-definition/`, whose `map.md` is the order of the realignment. The others stay because code cites them; finished ones move to `docs/archive/plans/`.
 
 ### `docs/collateral/` - Sales and marketing collateral
 

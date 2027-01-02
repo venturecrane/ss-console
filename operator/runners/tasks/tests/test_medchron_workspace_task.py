@@ -18,6 +18,7 @@ from typing import Any
 import pytest
 from lifecycle_matrix import Life, build, teardown
 
+from tasks import workspace_take
 from tasks import work_kind_proof
 from tasks.medchron import allowance, deliver_by_smd as dbs, workspace_task as wj
 
@@ -83,7 +84,7 @@ def test_a_taken_task_runs_in_the_workspace_and_its_envelope_stays_readable(tmp_
     def body(life: Life) -> dict[str, Any]:
         jid = _waiting(life)
         before = (life.work_kind.queue / f"{jid}.json").read_text()
-        wj.take(life.work_kind, jid, by=BY)
+        workspace_take.take(life.work_kind, jid, by=BY, b=wj.BINDING)
         _ticks(life)
         return {
             "newest": _newest(life, jid),
@@ -114,7 +115,7 @@ def test_an_update_take_names_its_kind(tmp_path, monkeypatch, real_work_kind_gat
         }
         jid = life.run.broker.medchron._db.submit(env, remaining=40)
         life.tick()
-        return wj.take(life.work_kind, jid, by=BY)["work_kind_key"]
+        return workspace_take.take(life.work_kind, jid, by=BY, b=wj.BINDING)["work_kind_key"]
 
     assert _scene(tmp_path, monkeypatch, body) == f"{KEY}.update_delivered"
 
@@ -133,7 +134,7 @@ def test_a_rollback_that_proves_the_work_kind_again_never_runs_a_taken_task(tmp_
 
     def body(life: Life) -> tuple[list, str, list]:
         jid = _waiting(life)
-        wj.take(life.work_kind, jid, by=BY)
+        workspace_take.take(life.work_kind, jid, by=BY, b=wj.BINDING)
         _rollback(life)
         _ticks(life, 4)
         taken = list(life.run.launches.rows)
@@ -150,11 +151,11 @@ def test_a_second_take_is_already_so_for_the_workspace_and_refused_for_another(
 ):
     def body(life: Life) -> int:
         jid = _waiting(life)
-        wj.take(life.work_kind, jid, by=BY)
+        workspace_take.take(life.work_kind, jid, by=BY, b=wj.BINDING)
         with pytest.raises(wj.Already):
-            wj.take(life.work_kind, jid, by=BY)
+            workspace_take.take(life.work_kind, jid, by=BY, b=wj.BINDING)
         with pytest.raises(wj.Refused, match="already taken"):
-            wj.take(life.work_kind, jid, by="another")
+            workspace_take.take(life.work_kind, jid, by="another", b=wj.BINDING)
         return len([r for r in _rows(life, jid) if r[0] == "MEDCHRON_TASK_RUNNING"])
 
     assert _scene(tmp_path, monkeypatch, body) == 1
@@ -165,7 +166,7 @@ def test_a_task_the_seat_already_claimed_is_not_taken(tmp_path, monkeypatch):
         jid = life.submit()
         assert life.work_kind.claim_next() == jid
         with pytest.raises(wj.Refused, match="not waiting"):
-            wj.take(life.work_kind, jid, by=BY)
+            workspace_take.take(life.work_kind, jid, by=BY, b=wj.BINDING)
 
     _scene(tmp_path, monkeypatch, body)
 
@@ -173,13 +174,13 @@ def test_a_task_the_seat_already_claimed_is_not_taken(tmp_path, monkeypatch):
 def test_progress_is_the_stage_a_status_read_shows_and_writes_no_audit_row(tmp_path, monkeypatch, real_work_kind_gate):
     def body(life: Life) -> tuple[dict, tuple]:
         jid = _waiting(life)
-        wj.take(life.work_kind, jid, by=BY)
+        workspace_take.take(life.work_kind, jid, by=BY, b=wj.BINDING)
         before = len(_rows(life, jid))
-        wj.progress(life.work_kind, jid, by=BY, marker="batches_12_of_35")
+        workspace_take.progress(life.work_kind, jid, by=BY, marker="batches_12_of_35", b=wj.BINDING)
         with pytest.raises(wj.Already):
-            wj.progress(life.work_kind, jid, by=BY, marker="batches_12_of_35")
+            workspace_take.progress(life.work_kind, jid, by=BY, marker="batches_12_of_35", b=wj.BINDING)
         with pytest.raises(wj.Refused, match="marker"):
-            wj.progress(life.work_kind, jid, by=BY, marker="batches-12.of.35")
+            workspace_take.progress(life.work_kind, jid, by=BY, marker="batches-12.of.35", b=wj.BINDING)
         assert len(_rows(life, jid)) == before
         return life.client().status(jid), _newest(life, jid)
 
@@ -192,7 +193,7 @@ def test_an_allowance_wait_stays_running_pages_nobody_and_approve_keeps_it_in_th
 ):
     def body(life: Life) -> dict[str, Any]:
         jid = _waiting(life)
-        wj.take(life.work_kind, jid, by=BY)
+        workspace_take.take(life.work_kind, jid, by=BY, b=wj.BINDING)
         alerts_before = [m for a, m in _rows(life, jid) if a == "DELIVERY_PROOF_FAILED"]
         wj.hold_allowance(life.work_kind, jid, by=BY, pages=2000, left=300, over=1700)
         with pytest.raises(wj.Already):
@@ -229,7 +230,7 @@ def test_an_allowance_wait_stays_running_pages_nobody_and_approve_keeps_it_in_th
 def test_decline_ends_a_waiting_workspace_task(tmp_path, monkeypatch, real_work_kind_gate):
     def body(life: Life) -> tuple[str, bool]:
         jid = _waiting(life)
-        wj.take(life.work_kind, jid, by=BY)
+        workspace_take.take(life.work_kind, jid, by=BY, b=wj.BINDING)
         wj.hold_allowance(life.work_kind, jid, by=BY, pages=2000, left=300, over=1700)
         allowance.apply_decline(life.work_kind, allowance.plan_decline(life.work_kind, jid, by="Scott"))
         _ticks(life, 2)
@@ -242,10 +243,10 @@ def test_decline_ends_a_waiting_workspace_task(tmp_path, monkeypatch, real_work_
 def test_release_puts_the_task_back_waiting_as_the_pickup_reads_it(tmp_path, monkeypatch, real_work_kind_gate):
     def body(life: Life) -> dict[str, Any]:
         jid = _waiting(life)
-        wj.take(life.work_kind, jid, by=BY)
-        out = wj.release(life.work_kind, jid, by=BY)
+        workspace_take.take(life.work_kind, jid, by=BY, b=wj.BINDING)
+        out = workspace_take.release(life.work_kind, jid, by=BY, b=wj.BINDING)
         with pytest.raises(wj.Already):
-            wj.release(life.work_kind, jid, by=BY)
+            workspace_take.release(life.work_kind, jid, by=BY, b=wj.BINDING)
         _ticks(life)
         return {
             "out": out,
@@ -255,7 +256,7 @@ def test_release_puts_the_task_back_waiting_as_the_pickup_reads_it(tmp_path, mon
             "holds": [h["task_id"] for h in work_kind_proof.holds(life.work_kind.run_dir)],
             "launches": list(life.run.launches.rows),
             "jid": jid,
-            "again": wj.take(life.work_kind, jid, by=BY)["work_kind_key"],
+            "again": workspace_take.take(life.work_kind, jid, by=BY, b=wj.BINDING)["work_kind_key"],
         }
 
     got = _scene(tmp_path, monkeypatch, body)
@@ -280,10 +281,10 @@ def test_the_broker_refuses_running_to_submitted_off_the_old_route(tmp_path, mon
 def test_end_records_could_not_with_its_code_and_nothing_runs_it(tmp_path, monkeypatch, real_work_kind_gate):
     def body(life: Life) -> tuple[dict, list, bool]:
         jid = _waiting(life)
-        wj.take(life.work_kind, jid, by=BY)
-        wj.end(life.work_kind, jid, by=BY, code="no_progress")
+        workspace_take.take(life.work_kind, jid, by=BY, b=wj.BINDING)
+        workspace_take.end(life.work_kind, jid, by=BY, code="no_progress", b=wj.BINDING)
         with pytest.raises(wj.Already):
-            wj.end(life.work_kind, jid, by=BY, code="no_progress")
+            workspace_take.end(life.work_kind, jid, by=BY, code="no_progress", b=wj.BINDING)
         _rollback(life)
         _ticks(life)
         return life.client().status(jid), list(life.run.launches.rows), (life.work_kind.queue / f"{jid}.json").exists()
@@ -308,11 +309,11 @@ def test_the_delivery_record_requires_the_take_closes_it_and_grades_unaided(tmp_
         jid = _waiting(life)
         with pytest.raises(dbs.Refused):
             dbs.plan(life.work_kind, jid, dict(rec), update=False, by=dbs.DOCUMENT_DELIVERABLES)  # not taken
-        wj.take(life.work_kind, jid, by=BY)
-        wj.progress(life.work_kind, jid, by=BY, marker="batches_3_of_3")
+        workspace_take.take(life.work_kind, jid, by=BY, b=wj.BINDING)
+        workspace_take.progress(life.work_kind, jid, by=BY, marker="batches_3_of_3", b=wj.BINDING)
         dbs.apply(life.work_kind, dbs.plan(life.work_kind, jid, dict(rec), update=False, by=dbs.DOCUMENT_DELIVERABLES))
         with pytest.raises(wj.Refused):
-            wj.release(life.work_kind, jid, by=BY)
+            workspace_take.release(life.work_kind, jid, by=BY, b=wj.BINDING)
         conn = sqlite3.connect(life.seat.audit_db)
         try:
             rows = conn.execute("SELECT id, ts, action_type, metadata FROM audit_log ORDER BY rowid").fetchall()
@@ -384,13 +385,13 @@ def test_running_spend_is_seen_by_the_month_and_the_final_cost_lands_exactly_onc
         jid = _waiting(life)
         other = life.submit(number="2026-PI-300", matter="m-3")
         start = client.allowance(exclude_task_id=other)["cents_used"]
-        wj.take(life.work_kind, jid, by=BY)
+        workspace_take.take(life.work_kind, jid, by=BY, b=wj.BINDING)
         seen = []
         for marker, cents in (("batches_1_of_3", 10_000), ("batches_2_of_3", 20_000), ("batches_3_of_3", 30_000)):
-            wj.progress(life.work_kind, jid, by=BY, marker=marker, cents=cents)
+            workspace_take.progress(life.work_kind, jid, by=BY, marker=marker, cents=cents, b=wj.BINDING)
             seen.append(client.allowance(exclude_task_id=other)["cents_used"] - start)  # the other task's check
         with pytest.raises(wj.Already):
-            wj.progress(life.work_kind, jid, by=BY, marker="batches_3_of_3", cents=30_000)
+            workspace_take.progress(life.work_kind, jid, by=BY, marker="batches_3_of_3", cents=30_000, b=wj.BINDING)
         dbs.apply(life.work_kind, dbs.plan(life.work_kind, jid, dict(REC), update=False, by=dbs.DOCUMENT_DELIVERABLES))
         again = dbs.plan(life.work_kind, jid, dict(REC), update=False, by=dbs.DOCUMENT_DELIVERABLES)
         dbs.apply(life.work_kind, again)
@@ -411,9 +412,9 @@ def test_a_could_not_keeps_its_cost_on_the_ledger(tmp_path, monkeypatch, real_wo
         client = life.client()
         before = client.allowance()["cents_used"]
         jid = _waiting(life)
-        wj.take(life.work_kind, jid, by=BY)
-        wj.progress(life.work_kind, jid, by=BY, marker="batches_1_of_9", cents=4_000)
-        wj.end(life.work_kind, jid, by=BY, code="no_progress", cents=9_500)
+        workspace_take.take(life.work_kind, jid, by=BY, b=wj.BINDING)
+        workspace_take.progress(life.work_kind, jid, by=BY, marker="batches_1_of_9", cents=4_000, b=wj.BINDING)
+        workspace_take.end(life.work_kind, jid, by=BY, code="no_progress", cents=9_500, b=wj.BINDING)
         row = client.status(jid)
         return client.allowance()["cents_used"] - before, row["cents"], row["pages"]
 
@@ -424,9 +425,9 @@ def test_a_could_not_keeps_its_cost_on_the_ledger(tmp_path, monkeypatch, real_wo
 def test_a_released_task_keeps_its_last_cost(tmp_path, monkeypatch, real_work_kind_gate):
     def body(life: Life) -> int:
         jid = _waiting(life)
-        wj.take(life.work_kind, jid, by=BY)
-        wj.progress(life.work_kind, jid, by=BY, marker="batches_1_of_9", cents=2_500)
-        wj.release(life.work_kind, jid, by=BY)
+        workspace_take.take(life.work_kind, jid, by=BY, b=wj.BINDING)
+        workspace_take.progress(life.work_kind, jid, by=BY, marker="batches_1_of_9", cents=2_500, b=wj.BINDING)
+        workspace_take.release(life.work_kind, jid, by=BY, b=wj.BINDING)
         return life.client().status(jid)["cents"]
 
     assert _scene(tmp_path, monkeypatch, body) == 2_500
@@ -448,11 +449,11 @@ def test_a_wait_a_new_cycle_frees_goes_back_running_at_the_next_take_and_deliver
     def body(life: Life) -> dict[str, Any]:
         jid = _waiting(life)
         _fill(life, 2)
-        wj.take(life.work_kind, jid, by=BY)
+        workspace_take.take(life.work_kind, jid, by=BY, b=wj.BINDING)
         wj.hold_allowance(life.work_kind, jid, by=BY, pages=5, left=2, over=3)
         with pytest.raises(dbs.Refused, match="waits on SMD"):
             dbs.plan(life.work_kind, jid, dict(REC), update=False, by=dbs.DOCUMENT_DELIVERABLES)
-        retake = wj.take(life.work_kind, jid, by=BY)  # the next sitting, still the same cycle
+        retake = workspace_take.take(life.work_kind, jid, by=BY, b=wj.BINDING)  # the next sitting, still the same cycle
         with pytest.raises(dbs.Refused, match="^over_allowance_unapproved: "):
             dbs.plan(life.work_kind, jid, dict(REC), update=False, by=dbs.DOCUMENT_DELIVERABLES)
         life.seat.now["t"] += 40 * 86_400  # a new cycle
@@ -471,12 +472,12 @@ def test_a_release_keeps_smds_approval_and_never_bills_the_same_pages_twice(tmp_
     def body(life: Life) -> dict[str, Any]:
         jid = _waiting(life)
         _fill(life, 2)
-        wj.take(life.work_kind, jid, by=BY)
+        workspace_take.take(life.work_kind, jid, by=BY, b=wj.BINDING)
         wj.hold_allowance(life.work_kind, jid, by=BY, pages=5, left=2, over=3)
         allowance.apply_approve(life.work_kind, allowance.plan_approve(life.work_kind, jid, by="Scott", pages=None))
-        wj.release(life.work_kind, jid, by=BY)
+        workspace_take.release(life.work_kind, jid, by=BY, b=wj.BINDING)
         kept = wj.approved(life.work_kind, jid)
-        wj.take(life.work_kind, jid, by=BY)
+        workspace_take.take(life.work_kind, jid, by=BY, b=wj.BINDING)
         wj.hold_allowance(life.work_kind, jid, by=BY, pages=5, left=2, over=3)
         same = allowance.plan_approve(life.work_kind, jid, by="Scott", pages=None)
         allowance.apply_approve(life.work_kind, same)
@@ -511,8 +512,8 @@ def test_a_task_crossing_a_cycle_debits_the_cycle_it_is_delivered_in(tmp_path, m
         db = life.run.broker.medchron._db
         jid = _waiting(life)
         first = life.client().allowance()["cycle_start"]
-        wj.take(life.work_kind, jid, by=BY)
-        wj.progress(life.work_kind, jid, by=BY, marker="batches_1_of_2", cents=10_000)
+        workspace_take.take(life.work_kind, jid, by=BY, b=wj.BINDING)
+        workspace_take.progress(life.work_kind, jid, by=BY, marker="batches_1_of_2", cents=10_000, b=wj.BINDING)
         spent_first = life.client().allowance()["cents_used"]
         life.seat.now["t"] += 40 * 86_400
         old_route = life.submit(number="2026-PI-500", matter="m-5")

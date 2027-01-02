@@ -113,15 +113,6 @@ ABOUT_EMAILS = "your_emails"
 #: :data:`KINDS` is one a later release knows; any other shape is a broken file.
 KIND_SLUG = re.compile(r"\A[a-z][a-z0-9_]{0,39}\Z")
 
-#: The kinds only a chat turn makes. No queued task makes them, so none reads
-#: this file for them: a chat turn reads the rule from its class's installed
-#: spec (``classes/work_product/<property>.md``, where the applier renders every
-#: confirmed rule of the class).
-CHAT_KINDS: frozenset[str] = frozenset({"letter", "settlement_statement"})
-
-#: The kinds a queued task makes and reads these rules for, so a rule for only
-#: chat-made kinds is never called in effect by a kind of work.
-TASK_KINDS: frozenset[str] = frozenset(k for k in KINDS if k not in CHAT_KINDS)
 
 #: How each kind is said to a person, singular and plural.
 KIND_WORDS: dict[str, tuple[str, str]] = {
@@ -199,11 +190,6 @@ NONE = "none"
 OK = "ok"
 UNUSABLE = "unusable"
 
-#: The heading the rules arrive under in what a task sends the model.
-BLOCK_HEADING = (
-    "## THE FIRM'S STANDING RULES (said by the firm and confirmed by it; binding on this document. "
-    "Where a rule and anything above disagree, the rule is the firm's later instruction and wins)"
-)
 
 #: ``how`` a record came to be kept. Absent is :data:`STATED`.
 STATED = "stated"
@@ -416,22 +402,6 @@ def applicable(
     return out
 
 
-def block(rules: list[dict[str, Any]]) -> str:
-    """The rules as a task sends them to the model, or ``""`` for none. What was
-    learned comes last, under its own heading, never among the stated rules."""
-    parts = []
-    for heading, name, those in (
-        (BLOCK_HEADING, "rule", [r for r in rules if not learned(r)]),
-        (f"## {LEARNED_HEADING}", LEARNED, [r for r in rules if learned(r)]),
-    ):
-        said = [
-            f"- [{name} {r['rule_id']}] " + " ".join(str(w).strip() for w in r["wording"])
-            for r in those
-        ]
-        parts += ["\n".join([heading, "", *said])] if said else []
-    return "\n\n".join(parts)
-
-
 def kind_words(kind: str) -> tuple[str, str]:
     """How ``kind`` is said, singular and plural. A kind this release does not
     know is said as its name, underscores as spaces, both ways: never raises."""
@@ -460,15 +430,12 @@ def kinds_said(kinds: list[str] | tuple[str, ...]) -> str:
 
 __all__ = [
     "ABOUT_EMAILS",
-    "BLOCK_HEADING",
     "EVERY",
     "LEARNED",
     "LEARNED_HEADING",
     "STATED",
     "KINDS",
     "KIND_WORDS",
-    "CHAT_KINDS",
-    "TASK_KINDS",
     "MANIFEST",
     "MANIFEST_KEY",
     "NAMED_IN_RULE",
@@ -490,7 +457,6 @@ __all__ = [
     "WORDING_REL",
     "Store",
     "applicable",
-    "block",
     "covers_kind",
     "in_order",
     "kind_words",

@@ -127,12 +127,6 @@ def find_agent_process(own_slug: str | None) -> tuple[int, dict[str, bool]] | No
     return None
 
 
-def find_agent_env(own_slug: str | None) -> dict[str, bool] | None:
-    """Back-compat shim over :func:`find_agent_process` (env map only)."""
-    found = find_agent_process(own_slug)
-    return found[1] if found else None
-
-
 def resolve_overlay_ref() -> dict[str, str | None]:
     """Resolve the installed overlay commit.
 
@@ -410,7 +404,6 @@ __all__ = [
     "SCHEMA",
     "build_snapshot",
     "snapshot",
-    "find_agent_env",
     "find_agent_process",
     "resolve_overlay_ref",
     "read_profiles",

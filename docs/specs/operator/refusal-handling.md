@@ -27,7 +27,7 @@ Each refusal also feeds the sticky stop's refusal arm (`_meter_loop_arms` in `pl
 ## What is not built
 
 - No separate client notice is written for a refusal. What the client hears is the Operator's own reply, under the reply rules.
-- `operator/safety_substrate/refusal.py` (`RefusalHandler`, its closed customer-message list and its five-in-an-hour Captain alert) and `trust_ceiling_log.py` are tested but have no caller on a seat. They are not part of what runs.
+- `operator/safety_substrate/refusal.py` (`RefusalHandler`, its closed customer-message list and its five-in-an-hour Captain alert) and `trust_ceiling_log.py` never had a caller on a seat and were deleted on 2027-01-01.
 
 ## Tests
 

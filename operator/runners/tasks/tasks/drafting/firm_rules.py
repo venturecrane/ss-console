@@ -43,7 +43,6 @@ from __future__ import annotations
 
 import copy
 import json
-import logging
 import os
 import re
 import tempfile
@@ -51,29 +50,19 @@ import time
 from pathlib import Path
 from typing import Any
 
-from records_contract import both_names
 
 from .. import seat_layout
 from ..firmbase.base import package
 from . import layout_store
 from .layout_keys import LAYOUT_KEYS, layout_problems as _layout_problems
 
-logger = logging.getLogger(__name__)
 
 ENV_DIR = "TASKS_SPEC_DIR"
 #: The spec applier's install dir (``spec_applier/__main__.py``).
 DEFAULT_DIR = seat_layout.SPECS
-#: The output class whose rules this kind of work reads (the overlay's
-#: ``shared.layout_rules.LAYOUT_RULE_CLASSES``; parity-tested both sides).
-RULE_CLASS = "work_product"
-LAYOUT_REL = f"classes/{RULE_CLASS}/layout.json"
-SCHEMA_VERSION = layout_store.SCHEMA_VERSION
-RELATIVE_STEP = 1
 LEDGER = "rule-reads.jsonl"
-STATE_KEY = "firm_rules"
 #: Where a resolved "more space" stays on the seat's volume (entrypoint-drafting.sh).
 PINS_ENV = "TASKS_DRAFTING_RULE_PINS"
-PINS_NAME = "pins.json"
 #: The two proof alerts that put a rule fault on SMD's desk (``proof/gate.py``).
 UNUSABLE_CODE = "rule_store_unusable"
 REFUSED_CODE = "rule_value_refused"
@@ -96,11 +85,6 @@ def _problems(key: str, value: Any) -> list[str]:
 
 def _spec_dir(spec_dir: str | Path | None = None) -> Path:
     return Path(spec_dir or os.environ.get(ENV_DIR) or DEFAULT_DIR)
-
-
-def read(spec_dir: str | Path | None = None) -> list[dict[str, Any]]:
-    """The installed rules, oldest first; ``[]`` when there are none to trust."""
-    return layout_store.read(_spec_dir(spec_dir), _problems).rules
 
 
 def _label(key: str) -> str:
@@ -282,165 +266,11 @@ def probe_new_fails(
     return [f for f in ruled if _shape(f) not in plain]
 
 
-def _refuse(rows: list[dict[str, Any]], layout: dict[str, Any], pins: dict[str, Any], key: str, why: str) -> None:
-    layout.pop(key, None)
-    for r in rows:
-        if r["key"] == key and r["applied"]:
-            r.update(applied=False, refused=True, reason=why)
-            for pin_key in [k for k in pins if k.endswith(f":{key}") and k.startswith(f"{r['rule_id']}:")]:
-                pins.pop(pin_key)
-
-
-def _proven(
-    run: Any, layout: dict[str, Any], rows: list[dict[str, Any]], pins: dict[str, Any], paper: str, held: Any
-) -> dict[str, Any]:
-    """``layout`` less what the format check would refuse; ``rows`` marked."""
-    if not layout:
-        return layout
-    fmt, cls, where = run.firm.data["format"], run.cls, Path(run.data)
-
-    def adds(values: dict[str, Any]) -> bool:
-        try:
-            return bool(probe_new_fails(where, cls, fmt, paper, held, values))
-        except Exception as exc:  # noqa: BLE001 - a rule never costs a task; it is refused
-            logger.warning("firm rules: the layout could not be tried (%s)", type(exc).__name__)
-            return True
-
-    if not adds(layout):
-        return layout
-    for key in list(layout):
-        if adds({key: layout[key]}):
-            _refuse(rows, layout, pins, key, "the firm's format check would refuse it")
-    if layout and adds(layout):
-        for key in list(layout):
-            _refuse(rows, layout, pins, key, "the firm's format check would refuse these together")
-    return layout
-
-
-# ---- pins ---------------------------------------------------------------------------------
-def _pins_path() -> Path | None:
-    root = os.environ.get(PINS_ENV) or ""
-    return Path(root) / PINS_NAME if root else None
-
-
-def _load_pins() -> dict[str, Any]:
-    path = _pins_path()
-    if path is None:
-        return {}
-    try:
-        got = json.loads(path.read_text("utf-8"))
-    except (OSError, ValueError):
-        return {}
-    return got if isinstance(got, dict) else {}
-
-
-def _save_pins(pins: dict[str, Any], rules: list[dict[str, Any]]) -> None:
-    """Atomic, and only the rules still installed: a pin outlives its rule nowhere."""
-    path = _pins_path()
-    if path is None:
-        return
-    live = {f"{r['rule_id']}:" for r in rules}
-    kept = {k: v for k, v in pins.items() if any(k.startswith(x) for x in live)}
-    part = path.with_name(f".{path.name}.tmp")
-    try:
-        part.write_text(json.dumps(kept, indent=1, sort_keys=True), encoding="utf-8")
-        part.replace(path)
-    except OSError as exc:
-        logger.error("firm rules: could not write the relative pins (%s)", type(exc).__name__)
-
-
-# ---- task start ----------------------------------------------------------------------------
-def _effective(run: Any, held: Any) -> dict[str, Any]:
-    """The value each key has for this class before any rule: the firm's layout,
-    else its own Word file for a gap the config does not name, else its font size
-    for the chart, which starts from the body."""
-    fmt = run.firm.data["format"]
-    out = dict((fmt.get("layout") or {}).get(run.cls) or {})
-    out.setdefault("table_font_pt", fmt.get("size_pt"))
-    if held is not None:
-        from .revise import filed
-
-        for key in LAYOUT_KEYS:
-            if key.endswith("_gap_lines") and key not in out:
-                try:
-                    got = filed.value(Path(held[0]), key)
-                except (OSError, ValueError, KeyError):
-                    continue
-                if got is not None:
-                    out[key] = got
-    return out
-
-
 def _pitch(fmt: dict[str, Any]) -> float:
     from . import pleading
 
     spec = pleading.spec_for(fmt)
     return float(spec.pitch_pt) if spec is not None else DEFAULT_PITCH_PT
-
-
-def start(run: Any) -> dict[str, Any]:
-    """At task start: the rules for ``run.cls``, proven, laid over the firm's layout
-    and recorded; the layout returned is what a base-rendered file is edited to."""
-    st = run._state()
-    frozen = st.get(STATE_KEY)
-    if not isinstance(frozen, dict):
-        store = layout_store.read(_spec_dir(), _problems)
-        if store.status == layout_store.UNUSABLE:
-            logger.error("firm rules: the installed layout store is unusable (%s)", store.reason)
-            _unusable_row(run.data, run.task.task_id, run.cls, store.reason)
-            return {}
-        held = run.firm.firm_base(run.cls)
-        fmt, paper, pins = run.firm.data["format"], run.paper(), _load_pins()
-        layout, rows, _n = for_class(
-            store.rules,
-            run.cls,
-            held is not None,
-            paper=paper,
-            pitch=_pitch(fmt),
-            effective=_effective(run, held),
-            pins=pins,
-        )
-        layout = _proven(run, layout, rows, pins, paper, held)
-        _save_pins(pins, store.rules)
-        frozen = {"layout": layout, "rows": rows, "notes": _notes(rows)}
-        run._put(STATE_KEY, frozen)
-        _record(run.data, run.task.task_id, run.cls, rows)
-    run.rule_notes = list(frozen.get("notes") or [])
-    layout = dict(frozen.get("layout") or {})
-    if layout:
-        fmt = run.firm.data["format"]
-        fmt.setdefault("layout", {}).setdefault(run.cls, {}).update(layout)
-    return layout
-
-
-def _record(data: Path, task_id: str, cls: str, rows: list[dict[str, Any]]) -> None:
-    if not rows:
-        return
-    ts = time.strftime("%Y-%m-%dT%H:%M:%S")
-    with (data / LEDGER).open("a", encoding="utf-8") as fh:
-        for row in rows:
-            rec = {
-                "action_type": "RULE_READ",
-                "ts": ts,
-                "task_id": task_id,
-                "work_kind": "drafting",
-                "doc_class": cls,
-                **row,
-            }
-            fh.write(json.dumps(both_names.stored(rec), sort_keys=True) + "\n")
-
-
-def _unusable_row(data: Path, task_id: str, cls: str, reason: str) -> None:
-    rec = {
-        "action_type": "RULE_STORE_UNUSABLE",
-        "ts": time.strftime("%Y-%m-%dT%H:%M:%S"),
-        "task_id": task_id,
-        "work_kind": "drafting",
-        "doc_class": cls,
-        "reason": reason,
-    }
-    with (data / LEDGER).open("a", encoding="utf-8") as fh:
-        fh.write(json.dumps(both_names.stored(rec), sort_keys=True) + "\n")
 
 
 # ---- the daemon's half: the child cannot page, so root reads and pages ------------------

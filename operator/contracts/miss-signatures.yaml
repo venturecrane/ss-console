@@ -456,10 +456,10 @@ sub_codes:
       ]
     emitted_by: {}
     derived_by:
-      render_error: 'the class RenderError (demand/house*.py)'
+      render_error: 'the past class RenderError (demand/house*.py), on tasks already recorded'
       draft_error: 'the class DraftError (demand/draft.py)'
       audit_incomplete: 'the class AuditIncomplete (demand/draft.py)'
-      gap_audit_error: 'the class GapAuditError (demand/gapaudit.py)'
+      gap_audit_error: 'the past class GapAuditError (demand/gapaudit.py), on tasks already recorded'
       pull_error: 'the class PullError (demand/pull.py)'
       config_error: 'the class DemandConfigError (demand/firm.py)'
       model_api: "a model API class (requeue.MODEL_API's names)"

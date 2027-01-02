@@ -108,7 +108,7 @@ ENDED_DAEMON = frozenset({"failed", "stopped_by_smd"})
 #: The roles the kind files under (`drafting/finish.py`); the revise path keys on them.
 #: An exhibit PDF and an exhibit index filed beside the responses (2026-12-07: the work
 #: runner cuts them in code) keep their own roles, as the kind's own build files them
-#: (``exhibit_stage``, ``exhibit_change``): a change request's units are its drafts only
+#: a change request's units are its drafts only
 #: (``drafting_revise_units.collect``), and the broker holds a change to a delivery
 #: with exhibits for SMD (``drafting_route._exhibits_by_smd``).
 #: A court's form code filled on the firm's own copy (form interrogatories, 2026-12-13) keeps its own role
@@ -117,7 +117,6 @@ ENDED_DAEMON = frozenset({"failed", "stopped_by_smd"})
 ROLES = ("draft", "attorney_notes", "exhibit", "exhibit_index", "form")
 #: The roles a first draft's record must name one of: a Word draft, or a court form when that was all it made.
 DOCUMENT_ROLES = ("draft", "form")
-QUIET = hand_notify.NO_WAKE
 #: What the tool needs from the daemon's environment (`daemon.build`, `drafting_work_kind.build_work_kind`).
 #: The rate card is one of them: without it a task's spend is priced from a path the seat does not
 #: have, and the record falls back to the row's own cents (seen on the firm seat, 2026-11-20).

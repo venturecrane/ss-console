@@ -44,7 +44,7 @@ from . import cited_facts
 from . import form_letter_facts as facts
 from .form_letter_facts import Fact
 from . import readback
-from .form_letters import READBACK_WAITS, _file_proved  # noqa: F401 - READBACK_WAITS re-exported for tests
+from .form_letters import _file_proved
 from .library import ResolvedTemplate, load_library_config, resolve_template, same_named_ids
 
 DOCUMENT_CLASS = "sr1_form"

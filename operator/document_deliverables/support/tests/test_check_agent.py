@@ -342,9 +342,9 @@ def test_the_switch_true_is_the_readers_unchanged_and_agent_is_the_checker(
     monkeypatch.setattr(result_verify, "enabled", lambda *a, **k: True)
     monkeypatch.setattr(result_verify, "check", lambda *a, **k: (called.append("readers"), ([], [], []))[1])
     monkeypatch.setattr(check_agent, "check", lambda *a, **k: (called.append("agent"), ([], [], []))[1])
-    verify_gate.verified(tmp_path, {}, {}, [], None, {}, {}, False)
+    verify_gate.read(tmp_path, {}, {}, [], None, {}, {}, False)[0]
     monkeypatch.setattr(check_questions, "mode", lambda *a, **k: "agent")
-    verify_gate.verified(tmp_path, {}, {}, [], None, {}, {}, False)
+    verify_gate.read(tmp_path, {}, {}, [], None, {}, {}, False)[0]
     assert called == ["readers", "agent"]
     repo = json.loads(result_verify.WORKSPACES.read_text())
     assert all(s.get("monitor", {}).get("verify") in (True, "agent", None) for s in repo["workspaces"].values())
@@ -359,7 +359,7 @@ def test_a_crash_of_the_agent_through_the_gate_is_verify_crashed(
         raise RuntimeError("invented")
 
     monkeypatch.setattr(check_agent, "check", boom)
-    assert verify_gate.verified(tmp_path, {}, {}, [], None, {}, {}, False) == (
+    assert verify_gate.read(tmp_path, {}, {}, [], None, {}, {}, False)[0] == (
         [],
         [{"code": "verify_crashed"}],
         ["verify"],

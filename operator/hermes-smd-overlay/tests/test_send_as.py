@@ -1099,23 +1099,6 @@ def test_the_accessor_normalizes_and_drops_malformed_entries():
     assert _RealConfig({}).staff_send_as == []
 
 
-def test_the_ceiling_accessor_reads_the_authored_value_raw():
-    cfg = _RealConfig(
-        {
-            "personas": [
-                {
-                    "slug": "operator",
-                    "entitlements": {"exposure": {"external_send_as_staff": "confirm"}},
-                },
-                {"slug": "other"},
-            ]
-        }
-    )
-    assert cfg.external_send_as_staff_ceiling("operator") == "confirm"
-    assert cfg.external_send_as_staff_ceiling("other") is None
-    assert cfg.external_send_as_staff_ceiling("missing") is None
-
-
 def _fixture_yaml(name: str) -> str:
     manifest = json.loads(
         (

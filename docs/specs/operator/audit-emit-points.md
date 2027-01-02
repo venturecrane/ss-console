@@ -8,16 +8,16 @@ Every tool call the Operator makes on a seat writes one row to the seat's audit 
 
 ## Where it runs
 
-| Piece                                                      | File (under `operator/hermes-smd-overlay/`)                                                                          |
-| ---------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| Hooks (`post_tool_call`, `post_llm_call`, `subagent_stop`) | `plugins/hermes-smd-audit/__init__.py`, `plugin.yaml`                                                                |
-| Row builder and writer                                     | `plugins/hermes-smd-audit/emit.py` (`emit_tool_event`, `build_per_tool_metadata`, `AuditLogWriter`, `ToolCallTimer`) |
-| Accepted action types, scope keys                          | `plugins/hermes-smd-audit/schemas.py` (`ACCEPTED_ACTION_TYPES`, `SCOPE_KEYS`)                                        |
-| Column set and INSERT                                      | `shared/audit_contract.py` (`COLUMNS`, `INSERT_SQL`)                                                                 |
-| Tool name to action class                                  | `shared/action_classes.py` (`TOOL_ACTION_CLASS_MAP`, `BANNED_TOOLS`, `classify_tool`)                                |
-| Gate decision handed to the row                            | `shared/trust_decision.py` (`TRUST_DECISIONS`)                                                                       |
-| Transport to the ledger                                    | `shared/audit_client.py` (the broker socket when `SMD_AUDIT_BROKER_SOCKET` is set)                                   |
-| The ledger itself                                          | `operator/workspace_broker/audit_ledger.py`, `chain.py`                                                              |
+| Piece                                                      | File (under `operator/hermes-smd-overlay/`)                                                         |
+| ---------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| Hooks (`post_tool_call`, `post_llm_call`, `subagent_stop`) | `plugins/hermes-smd-audit/__init__.py`, `plugin.yaml`                                               |
+| Row builder and writer                                     | `plugins/hermes-smd-audit/emit.py` (`emit_tool_event`, `build_per_tool_metadata`, `AuditLogWriter`) |
+| Accepted action types, scope keys                          | `plugins/hermes-smd-audit/schemas.py` (`ACCEPTED_ACTION_TYPES`, `SCOPE_KEYS`)                       |
+| Column set and INSERT                                      | `shared/audit_contract.py` (`COLUMNS`, `INSERT_SQL`)                                                |
+| Tool name to action class                                  | `shared/action_classes.py` (`TOOL_ACTION_CLASS_MAP`, `BANNED_TOOLS`, `classify_tool`)               |
+| Gate decision handed to the row                            | `shared/trust_decision.py` (`TRUST_DECISIONS`)                                                      |
+| Transport to the ledger                                    | `shared/audit_client.py` (the broker socket when `SMD_AUDIT_BROKER_SOCKET` is set)                  |
+| The ledger itself                                          | `operator/workspace_broker/audit_ledger.py`, `chain.py`                                             |
 
 The hook names and their firing sites are pinned in `docs/hook-surface.md` and checked by `tests/test_hook_parity.py`.
 

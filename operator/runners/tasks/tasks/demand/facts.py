@@ -120,36 +120,6 @@ def birth_date(contact: Any) -> str:
     return _birth_date(contact) if isinstance(contact, dict) else ""
 
 
-#: The reads whose failure HOLDS the task (review of #3074): the privilege wall
-#: keys on the client's address, and the file names and the cross-check key on
-#: the client's name and the matter's number. "Could not look" is not "none".
-REQUIRED_READS = ("matter", "client contact")
-
-
-def blocking_errors(facts: dict[str, Any]) -> list[str]:
-    errs = [str(e) for e in facts.get("errors") or [] if str(e).split(":", 1)[0] in REQUIRED_READS]
-    if not facts.get("client_name"):
-        errs.append("client name: not on the matter's client contact")
-    if not facts.get("matter_number"):
-        errs.append("matter number: not read")
-    return errs
-
-
-def matter_number(seat: Any, matter_id: str) -> str | None:
-    """The number of the matter with this id, read from the system of record.
-    None when it cannot be read (the caller holds on None)."""
-    own = getattr(seat, "matter_number", None)
-    if callable(own):
-        got = own(matter_id)
-        return str(got) if got else None
-    client = getattr(seat, "client", None)
-    try:
-        m = client.get(f"/matters/{matter_id}") if client is not None else None
-    except Exception:  # noqa: BLE001 - an unreadable matter is None, and None holds the task
-        return None
-    return (str(m.get("number") or "") or None) if isinstance(m, dict) else None
-
-
 def read(seat: Any, matter_id: str, *, dob: bool = False) -> dict[str, Any]:
     own = getattr(seat, "matter_facts", None)
     if callable(own):

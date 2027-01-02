@@ -434,7 +434,7 @@ def _approve_and_dispatch(trust) -> str:
         session_id="s1",
     )
     assert PENDING_SEND.peek() is not None
-    PENDING_SEND.mark_approved(f"telegram:{ALLOWED}")
+    PENDING_SEND.approve(f"telegram:{ALLOWED}")
     ctx = trust._dispatch_approved_send("s1", "scott")
     assert ctx is not None
     return ctx

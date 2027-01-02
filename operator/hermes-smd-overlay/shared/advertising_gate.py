@@ -15,7 +15,7 @@ returns before reading anything.
 
 FAIL CLOSED WHEN ON. The checker is loaded from the image (root-owned, so the
 agent cannot rewrite the check it is graded by) and the firm's registers from
-the marketing input staged at :data:`DEFAULT_REGISTERS`. A checker that cannot load,
+the marketing input staged at :data:`policy_profile.MARKETING_REGISTERS_DEFAULT`. A checker that cannot load,
 registers that are missing or unparseable, or a checker fault each produce a
 BLOCK, never a pass: a gate that silently did not run reads exactly like a gate
 that passed.
@@ -62,10 +62,6 @@ logger = logging.getLogger(__name__)
 DEFAULT_GATE_PATH = "/app/operator/templates/drafting/advertising_gate_check.py"
 GATE_PATH_ENV = "SMD_ADVERTISING_GATE_PATH"
 
-#: The firm's authored registers, staged as a root-owned firm input. Defined
-#: once, in policy_profile, because their presence is also the marketing mark a
-#: faulted policy read falls back on.
-DEFAULT_REGISTERS = policy_profile.MARKETING_REGISTERS_DEFAULT
 REGISTERS_ENV = policy_profile.MARKETING_REGISTERS_ENV
 
 #: The audit reason and the reply-hold reason.
@@ -190,7 +186,6 @@ def scan(texts: list[str], channel: str = DEFAULT_CHANNEL) -> Outcome:
 
 __all__ = [
     "DEFAULT_GATE_PATH",
-    "DEFAULT_REGISTERS",
     "GATE_PATH_ENV",
     "REASON",
     "REGISTERS_ENV",

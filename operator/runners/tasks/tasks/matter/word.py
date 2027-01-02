@@ -69,7 +69,4 @@ def cells_once_docx_text(path: Path | bytes) -> str:
     return "\n".join(s for s in out if s.strip())
 
 
-#: Each declared form, by the name ``policy`` rows use.
-FORMS = {"paragraphs-then-rows": docx_text, "nonblank-paragraphs-then-stripped-rows": record_docx_text}
-
-__all__ = ["FORMS", "cells_once_docx_text", "docx_text", "record_docx_text"]
+__all__ = ["cells_once_docx_text", "docx_text", "record_docx_text"]

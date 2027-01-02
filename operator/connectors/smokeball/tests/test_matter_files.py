@@ -1,10 +1,8 @@
-"""find_files_on_matter and stage_matter_files (ADR 0102): every refusal path."""
+"""find_files_on_matter, and what readies a matter file for a reply (ADR 0102): every refusal path."""
 
 from __future__ import annotations
 
-import hashlib
 import io
-import json
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
@@ -104,15 +102,6 @@ class FakeClient:
         return {"downloadUrl": f"https://s3/{fid}"}
 
 
-@pytest.fixture(autouse=True)
-def _spool(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    monkeypatch.setenv(mf.SPOOL_DIR_ENV, str(tmp_path / "spool"))
-    return tmp_path / "spool"
-
-
-STAFF = ("@firm.example",)
-
-
 # ---- find -------------------------------------------------------------------
 
 
@@ -178,144 +167,50 @@ def test_find_caps_and_says_so() -> None:
     assert out["returned"] == 5 and out["matchCount"] == 39 and "Narrow" in out["note"]
 
 
-# ---- stage: refusals --------------------------------------------------------
+# ---- the file is on the matter the call names, and no larger than the cap ----
 
 
-def test_stage_unauthored_stages_nothing(_spool: Path) -> None:
+def test_a_file_is_on_a_matter_only_when_its_own_record_names_it() -> None:
     c = FakeClient()
-    fid = c.add(1, "Records", _pdf(2))
-    out = mf.stage(c, MATTER, [{"file_id": fid}], recipients=())
-    assert out["status"] == "refused" and "not authored" in out["reason"]
-    assert not _spool.exists() or not list(_spool.iterdir())
+    ours, theirs = c.add(1, "Records", b"x"), c.add(2, "Records", b"x", matter=OTHER)
+    assert mf._on_matter(c.meta[ours], MATTER) and mf._on_matter({"matterId": MATTER.upper()}, MATTER)
+    assert not mf._on_matter(c.meta[theirs], MATTER)
+    assert not any(mf._on_matter(meta, MATTER) for meta in ({}, None, {"matter": {}}))
 
 
-def test_stage_reads_recipients_from_the_seat_config(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    cfg = tmp_path / "customer.yaml"
-    cfg.write_text("matter_file_delivery:\n  recipients: ['@Firm.example', 'not-an-address']\n")
-    monkeypatch.setenv(mf.CUSTOMER_YAML_ENV, str(cfg))
-    assert mf.load_recipients() == ("@firm.example",)
-    cfg.write_text("matter_file_delivery: {}\n")
-    assert mf.load_recipients() == ()
-
-
-def test_stage_refuses_a_file_whose_record_names_another_matter() -> None:
+def test_a_download_stops_at_the_cap(tmp_path: Path) -> None:
     c = FakeClient()
-    fid = c.add(1, "Records", _pdf(1), matter=OTHER)
-    out = mf.stage(c, MATTER, [{"file_id": fid}], recipients=STAFF)
-    assert out["status"] == "refused" and "does not name this matter" in out["refused"][0]["reason"]
+    fid = c.add(1, "Big", b"x" * 5000)
+    assert mf._download_to(c, MATTER, fid, tmp_path / "whole", 5000) == 5000
+    assert (tmp_path / "whole").read_bytes() == b"x" * 5000
+    with pytest.raises(mf.StageRefused, match="too large to fetch"):
+        mf._download_to(c, MATTER, fid, tmp_path / "over", 4999)
 
 
-def test_stage_refuses_a_record_that_names_no_matter() -> None:
-    c = FakeClient()
-    fid = c.add(1, "Records", _pdf(1))
-    del c.meta[fid]["matter"]
-    assert "does not name this matter" in mf.stage(c, MATTER, [fid], recipients=STAFF)["refused"][0]["reason"]
+def _prepared(tmp_path: Path, data: bytes, pages: tuple[int, int] | None = None) -> tuple[bytes, int]:
+    source = tmp_path / "source.pdf"
+    source.write_bytes(data)
+    return mf.prepare_local(source, pages)
 
 
-def test_stage_refuses_non_pdf_by_extension_and_by_bytes() -> None:
-    c = FakeClient()
-    a = c.add(1, "Letter", b"PK\x03\x04", ext=".docx")
-    b = c.add(2, "Fake", b"not a pdf at all")
-    out = mf.stage(c, MATTER, [a, b], recipients=STAFF)
-    reasons = [r["reason"] for r in out["refused"]]
-    assert "only PDF" in reasons[0] and "not a PDF" in reasons[1]
-
-
-def test_stage_refuses_an_oversize_whole_file_and_points_at_a_range(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(mf, "MAX_FILE_BYTES", 2000)
-    c = FakeClient()
-    fid = c.add(1, "Big", _pdf(30))
-    reason = mf.stage(c, MATTER, [fid], recipients=STAFF)["refused"][0]["reason"]
-    assert "too large to fetch" in reason or "page range" in reason
-
-
-def test_stage_refuses_past_the_total_but_keeps_what_fits(monkeypatch: pytest.MonkeyPatch) -> None:
-    data = _pdf(1)
-    monkeypatch.setattr(mf, "MAX_TOTAL_BYTES", len(data) + 10)
-    c = FakeClient()
-    a, b = c.add(1, "A", data), c.add(2, "B", _pdf(1, width=210))
-    out = mf.stage(c, MATTER, [a, b], recipients=STAFF)
-    assert [s["fileId"] for s in out["staged"]] == [a]
-    assert "over the" in out["refused"][0]["reason"]
-
-
-@pytest.mark.parametrize("pages", ["0-2", "5-3", "x", "1-500"])
-def test_stage_refuses_a_bad_range(pages: str) -> None:
-    c = FakeClient()
-    fid = c.add(1, "A", _pdf(3))
-    out = mf.stage(c, MATTER, [{"file_id": fid, "pages": pages}], recipients=STAFF)
-    assert out["status"] == "refused"
-
-
-def test_stage_refuses_a_range_past_the_last_page() -> None:
-    c = FakeClient()
-    fid = c.add(1, "A", _pdf(3))
-    out = mf.stage(c, MATTER, [{"file_id": fid, "pages": "2-4"}], recipients=STAFF)
-    assert "has 3 pages" in out["refused"][0]["reason"]
-
-
-@pytest.mark.parametrize(
-    "files",
-    [
-        [],
-        "abc",
-        [{"file_id": "../../etc/passwd"}],
-        [{"file_id": _fid(1)}] * 2,
-        [{"file_id": _fid(n)} for n in range(10)],
-    ],
-)
-def test_stage_refuses_malformed_requests(files: Any) -> None:
-    assert mf.stage(FakeClient(), MATTER, files, recipients=STAFF)["status"] == "refused"
-
-
-def test_stage_one_files_fault_never_stops_the_rest() -> None:
-    c = FakeClient()
-    good = c.add(1, "Good", _pdf(1))
-    bad = _fid(2)
-    c.meta[bad] = {"matter": {"href": f"/matters/{MATTER}"}, "fileExtension": ".pdf"}
-    out = mf.stage(c, MATTER, [bad, good], recipients=STAFF)
-    assert [s["fileId"] for s in out["staged"]] == [good]
-    assert out["refused"][0]["fileId"] == bad
-
-
-# ---- stage: what goes -------------------------------------------------------
-
-
-def test_stage_whole_file_spools_the_rewrite_owner_only(_spool: Path) -> None:
-    c = FakeClient()
-    w = PdfWriter()
-    for width in (101, 102):
-        w.add_blank_page(width=width, height=200)
-    buf = io.BytesIO()
-    w.write(buf)
-    fid = c.add(1, "MRI: Report/2024", buf.getvalue())
-    out = mf.stage(c, MATTER, [{"file_id": fid}], recipients=STAFF)
-    (row,) = out["staged"]
-    assert row["attachmentName"] == "MRI Report 2024.pdf"
-    assert "embeddedItemsRemoved" not in row
-    path = _spool / f"{row['spoolToken']}.bin"
-    data = path.read_bytes()
-    # The staged bytes are the rewrite: the same pages, hashed as they go.
-    assert row["sha256"] == hashlib.sha256(data).hexdigest() and row["sizeBytes"] == len(data)
-    assert [int(p.mediabox.width) for p in PdfReader(io.BytesIO(data)).pages] == [101, 102]
-    assert path.stat().st_mode & 0o077 == 0
-    meta = json.loads((_spool / f"{row['spoolToken']}.json").read_text())
-    assert meta["matter_id"] == MATTER and meta["file_id"] == fid
-
-
-def test_stage_cuts_exactly_the_named_pages() -> None:
-    c = FakeClient()
+def test_a_cut_holds_exactly_the_named_pages(tmp_path: Path) -> None:
     w = PdfWriter()
     for width in range(100, 110):
         w.add_blank_page(width=width, height=200)
     buf = io.BytesIO()
     w.write(buf)
-    fid = c.add(1, "Discovery Set", buf.getvalue())
-    out = mf.stage(c, MATTER, [{"file_id": fid, "pages": "3-5"}], recipients=STAFF)
-    (row,) = out["staged"]
-    assert row["attachmentName"] == "Discovery Set pp. 3-5.pdf"
-    cut = PdfReader(io.BytesIO((Path(mf.spool_dir()) / f"{row['spoolToken']}.bin").read_bytes()))
+    whole, removed = _prepared(tmp_path, buf.getvalue())
+    assert removed == 0
+    assert [int(p.mediabox.width) for p in PdfReader(io.BytesIO(whole)).pages] == list(range(100, 110))
+    cut = PdfReader(io.BytesIO(_prepared(tmp_path, buf.getvalue(), (3, 5))[0]))
     assert [int(p.mediabox.width) for p in cut.pages] == [102, 103, 104]
+
+
+def test_a_cut_past_the_last_page_or_of_no_pdf_is_refused(tmp_path: Path) -> None:
+    with pytest.raises(mf.StageRefused, match="has 3 pages"):
+        _prepared(tmp_path, _pdf(3), (2, 4))
+    with pytest.raises(mf.StageRefused, match="could not be read as a PDF"):
+        _prepared(tmp_path, b"%PDF-1.4 not really a pdf", (1, 2))
 
 
 def test_attachment_names_are_plain_and_unique() -> None:
@@ -409,7 +304,7 @@ def test_a_cut_that_needs_more_memory_than_the_cap_is_a_plain_refusal(tmp_path: 
     src = tmp_path / "s.pdf"
     src.write_bytes(_pdf(3))
     with pytest.raises(page_cut.CutRefused, match="too large to cut pages"):
-        page_cut.cut(src, 1, 2, tmp_path / "o.pdf", limit=16 * 1024 * 1024)
+        page_cut.restage(src, (1, 2), tmp_path / "o.pdf", limit=16 * 1024 * 1024)
 
 
 @pytest.mark.parametrize(
@@ -451,15 +346,8 @@ def test_the_derived_cap_is_what_the_child_is_given(tmp_path: Path, monkeypatch:
     monkeypatch.setattr(page_cut, "memory_limit", lambda: 123 * 1024 * 1024)
     monkeypatch.setattr(page_cut.subprocess, "run", fake_run)
     with pytest.raises(page_cut.CutRefused, match="longer than"):
-        page_cut.cut(tmp_path / "s.pdf", 1, 2, tmp_path / "o.pdf")
+        page_cut.restage(tmp_path / "s.pdf", (1, 2), tmp_path / "o.pdf")
     assert seen["SMD_PAGE_CUT_MEMORY_LIMIT"] == str(123 * 1024 * 1024)
-
-
-def test_a_cut_refusal_reaches_the_staging_result(tmp_path: Path) -> None:
-    c = FakeClient()
-    fid = c.add(1, "A", b"%PDF-1.4 not really a pdf")
-    out = mf.stage(c, MATTER, [{"file_id": fid, "pages": "1-2"}], recipients=STAFF)
-    assert out["status"] == "refused" and "could not be read as a PDF" in out["refused"][0]["reason"]
 
 
 # ---- the restage strips embedded files and keeps every active-content refusal --
@@ -539,18 +427,12 @@ def test_the_synthetic_scan_is_refused_as_it_comes(gate: Any) -> None:
         gate._pdf_refuse_active_content(gate._pdf_reader(data))
 
 
-@pytest.mark.parametrize("pages", [None, "1-2"])
+@pytest.mark.parametrize("pages", [None, (1, 2)])
 def test_an_embedded_content_credential_is_stripped_and_the_file_passes(
-    _spool: Path, gate: Any, broker: Any, pages: str | None
+    tmp_path: Path, gate: Any, broker: Any, pages: tuple[int, int] | None
 ) -> None:
-    c = FakeClient()
-    fid = c.add(1, "Discharge Summary", _credentialed_scan())
-    req = {"file_id": fid, **({"pages": pages} if pages else {})}
-    out = mf.stage(c, MATTER, [req], recipients=STAFF)
-    assert out["status"] == "staged", out
-    (row,) = out["staged"]
-    assert row["embeddedItemsRemoved"] >= 1
-    data = (_spool / f"{row['spoolToken']}.bin").read_bytes()
+    data, removed = _prepared(tmp_path, _credentialed_scan(), pages)
+    assert removed >= 1
     for marker in (b"/EmbeddedFile", b"/Filespec", b"/AF", b"/FileAttachment", b"c2pa manifest"):
         assert marker not in data, marker
     reader = PdfReader(io.BytesIO(data))
@@ -583,33 +465,27 @@ def _js_pdf(where: str) -> bytes:
     return buf.getvalue()
 
 
-@pytest.mark.parametrize(("where", "pages"), [("catalog", None), ("page", None), ("page", "1-1")])
+@pytest.mark.parametrize(("where", "pages"), [("catalog", None), ("page", None), ("page", (1, 1))])
 def test_a_pdf_with_javascript_still_refuses(
-    _spool: Path, gate: Any, broker: Any, where: str, pages: str | None
+    tmp_path: Path, gate: Any, broker: Any, where: str, pages: tuple[int, int] | None
 ) -> None:
     """The strip removes embedded files only: the script survives the rewrite,
     and the reply's check refuses it exactly as before."""
-    c = FakeClient()
-    fid = c.add(1, "Scripted", _js_pdf(where))
-    out = mf.stage(c, MATTER, [{"file_id": fid, **({"pages": pages} if pages else {})}], recipients=STAFF)
-    (row,) = out["staged"]
-    data = (_spool / f"{row['spoolToken']}.bin").read_bytes()
+    data, _ = _prepared(tmp_path, _js_pdf(where), pages)
     assert b"/EmbeddedFile" not in data
     with pytest.raises(gate.AttachmentError, match="scripts, triggers|an action other than"):
         gate._pdf_refuse_active_content(gate._pdf_reader(data))
     assert broker.active_outside_streams(data)
 
 
-def test_an_encrypted_whole_file_refuses_at_stage() -> None:
+def test_an_encrypted_whole_file_is_refused(tmp_path: Path) -> None:
     w = PdfWriter()
     w.add_blank_page(width=200, height=200)
     w.encrypt("secret")
     buf = io.BytesIO()
     w.write(buf)
-    c = FakeClient()
-    fid = c.add(1, "Locked", buf.getvalue())
-    out = mf.stage(c, MATTER, [{"file_id": fid}], recipients=STAFF)
-    assert out["status"] == "refused" and "encrypted" in out["refused"][0]["reason"]
+    with pytest.raises(mf.StageRefused, match="encrypted"):
+        _prepared(tmp_path, buf.getvalue())
 
 
 def _object_heavy(pages: int = 4, heavy_page: int = 4) -> bytes:
@@ -628,34 +504,23 @@ def _object_heavy(pages: int = 4, heavy_page: int = 4) -> bytes:
     return buf.getvalue()
 
 
-def test_a_whole_file_over_the_object_bound_refuses_with_the_cut_hint(gate: Any) -> None:
+def test_a_whole_file_over_the_object_bound_refuses_with_the_cut_hint(tmp_path: Path, gate: Any) -> None:
     data = _object_heavy()
     with pytest.raises(gate.AttachmentError, match="more objects"):  # the reply would be held for it
         gate._pdf_refuse_active_content(gate._pdf_reader(data))
-    c = FakeClient()
-    fid = c.add(1, "Hospital Records", data)
-    out = mf.stage(c, MATTER, [{"file_id": fid}], recipients=STAFF)
-    assert out["status"] == "refused" and not out["staged"]
-    reason = out["refused"][0]["reason"]
-    assert "50,000 PDF objects" in reason and "page range" in reason
+    with pytest.raises(mf.StageRefused, match="50,000 PDF objects.*page range"):
+        _prepared(tmp_path, data)
 
 
-def test_a_cut_of_the_object_heavy_file_passes(_spool: Path, gate: Any, broker: Any) -> None:
-    c = FakeClient()
-    fid = c.add(1, "Hospital Records", _object_heavy())
-    out = mf.stage(c, MATTER, [{"file_id": fid, "pages": "1-3"}], recipients=STAFF)
-    assert out["status"] == "staged", out
-    (row,) = out["staged"]
-    data = (_spool / f"{row['spoolToken']}.bin").read_bytes()
+def test_a_cut_of_the_object_heavy_file_passes(tmp_path: Path, gate: Any, broker: Any) -> None:
+    data, _ = _prepared(tmp_path, _object_heavy(), (1, 3))
     assert len(PdfReader(io.BytesIO(data)).pages) == 3
     _passes_the_reply_checks(gate, broker, data)
 
 
-def test_a_cut_over_the_object_bound_asks_for_fewer_pages() -> None:
-    c = FakeClient()
-    fid = c.add(1, "Hospital Records", _object_heavy())
-    out = mf.stage(c, MATTER, [{"file_id": fid, "pages": "3-4"}], recipients=STAFF)
-    assert out["status"] == "refused" and "fewer pages" in out["refused"][0]["reason"]
+def test_a_cut_over_the_object_bound_asks_for_fewer_pages(tmp_path: Path) -> None:
+    with pytest.raises(mf.StageRefused, match="fewer pages"):
+        _prepared(tmp_path, _object_heavy(), (3, 4))
 
 
 def test_prepare_local_is_the_shared_hook(tmp_path: Path, gate: Any, broker: Any) -> None:

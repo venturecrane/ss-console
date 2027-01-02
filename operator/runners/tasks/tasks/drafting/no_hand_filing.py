@@ -22,8 +22,6 @@ from .. import hand_delivery
 from ..hand_delivery import Refused
 from .filed_answers import NO_FILING_REASONS
 
-#: The audit row this act writes, and the broker verb that takes only it.
-ACTION_TYPE = "HAND_FILING_NONE"
 VERB = "hand_filing_none_append"
 
 

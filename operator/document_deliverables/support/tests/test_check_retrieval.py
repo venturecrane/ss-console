@@ -69,14 +69,14 @@ def test_seeding_needs_a_fact_and_a_top_page_not_its_lead_and_skips_words_common
     home = home_of(tmp_path, {"notes.pdf": FILLER, "acct.pdf": ["Cover.", "Other.", TRUE]})
     ctx = _ctx(home)
     st = facts_question.vs.Statement("L", "body", 1, 1, WRONG, "", True)
-    assert facts_words.seeds(ctx, st, [], []) == [("acct.pdf", 3)]  # only one page holds two of its words
+    assert facts_words.why(ctx, st, [], [])[0] == [("acct.pdf", 3)]  # only one page holds two of its words
     plain = facts_question.vs.Statement("L", "body", 1, 1, "Lakeside Orthopedic Group was courteous.", "", True)
-    assert facts_words.seeds(ctx, plain, [], []) == []  # no amount, date, number or code: nothing to seed
+    assert facts_words.why(ctx, plain, [], [])[0] == []  # no amount, date, number or code: nothing to seed
     # a lead in the top page's file, not the top page: the true page is seeded all the same (a wrong citation in the
     # right file hid it before); the top page as its own lead seeds nothing
-    assert facts_words.seeds(ctx, st, [("acct.pdf", 1)], []) == [("acct.pdf", 3)]
+    assert facts_words.why(ctx, st, [("acct.pdf", 1)], [])[0] == [("acct.pdf", 3)]
     assert facts_words.why(ctx, st, [("acct.pdf", 3)], []) == ([], "top_is_lead")
-    assert facts_words.seeds(ctx, st, [("notes.pdf", 2)], []) == [("acct.pdf", 3)]
+    assert facts_words.why(ctx, st, [("notes.pdf", 2)], [])[0] == [("acct.pdf", 3)]
     assert facts_words.why(ctx, plain, [], [])[1] == "no_fact_kind"
     assert "routine" not in facts_words.distinctive(ctx, "Routine office notes for Lakeside.")
 
@@ -151,7 +151,7 @@ def test_seeding_is_left_to_the_ask_when_the_words_do_not_single_a_page_out(tmp_
     same = [f"Lakeside Orthopedic Group note {i}. {PAD}" for i in range(6)]
     home = home_of(tmp_path, {"notes.pdf": FILLER, "acct.pdf": same})
     st = facts_question.vs.Statement("L", "body", 1, 1, WRONG, "", True)
-    assert facts_words.seeds(_ctx(home), st, [], []) == []  # six pages tie: no page is singled out
+    assert facts_words.why(_ctx(home), st, [], [])[0] == []  # six pages tie: no page is singled out
 
 
 def test_the_document_s_seeding_has_a_budget(tmp_path: Path, monkeypatch: Any) -> None:

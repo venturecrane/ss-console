@@ -17,11 +17,7 @@ import {
 } from '@venturecrane/crane-test-harness'
 import { resolve } from 'path'
 import type { D1Database } from '@cloudflare/workers-types'
-import {
-  applyExposureChange,
-  applySkillToggle,
-  isCeiling,
-} from '../src/lib/portal/operator/config-governance'
+import { applyExposureChange, isCeiling } from '../src/lib/portal/operator/config-governance'
 import {
   changeDirection,
   checkFloor,
@@ -280,32 +276,6 @@ describe('applyExposureChange (D1)', () => {
     expect(rows[0]).toMatchObject({
       change_type: 'entitlement_exposure',
       action_class: 'internal_write',
-    })
-  })
-})
-
-describe('applySkillToggle (D1)', () => {
-  let db: D1Database
-  beforeEach(async () => {
-    db = await freshDb()
-  })
-
-  it('records skill enablement changes', async () => {
-    await applySkillToggle(db, {
-      customer_slug: 'smith-pi-firm',
-      entity_id: 'entity-4',
-      actor: ACTOR,
-      persona_slug: 'marcus',
-      skill_name: 'email-reply',
-      next_enabled: false,
-    })
-    const rows = await configChangeAudit(db, 'entity-4')
-    expect(rows[0]).toMatchObject({
-      change_type: 'skill_enabled',
-      old_value: 'true',
-      new_value: 'false',
-      direction: 'lateral',
-      outcome: 'accepted',
     })
   })
 })

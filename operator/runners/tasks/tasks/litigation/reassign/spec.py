@@ -26,7 +26,6 @@ STATUSES = ("Open", "Pending", "Closed")
 MAX_FROM = 6
 MAX_ATTORNEYS = 6
 MAX_NAME = 100
-ROLES = ("from", "to", "attorney")
 _KEYS = frozenset(
     "from_names to_name attorney_names litigation_only statuses all_events leave keep_to approved".split()
 )

@@ -38,10 +38,8 @@ SITES: dict[str, str] = {
     # ---- recorded by a reader cell -----------------------------------------------
     "text tasks/litigation/extract.py::pdf_text": "cell: lanes/litigation",
     "text tasks/negotiation/text.py::pdf_text": "cell: lanes/negotiation_workspace",
-    "text tasks/demand/preflight.py::_pdf_pages": "cell: lanes/demand",
-    "fetch tasks/demand/pull.py::_fetch_one": "cell: pulls/demand_pull",
-    "fetch tasks/proof/readback.py::remote_sha": "cell: pulls/readback",
     # ---- exempt, each for its reason ---------------------------------------------
+    "fetch tasks/proof/readback.py::remote_sha": "reads back, by id, a file SMD just filed; not a firm's file",
     "text tasks/litigation/extract.py::extract_cached": (
         "TextCache.get_text, the litigation store's own method by that name; it reads no PDF"
     ),

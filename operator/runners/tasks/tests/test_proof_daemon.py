@@ -204,8 +204,7 @@ def test_a_held_chronology_wakes_nobody_and_arms_no_watch_but_pages_smd(tmp_path
     """2026-10-24 (the Captain): the firm hears about a chronology only when it
     is delivered. A held chronology writes no wake, so the gateway is never
     called and no turn can tell the firm anything, and no reply is watched for;
-    SMD's page at settle is unchanged.
-    FALSIFIER: drop ``wake_owed`` from daemon._report."""
+    SMD's page at settle is unchanged."""
     gate = ud._FakeGate()
     d, broker = _wake(tmp_path, gate.url, _unit(outcome="held", reason="decision: x", stage="decide"))
     d.dispatch_wakes()

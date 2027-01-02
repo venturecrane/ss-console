@@ -270,4 +270,7 @@ def test_the_image_ships_the_checker_at_the_path_the_gate_loads():
     rel = "operator/templates/drafting/advertising_gate_check.py"
     assert advertising_gate.DEFAULT_GATE_PATH == "/app/" + rel
     assert (repo / rel).is_file()
-    assert advertising_gate.DEFAULT_REGISTERS == "/var/lib/smd-config/marketing/marketing-firm.yaml"
+    assert (
+        policy_profile.MARKETING_REGISTERS_DEFAULT
+        == "/var/lib/smd-config/marketing/marketing-firm.yaml"
+    )

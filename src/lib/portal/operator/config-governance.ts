@@ -41,7 +41,7 @@ import {
 // (review 2026-09-25, Architecture 6).
 export { isCeiling, type Ceiling, type ChangeDirection } from '../../operator/vertical-floors'
 
-export type ConfigChangeType = 'entitlement_exposure' | 'entitlement_initiation' | 'skill_enabled'
+export type ConfigChangeType = 'entitlement_exposure' | 'entitlement_initiation'
 export type ConfigChangeOutcome = 'accepted' | 'rejected_floor' | 'rejected_invalid'
 
 export interface ConfigChangeAuditEvent {
@@ -154,40 +154,4 @@ export async function applyExposureChange(
   })
 
   return { outcome, reason: floorCheck.reason }
-}
-
-export interface ApplySkillToggleInput {
-  customer_slug: string
-  entity_id: string
-  actor: Actor
-  persona_slug: string | null
-  skill_name: string
-  next_enabled: boolean
-}
-
-/**
- * Record a skill enable/disable. Always `accepted`; audited.
- */
-export async function applySkillToggle(
-  db: D1Database,
-  input: ApplySkillToggleInput
-): Promise<ApplyResult> {
-  await recordConfigChangeAudit(db, {
-    customer_slug: input.customer_slug,
-    entity_id: input.entity_id,
-    actor_user_id: input.actor.user_id,
-    actor_email: input.actor.email,
-    actor_role: input.actor.role,
-    change_type: 'skill_enabled',
-    persona_slug: input.persona_slug,
-    skill_name: input.skill_name,
-    action_class: null,
-    old_value: input.next_enabled ? 'false' : 'true',
-    new_value: input.next_enabled ? 'true' : 'false',
-    outcome: 'accepted',
-    outcome_reason: null,
-    direction: 'lateral',
-  })
-
-  return { outcome: 'accepted', reason: null }
 }

@@ -17,7 +17,7 @@ environment as the runner daemon (``SMD_WORKSPACE_BROKER_SOCKET``,
 
 WHY (2026-10-28). A unit whose pages do not fit what is left of the cycle's
 allowance holds before its first paid stage (``limits.check_before_first_paid``)
-and the firm hears nothing (a held chronology sends nothing, ``watch.wake_owed``).
+and the firm hears nothing (a held chronology sends nothing).
 Until now SMD's page said only ``limit_held`` with the hold sentence, and there
 was no way to act on it: ``medchron_task_resume`` refuses a limit hold, so the
 task sat held until the cycle turned. The alert now carries the figures a

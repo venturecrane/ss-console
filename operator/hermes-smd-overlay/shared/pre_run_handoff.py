@@ -473,16 +473,6 @@ def _as_utc(value: datetime) -> datetime:
     return value.astimezone(timezone.utc)
 
 
-def _parse_iso(value: object) -> datetime | None:
-    if not isinstance(value, str) or not value:
-        return None
-    try:
-        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
-    except ValueError:
-        return None
-    return _as_utc(parsed)
-
-
 def _parse_iso_aware(value: object) -> datetime | None:
     """Like :func:`_parse_iso`, but a NAIVE stamp is rejected rather than read
     on the local clock. Recency binding compares the writer's stamp against the

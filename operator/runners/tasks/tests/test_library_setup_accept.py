@@ -22,7 +22,6 @@ from tasks import firmbase, library_setup_handoff as H
 from tasks.drafting import brief_base
 from tasks.library_setup import accept as A, file as F, make as M
 from test_drafting_brief_base import CLS, MD, accepted  # noqa: F401 - the fixture, used by name
-from test_drafting_library_pick import _env  # noqa: F401 - the autouse env fixture, used by name
 from test_drafting_memo_base import _firm_memo
 
 FIRM = ["Example & Example, LLP", "One Example Way", "Exampletown, California 90000", "(000) 000-0000"]
@@ -70,7 +69,6 @@ def test_the_round_trip_the_sources_own_words_in_the_made_file_differ_from_it_in
     out, proof = brief_base.fill(base, MD)
     assert proof.lost == []
     source = M.drop_custom_xml(firm_brief)
-    assert firmbase.layout_diff(source, out) == []
     a, b = docx.Document(io.BytesIO(source)), docx.Document(io.BytesIO(out))
     assert [p.text for p in a.paragraphs] == [p.text for p in b.paragraphs]
     assert [[c.text for r in t.rows for c in r.cells] for t in a.tables] == [

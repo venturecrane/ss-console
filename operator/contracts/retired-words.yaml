@@ -24,17 +24,17 @@
 words:
   - word: Job runner
     say: Document Deliverables System
-    count: 25
+    count: 20
     anywhere: [job runner]
 
   - word: Work runner
     say: Document Deliverables System, or the Coordinator when it is the component that takes a request
-    count: 1588
+    count: 1584
     anywhere: [work runner]
 
   - word: Trust ceiling
     say: Permissions, or a permission's level
-    count: 442
+    count: 340
     anywhere: [trust ceiling]
 
   - word: Hosted agent
@@ -83,7 +83,7 @@ words:
 
   - word: Implementation
     say: Onboarding
-    count: 33
+    count: 30
     forms:
       - '\b[Ii]mplementation[- ]playbook'
       - '\b(?:CLIENT-)?IMPLEMENTATION-PLAN'
@@ -114,17 +114,17 @@ words:
 
   - word: Persona
     say: The Operator, its name, its Style, its Handbook or its Permissions, whichever is meant
-    count: 5272
+    count: 5075
     anywhere: [persona]
 
   - word: Entitlement
     say: Permissions
-    count: 760
+    count: 748
     anywhere: [entitlement]
 
   - word: Exposure
     say: Permissions
-    count: 1282
+    count: 1277
     names: [exposure]
     told_apart: >-
       In a name it is the permission setting, but for a provider's share of a bill, a date and a secret or a server left
@@ -132,7 +132,7 @@ words:
 
   - word: Ceiling
     say: Permissions, a permission's level, or its limit
-    count: 1382
+    count: 1228
     names: [ceiling]
     told_apart: >-
       In a name it is a permission's level or limit. A limit on size, money, time, memory or tries is the ordinary use:
@@ -145,18 +145,18 @@ words:
 
   - word: Finisher
     say: Coordinator
-    count: 299
+    count: 294
     anywhere: [finisher]
 
   - word: Lane
     say: Kind of work
-    count: 2196
+    count: 2156
     names: [lane]
     told_apart: In a name it is a kind of work, but for a road's lane, a street and seats named lane-a, listed below.
 
   - word: Principal
     say: Administrator
-    count: 292
+    count: 289
     forms:
       - '(?<=[''"`])principal(?=[''"`\\])'
       - '(?<=\brole: )principal\b'
@@ -227,7 +227,7 @@ words:
 
   - word: Channel
     say: Communication channel
-    count: 658
+    count: 644
     names: [channel]
     told_apart: >-
       Counted alone, and in a name that does not say which channel (channel_kind, has_channel). A named one is
@@ -236,7 +236,7 @@ words:
 
   - word: Job
     say: Task
-    count: 4560
+    count: 4470
     names: [job]
     told_apart: >-
       In a name it is one piece of work. The runtime's scheduled jobs, a CI job, the signing queue's outbox jobs and
@@ -263,7 +263,7 @@ exempt:
   # 1. Migrations that have run. One numbered above this is read like any file.
   migrations:
     up_to: 162
-    folders: [migrations/rollbacks/, operator/migrations/]
+    folders: [migrations/rollbacks/]
 
   # 2. Dated records: they say what was true on their date (docs/README.md).
   dated_records:
@@ -317,14 +317,7 @@ exempt:
       why: the sign-in service's own name for a signed-in person's record
 
     - word: Implementation
-      in:
-        [
-          docs/pm/,
-          tests/admin/,
-          src/lib/db/time-entries*,
-          src/pages/api/admin/engagements/,
-          src/components/admin/,
-        ]
+      in: [docs/pm/, tests/admin/, src/pages/api/admin/engagements/, src/components/admin/]
       why: a phase of a consulting engagement
 
     - word: Exposure
@@ -518,9 +511,7 @@ exempt:
         - src/pages/*
         - src/pages/packs/
         - tests/fixtures/transcript*
-        - src/portal/assessments/
         - operator/verticals/
-        - operator/assessment-eval/
         - operator/fixtures/
         - operator/customers/*/seed/
       why: a tradesperson's or a witness's job, or the job an Operator is hired for

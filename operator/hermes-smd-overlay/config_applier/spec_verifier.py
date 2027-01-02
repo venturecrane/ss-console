@@ -83,7 +83,6 @@ _COMMIT = re.compile(r"\A[0-9a-f]{40}\Z")
 _SKILLS_KEY = re.compile(r"\Afleet/skills/[A-Za-z0-9][A-Za-z0-9._-]{0,63}\.json\Z")
 _WORK_KIND_PATH = re.compile(r"\A/app/runners/[A-Za-z0-9_./-]+\.py\Z")
 _UNMET_ID = re.compile(r"\A[A-Za-z0-9:@/._-]{1,200}\Z")
-NEED_KINDS = ("paths", "tools", "verbs", "action_classes")
 
 
 def pointer_key(slug: str) -> str:

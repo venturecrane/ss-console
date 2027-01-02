@@ -16,9 +16,7 @@ An initial stands for a given name (never a surname) only when the record's
 other side is known; without it, "J. DOE" is no evidence of which Doe. A match
 inside a longer match of another record party is that party's words.
 
-The finder (``served_parties``) and ``served.json``'s own check (``served._ours``)
-both decide by ``line_sides``, so the two never disagree. A line broken over
-two lines is joined before it reaches here (``served_page._value``).
+``served.json``'s own check (``served._ours``) decides by ``line_sides``.
 """
 
 from __future__ import annotations
@@ -104,10 +102,3 @@ def line_sides(printed: str, clients: Iterable[str], others: Iterable[str] = ())
     if not found or not whole or _DANGLING.search(printed):
         return UNKNOWN
     return found.pop() if len(found) == 1 else JOINT
-
-
-def names_client(printed: str, clients: Iterable[str]) -> bool:
-    """The line prints one of our clients, whatever else it prints: a set our
-    client (or a near name of it, "<client> TRUST") may have written is never
-    taken as served on us by code."""
-    return OURS in _found(printed, clients, (), True)[0]

@@ -24,12 +24,8 @@ export function mintAlertMessageId(): string {
 }
 
 /**
- * Stamped on every RECOVERED email, threaded or standalone (2026-11-13). The
- * mailbox keeper on the SMD operations seat (operator/workspace_broker/
- * mailbox_keeper.py) trashes a settled alert thread only on code-checked
- * signals; once this worker change is live, a seat that authors
- * `require_alert_state_header: true` also requires this header on the newest
- * message. A reminder and an alert never carry it.
+ * Stamped on every RECOVERED email, threaded or standalone (2026-11-13), so a
+ * mail rule can tell a recovery from a reminder or an alert, which never carry it.
  */
 const ALERT_STATE_HEADER = 'X-SMD-Alert-State'
 

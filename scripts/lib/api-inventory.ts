@@ -108,7 +108,6 @@ const GATE_RULES: ReadonlyArray<{ label: string; test: (src: string, path: strin
   },
   { label: 'manage token in the URL, hashed before lookup', test: (_s, p) => /:token\b/.test(p) },
   { label: 'public, IP rate-limited', test: (s) => /rateLimitByIp\(/.test(s) },
-  { label: 'signed magic link', test: (s) => /consumeMagicLink\(|verifyMagicLink\(/.test(s) },
 ]
 
 export function collectRouteFiles(apiRoot: string): string[] {

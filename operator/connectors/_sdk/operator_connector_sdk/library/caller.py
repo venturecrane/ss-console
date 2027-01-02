@@ -2,13 +2,9 @@
 variant kind, a store opened only when it is needed, and THE RECORD written
 beside the document (design 2026-11-06, piece 2).
 
-THE THREE CALLERS. Exactly three adapters call ``resolver.resolve``, one in
-each path that makes a firm's Word document, and nothing else does
-(``runners/tasks/tests/test_library_callers.py`` fails otherwise):
-
-* the chat-turn document tool: ``smokeball_connector/library_pick.py``;
-* the drafting task: ``tasks/drafting/library_pick.py``;
-* the demand task: ``tasks/demand/library_pick.py``.
+THE CALLER. Exactly one adapter calls ``resolver.resolve``, the chat-turn
+document tool's ``smokeball_connector/library_pick.py``, and nothing else does
+(``runners/tasks/tests/test_library_callers.py`` fails otherwise).
 
 THE RECORD. Each caller writes :func:`build_record` beside what it made: a file
 in a task's data folder (:data:`RECORD_NAME`), a field of the chat tool's result.

@@ -53,10 +53,6 @@ def _matter(ctx: Ctx) -> str:
     return str(ctx.inputs()["matter"])
 
 
-def _revising(ctx: Ctx) -> bool:
-    return ctx.inputs().get("revise") is True
-
-
 def library(ctx: Ctx) -> Outcome:
     """Code decides before any paid work: no accepted base, or no accepted example, asks the firm; a base that is
     not in the short form goes to SMD (short_form.py), before anything is read."""

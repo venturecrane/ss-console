@@ -857,9 +857,6 @@ COPY operator/templates/entrypoint-marketing.sh /app/entrypoint-marketing.sh
 # The invite-code enrollment store (ADR 0106): broker-owned on the volume,
 # bind-mounted for the broker, read-only to the agent uid.
 COPY operator/templates/entrypoint-sender-enrollment.sh /app/entrypoint-sender-enrollment.sh
-# The mailbox keeper's state (listed.json, trashed.jsonl): broker-owned on the
-# volume, bind-mounted for the broker.
-COPY operator/templates/entrypoint-mailbox-keeper.sh /app/entrypoint-mailbox-keeper.sh
 # The kind-proof gate's seed and modes (kind-proofs.yaml from the vault, the
 # holds and proof-run trees), after the kinds' own trees.
 COPY operator/templates/entrypoint-work-kind-proofs.sh /app/entrypoint-work-kind-proofs.sh

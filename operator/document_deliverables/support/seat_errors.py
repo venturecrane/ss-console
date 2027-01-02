@@ -72,11 +72,6 @@ def workspace_mark() -> str:
     return str(_rule().WORKSPACE_MARK)
 
 
-def raise_if_timed_out(done: subprocess.CompletedProcess[Any], wait_s: float) -> None:
-    """A command the Machine stopped or killed at its bound raises ``TimeoutExpired`` (``seat_bound``)."""
-    _rule().raise_if_timed_out(done, wait_s)
-
-
 def progress_lines(stderr: bytes | str | None) -> list[str]:
     """The last lines of ``stderr`` that are exactly progress lines of the listed phases and fields
     (records_contract/progress_lines.py, the vocabulary the seat prints them in): the only words of a seat

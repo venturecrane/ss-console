@@ -442,7 +442,7 @@ class EstablishmentStore:
         body_raw = request.get("spec_body")
         if not isinstance(body_raw, str):
             raise EstablishmentValidationError("spec_body must be a string")
-        # LF-normalize BEFORE the ceiling and the hash (portal precedent): the
+        # LF-normalize BEFORE the ceiling and the hash: the
         # byte count, the digest, and the installed file must agree, on LF.
         body = normalize_lf(body_raw).strip()
         if not body:

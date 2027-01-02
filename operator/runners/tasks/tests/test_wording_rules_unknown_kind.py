@@ -16,17 +16,10 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from tasks import firm_wording, wording_rules_store
+from tasks import wording_rules_store
 
 UNKNOWN = "fee_addendum"
 KNOWN = "memo"
-
-#: What the reader said for a known-only store before this change (origin/main), byte for byte.
-OLD_BLOCK = (
-    "## THE FIRM'S STANDING RULES (said by the firm and confirmed by it; binding on this document. "
-    "Where a rule and anything above disagree, the rule is the firm's later instruction and wins)\n\n"
-    "- [rule r1] Rule 1 words.\n- [rule r2] Rule 2 words.\n- [rule r3] Rule 3 words."
-)
 
 
 def _rule(rule_id: str, kinds: list[str], words: str) -> dict[str, Any]:
@@ -49,12 +42,6 @@ def _store(spec_dir: Path, rules: list[dict[str, Any]]) -> None:
     (spec_dir / "manifest.json").write_text(json.dumps(manifest), "utf-8")
 
 
-def _switch(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    path = tmp_path / "customer.yaml"
-    path.write_text("logic_in_code:\n  wording_rules: enforce\n", "utf-8")
-    monkeypatch.setenv("SMD_CUSTOMER_YAML_PATH", str(path))
-
-
 def test_the_test_kind_is_one_this_release_does_not_know():
     assert UNKNOWN not in wording_rules_store.KINDS
     assert UNKNOWN not in wording_rules_store.KIND_WORDS
@@ -65,7 +52,7 @@ def test_a_rule_for_an_unknown_kind_is_kept_and_selected_by_nobody(_spec_store):
     store = wording_rules_store.read(_spec_store)
     assert store.status == wording_rules_store.OK
     assert [r["rule_id"] for r in store.rules] == ["u1", "r1", "r2", "r3"]
-    assert wording_rules_store.block(wording_rules_store.applicable(store.rules, KNOWN)) == OLD_BLOCK
+    assert [r["rule_id"] for r in wording_rules_store.applicable(store.rules, KNOWN)] == ["r1", "r2", "r3"]
     for kind in wording_rules_store.KINDS:
         assert "u1" not in [r["rule_id"] for r in wording_rules_store.applicable(store.rules, kind)]
 
@@ -76,16 +63,6 @@ def test_a_rule_for_known_and_unknown_kinds_applies_to_its_known_kinds(_spec_sto
     assert store.status == wording_rules_store.OK
     assert [r["rule_id"] for r in wording_rules_store.applicable(store.rules, KNOWN)] == ["m1"]
     assert wording_rules_store.applicable(store.rules, "depo_outline") == []
-
-
-def test_freezing_a_task_does_not_hold_it(tmp_path, monkeypatch, _spec_store):
-    _store(_spec_store, [_rule("u1", [UNKNOWN], "Unknown words."), *KNOWN_RULES])
-    _switch(tmp_path, monkeypatch)
-    data = tmp_path / "job"
-    data.mkdir()
-    rules = firm_wording.freeze(data, KNOWN, None)
-    assert [r["rule_id"] for r in rules] == ["r1", "r2", "r3"]
-    assert firm_wording.block_for(data) == OLD_BLOCK
 
 
 def test_saying_an_unknown_kind_does_not_raise():

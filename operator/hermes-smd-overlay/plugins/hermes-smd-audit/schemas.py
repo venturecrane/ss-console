@@ -261,7 +261,7 @@ class ActorRole(str, enum.Enum):
 # ---------------------------------------------------------------------------
 # Agent-authored skill inventory — ADR 0022 Stream 2 (skill body persistence)
 #
-# Mirrors ss-console/operator/migrations/0008 + 0009 combined. Lives in
+# The one home of this table's shape. Lives in
 # the per-customer D1 audit binding (SMD_D1_AUDIT_BINDING). The audit
 # plugin owns the writes; skill_capture.py implements the write-ahead
 # pattern (D1 row first with r2_status='pending', R2 PUT follows, UPDATE

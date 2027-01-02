@@ -65,7 +65,3 @@ def arm(point: str, task_id: int, ordinal: int) -> None:
     os.environ[ENV] = f"{point}:{task_id}:{ordinal}"
     parse(os.environ[ENV])
     _counts[(point, task_id)] = 0
-
-
-def reset() -> None:
-    _counts.clear()

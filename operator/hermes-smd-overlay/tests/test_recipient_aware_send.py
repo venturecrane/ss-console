@@ -508,18 +508,14 @@ def test_typed_classifier_multiclass_address_is_outside_never_guesses():
     assert classify_recipients_typed(["x@firm-vendor.com"], [], typed) is RecipientClass.OUTSIDE
 
 
-def test_typed_classifier_unknown_recipient_is_hard_error_class():
+def test_typed_classifier_unreadable_recipient_is_unknown():
     from shared.recipient_classifier import (
         RecipientClass,
-        UnclassifiedRecipientError,
         classify_recipients_typed,
-        send_action_class,
     )
 
     typed = [("jane@gmail.com", "client")]
     assert classify_recipients_typed(["garbage"], [], typed) is RecipientClass.UNKNOWN
-    with pytest.raises(UnclassifiedRecipientError):
-        send_action_class(RecipientClass.UNKNOWN)
 
 
 #: These test other gates on the autonomous outside-send path; the voice gate is

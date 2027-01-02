@@ -64,7 +64,6 @@ RTF = r"{\rtf1\ansi{\fonttbl\f0\fswiss Helvetica;}\f0\pard Example Clinic visit 
 HTML = "<html><body><p>Example Clinic</p><p>Visit on <b>03/14/2024</b>.</p><script>x()</script><p>Total $1,200.00</p></body></html>"
 GARBLED = "/12 /34 /56 /78 /90 qxzv bcdfg hjklm npqrst 0O/lI/2O24"
 PAGES = [LETTER[:900], "", GARBLED, LETTER[900:]]
-REVIEW = "| GRADE | check | finding | cite |\n|---|---|---|---|\n| MUST-FIX | 2 | a date the record does not print | entry 03/14/2024 |\n\nVERDICT: 1 MUST-FIX"
 ENTRIES = [
     ("03/14/2024", "Example Clinic", "Emergency visit after the collision. Neck pain 6 of 10. (Exhibit 1 - p. 2)"),
     ("04/02/2024 (as written)", "Example Imaging", "MRI of the cervical spine; a 3 mm protrusion. (Exhibit 2 - p. 1)"),
@@ -117,24 +116,16 @@ def synthetic(tmp: Path) -> dict[str, Any]:
         ("tasks.proof.checks", "sentinels"),
         ("tasks.proof.checks", "money_in_sources"),
         ("tasks.proof.checks", "dates"),
-        ("tasks.proof.review", "complete"),
-        ("tasks.demand.gapaudit", "firm_words"),
         ("tasks.litigation.extract", "garbled"),
     ]
     for mod, fn in one_text:
         for label, text in (("letter", LETTER), ("garbled", GARBLED)):
             calls[f"{mod}.{fn}({label})"] = lambda mod=mod, fn=fn, text=text: kit.target(mod, fn)(text)
-    checks = kit.module("tasks.proof.checks")
-    calls["tasks.proof.checks.future(dates(letter))"] = lambda: checks.future(
-        checks.dates(LETTER), dt.date(2026, 11, 1)
-    )
-    calls["tasks.proof.review.parse(review)"] = lambda: kit.target("tasks.proof.review", "parse")(REVIEW, (1, 2, 3, 4))
     cit = kit.module("tasks.drafting.citations")
     calls["tasks.drafting.citations.kind_of"] = lambda: [
         cit.kind_of(n, LETTER)
         for n in ("Example Clinic records.pdf", "Police Report.pdf", "Witness depo.pdf", "notes.txt")
     ]
-    calls["tasks.drafting.citations.apply(letter)"] = lambda: cit.apply(LETTER, policy, texts)
     calls["tasks.drafting.citations.check(letter)"] = lambda: cit.check(LETTER, policy, texts)
     calls["tasks.litigation.extract.strip_rtf"] = lambda: lit.strip_rtf(RTF)
     calls["tasks.litigation.extract.rtf_text"] = lambda: lit.rtf_text(RTF.encode())

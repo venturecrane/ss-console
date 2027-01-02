@@ -20,7 +20,7 @@ the kind records:
 * :func:`drawn_pictures` and :func:`words_at`: what one page holds at a place (``close_up``).
 * :func:`words_on`: one page's words and where each is (``once_hidden``).
 * :class:`PageImages`: the image questions ``record_layers`` and
-  ``readable.vision_pages`` ask of each page, in time that does not grow with
+  ``readable.vision_page`` ask of each page, in time that does not grow with
   the file.
 
 MEMORY (2026-10-13: A&P litigation task 01M4V2G6 was OOM-killed in its 1 GiB
@@ -171,7 +171,7 @@ class PageImages:
     that lists every page's picture in ONE dictionary all pages share makes
     each page's walk as long as the file: a 1,531-page file took about 40
     minutes to read for exhibits, and :func:`record_layers` and
-    ``readable.vision_pages`` were each quadratic on it (800 pages: 16 s each,
+    the page-picture test were each quadratic on it (800 pages: 16 s each,
     against 0.25 s and 0.11 s on an ordinary file). A page's list depends only
     on the dictionary it reads, so the list is asked for once per dictionary,
     and each image is decoded once per document."""
@@ -442,22 +442,11 @@ def text_lines(page: Any) -> list[tuple[str, tuple[float, float, float, float]]]
     return out
 
 
-def page_text(path: Path | str, page: int) -> str | None:
-    """One page's text layer (1-based), or None when the PDF has no such page."""
-    import pymupdf
-
-    with pymupdf.open(str(path)) as doc:
-        if 1 <= page <= len(doc):
-            return str(doc[page - 1].get_text())
-    return None
-
-
 __all__ = [
     "MUPDF",
     "court_layers",
     "open_pdf",
     "page_grays",
-    "page_text",
     "page_texts",
     "png",
     "pypdf_layers",

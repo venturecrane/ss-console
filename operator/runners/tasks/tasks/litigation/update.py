@@ -399,9 +399,6 @@ def _guard_defendants(
     out["defendants"] = kept
 
 
-set_identity = identity.set_identity  # one set however a read words it (identity.py)
-
-
 def _row_key(kind: str, r: dict[str, Any]) -> str:
     return f"{kind}[{identity.row_key(r)}]"
 

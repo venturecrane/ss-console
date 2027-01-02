@@ -47,10 +47,8 @@
  *   same word the ledger uses. When a writer lands, the writer's success is
  *   what changes this word, not the validator's.
  *
- *   The class of configuration a client CAN change from the portal, and that
- *   does reach their Machine, is the authored output-class spec: a different
- *   key space with its own writer at
- *   `/api/portal/operator/settings/output-class-specs` (ADR 0083).
+ *   How each kind of writing should sound and be shaped is not changed here
+ *   either: the client tells the Operator (ADR 0085).
  */
 
 import type { APIRoute } from 'astro'

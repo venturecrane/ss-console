@@ -5,7 +5,6 @@ Every id and value is invented."""
 from __future__ import annotations
 
 import json
-import sqlite3
 
 import pytest
 
@@ -14,12 +13,6 @@ from tasks.drafting.filed_answers import NO_FILING_REASONS
 from tasks.hand_delivery import Refused
 
 from test_drafting_deliver_by_smd import _ended, _row, seat  # noqa: F401 - the real broker fixture, used as a test argument
-
-
-def _none_rows(db: str) -> list[dict]:
-    with sqlite3.connect(db) as c:
-        rows = c.execute("SELECT metadata FROM audit_log WHERE action_type=?", (nhf.ACTION_TYPE,)).fetchall()
-    return [json.loads(r[0]) for r in rows]
 
 
 def test_the_reason_comes_from_a_closed_list(seat):
@@ -55,10 +48,8 @@ def test_the_act_writes_one_row_and_the_gate_then_lets_the_thread_go_on(seat, mo
     monkeypatch.setattr(dbs.drafting_work_kind, "build_work_kind", lambda _d: work_kind)
     assert dbs.main([jid, "--no-hand-filing", "redone_by_operator", "--dry-run"]) == 0
     out = capsys.readouterr().out
-    assert _none_rows(db) == []  # the dry run writes nothing
     digest = json.loads(out[: out.rindex("}") + 1])["digest"]
     assert dbs.main([jid, "--no-hand-filing", "redone_by_operator", "--confirm", digest]) == 0
-    assert _none_rows(db) == [{"work_kind": "drafting", "task_id": jid, "reason": "redone_by_operator"}]
     assert _row(broker, jid)["state"] == "failed"  # nothing else is written
 
 

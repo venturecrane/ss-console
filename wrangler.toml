@@ -72,7 +72,7 @@ binding = "DB"
 database_name = "ss-console-db"
 database_id = "65171b23-d615-42a7-84e7-a4fac20d063c"
 
-# ---------- R2 (documents, transcripts, SOWs) ----------
+# ---------- R2 (documents, SOWs) ----------
 [[r2_buckets]]
 binding = "STORAGE"
 bucket_name = "ss-console-storage"
@@ -119,7 +119,7 @@ id = "4570dcc1e154476f889bc9fcfc28b2b9"
 
 # ---------- Workers KV (rate limit) ----------
 # Per-IP rate limiting for the public routes (src/lib/booking/rate-limit.ts):
-# booking, intake, contact, events, magic-link. No slot cache in v1 (see plan
+# booking, intake, contact, events. No slot cache in v1 (see plan
 # §No availability cache in v1).
 [[kv_namespaces]]
 binding = "BOOKING_CACHE"
@@ -263,7 +263,6 @@ id = "a5492270f5764a1dbd806dbdcec44eaa"
 # no sync script needed.
 #
 # RESEND_API_KEY          — Resend transactional email
-# ANTHROPIC_API_KEY       — Claude API (assessment funnel, website analysis)
 # SIGNWELL_API_KEY        — SignWell e-signature
 # SIGNWELL_WEBHOOK_SECRET — SignWell webhook verification
 # STRIPE_API_KEY          — Stripe invoicing

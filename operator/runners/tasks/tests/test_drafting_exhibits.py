@@ -120,22 +120,3 @@ def test_a_file_walled_after_the_plan_leaves_its_exhibit_when_the_plan_is_read(t
     rec = xp.load(data)
     assert rec is not None and [f["id"] for f in rec["exhibits"][0]["files"]] == ["7"] and rec["walled"] == 2
     assert all(f["id"] != "3" for f in rec["left_out"])
-
-
-def test_the_inventory_gains_an_exhibit_column_only_with_a_plan(tmp_path):
-    data = _data(tmp_path)
-    assert "| Exhibit |" not in rs.inventory(data)
-    xp.run(data, FIRM, PLAN)
-    inv = rs.inventory(data)
-    assert "| Valley Ortho ledger.pdf | /Medical/Valley Ortho | billing | 1 | B |" in inv
-    assert "Exhibit A (MEDICAL RECORDS), Exhibit B (MEDICAL BILLS), Exhibit D (INCIDENT DOCUMENTS)" in inv
-    assert "Exhibit E" not in inv.splitlines()[0]
-
-
-# ---- the letters a response produces from ----------------------------------------------------
-
-
-# ---- a response producing from an empty exhibit: a finding for the converge loop --------------
-
-
-# ---- the $0 replay stage ------------------------------------------------------------------------

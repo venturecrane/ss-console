@@ -26,7 +26,10 @@ def test_every_class_the_seat_task_does_can_be_stamped_bare_or_as_a_revision(tmp
     for klass in classes:
         for form in (klass, f"{klass}.revise", f"revise_{klass}"):
             case_class.stamp(case, form)
-            assert case_class.named(case) == form and case_class.pack_kind(form) == seat_task.KIND_OF[klass]
+            assert (
+                json.loads((case / case_class.MISS).read_text())["kind"] == form
+                and case_class.pack_kind(form) == seat_task.KIND_OF[klass]
+            )
 
 
 def test_a_kind_folder_the_pack_gains_is_a_class_with_no_change_here(tmp_path, monkeypatch) -> None:
@@ -36,7 +39,7 @@ def test_a_kind_folder_the_pack_gains_is_a_class_with_no_change_here(tmp_path, m
     monkeypatch.setattr(case_class, "PACK_KINDS", kinds)
     case = _folder(tmp_path / "cases")
     case_class.stamp(case, "invented_kind.revise")
-    assert case_class.pack_kind(case_class.named(case)) == "invented_kind"
+    assert case_class.pack_kind(json.loads((case / case_class.MISS).read_text())["kind"]) == "invented_kind"
 
 
 @pytest.mark.parametrize("bad", ["", "drafting", "no_such_class", ".", "..", "./discovery_set", "revise_", ".revise"])

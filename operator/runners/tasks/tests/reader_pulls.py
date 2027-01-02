@@ -7,10 +7,7 @@ fetch with the size it was told to expect and what it served or answered),
 every sleep, what the site returned, and every file it left in its download
 directory (its manifest rows parsed, the downloaded bytes as their length).
 
-The sites, each called as its kind of work calls it: ``demand.pull.fetch_all``,
-``litigation.fetch.fetch_matter`` and ``proof.readback.confirm_files``. (The
-chronology update's, the negotiation run's and the drafting revision's own
-downloads were removed with the seat's closed routes, 2026-12-14.)
+The one site left, called as its kind of work calls it: ``litigation.fetch.fetch_matter``.
 
 Three files ride every scenario: ``a`` (a typed PDF), ``b`` (a scan), ``c`` (a
 text note). The scenarios act on ``a`` or ``b`` as their names say.
@@ -18,7 +15,6 @@ text note). The scenarios act on ``a`` or ``b`` as their names say.
 
 from __future__ import annotations
 
-import time
 from pathlib import Path
 from typing import Any, Callable
 
@@ -107,16 +103,6 @@ def _twice(scenario: str, seat: rk.Seat, once: Callable[[], Any]) -> list[Any]:
 
 
 # ---- the sites ---------------------------------------------------------------------------
-def demand_pull(tmp: Path, seat: rk.Seat, scenario: str) -> tuple[list[Any], Path]:
-    from tasks.demand import pull
-
-    data = tmp / "demand"
-    targets = [
-        {"id": d["id"], "name": d["name"], "ext": d["ext"], "size": d["size"], "folder": "/MEDICAL"} for d in seat.docs
-    ]
-    return _twice(scenario, seat, lambda: pull.fetch_all(seat, MID, targets, data, lambda _m: None)), data
-
-
 def litigation_fetch(tmp: Path, seat: rk.Seat, scenario: str) -> tuple[list[Any], Path]:
     from tasks.litigation import fetch
 
@@ -125,25 +111,8 @@ def litigation_fetch(tmp: Path, seat: rk.Seat, scenario: str) -> tuple[list[Any]
     return _twice(scenario, seat, lambda: fetch.fetch_matter(seat, MID, seat.docs, ids, data, lambda _m: None)), data
 
 
-def readback(tmp: Path, seat: rk.Seat, scenario: str) -> tuple[list[Any], Path]:
-    import hashlib
-
-    from tasks.proof import readback as rb
-
-    scratch = tmp / "readback"
-    expected = [{"name": d["name"] + d["ext"], "sha256": hashlib.sha256(FIXTURES[k].data).hexdigest(),
-                 "bytes": len(FIXTURES[k].data)} for d, k in zip(seat.docs, KEYS.values())]  # fmt: skip
-
-    def once() -> Any:
-        return rb.confirm_files(seat, MID, "fold-med", expected, scratch, tries=2, pause=7.0, sleep=time.sleep)
-
-    return _twice(scenario, seat, once), scratch
-
-
 SITES: dict[str, Callable[[Path, rk.Seat, str], tuple[list[Any], Path]]] = {
-    "demand_pull": demand_pull,
     "litigation_fetch": litigation_fetch,
-    "readback": readback,
 }
 #: Every site runs every scenario; none is declared not applicable.
 NOT_APPLICABLE: dict[str, str] = {}

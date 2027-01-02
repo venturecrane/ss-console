@@ -23,7 +23,7 @@ from typing import Any
 import pytest
 from drafting_testkit import make_inputs
 from tasks import task_notes
-from tasks.drafting import endings, firm, outcome
+from tasks.drafting import firm
 
 from bin.lib import work_health_drafting as triage
 
@@ -58,25 +58,7 @@ def pricing(tmp_path):
     return p
 
 
-def _stopped(v: Any, client: Any, seat: Any) -> None:
-    """Failed with the reason code, before anything was paid or filed."""
-    assert v.outcome == "failed", (v.stage, v.reason)
-    assert outcome.REASON.match(v.reason) and v.reason.startswith(f"{REASON}: "), v.reason
-    assert client.calls == [], [json.dumps(c.get("system"))[:60] for c in client.calls]  # no model call
-    assert v.dollars == 0
-    assert not [s for s in seat.sent if str(s["name"]).endswith(".docx")]  # nothing filed
-
-
 # ---- the tables the new code must join -----------------------------------------------------------
-
-
-def test_the_reason_is_a_failed_smd_ending_the_firm_is_told_nothing_about():
-    """The endings table: SMD's, failed, and the firm's message for it is empty."""
-    assert REASON in outcome.REASON_CODES
-    e = endings.ending(REASON)
-    assert e.owner == "smd" and e.ends == ("failed",)
-    assert endings.FIRM_MESSAGES[e.message] == ""
-    assert endings.problems() == []
 
 
 def test_work_health_puts_it_in_smds_hands_by_hand():

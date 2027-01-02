@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 import demand_boxed_testkit as BK
-from tasks.demand import firm as F, pull
+from tasks.demand import firm as F
 
 
 def _sha(text: str) -> str:
@@ -20,16 +20,6 @@ def _loaded(root: Path, **selection: list[str]) -> F.DemandFirm:
     BK.make_boxed_inputs(root)
     BK.edit_config(root, lambda d: {**d, "selection": {**d["selection"], **selection}})
     return F.load(str(root))
-
-
-def test_a_name_listed_by_its_hash_is_left_out_in_any_case_and_its_neighbours_stay(tmp_path):
-    firm = _loaded(tmp_path, exclude_name_patterns=[], exclude_name_sha256=[_sha("demand.example")])
-    names = ["Demand.Example", "DEMAND.EXAMPLE", "Demand.Example 2", "Re Demand.Example", "Demand.Examples", ""]
-    docs = [{"name": n, "ext": ".pdf", "folderId": "f"} for n in names]
-    assert [d["name"] for d in pull.select(docs, {"f": "/Letters"}, firm)] == names[2:]
-    # The same answers as the anchored pattern it stands for.
-    by_pattern = _loaded(tmp_path, exclude_name_patterns=[r"(?i)^Demand\.Example$"], exclude_name_sha256=[])
-    assert [d["name"] for d in pull.select(docs, {"f": "/Letters"}, by_pattern)] == names[2:]
 
 
 @pytest.mark.parametrize("bad", ["Demand.Example", "abc123", _sha("x").upper(), _sha("x") + "\n"])

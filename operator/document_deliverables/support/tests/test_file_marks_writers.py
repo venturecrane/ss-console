@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import hashlib
 import inspect
+import json
 from pathlib import Path
 from typing import Any
 
@@ -41,8 +42,9 @@ def _laid_out(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 def test_the_real_layout_records_every_name_it_wrote_and_the_check_holds_exactly_those(tmp_path, monkeypatch):
     dest = _laid_out(tmp_path, monkeypatch)
-    layout = file_marks.read_layout(dest)
-    assert layout is not None and layout.laid == frozenset(p.name for p in dest.iterdir())
+    rows = json.loads(file_marks.layout_record(dest).read_text(encoding="utf-8"))["laid"]
+    layout = file_marks.Layout(frozenset(r["name"] for r in rows), frozenset(r["id"] for r in rows))
+    assert layout.laid == frozenset(p.name for p in dest.iterdir())
     assert layout.file_ids == frozenset({A, B})
     assert not any(p.name.endswith(file_marks.LAYOUT_SUFFIX) for p in dest.iterdir())  # beside, never among
     for laid in sorted(layout.laid):
@@ -53,7 +55,7 @@ def test_the_real_layout_records_every_name_it_wrote_and_the_check_holds_exactly
 def test_a_task_id_as_our_ledgers_mint_it_is_caught():
     for _ in range(50):
         ulid = audit_ledger._ulid()
-        assert set(ulid) <= set(file_marks.CROCKFORD)
+        assert set(ulid) <= set("0123456789ABCDEFGHJKMNPQRSTVWXYZ")
         assert file_marks.our_ids(f"Job {ulid} finished") == [ulid], ulid
 
 

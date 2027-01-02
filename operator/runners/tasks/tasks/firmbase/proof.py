@@ -11,9 +11,6 @@
   table, row and cell properties exact; every region element one the base has;
 * ``slots_unfilled``: a slot no put reached, or its mark still in the file;
 * ``slots_filled``: what was put.
-
-``layout_diff`` is the same reading between any two files, words and run splits aside:
-how a rehearsal holds a render against a document the attorney accepted.
 """
 
 from __future__ import annotations
@@ -244,15 +241,3 @@ def _normal(el: Any) -> Any:
             else:
                 prev = (key, r)
     return el
-
-
-def layout_diff(a: bytes, b: bytes) -> list[str]:
-    """Every place two files differ in layout: a part, or a body element's leaf.
-    The document properties, and the package's pointers to them, are not layout."""
-    out = [f"part: {n}" for n in xmlproof.parts_differ(a, b) if not n.startswith("docProps/") and n != "_rels/.rels"]
-    xs, ys = xmlproof.body_of(a), xmlproof.body_of(b)
-    if len(xs) != len(ys):
-        out.append(f"body: {len(xs)} elements and {len(ys)}")
-    for i, (x, y) in enumerate(zip(xs, ys)):
-        out += [f"body[{i}] {leaf}" for leaf in xmlproof.leaves(_normal(x), _normal(y))]
-    return out

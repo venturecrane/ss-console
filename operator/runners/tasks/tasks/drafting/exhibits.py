@@ -11,15 +11,14 @@ exhibit as a cover page and the kept pages in Index order.
 
 DARK: nothing runs unless the firm sets ``response_scope.exhibits.build: true``
 (:func:`run`). No model is called in this module; a page whose text layer
-cannot be trusted is ``needs_read``. In a task, ``exhibit_stage`` has each such
-page read from its picture (``exhibit_reads``) and passes the text back into
-:func:`read_pages`; without those reads (this module's CLI, :func:`run`) the
-exhibit is not built.
+cannot be trusted is ``needs_read``. A caller passes the text
+read from its picture into :func:`read_pages`; without it the exhibit is not
+built.
 
 Steps, each a public function so the replay and the tests drive the real ones:
 
 1. :func:`read_pages`: one row per page with ``whose`` and ``kind``.
-   Usable text is ``matter/readable``'s tests (``vision_pages``,
+   Usable text is ``matter/readable``'s tests (``vision_page``,
    ``garbled``, ``junk_page``, ``litigation_garbled``); another person's date of birth is
    ``medchron/gates/foreign_identity.findings``; a second copy is a whole
    repeated file, never repeated pages or words; a Word file is converted
@@ -40,7 +39,7 @@ Whose page, in order (a name variant or a missing surname alone never excludes):
   page; or the same heading line as a client page of the same document, when
   no other person's page carries it;
 * ``unconfirmed``: anything else, and a page with another date of birth that
-  names the client. An unconfirmed record page is looked at (``exhibit_stage``)
+  names the client. An unconfirmed record page is looked at
   or kept and named for the attorney, never left out.
 
 KEEP BY DEFAULT (comparison with the hand-corrected sets, 2026-12-02): code
@@ -69,7 +68,6 @@ from ..matter.pdf_head import ending, is_pdf
 from . import exhibit_firm_pages as FP, exhibit_pages_rules as P, exhibit_plan as xp
 
 PAGE_MAP = xp.PAGE_MAP
-BUILT = "exhibits-built.json"
 OUT_DIR = "exhibits"
 HOLD = "exhibit_hold"
 KEPT = frozenset({"keep", "keep_named"})
@@ -249,26 +247,12 @@ def _looked(path: Path, pages: list[dict[str, Any]], prints: list[str]) -> None:
 #: A page called blank this way is left out NAMED (``by_ink``); it counts
 #: toward the hold (:func:`certain`) only while :data:`INK_BLANK_TRUSTED` is False.
 BLANK_INK = 0.00005
-#: True: an ink-blank page is left out like any other blank page and does not
-#: count toward the hold. MEASURED (rehearsal 7, 2026-12-02, six matters): of 21
-#: ink-blank pages the hand left out 20; the one it kept (ink 0.0) held no
-#: content, so leaving it out drops nothing. Keeping blanks inside a document
-#: instead matched the hand on 4 of 21: position does not separate them.
-INK_BLANK_TRUSTED = True
 INK_DPI, INK_MARGIN = 150, 0.05
 #: A pixel is ink when it is this much darker than the page's paper (the
 #: median pixel inside the margins), or this much lighter. WHY (review r32, 2026-12-02): a fixed line
 #: of 200 read a faint photocopy (strokes at gray 205 on white) as 0 ink, so a
 #: handwritten note was called blank and left out unread.
 INK_CONTRAST = 25
-
-
-def _ink(path: Path, pages: list[int]) -> list[float]:
-    """Each page's dark-pixel share inside its margins (1.0 when it will not render)."""
-    import pymupdf
-
-    with pymupdf.open(str(path)) as doc:
-        return [_ink_of(doc, n) for n in pages]
 
 
 def _ink_of(doc: Any, n: int, words_masked: bool = False) -> float:
@@ -314,7 +298,7 @@ def _placed(data: Path) -> list[tuple[str, dict[str, Any]]]:
     return [(e["letter"], f) for e in (plan or {}).get("exhibits", []) for f in e["files"]]
 
 
-#: (file id, page) -> the page's text from a picture read (``exhibit_reads``).
+#: (file id, page) -> the page's text from a picture read.
 Texts = dict[tuple[str, int], str]
 
 
@@ -363,26 +347,6 @@ def _page_count(path: Path) -> int | None:
             return int(doc.page_count) or None
     except Exception:  # noqa: BLE001 - a file that does not open at all has no page count to read
         return None
-
-
-def cannot_read(rows: list[dict[str, Any]]) -> str | None:
-    """Why the exhibits cannot be read at all, before anything is paid: a
-    placed file that was not pulled, or a PDF or picture that does not open.
-    WHY (review 2026-12-02): such a file was priced, the other pages were paid
-    for, and then the task failed or held."""
-    missing = sorted({str(r.get("name") or r["id"]) for r in rows if r.get("missing")})
-    broken = sorted({str(r.get("name") or r["id"]) for r in rows if r.get("unopenable")})
-    if missing:
-        return f"{len(missing)} document(s) placed in an exhibit were not pulled: {', '.join(missing)}"
-    uncounted = sorted({str(r.get("name") or r["id"]) for r in rows if r.get("uncounted")})
-    if uncounted:
-        return (f"{len(uncounted)} document(s) placed in an exhibit do not open as a PDF or picture and their "
-                f"page count cannot be read: {', '.join(uncounted)}")  # fmt: skip
-    if broken:
-        pages = sum(1 for r in rows if r.get("unopenable"))
-        return (f"{len(broken)} document(s) placed in an exhibit do not open as a PDF or picture "
-                f"({pages} page(s) for a person to read): {', '.join(broken)}")  # fmt: skip
-    return None
 
 
 #: :func:`read_pages` logs its progress every this many pages (counts only).
@@ -515,21 +479,6 @@ def decision_of(row: dict[str, Any]) -> str:
     if row["kind"] in LEAVE_OUT:
         return "leave_out"
     return "keep" if row["whose"] == "client" and row["kind"] not in REVIEW else "keep_named"
-
-
-def certain(row: dict[str, Any]) -> bool:
-    """Left out by one of code's narrow rules (:data:`LEAVE_OUT`), blank pages
-    included (a duplex scan's back pages are half the file: review
-    2026-12-02). Every other left-out page counts toward ``exhibit_stage``'s
-    hold, including a page the FIRM's page rules left out (``by_firm_rule``):
-    a firm rule that matches too widely (a vendor's name printed on every page
-    it delivers) stops the set for SMD, never empties a client document
-    silently (re-read 2026-12-02). A scan called blank from its ink alone
-    (``by_ink``) counts too while :data:`INK_BLANK_TRUSTED` is False; it is
-    True since the ink line was measured (rehearsal 7, 2026-12-02)."""
-    if row["whose"] == "other" or row.get("by_firm_rule") or (row.get("by_ink") and not INK_BLANK_TRUSTED):
-        return False
-    return row["kind"] in LEAVE_OUT
 
 
 def review_class(row: dict[str, Any]) -> str:
@@ -680,25 +629,6 @@ def check(data: Path, built: list[dict[str, Any]]) -> str | None:
         if not b["pages"] == n == actual:
             return f"{HOLD}: Exhibit {letter} has {actual} pages, a cover and its kept pages are {n}"
     return None
-
-
-# ---- the dark entry -------------------------------------------------------------------------
-def enabled(firm_data: dict[str, Any] | None) -> bool:
-    scope = (firm_data or {}).get("response_scope")
-    ex = scope.get(xp.KEY) if isinstance(scope, dict) else None
-    return isinstance(ex, dict) and ex.get("build") is True and xp.table(firm_data) is not None
-
-
-def run(data: Path, firm_data: dict[str, Any] | None, facts: dict[str, Any]) -> dict[str, Any] | None:
-    """Read, decide, build and check, when the firm switched the build on and
-    the task has an exhibit plan; None, and nothing written, otherwise."""
-    if not enabled(firm_data) or xp.load(data) is None:
-        return None
-    rows = decide(data, read_pages(data, firm_data, facts), firm_data)
-    built = build(data, Path(data) / OUT_DIR)
-    rec = {"built": built, "hold": check(data, built), "summary": summary(data, rows, built)}
-    _atomic(Path(data) / BUILT, rec)
-    return rec
 
 
 def compress(nums: list[int]) -> str:

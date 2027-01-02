@@ -10,20 +10,11 @@ lists and ranges ("Nos. 1-9", "1, 2, 4-8, 10"), dotted form numbers, never
 from __future__ import annotations
 
 
-from test_drafting_served_find import DEF, srog
+from served_set_kit import DEF, srog
 
 from tasks.drafting import asked, served
 
 SROG = "special_interrogatories"
-
-
-# ---- numbers in prose ------------------------------------------------------------------------
-
-
-# ---- one read per letter, checked by code ----------------------------------------------------
-
-
-# ---- the trigger -----------------------------------------------------------------------------
 
 
 # ---- the check counts the subset -----------------------------------------------------------
@@ -41,6 +32,3 @@ def test_the_check_accepts_exactly_the_challenged_subset():
     assert asked.gaps(_paper([4, 7, 8, 9]), unit) == asked.Gaps((), ())
     assert asked.problems(_paper([4, 7, 8]), unit) == ["no response to asked number 9"]
     assert asked.gaps(_paper([4, 5, 7, 8, 9]), unit) == asked.Gaps((), ("5",))
-
-
-# ---- the memo ---------------------------------------------------------------------------------

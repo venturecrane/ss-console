@@ -63,35 +63,11 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from typing import Any, NamedTuple
 
-#: Every code :func:`verdict` answers.
-CODES = (
-    "operator_created",  # the record holds the Operator's upload of this file
-    "operator_content_written",  # the record holds the Operator writing this file's content
-    "operator_owner",  # the file's owner is the Operator's own
-    "operator_bytes",  # the file's bytes are bytes the Operator wrote, and it was created after it wrote them
-    "operator_copy_of_firm",  # the Operator uploaded it, and every byte it wrote is one of the firm's own files
-    "marked_by_properties",  # the file's properties name the Operator or its renderer
-    "marked_by_smd_styles",  # the file holds our own style names
-    "marked_by_generic_styles",  # the generic renderer style names, with no record and no owner to say otherwise
-    "firm_by_record",  # the record or the owner was there to speak, and neither nor the strong marks name us
-    "firm_by_marks",  # no record and no owner: the file's marks alone, and they name nobody of ours
-    "firm_by_owner",  # created before the record began, and its owner is not the id the Operator writes under
-    "firm_before_seat",  # created before the seat's first recorded action: the Operator did nothing there yet
-    "before_record_owner_unknown",  # created before the record began, and the Operator's own owner is not known
-    "not_judged",  # no record or owner spoke and the file's marks were not read
-)
 #: The codes that are neither ours nor the firm's: never stocked, and never a firm digest.
 UNSURE = ("before_record_owner_unknown",)
 #: How long before its delivery a file a task filed can have been created (a task files, reads back and records
 #: its proof in one run).
 DELIVERY_SPAN = timedelta(days=2)
-#: Every code :func:`own_owner` answers.
-OWNER_CODES = (
-    "owner_known",  # every created file has one owner id, and it owns no older file of anyone else's
-    "owner_none",  # no created file's owner was read
-    "owner_mixed",  # the created files have more than one owner id
-    "owner_shared",  # the one id also owns a file outside the created set that the record speaks for
-)
 
 #: A file write's path: ``/matters/{m}/documents/files`` (an upload) or ``.../files/{f}/content`` (its content).
 _FILES = re.compile(r"(?:^|/)matters/([^/?#]+)/documents/files(?:/([^/?#]+)/content)?/?(?:[?#].*)?$")
@@ -335,9 +311,7 @@ def _delivered(
 
 
 __all__ = [
-    "CODES",
     "DELIVERY_SPAN",
-    "OWNER_CODES",
     "UNSURE",
     "Marks",
     "Written",

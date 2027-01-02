@@ -7,7 +7,7 @@
  * `---`, and a single character — while the runtime demanded
  * `^[a-z0-9][a-z0-9-]{0,38}[a-z0-9]$`. So a malformed slug provisioned,
  * published to R2, projected into D1, and only then failed at seat boot as
- * what operator/adapter/namespace_assertion.py calls "a bootstrap-time
+ * what the seat calls "a bootstrap-time
  * invariant failure" — the most expensive place to find out.
  *
  * The guard is deliberately shaped as a MATRIX, not as five separate literal
@@ -83,9 +83,9 @@ const R2_KEY = extractPattern(
 
 /** The runtime pattern, read out of the Python source. */
 const RUNTIME = (() => {
-  const src = read('../operator/adapter/namespace_assertion.py')
+  const src = read('../operator/hermes-smd-overlay/shared/d1_client.py')
   const m = /_SLUG_PATTERN = re\.compile\(r"(\^[^"]*\$)"\)/.exec(src)
-  if (m === null) throw new Error('namespace_assertion.py: _SLUG_PATTERN not found')
+  if (m === null) throw new Error('d1_client.py: _SLUG_PATTERN not found')
   return m[1]
 })()
 

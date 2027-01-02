@@ -13,8 +13,7 @@
                                      (``held_for_smd``) for SMD to read
 
 The section is OPTIONAL and every key in it is optional: absent, every class
-drafts on the digest path it always has. ``ledger`` (the evidence-first path,
-``evidence/``, ``evidence_lane.py``) is accepted only for the classes in
+drafts on the digest path it always has. ``ledger`` (the evidence-first path) is accepted only for the classes in
 ``LEDGER_CLASSES``: a served paper (``compose.STRICT_CLASSES``) and every class
 no proof run has measured stays on the digest path, and naming one is a schema
 error, never a silent fallback.
@@ -26,7 +25,6 @@ unconfirmed (``images.confirm`` with no image), never stated as confirmed.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 from typing import Any
 
 KEY = "evidence"
@@ -34,8 +32,6 @@ MODES = ("digest", "ledger")
 #: The classes the ledger path may draft. The mediation brief is the one the
 #: method was measured on (2026-11-04); a settlement brief is drafted as one.
 LEDGER_CLASSES = ("mediation_brief",)
-DEFAULT_WINDOW = 10
-DEFAULT_IMAGE_PAGES = 400
 KEYS = {
     "mode": "str",
     "classes": "list[str]",
@@ -45,21 +41,7 @@ KEYS = {
     "review_first": "int",
 }
 RANGES = {"page_window": (1, 50), "image_pages": (0, 5000), "review_first": (0, 100)}
-DEFAULT_REVIEW_FIRST = 1
 PROMPT_KEYS = ("extract", "compose")
-
-
-@dataclass(frozen=True)
-class Settings:
-    """``ledger``: this task drafts on the evidence path."""
-
-    ledger: bool
-    page_window: int = DEFAULT_WINDOW
-    image_pages: int = DEFAULT_IMAGE_PAGES
-    #: Ledger briefs SMD must release before one files on its own (0: none).
-    review_first: int = 0
-    extract_prompt: str | None = None
-    compose_prompt: str | None = None
 
 
 def _int_ok(v: Any, lo: int, hi: int) -> bool:
@@ -110,20 +92,3 @@ def referenced_paths(data: dict[str, Any]) -> list[tuple[str, str]]:
     """(where, path) for the prompt files the section names (pinned in inputs)."""
     p = (data.get(KEY) or {}).get("prompts") or {}
     return [(f"{KEY}.prompts.{k}", v) for k, v in p.items()]
-
-
-def settings(firm_data: dict[str, Any], cls: str, read: Any = None) -> Settings:
-    """The path this task's class drafts on. ``read(rel)`` reads a pinned
-    input (``DraftingFirm.read``); without it the prompt overrides stay None."""
-    body = firm_data.get(KEY) or {}
-    classes = tuple(body.get("classes") or LEDGER_CLASSES)
-    ledger = body.get("mode") == "ledger" and cls in classes and cls in LEDGER_CLASSES
-    p = body.get("prompts") or {}
-    return Settings(
-        ledger=ledger,
-        page_window=int(body.get("page_window", DEFAULT_WINDOW)),
-        image_pages=int(body.get("image_pages", DEFAULT_IMAGE_PAGES)),
-        review_first=int(body.get("review_first", DEFAULT_REVIEW_FIRST)) if ledger else 0,
-        extract_prompt=read(p["extract"]) if read and p.get("extract") else None,
-        compose_prompt=read(p["compose"]) if read and p.get("compose") else None,
-    )

@@ -69,7 +69,7 @@ _SHA = re.compile(r"^[0-9a-f]{64}$")
 FAILED_TEXTS = frozenset({"[page transcription failed]", "[page transcription refused]"})
 #: Marks a kind of work writes for a page it did not read: a rehearsal's counting stub
 #: (``textcache.REHEARSAL_MARK``), a scanned page left for ``view_page``, a page skipped as read
-#: elsewhere (``stages/vision.SKIPPED``).
+#: elsewhere.
 MARKS = ("[rehearsal OCR stub:", "[scanned page", "[not transcribed:")
 
 

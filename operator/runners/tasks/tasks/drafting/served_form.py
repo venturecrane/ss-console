@@ -16,9 +16,7 @@ The numbers, their order and the boxes are checked against the catalogue
 
 An SMD-drafted form set may leave all five out (SMD drafts it by hand as
 before); given one, it gives all five. An Operator-drafted form set gives all
-five, and is still refused (``served_invalid``) unless the Operator drafts
-the firm's form sets (``forms.lane_hook.by_operator``: the firm authored
-``form_responses`` and ``served.FORM_SETS_BY_OPERATOR`` is on) and it has no additions (attached interrogatories are answered by SMD).
+five, and is still refused (``served_invalid``).
 """
 
 from __future__ import annotations

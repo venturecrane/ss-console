@@ -284,8 +284,8 @@ export async function createQuote(
   // assessment primary key) unless the caller passes an explicit meetingId.
   const meetingIdValue = data.meetingId ?? data.assessmentId
 
-  // Resolve originating-signal attribution (#589). Same three-state contract
-  // as createEngagement — undefined defaults to most-recent, null is an
+  // Resolve originating-signal attribution (#589). Three states:
+  // undefined defaults to most-recent, null is an
   // explicit skip, string is an explicit override.
   const originatingSignalId =
     data.originatingSignalId === undefined

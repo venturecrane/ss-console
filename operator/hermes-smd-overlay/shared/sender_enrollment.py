@@ -89,9 +89,6 @@ CHAMPION_LABEL = "champion"
 #: so one brainstorm cannot use up the representatives' day.
 CHAMPION_DAILY_LIMIT = 20
 
-WELCOME_SUBJECT = "You are connected to the SMD Services product guide"
-CHAMPION_WELCOME_SUBJECT = WELCOME_SUBJECT
-DEMO_WELCOME_SUBJECT = "You are connected to the SMD Services demo Operator"
 _WELCOME_BODY = (
     "{greeting}\n\n"
     "This address is now connected to the SMD Services product guide. Reply here, or "

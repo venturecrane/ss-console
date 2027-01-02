@@ -99,10 +99,6 @@ from .rule_reach import canon_subject as _canon
 from .rule_reach import LEARNED, firm_subject
 from .rule_record_words import NotTheirRule, RecordRefused, pieces_of, stated_at
 
-VERB_RECORD = "rule_record_by_smd"
-VERB_PROBE = "rule_record_probe"
-VERBS: tuple[str, ...] = (VERB_RECORD, VERB_PROBE)
-
 
 def _store(broker: BrokerContext) -> Any:
     """The seat's establishment store; every verb here refuses first when it is absent."""
@@ -615,7 +611,6 @@ def probe_verb(
 
 __all__ = [
     "RULE_RECORDED_BY_SMD_ACTION_TYPE",
-    "VERBS",
     "RecordRefused",
     "preview",
     "probe_verb",

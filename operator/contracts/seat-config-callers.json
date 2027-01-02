@@ -4389,53 +4389,6 @@
      "status": "executable",
      "tree": "connector"
     },
-    "operator/connectors/smokeball/smokeball_connector/matter_files.py::load_recipients": {
-     "behaviour": {
-      "block-malformed": "return empty:tuple 687f5fe8c114639c reads=1",
-      "block-malformed-deep": "return empty:tuple 687f5fe8c114639c reads=1",
-      "block-missing": "return empty:tuple 687f5fe8c114639c reads=1",
-      "empty": "return empty:tuple 687f5fe8c114639c reads=1",
-      "good": "return value:tuple c80b6680c5d055a7 reads=1",
-      "missing": "return empty:tuple 687f5fe8c114639c reads=1",
-      "not-mapping": "return empty:tuple 687f5fe8c114639c reads=1",
-      "real-0e29268fcb": "return value:tuple reads=1",
-      "real-5c81ccbc83": "return empty:tuple reads=1",
-      "real-7380b64d88": "return value:tuple reads=1",
-      "real-87c9d88a05": "return empty:tuple reads=1",
-      "real-9302036937": "return empty:tuple reads=1",
-      "real-931453a391": "return empty:tuple reads=1",
-      "real-b02aa60269": "return empty:tuple reads=1",
-      "real-c388304bc1": "return empty:tuple reads=1",
-      "real-c3de4c838e": "return value:tuple reads=1",
-      "real-d91ae216e0": "return empty:tuple reads=1",
-      "undecodable": "return empty:tuple 687f5fe8c114639c reads=1",
-      "unreadable": "return empty:tuple 687f5fe8c114639c reads=1",
-      "yaml-syntax-error": "return empty:tuple 687f5fe8c114639c reads=1"
-     },
-     "calls": [
-      "seat_config.parse(fh)"
-     ],
-     "kind": "function",
-     "modes": [
-      "returns-empty-on-block-malformed",
-      "returns-empty-on-block-malformed-deep",
-      "returns-empty-on-block-missing",
-      "returns-empty-on-empty",
-      "returns-empty-on-missing",
-      "returns-empty-on-not-mapping",
-      "returns-empty-on-undecodable",
-      "returns-empty-on-unreadable",
-      "returns-empty-on-yaml-syntax-error",
-      "treats-malformed-as-absent"
-     ],
-     "observed_keys": [
-      "matter_file_delivery",
-      "matter_file_delivery.recipients",
-      "matter_file_delivery.recipients.[]"
-     ],
-     "status": "executable",
-     "tree": "connector"
-    },
     "operator/connectors/smokeball/smokeball_connector/post_intake_config.py::load_post_intake_config": {
      "behaviour": {
       "block-malformed": "return value:PostIntakeConfig 8ef96c4c0c2650b8 reads=1",
@@ -7887,45 +7840,6 @@
      "status": "executable",
      "tree": "broker"
     },
-    "operator/workspace_broker/mailbox_keeper_verbs.py::_seat_doc": {
-     "behaviour": {
-      "block-malformed": "not-applicable: no customer.yaml key observed read",
-      "block-malformed-deep": "not-applicable: no customer.yaml key observed read",
-      "block-missing": "not-applicable: no customer.yaml key observed read",
-      "empty": "return empty:dict fd0eecc3dff2f4d8 reads=1",
-      "good": "return value:dict c33514bb360fd77d reads=1",
-      "missing": "return none 74234e98afe7498f reads=1",
-      "not-mapping": "return none 74234e98afe7498f reads=1",
-      "real-0e29268fcb": "return value:dict reads=1",
-      "real-5c81ccbc83": "return value:dict reads=1",
-      "real-7380b64d88": "return value:dict reads=1",
-      "real-87c9d88a05": "return value:dict reads=1",
-      "real-9302036937": "return value:dict reads=1",
-      "real-931453a391": "return value:dict reads=1",
-      "real-b02aa60269": "return value:dict reads=1",
-      "real-c388304bc1": "return value:dict reads=1",
-      "real-c3de4c838e": "return value:dict reads=1",
-      "real-d91ae216e0": "return value:dict reads=1",
-      "undecodable": "return none 74234e98afe7498f reads=1",
-      "unreadable": "return none 74234e98afe7498f reads=1",
-      "yaml-syntax-error": "return none 74234e98afe7498f reads=1"
-     },
-     "calls": [
-      "seat_config.load(customer_path, encoding=\"utf-8\", on_missing=\"raise\")"
-     ],
-     "kind": "function",
-     "modes": [
-      "returns-empty-on-empty",
-      "returns-none-on-missing",
-      "returns-none-on-not-mapping",
-      "returns-none-on-undecodable",
-      "returns-none-on-unreadable",
-      "returns-none-on-yaml-syntax-error"
-     ],
-     "observed_keys": [],
-     "status": "executable",
-     "tree": "broker"
-    },
     "operator/workspace_broker/medchron_ledger.py::admins_from_customer_yaml": {
      "behaviour": {
       "block-malformed": "return none 74234e98afe7498f reads=1",
@@ -8777,35 +8691,6 @@
      "slug_values": {},
      "status": "executable",
      "tree": "bin"
-    },
-    "operator/adapter/d1_env.py::namespaced_executor_from_env": {
-     "behaviour": {
-      "both": "return value:NamespacedD1Executor 593b1678c03ddd7f",
-      "empty": "raise RuntimeError",
-      "padded": "raise ValueError",
-      "unset": "raise RuntimeError",
-      "valid": "return value:NamespacedD1Executor 593b1678c03ddd7f",
-      "whitespace": "raise ValueError"
-     },
-     "calls": [
-      "seat_config.slug(on_missing=\"empty\")"
-     ],
-     "kind": "function",
-     "modes": [
-      "prefers-CUSTOMER_SLUG",
-      "raises-RuntimeError-on-empty",
-      "raises-RuntimeError-on-unset",
-      "raises-ValueError-on-padded",
-      "raises-ValueError-on-whitespace",
-      "returns-value-on-both",
-      "returns-value-on-valid"
-     ],
-     "slug_names_read": [
-      "CUSTOMER_SLUG"
-     ],
-     "slug_values": {},
-     "status": "executable",
-     "tree": "adapter"
     },
     "operator/connectors/_sdk/operator_connector_sdk/seat_limit.py::_level": {
      "behaviour": {
@@ -9688,40 +9573,6 @@
       "valid": false,
       "whitespace": false
      },
-     "status": "executable",
-     "tree": "skill"
-    },
-    "operator/skills/mailbox-keeper/pre_run.py::_meter": {
-     "behaviour": {
-      "both": "return value:tuple 4e7a450fc82de394",
-      "empty": "return value:tuple 851dd06b78746d1e",
-      "padded": "return value:tuple f12f393486d274e1",
-      "unset": "return value:tuple 851dd06b78746d1e",
-      "valid": "return value:tuple d055f95936ecabc1",
-      "whitespace": "return value:tuple 5bd369ec653ebdd2"
-     },
-     "calls": [
-      "seat_config.slug(on_missing=\"none\", alternate=\"first\")"
-     ],
-     "kind": "function",
-     "modes": [
-      "fails-open-on-empty",
-      "fails-open-on-unset",
-      "fails-open-on-whitespace",
-      "keeps-padding",
-      "prefers-alternate",
-      "returns-value-on-both",
-      "returns-value-on-empty",
-      "returns-value-on-padded",
-      "returns-value-on-unset",
-      "returns-value-on-valid",
-      "returns-value-on-whitespace"
-     ],
-     "slug_names_read": [
-      "CUSTOMER_SLUG",
-      "SMD_CUSTOMER_SLUG"
-     ],
-     "slug_values": {},
      "status": "executable",
      "tree": "skill"
     },

@@ -11,8 +11,6 @@ from pathlib import Path
 import pytest
 
 from tasks import ledger as ledger_mod, llm, request_size as RS
-from tasks.drafting.outcome import REASON as DRAFTING_REASON
-from tasks.limits import LimitHold
 from tasks.litigation.outcome import REASON as LITIGATION_REASON
 
 IMG = {"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": "AAAA"}}
@@ -136,12 +134,12 @@ def test_output_only_overflow_lowers_max_tokens(ledger: ledger_mod.Ledger) -> No
 
 def test_a_request_that_fits_is_sent_unchanged_and_uncounted(ledger: ledger_mod.Ledger) -> None:
     """The common case: the local bound fits, no count is made, and the request
-    is byte for byte what build_params makes (the goldens hold this)."""
+    is byte for byte what build_params_marked makes (the goldens hold this)."""
     c = _Client(counted=AssertionError("counted a request that fits"))
     d = _door(ledger, c)
     msgs = [{"role": "user", "content": "x" * 100_000}]
     d.call("merge", model=SMALL, system="S", messages=msgs, max_tokens=64_000)
-    want = llm.build_params("merge", model=SMALL, system="S", messages=msgs, max_tokens=64_000)
+    want, _ = llm.build_params_marked("merge", model=SMALL, system="S", messages=msgs, max_tokens=64_000)
     assert c.messages.calls == [want] and c.messages.counts == []
 
 
@@ -346,46 +344,17 @@ def test_the_ledger_report_counts_no_unsent_row_as_a_call(ledger: ledger_mod.Led
     assert "review" in out and '"calls": 1' in out
 
 
-class _StageError(RuntimeError):
-    """A stage's own wrapper of a model error, carrying it as ``.cause``."""
-
-    def __init__(self, cause: BaseException) -> None:
-        super().__init__(str(cause))
-        self.cause = cause
-
-
 def test_the_size_refusal_check_reads_a_stop() -> None:
     exc = RS.RequestTooLarge(stage="read", model=BIG, custom_id="c", measured=2, limit=1, max_tokens=1)
     assert RS.is_size_refusal(exc)
     assert not RS.is_size_refusal(RuntimeError("other"))
 
 
-def test_the_chronology_holds_with_its_fixed_sentence() -> None:
-    exc = RS.RequestTooLarge(stage="review", model=BIG, custom_id="c", measured=1_187_421, limit=1, max_tokens=1)
-    hold = RS.as_hold(exc)
-    assert isinstance(hold, LimitHold) and hold.reason == RS.CHRONOLOGY_HOLD
-    assert not any(ch.isdigit() for ch in hold.reason), "the firm reads it: no token counts"
-    try:
-        raise _StageError(exc) from exc  # a stage that wraps it
-    except _StageError as wrapped:
-        assert RS.as_hold(wrapped).reason == RS.CHRONOLOGY_HOLD
-    limit = LimitHold("per_job_cap_usd", "per_job_cap_usd: held")
-    assert RS.as_hold(limit) is limit and RS.as_hold(RuntimeError("crash")) is None
-    try:  # caught and handled, then an unrelated crash: a crash, not a size hold
-        try:
-            raise exc
-        except RS.RequestTooLarge:
-            raise RuntimeError("unrelated")
-    except RuntimeError as later:
-        assert RS.as_hold(later) is None
-
-
-def test_the_reason_carries_a_code_every_coded_work_kind_accepts() -> None:
+def test_the_reason_carries_a_code_the_coded_work_kind_accepts() -> None:
     exc = RS.RequestTooLarge(
         stage="digest", model=BIG, custom_id="d", measured=1_050_000, limit=1_000_000, max_tokens=64_000
     )
-    for reason in (DRAFTING_REASON, LITIGATION_REASON):
-        assert reason.match(str(exc)), reason.pattern[:60]
+    assert LITIGATION_REASON.match(str(exc)), LITIGATION_REASON.pattern[:60]
     assert "1,050,000" in str(exc) and "1,000,000" in str(exc) and "digest" in str(exc)
 
 

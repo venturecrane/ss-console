@@ -17,6 +17,9 @@ from typing import Any
 
 from packs.law_ca.chronology.facts import reading as RD, visit as NV
 
+#: A row's canonical key.
+KEY = ("concept", "site", "side", "status", "value", "when")
+
 HEAD = "[visit v001 | date of service 03/04/2025 | Northgate Clinic | every print of this one visit follows]"
 
 
@@ -100,9 +103,9 @@ def test_a_row_carries_its_canonical_key_and_a_missing_or_unknown_field_reads_em
                           status="given", value="400 mg", when="09:30"), row("neck pain", "a.pdf", 1, "complaint")]}  # fmt: skip
     rows, bad = RD.rows_of(reply, text, "p1")
     assert bad == 0
-    assert RD.key_fields(rows[0]) == {"concept": "ibuprofen", "site": "", "side": "", "status": "given",
+    assert {k: getattr(rows[0], k) for k in KEY} == {"concept": "ibuprofen", "site": "", "side": "", "status": "given",
                                       "value": "400 mg", "when": "09:30"}  # fmt: skip
-    assert RD.key_fields(rows[1]) == dict.fromkeys(("concept", "site", "side", "status", "value", "when"), "")
+    assert {k: getattr(rows[1], k) for k in KEY} == dict.fromkeys(KEY, "")
 
 
 def test_a_reply_that_is_not_the_shape_is_not_valid() -> None:

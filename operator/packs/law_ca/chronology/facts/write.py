@@ -135,26 +135,6 @@ def words(paras: list[Para]) -> int:
     return FC.words("\n".join(lines))
 
 
-def _words_of(text: str) -> set[str]:
-    return set(re.findall(r"[a-z]+", text.lower()))
-
-
-def in_paragraph(row: Row, para: str) -> bool:
-    """`row` stated across one paragraph: every number of it in a sentence naming the row's own words
-    (``facts_check.anchored``), every side, site and degree word of it in `para` and half its content words,
-    with its polarity (``facts_check.polarity``: a negated row's key words inside one sentence's negation, a
-    positive row's finding words not only negated)."""
-    text = digits(CITES.sub(" ", para))
-    if not FC.anchored(row, sentences(text)):
-        return False
-    if not _words_of(row.fact) & FC.MUST_MATCH <= _words_of(text):
-        return False
-    have, want = set(content(text)), set(content(digits(row.fact)))
-    if not set(content(row.site)) <= have or 2 * len(want & have) < len(want):
-        return False
-    return FC.polarity(row, text)
-
-
 def _covers(a: Row, b: Row) -> bool:
     """Every content word of `b`'s fact is one of `a`'s."""
     return set(content(digits(b.fact))) <= set(content(digits(a.fact)))
@@ -193,15 +173,6 @@ def verdicts(rows: list[Row], paras: list[Para]) -> dict[str, str]:
     """Each row's ``facts_check.verdict`` on the paragraphs: stated, loose, absent, polarity or number."""
     texts = [p.text for p in paras]
     return {r.id: FC.verdict(r, texts, rows) for r in rows}
-
-
-def _of(v: dict[str, str], kinds: tuple[str, ...]) -> list[str]:
-    return [rid for rid, k in v.items() if k in kinds]
-
-
-def unstated(rows: list[Row], paras: list[Para]) -> list[Row]:
-    """The rows neither one sentence (``facts_check.stated``) nor one paragraph (``in_paragraph``) states."""
-    return [r for r in FC.missing_rows(rows, body(paras)) if not any(in_paragraph(r, p.text) for p in paras)]
 
 
 def appended(rows: list[Row], missing: list[Row], paras: list[Para], hd: Headings) -> list[Para]:
@@ -265,23 +236,6 @@ def entry_parts(date: str, facility: str, paras: list[Para], by_id: dict[str, Ro
     return out
 
 
-def entry(date: str, facility: str, paras: list[Para], by_id: dict[str, Row]) -> str:
-    """The entry in the house form: the date line, the facility line naming the
-    first heading, each further heading on its own line, the paragraphs under a
-    heading joined (``joined``), every paragraph ending with ONE citation of the
-    pages its rows were read from, pages as ranges, one bracket per file."""
-    return EP.render(entry_parts(date, facility, paras, by_id))
-
-
-def cite_words(entry_text: str) -> int:
-    """The words the entry's citations take."""
-    return sum(len(m.group(0).split()) for m in CITES.finditer(entry_text or ""))
-
-
-def repeats(paras: list[Para], ignore: list[str]) -> int:
-    return FC.repeats(body(paras), ignore)
-
-
-__all__ = ["GROUPS", "JOIN_WORDS", "OVER", "SPLIT_AT", "Headings", "Para", "appended", "attach", "body", "cite_words",
-           "entry", "entry_parts", "groups", "in_paragraph", "joined", "paragraphs", "repeats", "request", "restated", "unstated",
+__all__ = ["GROUPS", "JOIN_WORDS", "OVER", "SPLIT_AT", "Headings", "Para", "appended", "attach", "body",
+           "entry_parts", "groups", "joined", "paragraphs", "request", "restated",
            "verdicts", "words"]  # fmt: skip

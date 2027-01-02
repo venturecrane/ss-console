@@ -136,12 +136,6 @@ def set_sender(sender: Sender | None) -> None:
         _SENDER = sender
 
 
-def available() -> bool:
-    """Whether anything can send right now. Cheap, and safe to ask per turn."""
-    with _LOCK:
-        return _SENDER is not None
-
-
 def dispatch(
     *,
     to: list[str],
@@ -228,7 +222,6 @@ __all__ = [
     "PAUSED",
     "DispatchResult",
     "Sender",
-    "available",
     "dispatch",
     "set_sender",
 ]

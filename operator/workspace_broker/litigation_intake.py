@@ -29,7 +29,6 @@ from typing import Any
 from . import seat_config, seat_layout
 
 SKILL_NAME = "litigation-status"
-FIRM_FILE = "litigation-firm.yaml"
 FIRM_CONFIG_ENV = "SMD_LITIGATION_FIRM_CONFIG"
 DEFAULT_FIRM_CONFIG = seat_layout.LITIGATION_BROKER_FIRM_YAML
 #: The skill settings this kind reads (scalars, ADR 0075).
@@ -193,37 +192,21 @@ def _resolve_named(
     return sorted(set(found)), None
 
 
-def _resolve(names: list[str], roster: dict[str, str], noun: str, article: str) -> tuple[list[str], str | None]:
-    found, why = _resolve_named(names, roster, noun, article)
-    return sorted({sid for _full, sid in found}), why
-
-
 def named_attorneys(names: list[str], roster: dict[str, str]) -> tuple[list[tuple[str, str]], str | None]:
-    """``resolve_attorneys`` keeping each match's roster name."""
+    """(roster name, staff id) pairs, None) or ([], the refusal sentence). A name matches a
+    roster name exactly (case-insensitive), or else one roster entry by a
+    single word of it (a first or last name). Ambiguous or unknown refuses."""
     return _resolve_named(names, roster, "attorney", "an")
 
 
 def named_paralegals(names: list[str], roster: dict[str, str]) -> tuple[list[tuple[str, str]], str | None]:
-    """``resolve_paralegals`` keeping each match's roster name."""
-    return _resolve_named(names, roster, "paralegal", "a")
-
-
-def resolve_attorneys(names: list[str], roster: dict[str, str]) -> tuple[list[str], str | None]:
-    """(staff ids, None) or ([], the refusal sentence). A name matches a
-    roster name exactly (case-insensitive), or else one roster entry by a
-    single word of it (a first or last name). Ambiguous or unknown refuses."""
-    return _resolve(names, roster, "attorney", "an")
-
-
-def resolve_paralegals(names: list[str], roster: dict[str, str]) -> tuple[list[str], str | None]:
     """The same rules against the firm's paralegal list."""
-    return _resolve(names, roster, "paralegal", "a")
+    return _resolve_named(names, roster, "paralegal", "a")
 
 
 __all__ = [
     "DEADLINES_FOLDER_KEY",
     "FIRM_CONFIG_ENV",
-    "FIRM_FILE",
     "LIST_ALLOWANCE_KEY",
     "ListAllowanceInvalid",
     "SKILL_NAME",
@@ -236,8 +219,6 @@ __all__ = [
     "named_attorneys",
     "named_paralegals",
     "paralegal_roster",
-    "resolve_attorneys",
-    "resolve_paralegals",
     "scheduled_recipients",
     "settings_of",
     "skill_entry",

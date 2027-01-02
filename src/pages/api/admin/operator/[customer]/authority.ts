@@ -11,7 +11,7 @@
  * is stamped — the audit, foundations §6). It does NOT mutate the live
  * customer_configs replica: the authority block lives in customer.yaml (git
  * source of truth, ADR 0012) and reaches the runtime via the deferred git
- * write-back path, exactly like the trust-ceiling endpoint. Status banner:
+ * write-back path. Status banner:
  *   ?status=saved          — recorded; applies on next config sync
  *   ?status=no_change      — target equals current holder (no-op)
  *   ?status=invalid_domain — not a switchable domain (SMD-only or unknown)

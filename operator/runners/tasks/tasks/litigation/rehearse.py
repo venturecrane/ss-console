@@ -33,7 +33,7 @@ What a rehearsal guarantees, each pinned by a test:
 Gates, parity and the workbook's leak scan run and are RECORDED, not obeyed:
 a rehearsal exists to see what they would say. The verdict is always
 ``held`` with a ``rehearsal: ...`` reason, and the report JSON carries the
-measurements (``REPORT_KEYS``).
+measurements.
 """
 
 from __future__ import annotations
@@ -50,7 +50,7 @@ from .. import textcache
 from . import extract as extract_mod, manifest, vocab
 from .outcome import LitigationFailed, LitigationHold, Verdict
 from .rehearse_report import OCR_LOG, _reads, build_report, write_report
-from .rehearse_report import REHEARSAL_STAGES, REPORT_KEYS  # noqa: F401 - re-exported: callers and tests read them here
+from .rehearse_report import REHEARSAL_STAGES
 from .run import LitigationRun
 from .tools import dump
 

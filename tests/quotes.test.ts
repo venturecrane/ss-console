@@ -28,7 +28,6 @@ import {
 import { createContact } from '../src/lib/db/contacts'
 import { getSowRevisionSignedKey, getSowRevisionUnsignedKey } from '../src/lib/storage/r2'
 import { loadEntityDetailPage } from '../src/lib/admin/entity-detail-page'
-import { POST as createRoute } from '../src/pages/api/admin/quotes/index'
 import { POST as newQuoteRoute } from '../src/pages/api/admin/entities/[id]/quotes'
 import {
   adminSession,
@@ -373,64 +372,6 @@ describe('quotes: SOW artifact keys are org-scoped and revisioned', () => {
     expect(getSowRevisionSignedKey('org-a', 'q-1', 'rev-1')).toBe(
       'orgs/org-a/quotes/q-1/sow/rev-1/signed.pdf'
     )
-  })
-})
-
-describe('POST /api/admin/quotes', () => {
-  let db: D1Database
-
-  const call = (
-    fields: Record<string, string>,
-    session: ReturnType<typeof adminSession> | null = adminSession(ORG_A)
-  ) =>
-    createRoute(
-      routeContext({
-        request: formRequest('http://test.local/api/admin/quotes', fields),
-        session,
-      }) as unknown as Parameters<typeof createRoute>[0]
-    )
-
-  const valid = {
-    entity_id: ENT_A1,
-    assessment_id: ASSESS_A1,
-    line_items: JSON.stringify(LINE_ITEMS),
-    rate: '175',
-  }
-
-  beforeEach(async () => {
-    db = await migratedDb()
-    await seedAll(db)
-    bindEnv({ DB: db })
-  })
-
-  it('answers 401 with no admin session and writes nothing', async () => {
-    expect((await call(valid, null)).status).toBe(401)
-    expect(await listQuotes(db, ORG_A)).toEqual([])
-  })
-
-  it('names what is wrong: missing fields, unparseable line items, a non-positive rate', async () => {
-    expect(locationQuery(await call({ ...valid, rate: '' })).get('error')).toBe('missing')
-    expect(locationQuery(await call({ ...valid, line_items: 'not json' })).get('error')).toBe(
-      'invalid_line_items'
-    )
-    expect(locationQuery(await call({ ...valid, line_items: '[]' })).get('error')).toBe(
-      'invalid_line_items'
-    )
-    expect(locationQuery(await call({ ...valid, rate: '0' })).get('error')).toBe('invalid_rate')
-    expect(await listQuotes(db, ORG_A)).toEqual([])
-  })
-
-  it('creates the draft with the computed totals and lands on the quote builder', async () => {
-    const res = await call({ ...valid, deposit_pct: '0.3' })
-    const [quote] = await listQuotes(db, ORG_A)
-    expect(locationOf(res)).toBe(`/admin/entities/${ENT_A1}/quotes/${quote.id}?saved=1`)
-    expect(quote).toMatchObject({
-      status: 'draft',
-      total_hours: 16,
-      total_price: 2800,
-      deposit_pct: 0.3,
-      deposit_amount: 840,
-    })
   })
 })
 

@@ -16,17 +16,10 @@ which is also the only thing that claims a queue file.
 
 THE DOOR. A paid stage already done is never redone, so words are good until
 the first stage that reads the request, and no stop or resume is needed. The
-child closes the door (:func:`close_door`) before that stage, whichever it is
-(compose, or earlier: a caption read that looks for the parties the request
-names, a plan of which sets to draft), and only then reloads its task file.
-2026-12-04 (review DC1): a discovery set planned before its door closed, so
-"also requests for admission" was answered applied and never drafted; the
-tasks suite now fails any drafting walk that reads the request with the door
-open (``tests/conftest.py``). Both sides hold a
-``flock`` across their one decision, so the daemon's "applied" can never be
-told to a task that has already read the request: either the words were written
-before the door closed, and the reload has them, or the door was closed and the
-answer says so.
+door is a file in the task's folder (``DOOR``), written before that stage. The
+seat's drafting run that wrote it went on 2026-12-14; a task folder from then
+can still hold one, and words for that task are answered as too late. The
+answer is given under a ``flock``, as the writing was.
 
 WHAT THE ENVELOPE HOLDS. ``request_text`` with the words appended under an
 attributed line, and ``request_additions``: one ``{key, result, by, at}`` per
@@ -73,15 +66,6 @@ TOO_LONG = "too_long"
 NOT_CONFIRMED = "not_confirmed"
 
 
-def key_of(ref: str) -> str:
-    """One email's key: its message id, hashed for a file name."""
-    return hashlib.sha256(ref.strip().encode("utf-8")).hexdigest()[:32]
-
-
-def marker_name(task_id: str, key: str) -> str:
-    return f"{MARKER_PREFIX}{task_id}-{key}.json"
-
-
 def answer_name(task_id: str, key: str) -> str:
     return f"{ANSWER_PREFIX}{task_id}-{key}.json"
 
@@ -89,11 +73,6 @@ def answer_name(task_id: str, key: str) -> str:
 def attributed(by: str, at: str, words: str) -> str:
     """The words as a request carries them: who, when, then the words as written."""
     return f"\n\nAdded by {by} at {at}, in the same email thread:\n{words.strip()}"
-
-
-class DoorUnopenable(OSError):
-    """The child cannot open the door's lock file. Nothing is lost: the caller
-    ends the attempt as a named, resumable failure, never ``unexpected``."""
 
 
 def _shareable(fd: int, task_dir: Path) -> None:
@@ -130,25 +109,6 @@ def _door_lock(task_dir: Path) -> Iterator[None]:
         yield
     finally:
         os.close(fd)
-
-
-def close_door(task_dir: Path | str) -> None:
-    """The child, before the first stage that reads the request. The caller
-    reloads its task file after this: no write can follow it.
-
-    A lock file the child cannot open raises :class:`DoorUnopenable`. The child
-    never replaces it: the daemon may hold a ``flock`` on that very file, and a
-    second file would let it write words this process never reads. The next
-    attempt opens it, because the daemon gives the whole task dir to the child's
-    uid before every run (``daemon._chown_child``)."""
-    jd = Path(task_dir)
-    try:
-        with _door_lock(jd):
-            (jd / DOOR).touch()
-    except PermissionError as exc:
-        raise DoorUnopenable(
-            exc.errno, f"the request's door in task {jd.name} cannot be opened by this process"
-        ) from exc
 
 
 def _write_as_it_was(path: Path, doc: dict[str, Any]) -> None:
@@ -259,7 +219,6 @@ __all__ = [
     "APPLIED",
     "COMPOSE_STARTED",
     "DOOR",
-    "DoorUnopenable",
     "TASK_ENDED",
     "MARKER_PREFIX",
     "MAX_REQUEST_TEXT",
@@ -268,8 +227,5 @@ __all__ = [
     "answer",
     "answer_name",
     "attributed",
-    "close_door",
-    "key_of",
-    "marker_name",
     "take",
 ]

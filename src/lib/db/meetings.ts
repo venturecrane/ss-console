@@ -83,8 +83,6 @@ export interface UpdateMeetingData {
   scheduled_at?: string | null
   completed_at?: string | null
   duration_minutes?: number | null
-  transcript_path?: string | null
-  extraction?: string | null
   live_notes?: string | null
   completion_notes?: string | null
   meeting_type?: string | null
@@ -341,16 +339,6 @@ export async function updateMeeting(
   if (data.duration_minutes !== undefined) {
     fields.push('duration_minutes = ?')
     params.push(data.duration_minutes)
-  }
-
-  if (data.transcript_path !== undefined) {
-    fields.push('transcript_path = ?')
-    params.push(data.transcript_path)
-  }
-
-  if (data.extraction !== undefined) {
-    fields.push('extraction = ?')
-    params.push(data.extraction)
   }
 
   if (data.live_notes !== undefined) {

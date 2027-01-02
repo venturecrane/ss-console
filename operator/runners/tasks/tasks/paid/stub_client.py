@@ -24,9 +24,6 @@ import itertools
 from types import SimpleNamespace
 from typing import Any
 
-#: What every stubbed call is counted under in its usage (``usage.stub``).
-STUB = "stub"
-
 
 class PaidPathRefused(RuntimeError):
     """A dry sitting reached a path that would call a paid model: the step fails, and nothing is called."""
@@ -151,4 +148,4 @@ def shut_paid_paths() -> None:
             setattr(anthropic, name, _Refused)
 
 
-__all__ = ["STUB", "PaidPathRefused", "StubClient", "empty_message", "shut_paid_paths"]
+__all__ = ["PaidPathRefused", "StubClient", "empty_message", "shut_paid_paths"]

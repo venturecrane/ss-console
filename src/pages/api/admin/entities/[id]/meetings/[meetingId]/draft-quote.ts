@@ -17,8 +17,8 @@ const DEFAULT_RATE = 175
  * producing a quote.
  *
  * Behavior:
- *   - Creates a new draft quote (line items start empty until the quote
- *     builder / Claude extraction fills them).
+ *   - Creates a new draft quote (line items start empty; the quote builder
+ *     fills them).
  *   - Transitions the entity to `proposing` if it's not already there.
  *   - Redirects to the new quote.
  *
@@ -49,10 +49,7 @@ export const POST: APIRoute = async ({ locals, redirect, params }) => {
       return redirect('/admin/entities?error=entity_not_found', 302)
     }
 
-    // Line items start empty — the quote builder is the place to fill them.
-    // Keeping this explicit (empty array) rather than invoking a Claude
-    // extraction inline makes the action cheap and deterministic; the admin
-    // can run extraction from the quote builder when ready.
+    // Line items start empty: the quote builder is the place to fill them.
     const lineItems: LineItem[] = []
 
     const quote = await createQuote(env.DB, session.orgId, {

@@ -67,12 +67,6 @@ class _Armed:
     smd: Path | None = None
 
 
-def arm(task_dir: Path | str | None) -> None:
-    """Watch ``<task_dir>/.stop-request`` (and SMD's stop) for the rest of this process."""
-    _Armed.path = Path(task_dir) / NAME if task_dir else None
-    arm_smd(task_dir)
-
-
 def arm_smd(task_dir: Path | str | None) -> None:
     """Watch only SMD's stop: for a kind of work whose runner keeps no Machine-stop
     checkpoint (demand, negotiation, litigation), so arming it changes nothing
@@ -83,11 +77,6 @@ def arm_smd(task_dir: Path | str | None) -> None:
 def smd_requested() -> bool:
     p = _Armed.smd
     return p is not None and p.exists()
-
-
-def requested() -> bool:
-    p = _Armed.path
-    return (p is not None and p.exists()) or smd_requested()
 
 
 def check_smd(where: str = "") -> None:
@@ -134,12 +123,10 @@ __all__ = [
     "STOP_EXIT",
     "SmdStopRequested",
     "StopRequested",
-    "arm",
     "arm_smd",
     "before_paid_call",
     "check",
     "check_smd",
-    "requested",
     "sleep",
     "smd_requested",
 ]

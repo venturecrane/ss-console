@@ -1,89 +1,86 @@
 # operator/
 
-The v1 Operator SKU — a single product configured per customer for any vertical we sell into. Initial vertical is law-firm (personal injury); the product itself is vertical-agnostic.
+The SMD Operator: an AI employee, the same product for every client, set up for each one in a settings file. What it is, and the word for every part, is in the [Product Definition](../docs/handbook/product-definition.md), which governs this page.
 
-## Multi-vertical doctrine
+It is built as two systems with fifteen components. The homes below are where each one is in the tree today. Most have more than one; giving each a single home is [the realignment build](../docs/plans/product-definition/map.md). A file is named here only when it is the place to start reading, and a path is written in full so that `scripts/move-paths.ts` can rewrite it.
 
-One product, many configurations. Vertical-specific content lives only in:
+## The Core System
 
-- `skills/`: recipes the agent runs (some are vertical-tagged, e.g. `medical-records-chaser`; others horizontal, e.g. `inbox-triage`)
-- `connectors/` — author-built connectors (MCP servers, ADR 0053) where no acceptable MCP exists (see "Where connector code lives" below)
-- `fixtures/` — synthetic data per vertical, structured `fixtures/<vertical>/<sub-vertical>/<type>/`
-- `customers/<slug>/customer.yaml` — per-customer configuration
+Every Operator has it. It runs in the seat workspace, the client's own machine.
 
-Substrate components — agent runtime, voice layer, memory system, trust ceiling, dashboard, identity & access, operations, audit & compliance — are vertical-agnostic.
+| Component      | What it does                                                                                        | Home today                                                                                                                                                                                                                                                                                   |
+| -------------- | --------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Operator Agent | Reads requests, talks with people, does the smaller tasks, hands the bigger ones to the Coordinator | The Hermes runtime, pinned in `operator/templates/Dockerfile`; our plug-ins for it in `operator/hermes-smd-overlay/plugins`, among them `operator/hermes-smd-overlay/plugins/hermes-smd-reply` and `operator/hermes-smd-overlay/plugins/hermes-smd-tasks`                                    |
+| Gatekeeper     | Checks that a message is genuine and who sent it                                                    | `operator/hermes-smd-overlay/webhook_gate.py`, `operator/hermes-smd-overlay/plugins/hermes-smd-webhook-router`, `operator/hermes-smd-overlay/shared/sender_auth.py`, `operator/workspace_broker/sender_enrollment.py`                                                                        |
+| Scheduler      | Starts the routines on time                                                                         | Hermes' own cron, filled by `operator/hermes-smd-overlay/bootstrap/cron_materialize.py`; `operator/templates/pre_run_gate.py`; the seat's task queue, `operator/runners/tasks/tasks/daemon.py`                                                                                               |
+| Knowledge Base | Holds the handbook, the standards and the memory                                                    | `operator/workspace_broker/knowledge_for.py`, `operator/workspace_broker/rule_record.py`, `operator/hermes-smd-overlay/spec_applier`, `operator/hermes-smd-overlay/plugins/hermes-smd-peer-memory`; the handbook's skills in `operator/skills`                                               |
+| Connectors     | The links to the client's systems                                                                   | `operator/connectors`, and two that others make, pinned in `operator/npm`                                                                                                                                                                                                                    |
+| Broker         | Holds credentials and acts for the Operator Agent                                                   | `operator/workspace_broker`, which also holds code of several other components                                                                                                                                                                                                               |
+| Enforcer       | Checks permissions before the Operator acts                                                         | `operator/hermes-smd-overlay/plugins/hermes-smd-trust`; eight other plug-ins register checks of their own                                                                                                                                                                                    |
+| Recorder       | Writes down everything the Operator did                                                             | `operator/workspace_broker/audit_ledger.py`, `operator/workspace_broker/chain.py`, `operator/hermes-smd-overlay/plugins/hermes-smd-audit`                                                                                                                                                    |
+| Caretaker      | Picks up changes to the settings and tells SMD the Operator is healthy                              | `operator/hermes-smd-overlay/root_pollers`, `operator/hermes-smd-overlay/config_applier`, `operator/hermes-smd-overlay/skills_applier`, `operator/hermes-smd-overlay/bundle_installer`, `operator/hermes-smd-overlay/firm_inputs_applier`, `operator/hermes-smd-overlay/shared/heartbeat.py` |
+
+## The Document Deliverables System
+
+Added when a client needs documents made. It does most of its work in the ops workspace, and reaches the client's systems only through the seat. Its design is `operator/document_deliverables/README.md`.
+
+| Component   | What it does                                                                                        | Home today                                                                                                                                                                                                                                                                                                                                            |
+| ----------- | --------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Coordinator | Code: takes each request, passes it along, holds the cost limit, saves once and sends the one reply | `operator/document_deliverables/coordinator.py`, `operator/document_deliverables/finish.py`, `operator/document_deliverables/save.py`, `operator/document_deliverables/reply.py`; the pickup in `operator/document_deliverables/pickup` and `operator/ops-machine/bin/ops-coordinator-tick`; the seat's side in `operator/workspace_broker/handed.py` |
+| Lead        | Works out what is asked for and writes the plan                                                     | `operator/document_deliverables/pages/lead.md`                                                                                                                                                                                                                                                                                                        |
+| Worker      | Makes the deliverable from the plan                                                                 | `operator/document_deliverables/pages/worker.md`, `operator/document_deliverables/tool.py`; the ready-made runs it can start from in `operator/document_deliverables/runs` and `operator/packs`, on code still in `operator/runners/tasks`                                                                                                            |
+| Checker     | Checks it before it goes out                                                                        | `operator/document_deliverables/pages/checker.md`, `operator/document_deliverables/changes.py`                                                                                                                                                                                                                                                        |
+| Supervisor  | Keeps every request moving and tells SMD when one is stuck                                          | `operator/document_deliverables/supervisor.py`, `operator/document_deliverables/pages/supervisor.md`, `operator/ops-machine/bin/ops-supervisor`                                                                                                                                                                                                       |
+| Library     | The client's own finished examples. Standards owns it; this system uses it                          | `operator/document_deliverables/plumbing/library.py`, `operator/document_deliverables/support/stock_keeper.py`; the seat's side in `operator/hermes-smd-overlay/spec_applier/library.py` and `operator/runners/tasks/tasks/library_setup`                                                                                                             |
+
+`operator/document_deliverables/support` holds what these share, and the tools SMD uses to finish a request by hand.
+
+## The rest of the tree
+
+| Folder                                 | What is in it                                                                                                    |
+| -------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `operator/customers`                   | One folder for each Operator, with its `customer.yaml`; `operator/customers/_template` is where a new one starts |
+| `operator/contracts`                   | The lists programs are held to: kinds of work, kinds of document, settings names, retired words                  |
+| `operator/templates`                   | The seat's image, its boot and its checks                                                                        |
+| `operator/ops-machine`                 | The image and timers of the ops workspaces and of SMD's own machine, `smd-ops`                                   |
+| `operator/bin`                         | SMD's own tools: set up, pause, close, release (`operator/bin/fleet`), health                                    |
+| `operator/fleet`                       | Which Operators take a release together, and in what order                                                       |
+| `operator/roles`, `operator/verticals` | Starting points, by role and by trade                                                                            |
+| `operator/rehearsal`                   | The shadow firm: a hostile practice client, played against a test seat                                           |
+| `operator/fixtures`                    | Made-up client data for tests                                                                                    |
+| `operator/requirements`                | Pinned Python packages                                                                                           |
+
+A folder not named on this page belongs to no component. The map says what becomes of it.
+
+## What belongs to one client or trade
+
+One product, many settings. Anything true of one client only is in that client's folder under `operator/customers`. Anything true of one trade only is in a pack, a skill, a connector, a trade's starting point or made-up data. Everything else works for any business.
 
 ## Where connector code lives
 
-ADR 0020 (Connector Strategy, locked 2026-05-24) and ADR 0053 govern this. Three rules:
+ADR 0020 and ADR 0053 govern this.
 
-1. **`mcp:<server>` bindings have no in-tree code.** The MCP server boots as a child process of Hermes from `mcp_servers.*` config in the per-profile `config.yaml`. M365 Mail/Calendar/Teams, QuickBooks, Xero, Stripe, HubSpot, Salesforce, Slack, ShipStation, CourtListener, Clio (`oktopeak/clio-mcp`), Twilio — all hosted or local MCPs, zero adapter code in this tree.
-2. **Author-built connectors are MCP servers in `operator/connectors/<vendor>/`** (ADR 0053), baked into the seat image and launched only on a seat whose `customer.yaml` binds them. Currently: `smokeball/`, `msgraph-mail/`, `ga4/`, `wordpress/`, `youtube-public/`, with the shared kit in `_sdk/`.
-3. **SMD's plugin code lives in the overlay, `operator/hermes-smd-overlay/`, in this tree** (ADR 0095; until 2026-10-22 the separate repo `venturecrane/hermes-smd-overlay`). Per ADR 0015, the Hermes fork itself carries no SMD code.
+1. **A vendor's or a vetted community MCP server comes first.** It has no code here beyond its pinned package. A settings file binds it as `mcp:<server>`.
+2. **Where there is none, we write one**, in `operator/connectors`, on the shared kit in `operator/connectors/_sdk`. It is in every seat's image and starts only on a seat whose `customer.yaml` binds it.
+3. **The Hermes fork carries no SMD code** (ADR 0015). Ours is plug-ins, in `operator/hermes-smd-overlay` (ADR 0095).
 
-## 10 product components
-
-1. **Agent** — Hermes runtime per-customer Machine
-2. **Skills** — recipes the agent runs
-3. **Connectors** — how the agent reaches the customer's tools
-4. **Voice** — how the agent communicates in the customer's writing style
-5. **Memory** — what the agent knows about the customer's business
-6. **Trust Ceiling** — autonomy per skill, plus calibration
-7. **Dashboard** — human interface for configure / monitor / interact
-8. **Identity & Access** — accounts, OAuth, role-gating, send-as identity
-9. **Operations** — Captain-side infra (provisioning, fleet, cost, decommission)
-10. **Audit & Compliance** — actions, evidence packets, immutability
-
-## Directory layout
-
-```
-operator/
-├── README.md                       # this file
-├── adapter/                        # Hermes hook surface — Operator.register()
-├── safety_substrate/               # citation refusal, fabrication filter, adversarial tests
-├── skills/                         # canonical SKILL.md library
-├── connectors/                     # author-built MCP connectors (ADR 0053): smokeball/, msgraph-mail/, ga4/, wordpress/, youtube-public/
-├── hermes-smd-overlay/             # the seat runtime overlay: plugins, gates, bootstrap (ADR 0095)
-├── workspace_broker/               # the seat's broker: mail, ledgers, the handed request to the firm's workspace
-├── packs/                          # kinds of work by trade (law_ca, general), each a declaration and a plug-in
-├── runners/                        # the seat's older tasks code (runners/tasks), still imported by the new route
-├── document_deliverables/          # the Document Deliverables System (Coordinator, Lead, Worker, Checker, Supervisor): their pages, tool, save and reply; runs/ (ADR 0108) the programs it runs, support/ the doors to a seat, the measured chronology run and the tools for finishing a request by hand (row_tools)
-├── ops-machine/                    # smd-ops and the firm workspaces: image, crontab, ops-supervisor
-├── templates/                      # Dockerfile, fly.toml.template, bootstrap.sh
-├── bin/                            # provision-customer.sh, pause-customer.sh, fleet (releases; skill rollback = fleet release --skills <previous>)
-├── fixtures/                       # synthetic data per vertical
-├── grading/                        # per-skill / per-customer test result tracking
-└── customers/<slug>/
-    └── customer.yaml               # per-customer config (skills enabled, connectors, trust ceiling)
-```
-
-## Provisioning a customer
+## Setting up an Operator
 
 ```bash
-operator/bin/provision-customer.sh <slug>
+operator/bin/reprovision.sh <slug>
 ```
 
-Given a populated `customers/<slug>/customer.yaml`, the script:
+It runs `operator/bin/provision-customer.sh` with the vault's credentials: checks `customer.yaml`, publishes it, makes the machine and its volume, sets its secrets, deploys a released image, and runs the boot checks. Moving an Operator to newer software is `fleet release`, not this.
 
-1. Creates the Fly app (`hermes-<slug>`)
-2. Provisions persistent volume for state
-3. Sets per-customer Fly secrets from the vault (`fly secrets import`; values never reach a terminal)
-4. Deploys the Hermes image with the customer's enabled skills and connectors
-5. Smoke-tests the agent loop
+`customer.yaml` is the one home of a client's settings, and never holds a secret. Its fields: `docs/specs/operator/customer-yaml-schema.md`.
 
-## Customer config
+## Permissions
 
-`customer.yaml` is the single source of truth for one customer. Formal schema: `docs/specs/operator/customer-yaml-schema.md`. Never contains literal secret values.
-
-## Trust ceiling
-
-Enforced in code via the `adapter/`'s integration with Hermes' tool dispatch. Per-skill ceiling lives in `SKILL.md` frontmatter; per-customer overrides live in `customer.yaml`. Customer-level overrides win.
-
-Ceiling values: `autonomous` (executes), `draft_for_review` (writes to drafts queue + notifies), `refused` (returns error, logs attempt).
-
-See `docs/specs/operator/dashboard-roles.md` for the role/ceiling matrix.
+One scale, set for each kind of action: Surfaces it, Prepares it, Asks first, Handles it. Unset means no. The words and how they are stored: `operator/contracts/client-settings-names.yaml`. The Enforcer checks them in code before each act, and the client changes them in the client portal, up to the most the agreement allows.
 
 ## Where to look next
 
-- Specs: `docs/specs/operator/` (capability contracts, schemas, OAuth, telemetry, decommission)
-- ADRs: `docs/adr/0004-productized-operator-offering.md` and follow-ons
+- What does not match the Product Definition yet: `docs/plans/product-definition/alignment.md`
+- Specs: `docs/specs/operator/`
+- Decisions: `docs/adr/index.md`
+- Before changing anything here: `operator/CLAUDE.md`

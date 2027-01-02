@@ -142,11 +142,6 @@ def attachment_sha256(files: list[GraphFile]) -> dict[str, str]:
     return {"attachment_sha256": ",".join(hashlib.sha256(raw).hexdigest() for _, _, raw in files)}
 
 
-def carries_attachments(payload: dict[str, Any]) -> bool:
-    """True when ``payload`` names attachments in any form, for a transport that refuses them."""
-    return payload.get("attachments") is not None
-
-
 __all__ = [
     "MAX_ATTACHMENTS",
     "MAX_ATTACHMENT_BYTES",
@@ -160,7 +155,6 @@ __all__ = [
     "AttachmentRefused",
     "GraphFile",
     "attachment_sha256",
-    "carries_attachments",
     "fits_inline",
     "graph_files",
     "inline_parts",

@@ -13,7 +13,7 @@ import pytest
 
 from smokeball_connector import page_finder as pf
 
-from .test_page_finder import FakeModel, _set, _spool, _work, model  # noqa: F401 - pytest fixtures (_spool, model) used by name, not by reference
+from .test_page_finder import FakeModel, _set, _work, model  # noqa: F401 - a pytest fixture (model) used by name, not by reference
 
 
 class CapHit(pf.CallRefused):
@@ -122,24 +122,6 @@ def test_the_match_call_goes_through_the_hook_and_can_be_refused(model: FakeMode
     assert again["readNow"] == 0
 
 
-def test_locate_cached_matches_from_the_index_alone_and_reads_no_page(model: FakeModel, tmp_path: Path) -> None:
-    src = _set(tmp_path)
-    live = pf.locate(src, "the visit", _work(tmp_path))
-    sha = pf.file_sha256(src)
-    src.unlink()  # no PDF: the index alone
-    reads = model.index_calls()
-    cached = pf.locate_cached(sha, "the visit")
-    assert model.index_calls() == reads and cached["items"] == live["items"] and cached["readNow"] == 0
-
-
-def test_locate_cached_refuses_an_index_that_does_not_cover_the_file(model: FakeModel, tmp_path: Path) -> None:
-    src = _set(tmp_path)
-    pf.build_index(src, _work(tmp_path), window=(1, 8))
-    with pytest.raises(pf.FinderRefused):
-        pf.locate_cached(pf.file_sha256(src), "the visit")
-    assert model.index_calls() == 1
-
-
 def test_before_is_given_the_requests_model_and_an_estimate(model: FakeModel, tmp_path: Path) -> None:
     hook = Hook()
     pf.locate(_set(tmp_path, 8), "the visit", _work(tmp_path), hook=hook)
@@ -171,16 +153,3 @@ def test_without_retries_a_declined_page_is_never_asked_for_again(
     # The default still owes the page its one retry.
     pf.build_index(src, _work(tmp_path), window=None)
     assert fake.index_calls() == first + 1
-
-
-def test_locate_index_matches_on_the_index_as_it_stands_and_writes_no_page(model: FakeModel, tmp_path: Path) -> None:
-    src = _set(tmp_path, 10)
-    pf.build_index(src, _work(tmp_path), window=(1, 8))
-    sha = pf.file_sha256(src)
-    before = (pf.index_dir() / f"{sha}.json").read_text()
-    reads = model.index_calls()
-    out = pf.locate_index(sha, "the visit")
-    assert model.index_calls() == reads and out["remainingPages"] == 2 and out["readNow"] == 0
-    saved = json.loads((pf.index_dir() / f"{sha}.json").read_text())
-    assert saved["unreadable"] == {} and len(saved["pages"]) == 8  # pages 9-10 stay unread, not unreadable
-    assert json.loads(before)["pages"] == saved["pages"]

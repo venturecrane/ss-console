@@ -2,7 +2,7 @@
  * Durable sign-in history + accurate users.last_login_at for Clerk logins.
  *
  * Clerk owns identity but nothing on the Clerk path ever wrote
- * users.last_login_at (only the legacy magic-link flow did), so portal
+ * users.last_login_at (only the emailed-link sign-in, removed 2027-01-01, did), so portal
  * "Last signed in" displays went stale after the 2026-05-25 unification.
  *
  * Detection: a Clerk sessionId is stable across requests within a session

@@ -249,9 +249,6 @@ class When:
     day: date
     at: time | None
 
-    def iso_day(self) -> str:
-        return self.day.isoformat()
-
     def clock(self) -> str | None:
         """``2:30 PM``: always with AM or PM, so no reply check reads it as a
         bare clock time."""

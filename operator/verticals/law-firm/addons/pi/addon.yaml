@@ -136,6 +136,5 @@ templates: []
 fixtures:
   - synthetic-served-discovery-set
 
-# Certification battery: pending first graded catalog run (see
-# operator/grading/matrix.md).
+# Certification battery: none run.
 evals: []
