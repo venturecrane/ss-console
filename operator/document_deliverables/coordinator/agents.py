@@ -35,8 +35,9 @@ class Stopped(Exception):
 
 
 def page(agent: str) -> Path:
-    """The agent's own page, in its folder."""
-    return SYSTEM / agent / f"{agent}.md"
+    """The page an agent is told: the link in ``pages/`` to the one in its own folder. ``settings.json`` closes the
+    Worker's and the Checker's folders to a shell, pages with the code; nothing closes ``pages/``, so ``cat`` opens it too."""
+    return SYSTEM / "pages" / f"{agent}.md"
 
 
 def launch(place: Place, message: str, usd: float, sid: str, out: Path, lock: int | None = None,

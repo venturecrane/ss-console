@@ -25,7 +25,7 @@ from pathlib import Path
 from typing import Any
 
 import document_deliverables
-from document_deliverables.coordinator.scripts import LEDGER_HEAD
+from document_deliverables.seat.scripts import LEDGER_HEAD
 from document_deliverables.support import firm_rules
 
 #: The examples folder's voice subfolder, its brief and its record.

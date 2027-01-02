@@ -21,7 +21,7 @@ from document_deliverables.seat.wire import seat, workspace_seat
 from workspace_broker import verbs
 
 from document_deliverables import support
-from document_deliverables.coordinator import scripts
+from document_deliverables.seat import scripts
 from document_deliverables.seat import calls
 
 #: Our own packages: what a program imports from anywhere else is the library's business.

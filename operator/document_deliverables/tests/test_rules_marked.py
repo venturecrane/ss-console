@@ -65,7 +65,7 @@ def marks(*lines: str, verdict: str = RIGHT) -> Callable[[], str]:
 def went_back(own: Stand) -> list[str]:
     """What the Checker was told each time the work went back to it, beside its one ordinary look and any fix's."""
     first = own.steps().index("checker")
-    return [m for s, m in own.ran[first + 1 :] if "checker/checker.md" in m and not s.startswith("confirm")]
+    return [m for s, m in own.ran[first + 1 :] if "pages/checker.md" in m and not s.startswith("confirm")]
 
 
 class Again(dict[str, Callable[[], Any]]):

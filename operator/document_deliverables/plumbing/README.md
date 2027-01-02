@@ -17,7 +17,7 @@ by `matter_file/files.py`, files are saved by `delivery/save.py`, the reply and 
 | `seat/door.py`              | one call to the seat, with its tries                                                         |
 | `seat/ops.py`               | each call in the table as a plain function                                                   |
 | `seat/reads.py`             | the reads that are more than one command                                                     |
-| `coordinator/scripts.py`    | the programs the seat's calls run                                                            |
+| `seat/scripts.py`           | the programs the seat's calls run                                                            |
 | `coordinator/thread.py`     | the conversation and its files laid out, and new mail counted                                |
 | `coordinator/take.py`       | a new request, or a scheduled run, made into a record                                        |
 | `coordinator/ready_made.py` | a program named in the settings started, one at a time, looked at, and asked to judge a save |

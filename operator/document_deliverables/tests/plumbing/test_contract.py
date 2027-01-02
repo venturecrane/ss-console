@@ -14,7 +14,7 @@ import pytest
 
 from document_deliverables import plumbing
 from document_deliverables.plumbing import OPS
-from document_deliverables.coordinator import scripts
+from document_deliverables.seat import scripts
 from document_deliverables.seat import ops, reads
 from document_deliverables.tests.plumbing import fake_seat
 from document_deliverables.tests.plumbing.fake_seat import AFTER, BEFORE, CLAIMED, HALF, MATTER, ROSTER, ROW, SIGNER

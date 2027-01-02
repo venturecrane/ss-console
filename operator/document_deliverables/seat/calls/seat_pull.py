@@ -21,7 +21,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-from document_deliverables.coordinator.scripts import PROGRAMS
+from document_deliverables.seat.scripts import PROGRAMS
 
 from document_deliverables.seat.calls.seat_errors import SeatUnreachable, why_not_read
 

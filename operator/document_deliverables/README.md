@@ -268,8 +268,9 @@ A mistake on a real request is fixed in a page. Code changes only for the five.
 `coordinator/coordinator.py` is the Coordinator and `supervisor.py` the
 Supervisor. Notes in the code number them 2 and 6 and say "the eight
 components": that is the older count, which also held the Operator and the User
-Profile. Each agent's page is in its own folder; `pages/` holds links to them,
-for an agent told the old path. Every cost limit is in `coordinator/limit`.
+Profile. Each agent's page is in its own folder, and `pages/` holds the links to
+them that an agent is told: a shell may open those, not the folders of code.
+Every cost limit is in `coordinator/limit`.
 
 In `coordinator/`: `take.py` makes a new request, or a scheduled run, into a record,
 and `record.py` keeps it and, as a command, lists where every request stands;

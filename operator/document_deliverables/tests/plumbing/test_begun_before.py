@@ -7,6 +7,9 @@ python it was told, in the request's record and start the next step from it.
 
 from __future__ import annotations
 
+import fnmatch
+import json
+import subprocess
 import time
 from pathlib import Path
 
@@ -23,17 +26,33 @@ __all__ = ["stand"]  # the fixture
 NOW = "runners/tasks/.venv/bin/python -m document_deliverables.tool"
 BEFORE = "runners/jobs/.venv/bin/python -m eight.tool"
 AGENTS = ("lead", "worker", "checker", "supervisor")
+SETTINGS = json.loads((agents.SYSTEM / "settings.json").read_text(encoding="utf-8"))["permissions"]
+#: What an agent was told before the pages moved into their agents' folders, and is told still.
+TOLD = "operator/document_deliverables/pages/{agent}.md"
 
 
-def old_page(agent: str) -> Path:
-    return agents.SYSTEM / "pages" / f"{agent}.md"
+def refused(rule: str, act: str) -> list[str]:
+    """The deny rules of ``rule`` (Bash, Read) that take this command or path."""
+    rules = [d[len(rule) + 1 : -1] for d in SETTINGS["deny"] if d.startswith(f"{rule}(")]
+    return [r for r in rules if fnmatch.fnmatchcase(act, r.replace("~", "/home/ops").replace("//", "/"))]
 
 
 @pytest.mark.parametrize("agent", AGENTS)
-def test_an_agents_page_opens_by_the_name_it_was_told_before_2027_01_02(agent: str) -> None:
-    """An agent still at work on its step reads the page it was told. FALSIFIER: move a page and leave no link."""
-    assert old_page(agent).read_bytes() == agents.page(agent).read_bytes() != b""
-    assert old_page(agent).resolve() == agents.page(agent).resolve()
+def test_an_agent_opens_its_page_every_way_it_could_before_it_moved(agent: str) -> None:
+    """Told before the move or after it: one path, and the file tool and a shell both open it.
+    FALSIFIER: tell an agent ``worker/worker.md``, whose folder is closed to a shell; or move a page and leave no link."""
+    repo = agents.SYSTEM.parents[1]
+    told = str(agents.page(agent).relative_to(repo))
+    assert told == TOLD.format(agent=agent)
+    assert (repo / told).resolve() == agents.SYSTEM / agent / f"{agent}.md"
+    for at in (told, str(repo / told), f"document_deliverables/pages/{agent}.md", f"pages/{agent}.md"):
+        assert [refused("Bash", f"{how} {at}") for how in ("cat", "head -50", "sed -n 1,80p", "grep -n step")] == [
+            []
+        ] * 4
+    for at in (repo / told, (repo / told).resolve()):  # the file tool is held to a link and to what it leads to
+        assert refused("Read", str(at)) == []
+    said = subprocess.run(["/bin/cat", told], cwd=repo, capture_output=True, check=True).stdout  # noqa: S603 - no shell: cat and a page of this repo
+    assert said == (agents.SYSTEM / agent / f"{agent}.md").read_bytes() != b""
 
 
 @pytest.mark.parametrize("last", STEPS)
@@ -44,13 +63,12 @@ def test_a_request_stopped_after_any_step_goes_on_by_todays_command(
     with monkeypatch.context() as then:
         then.setattr(coordinator, "PYTHON", "runners/jobs/.venv/bin/python")
         then.setattr(Route, "TOOLS", Route.TOOLS.replace("document_deliverables", "eight"))
-        then.setattr(agents, "page", old_page)
         dies_once(monkeypatch, stand, lambda now: last in now.get("said", {}))
     begun = len(stand.ran)
     assert all(BEFORE in told and NOW not in told and "/pages/" in told for _step, told in stand.ran)
     _says_no_module(stand.home)
     assert stand.go() == "filed" and stand.steps() == STEPS
-    assert all(NOW in told and BEFORE not in told and "/pages/" not in told for _step, told in stand.ran[begun:])
+    assert all(NOW in told and BEFORE not in told for _step, told in stand.ran[begun:])
     assert stand.sent().count("send_file") == 1 and stand.replies() == ["It is there."]
     assert take.route(stand.row_home)
     _says_no_module(stand.home)

@@ -107,7 +107,7 @@ def test_a_paper_that_came_in_while_we_saved_is_read_and_the_reply_put_right(own
     assert own.go() == "filed" and own.steps() == LOOK and came(own) == ["Answer"]
     assert own.replies() == [f"{FIXED}\n\n{tag} Say go ahead."] and own.sent() == ["send_file"]
     told = own.given("last look")
-    assert "/worker/worker.md" in told and f"{own.row_home}/{reply.SINCE}" in told and FIRST in told and tag in told
+    assert "/pages/worker.md" in told and f"{own.row_home}/{reply.SINCE}" in told and FIRST in told and tag in told
     assert "Answer" in (own.row_home / LISTING).read_text()  # so `fetch` gives it its own name
 
 
