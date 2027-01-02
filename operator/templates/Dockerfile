@@ -673,7 +673,7 @@ print('overlay policy core import OK (outbound_gate.evaluate resolved)')"
 # plugin's file is loaded by its folder and has no importable old name here, so only its home is loaded.
 RUN /opt/hermes/.venv/bin/python3 -c \
       "import importlib, core; \
-moved = {'shared.audit_status': 'core.recorder.status'}; \
+moved = {'shared.audit_status': 'core.recorder.status', 'shared.sticky_stop': 'core.enforcer.pause'}; \
 assert core.__file__.startswith('/opt/hermes/.venv/'), core.__file__; \
 load = importlib.import_module; \
 wrong = [old for old, home in moved.items() if load(home) is not load(home if old.startswith('plugins.') else old)]; \

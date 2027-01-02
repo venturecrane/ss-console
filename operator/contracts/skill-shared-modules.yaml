@@ -120,6 +120,14 @@ modules:
     copies:
       - operator/hermes-smd-overlay/shared/audit_chain.py
 
+  # Whether the Operator is paused: the gateway asks the Enforcer's own file, and
+  # the connectors, the task runner and the broker ask the connector SDK's copy
+  # (the image copies that one file into the broker's tree).
+  pause_state:
+    source: operator/core/enforcer/pause_state.py
+    copies:
+      - operator/connectors/_sdk/operator_connector_sdk/seat_stop.py
+
   # The logic-in-code switch reader: one meaning in the gateway, the broker and
   # the Smokeball connector.
   logic_in_code:

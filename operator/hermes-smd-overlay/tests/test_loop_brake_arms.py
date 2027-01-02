@@ -29,9 +29,9 @@ import sys
 from pathlib import Path
 
 import pytest
+from core.enforcer.pause import DEFAULT_THRESHOLDS
 
 from shared.cost_breaker import build_breaker
-from shared.sticky_stop import DEFAULT_THRESHOLDS
 
 
 def load_plugin(plugin_name: str):

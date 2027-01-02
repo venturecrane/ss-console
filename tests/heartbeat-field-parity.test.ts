@@ -455,9 +455,9 @@ describe('heartbeat field parity vs the overlay source', () => {
     // ladder that this ingest has not heard of stores NULL, and the page loses
     // the cause silently -- which is the whole defect this field exists to fix.
     const block = /class StickyStopCondition\(str, enum\.Enum\):([\s\S]*?)\n\n\n/.exec(
-      overlaySource('shared/sticky_stop.py')
+      readFileSync(path.join(repoRoot, 'operator/core/enforcer/pause.py'), 'utf8')
     )
-    expect(block, 'no StickyStopCondition enum in the pinned sticky_stop.py').not.toBeNull()
+    expect(block, 'no StickyStopCondition enum in core/enforcer/pause.py').not.toBeNull()
     const overlayWords = [...block![1].matchAll(/^\s+[A-Z_]+ = "(\w+)"$/gm)].map((m) => m[1]).sort()
     // A parse that silently found nothing would pass while measuring nothing.
     expect(overlayWords.length).toBeGreaterThanOrEqual(4)
