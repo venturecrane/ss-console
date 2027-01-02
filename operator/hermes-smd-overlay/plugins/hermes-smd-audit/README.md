@@ -11,7 +11,7 @@ Per-tool and per-LLM-call audit emission for SMD AI Employee customer Machines.
 
 ## Status
 
-Stub. Real implementation ports from `ss-console/operator/adapter/audit_log.py` in §7 of the build plan.
+The plugin registers the hooks and holds the writer. What a hook records is `operator/core/recorder/hooks.py`.
 
 ## Env requirements
 

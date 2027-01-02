@@ -8,7 +8,7 @@ it. This runbook is that pointer.
 
 ## What the sticky stop is
 
-The seat's automated circuit breaker (ADR 0062; `operator/hermes-smd-overlay/shared/sticky_stop.py`,
+The seat's automated circuit breaker (ADR 0062; `operator/core/enforcer/pause.py`,
 the one copy, which the gateway imports). Two states, `OK -> HARD_STOP`, set by recorded
 conditions - cost spend, consecutive tool failures, refusal cascades - or by a
 client admin's pause from the portal (`operator/contracts/runtime-controls.yaml`, the

@@ -48,7 +48,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from shared.ids import iso_utc
+from core.recorder.ids import iso_utc
+
 from skills_applier.manifest import (
     MAX_MANIFEST_BYTES,
     MAX_POINTER_BYTES,
@@ -582,7 +583,8 @@ def emit_skills_write(*, audit_client: Any, slug: str, result: SkillsApplyResult
     CONFIG_WRITE (not a new type) because it is already in both repos' accepted
     vocabularies; ``skills_apply`` in the metadata tells the two apart.
     """
-    from shared.audit_contract import INSERT_SQL, agent_event_params
+    from core.recorder.contract import agent_event_params
+    from core.recorder.table import INSERT_SQL
 
     metadata = {
         "skills_apply": True,

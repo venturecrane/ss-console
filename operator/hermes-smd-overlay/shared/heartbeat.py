@@ -178,7 +178,7 @@ def _iso_floor(value: str | None) -> str:
     """The comparable prefix of an audit ``ts``: ``YYYY-MM-DDTHH:MM:SS``.
 
     Rows are written by three different processes and two repos —
-    ``shared.ids.iso_utc`` stamps ``...123Z`` while test fixtures and older rows
+    ``core.recorder.ids.iso_utc`` stamps ``...123Z`` while test fixtures and older rows
     carry ``...+00:00`` — so the offset spelling is not something this query may
     depend on. Every timestamp on both sides of every comparison goes through
     here, which makes the comparison a comparison of INSTANTS in a fixed-width
@@ -691,7 +691,7 @@ SHORTFALL_LIMIT_CODES = frozenset(
 
 #: The one routine whose runs are checked for pages read and not accounted
 #: for. The mail routine is reached by the router reading its procedure inside
-#: a webhook turn (``emit.skill_procedure`` stamps that read), or as a routine
+#: a webhook turn (``call_facts.skill_procedure`` stamps that read), or as a routine
 #: (``skill_name``). A person asking the Operator to read one letter reads a
 #: bundle too, and is not a run that owes a filing for every page.
 MAIL_ROUTINE_SKILL = "combined-post-intake"
@@ -800,7 +800,7 @@ def _zoned_ts(value: object) -> str:
     """The audit row's own ``ts``, with an explicit zone.
 
     The console's ingest refuses a zone-less ISO timestamp, so this is the raw
-    row ``ts`` (``...123Z`` from ``shared.ids.iso_utc``, ``...+00:00`` from
+    row ``ts`` (``...123Z`` from ``core.recorder.ids.iso_utc``, ``...+00:00`` from
     older writers), the same value ``send_refusals`` carries, never the
     19-character comparison prefix. Every audit ``ts`` is UTC by construction,
     so a row written without a zone is stamped ``Z`` rather than sent bare.
@@ -1416,7 +1416,7 @@ def _attach_requests(
 
 
 def _page_ranges(raw: object) -> list[tuple[int, int]]:
-    """``[[first, last], ...]`` as stored by ``emit.bundle_stamps``; anything
+    """``[[first, last], ...]`` as stored by ``call_facts.bundle_stamps``; anything
     else contributes no pages."""
     try:
         value = json.loads(raw) if isinstance(raw, str) else raw
@@ -1545,7 +1545,7 @@ def read_audit_facts(db_path: str | None) -> AuditLedgerFacts:
     ``last_audit_ts`` is the newest ``audit_log.ts``; ``last_skill_ts`` is the
     newest ``ts`` on a row that carries a ``skill_name``; ``head`` is the
     ``row_hash`` of the newest row that has one (pre-#1686 rows carry NULL and
-    are not part of the chain — see ``shared.audit_chain``); ``rows`` is
+    are not part of the chain — see ``core.recorder.chain``); ``rows`` is
     ``COUNT(*)``. All are ``None`` when the DB or the ``audit_log`` table does
     not exist yet (a freshly-booted Machine that has done no work) — a
     legitimate empty state, not an error.
@@ -1867,7 +1867,7 @@ def build_payload(
     if gateway_restarts_last_hour is not None:
         payload["gateway_restarts_last_hour"] = gateway_restarts_last_hour
     # ss-console #2498: how many audit rows this seat has failed to persist,
-    # ever (shared.audit_failure_counter). is-not-None discipline, and here it
+    # ever (core.recorder.lost_rows). is-not-None discipline, and here it
     # is the WHOLE POINT: 0 is the value that says "the writer is up and has
     # lost nothing", which is the only thing that distinguishes a quiet ledger
     # from a broken one. Truthiness-omitting it would send exactly the healthy
@@ -1876,7 +1876,7 @@ def build_payload(
     if audit_write_failures is not None:
         payload["audit_write_failures"] = audit_write_failures
     # The same tally, explained: lost rows by reason class and action_type
-    # (shared.audit_failure_counter.loss_key). Cumulative like the count, so the
+    # (core.recorder.lost_rows.loss_key). Cumulative like the count, so the
     # console diffs it against the prior beat. {} is a real "nothing explained".
     if audit_write_failure_reasons is not None:
         payload["audit_write_failure_reasons"] = audit_write_failure_reasons
@@ -2356,7 +2356,7 @@ class HeartbeatEmitter:
         audit_write_failures: int | None = None
         audit_write_failure_reasons: dict[str, int] | None = None
         try:
-            from shared.audit_failure_counter import (
+            from core.recorder.lost_rows import (
                 read_audit_write_failure_reasons,
                 read_audit_write_failures,
             )

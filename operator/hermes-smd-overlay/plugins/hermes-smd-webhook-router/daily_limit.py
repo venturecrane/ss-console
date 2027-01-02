@@ -30,7 +30,7 @@ is off unless ``daily_limit`` itself is authored.
 
 THE STORE. ``/opt/data/smd/sender_daily.db`` (``SMD_SENDER_DAILY_DB_PATH``):
 one row per sender and day, keyed by ``sender_key`` (the sha256 of the address,
-``shared/audit_contract.py``), holding a count and whether the notice went.
+``core/recorder/contract.py``), holding a count and whether the notice went.
 Rows older than three days are deleted on every write. A person's purge
 (``workspace_broker/person_purge.py``) deletes their rows by the same key.
 

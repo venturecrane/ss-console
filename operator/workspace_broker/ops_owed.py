@@ -66,7 +66,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from . import ops_concern, smd_owed
-from .audit_ledger import _iso_utc
+from core.recorder.ids import iso_utc as _iso_utc
 
 logger = logging.getLogger(__name__)
 

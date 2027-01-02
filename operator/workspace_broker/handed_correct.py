@@ -19,7 +19,7 @@ import json
 from typing import Any, Callable
 
 from . import handed, handed_settle
-from .audit_ledger import _iso_utc
+from core.recorder.ids import iso_utc as _iso_utc
 from .broker_context import BrokerContext
 
 AUDIT_TYPE = "DELIVERY_CORRECTED"

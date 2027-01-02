@@ -9,7 +9,7 @@ import json
 import sqlite3
 from pathlib import Path
 
-from workspace_broker.audit_ledger import LedgerWriter
+from core.recorder.ledger import LedgerWriter
 from workspace_broker.establishment import EstablishmentStore
 from workspace_broker.server import Broker
 

@@ -18,8 +18,9 @@ from pathlib import Path
 
 from bin.lib import work_health as wh
 from bin.lib import work_health_proof as proof
-from workspace_broker import audit_ledger, delivery_proof
-from workspace_broker.audit_ledger import LedgerWriter
+from workspace_broker import delivery_proof
+from core.recorder import ledger as audit_ledger
+from core.recorder.ledger import LedgerWriter
 from workspace_broker.server import Broker
 
 CFG = wh.load_config()

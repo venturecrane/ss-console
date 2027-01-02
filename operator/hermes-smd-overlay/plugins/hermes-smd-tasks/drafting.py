@@ -478,7 +478,7 @@ def _broker_answer(
 
 
 #: The refusal of a class outside the list on a seat that does not hand requests over, word for word as before
-#: 2026-12-23 (the audit plugin reads it by this phrase, ``emit._MEDCHRON_REASON_CODES``).
+#: 2026-12-23 (the audit plugin reads it by this phrase, ``call_facts._LIMITS``).
 UNLISTED_REFUSAL = f"document_class must be one of {list(DOCUMENT_CLASSES)}; nothing was queued"
 
 

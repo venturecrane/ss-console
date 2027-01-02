@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 
 import pytest
+from core.recorder import call_facts
 
 from shared import provenance
 from shared.action_classes import ActionClass, classify_tool
@@ -57,7 +58,6 @@ def test_a_notice_reads_back_its_message_and_subject_only(neg, monkeypatch) -> N
 
 
 def test_a_failed_task_is_a_shortfall_for_smd(neg, monkeypatch) -> None:
-    from tests.conftest import load_plugin
 
     monkeypatch.setattr(
         neg,
@@ -65,17 +65,14 @@ def test_a_failed_task_is_a_shortfall_for_smd(neg, monkeypatch) -> None:
         lambda: _Status({"task_id": TASK, "kind": "job", "state": "failed"}),
     )
     result = neg.negotiation_task_status({"task_id": TASK})
-    emit = load_plugin("hermes-smd-audit").emit
-    assert emit._outcome_from_result(result) == ("shortfall", "negotiation_job_failed")
+    assert call_facts.outcome_of(result) == ("shortfall", "negotiation_job_failed")
     assert "Send the firm nothing" in json.loads(result)["message"]
 
 
 def test_a_delivered_notice_is_an_ordinary_read(neg, monkeypatch) -> None:
-    from tests.conftest import load_plugin
 
     monkeypatch.setattr(neg, "TasksBrokerClient", lambda: _Status(NOTICE))
-    emit = load_plugin("hermes-smd-audit").emit
-    assert emit._outcome_from_result(neg.negotiation_task_status({"task_id": TASK})) == ("ok", None)
+    assert call_facts.outcome_of(neg.negotiation_task_status({"task_id": TASK})) == ("ok", None)
 
 
 def test_no_task_id_asks_nothing(neg, monkeypatch) -> None:

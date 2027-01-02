@@ -53,7 +53,7 @@ from records_contract import dashes
 from records_contract import both_names
 
 from . import answered_since, attachment_intake, handed, handed_reply, msgraph_reply_files, nothing_asked
-from .audit_ledger import _iso_utc
+from core.recorder.ids import iso_utc as _iso_utc
 from .broker_context import BrokerContext
 from .note_identifiers import _SSN_RE
 from .recipient_policy import authored_policy

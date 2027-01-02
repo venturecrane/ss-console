@@ -26,9 +26,9 @@ import json
 import threading
 
 import pytest
+from core.recorder.chain import CHAIN_COLUMNS, GENESIS, compute_row_hash, verify_chain
 
 from shared import provenance
-from shared.audit_chain import CHAIN_COLUMNS, GENESIS, compute_row_hash, verify_chain
 from shared.trust_decision import (
     MATCH_KEYED,
     MATCH_NONE,

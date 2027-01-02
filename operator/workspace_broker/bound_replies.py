@@ -28,7 +28,7 @@ from typing import Any
 
 from records_contract import both_names
 
-from .audit_ledger import _iso_utc
+from core.recorder.ids import iso_utc as _iso_utc
 
 logger = logging.getLogger(__name__)
 

@@ -13,7 +13,7 @@
 # runs; the circuit breaker named in PRD §7.5 did not exist at runtime. ADR 0062
 # then vendored it into the overlay as shared/sticky_stop.py and wired the cost
 # arm through shared/cost_breaker.py (see sticky_stop_cost_cap below). The
-# overlay's shared/sticky_stop.py is now the only copy: the substrate tests and
+# one copy is now core/enforcer/pause.py, which that name loads: the substrate tests and
 # the control probes import it, so nothing can drift from what seats run.
 #
 # WHAT THIS REGISTRY GUARANTEES (the "wires-nothing" subset). It does NOT wire
@@ -137,7 +137,7 @@ controls:
   audit_emission:
     control: audit_emission
     class: emitter
-    substrate_module: overlay:plugins/hermes-smd-audit/emit.py
+    substrate_module: core/recorder/emit.py
     wired_via: 'post_tool_call / hermes-smd-audit'
     live_probe: audit_writes_row
     probe_surface: prod-boot
@@ -418,14 +418,14 @@ controls:
       that probe is Component 3, folded into the B3 review.
 
   # ---- the sticky-stop arms (the motivating class, now partly wired) ----
-  # All three arms live in the overlay's shared/sticky_stop.py, the one copy.
+  # All three arms live in core/enforcer/pause.py, the one copy.
   # The cost arm is enforced through shared/cost_breaker.py; the
   # tool-failure and refusal arms are unprobed.
   # Nothing in ss-console calls the module; the overlay is where it runs.
   sticky_stop_cost_cap:
     control: sticky_stop_cost_cap
     class: circuit-breaker
-    substrate_module: overlay:shared/sticky_stop.py
+    substrate_module: core/enforcer/pause.py
     # Enforcement is at the webhook gate; spend is metered at post_llm_call,
     # which is the hook named here for the hook-surface check. Full wiring is in the note.
     wired_via: 'post_llm_call / hermes-smd-audit'
@@ -465,7 +465,7 @@ controls:
   sticky_stop_tool_failure:
     control: sticky_stop_tool_failure
     class: circuit-breaker
-    substrate_module: overlay:shared/sticky_stop.py
+    substrate_module: core/enforcer/pause.py
     wired_via: 'post_tool_call / hermes-smd-audit'
     live_probe: ''
     probe_surface: ''
@@ -499,7 +499,7 @@ controls:
   sticky_stop_refusal_cascade:
     control: sticky_stop_refusal_cascade
     class: circuit-breaker
-    substrate_module: overlay:shared/sticky_stop.py
+    substrate_module: core/enforcer/pause.py
     wired_via: 'post_tool_call / hermes-smd-audit'
     live_probe: ''
     probe_surface: ''
@@ -522,7 +522,7 @@ controls:
   operator_pause:
     control: operator_pause
     class: dispatch-guard
-    substrate_module: overlay:shared/sticky_stop.py
+    substrate_module: core/enforcer/pause.py
     # The pause rides the SAME persisted ladder as sticky_stop_cost_cap:
     # pin_hard_stops (overlay#188) writes HARD_STOP rows; every enforcement arm
     # of that control (gate 503s, wake-guard park) fires for a

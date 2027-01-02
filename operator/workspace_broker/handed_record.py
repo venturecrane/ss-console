@@ -26,7 +26,7 @@ from typing import Any
 from records_contract import both_names
 
 from . import handed, smd_owed
-from .audit_ledger import LedgerWriter
+from core.recorder.ledger import LedgerWriter
 from .work_kinds import KIND_SKILL
 
 logger = logging.getLogger(__name__)

@@ -6,8 +6,9 @@ import hashlib
 import json
 from typing import Any
 
-from shared.audit_client import audit_client_from_env
-from shared.audit_contract import CANONICAL_TOOL_CALL_KEY, INSERT_SQL, agent_event_params
+from core.recorder.client import audit_client_from_env
+from core.recorder.contract import CANONICAL_TOOL_CALL_KEY, agent_event_params
+from core.recorder.table import INSERT_SQL
 
 
 def _digest(value: Any) -> str:

@@ -63,7 +63,7 @@ WHY A SENTINEL AND NOT A DIRECT FIELD SET. The check can only run in the AGENT
 in question — while the heartbeat emitter runs in the always-on GATE process,
 which cannot see the agent's registry. So the agent writes the outcome to
 ``$HERMES_HOME/.smd/webhook_surface.json`` and the gate reads it, exactly the
-crossing ``shared.audit_status`` already makes for audit wiring, pid-stamped for
+crossing ``core.recorder.status`` already makes for audit wiring, pid-stamped for
 the same reason: a handler cannot sentinel its own non-execution, so a previous
 boot's file must be detectable as stale rather than served as current.
 """
@@ -132,7 +132,7 @@ WEBHOOK_EXPECTED_TOOLS: tuple[str, ...] = (
 )
 
 #: Sentinel schema + location. Relative to HERMES_HOME, written by the agent
-#: process, read by the gate. Mirrors ``shared.audit_status`` deliberately: an
+#: process, read by the gate. Mirrors ``core.recorder.status`` deliberately: an
 #: operator should not have to learn two shapes for the same crossing.
 SURFACE_STATUS_SCHEMA = "smd.webhook_surface/1"
 _SURFACE_STATUS_RELPATH = Path(".smd") / "webhook_surface.json"

@@ -5,8 +5,9 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from core.recorder.table import INSERT_SQL
+
 import shared.interactive_cost_meter as m
-from shared.audit_contract import INSERT_SQL
 from shared.selfcheck import SELFCHECK_SESSION_ID
 
 

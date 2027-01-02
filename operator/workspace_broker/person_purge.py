@@ -566,7 +566,7 @@ def _help_rows(conn: sqlite3.Connection, address: str) -> dict[str, list[Any]]:
 
 
 def sender_hash(address: str) -> str:
-    """The overlay's ``shared/audit_contract.py`` ``sender_key``: sha256 of the
+    """The overlay's ``core/recorder/contract.py`` ``sender_key``: sha256 of the
     NFC-normalized, stripped, lower-cased address. The daily count keys on it."""
     canonical = unicodedata.normalize("NFC", address).strip().lower()
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()

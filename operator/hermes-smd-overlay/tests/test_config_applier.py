@@ -11,6 +11,7 @@ import io
 
 import pytest
 import yaml
+from core.recorder.table import COLUMNS
 
 from config_applier import applier
 from config_applier.applier import (
@@ -22,7 +23,6 @@ from config_applier.applier import (
     pull_config,
     validate_bytes,
 )
-from shared.audit_contract import COLUMNS
 
 # ---------------------------------------------------------------------------
 # Fakes

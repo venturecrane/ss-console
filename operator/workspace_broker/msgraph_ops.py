@@ -67,7 +67,7 @@ import urllib.request
 from pathlib import Path
 from typing import Any
 
-from .audit_ledger import new_row_token
+from core.recorder.ledger import new_row_token
 from .html_canon import html_body_sha256, plain_html
 from . import msgraph_reply_files
 from .msgraph_auth import load_credential, seat_mailbox

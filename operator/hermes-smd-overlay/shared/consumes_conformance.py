@@ -21,9 +21,11 @@ from __future__ import annotations
 
 import ast
 import importlib.resources
+import re
 from dataclasses import dataclass
 from pathlib import Path
 
+import core
 import yaml
 
 # Overlay code scanned for env reads (excludes tests/ and __pycache__).
@@ -32,7 +34,7 @@ _SCAN_FILES = ("webhook_gate.py", "__init__.py")
 # Helper functions in shared/secrets.py whose string-literal args name env vars.
 _SECRET_FUNCS = frozenset({"require", "get_secret"})
 # An env-var-name-shaped literal.
-_ENV_NAME = __import__("re").compile(r"^[A-Z][A-Z0-9_]*$")
+_ENV_NAME = re.compile(r"^[A-Z][A-Z0-9_]*$")
 
 
 def overlay_root() -> Path:
@@ -114,7 +116,32 @@ def _python_files(root: Path) -> list[Path]:
         # reads are os.environ[name]/.get(name) with a VARIABLE name, so the AST
         # scan finds nothing there — the helper itself contributes no literal.
         out.append(f)
-    return out
+    return [*out, *_core_files(out)]
+
+
+def _core_files(files: list[Path]) -> list[Path]:
+    """The files of the Core package these name, and the ones those name: a program moved there is still the overlay's,
+    and what it reads from the environment still has to be declared."""
+    found: dict[str, Path] = {}
+    queue = list(files)
+    while queue:
+        for node in ast.walk(ast.parse(queue.pop().read_text(encoding="utf-8"))):
+            if isinstance(node, ast.ImportFrom) and node.module and not node.level:
+                named = [node.module, *(f"{node.module}.{a.name}" for a in node.names)]
+            elif isinstance(node, ast.Import):
+                named = [a.name for a in node.names]
+            elif isinstance(node, ast.Constant) and isinstance(node.value, str):
+                named = [node.value]  # a moved module's old file names its new home as text
+            else:
+                continue
+            for name in named:
+                if name in found or not re.fullmatch(r"core(\.\w+)+", name):
+                    continue
+                home = Path(core.__file__).parent.joinpath(*name.split(".")[1:]).with_suffix(".py")
+                if home.is_file():
+                    found[name] = home
+                    queue.append(home)
+    return list(found.values())
 
 
 def discover_static_env_reads(root: Path | None = None) -> set[str]:

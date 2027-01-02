@@ -69,10 +69,30 @@ def written_types(source: str) -> set[str]:
     return found
 
 
+def _core_named(source: str) -> set[Path]:
+    """The files of ``core`` a module names, as ``core.<component>.<module>`` or ``from core.<component> import``."""
+    found = re.findall(r"\bcore\.(\w+)\.(\w+)", source)
+    for component, names in re.findall(r"^\s*from core\.(\w+) import (\([^)]*\)|.*)$", source, re.MULTILINE):
+        found += [(component, name) for name in re.findall(r"\w+", names)]
+    return {path for component, name in found if (path := CORE / component / f"{name}.py").is_file()}
+
+
+def broker_modules() -> list[Path]:
+    """The Broker's own modules, and those of ``core`` they reach. The rest of ``core`` runs in the gateway, whose types
+    the overlay's ``tests/test_audit_vocabulary_completeness.py`` holds."""
+    found: set[Path] = set()
+    waiting = set(BROKER.glob("*.py"))
+    while waiting:
+        path = waiting.pop()
+        found.add(path)
+        waiting |= _core_named(path.read_text(encoding="utf-8")) - found
+    return sorted(found)
+
+
 def broker_types() -> dict[str, list[str]]:
     """type -> the broker modules that write it."""
     out: dict[str, list[str]] = {}
-    for path in sorted([*BROKER.glob("*.py"), *CORE.glob("*/*.py")]):
+    for path in broker_modules():
         for t in written_types(path.read_text(encoding="utf-8")):
             out.setdefault(t, []).append(path.name)
     return out
@@ -85,6 +105,11 @@ def test_the_scan_reads_the_work_kinds_it_must():
     for t in ("MEDCHRON_TASK_RELEASED", "MEDCHRON_TASK_PROGRESS",
               "MEDCHRON_UNITS_BACKFILLED", "DRAFTING_TASK_KIND_HELD", "NOTE_TASK_RECORDED"):  # fmt: skip
         assert t in types, t
+
+
+def test_a_broker_module_that_moved_is_still_read():
+    """A hand filing with nothing to match is written by ``core.recorder.verbs``, which the Broker reaches through its old name."""
+    assert broker_types()["HAND_FILING_NONE"] == ["verbs.py"]
 
 
 def test_every_type_the_broker_writes_is_an_accepted_action_type():

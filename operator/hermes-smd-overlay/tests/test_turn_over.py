@@ -11,11 +11,11 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
+from core.recorder.table import CREATE_TABLE_SQL
 
 from shared import answered_messages, inbound, silence, smd_owed, whole_email
 from shared import request_cards as rc
 from shared import request_index as ri
-from shared.audit_contract import CREATE_TABLE_SQL
 from tests.test_reply import _record_origin, relay_mod  # noqa: F401 - fixture reuse
 
 SENDER = "greg@whitfield.example"

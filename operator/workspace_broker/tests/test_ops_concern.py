@@ -20,7 +20,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from workspace_broker import task_measures, ops_concern, ops_owed
-from workspace_broker.audit_ledger import LedgerWriter
+from core.recorder.ledger import LedgerWriter
 from workspace_broker.demand_ledger import CREATE_SQL as DEMAND_SQL
 from workspace_broker.drafting_ledger import CREATE_SQL as DRAFTING_SQL
 from workspace_broker.establishment import EstablishmentStore

@@ -3,7 +3,7 @@
 A drafting submit that ends with no task answers with a ``code`` beside its ``reason``: the broker's refusal codes
 (ss-console ``workspace_broker/drafting_verbs.py`` ``REFUSAL_CODES``), the handed request's ``handed_to_workspace``,
 and the tool's own checks before the broker is asked (``hermes-smd-tasks/drafting.py``). The audit plugin records
-a code only when it is one of these (``emit._shortfall_code``); any other value is recorded as :data:`OTHER`, so a
+a code only when it is one of these (``call_facts._shortfall_code``); any other value is recorded as :data:`OTHER`, so a
 row never carries a filename, a matter number or a sentence that happened to look like a code.
 ``tests/test_drafting_tools.py`` holds this set to the broker's own.
 """

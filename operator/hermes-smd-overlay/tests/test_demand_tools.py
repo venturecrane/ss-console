@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 
 import pytest
+from core.recorder import call_facts
 
 from shared import inbound, provenance
 from shared.action_classes import ActionClass, classify_tool
@@ -212,23 +213,19 @@ def test_a_failed_task_status_is_a_shortfall_for_smd(demand, monkeypatch) -> Non
     """A failed demand task raises SMD's shortfall alert through the audit
     plugin's shortfall shape. FALSIFIER: return the bare task and the failure is
     recorded as an ordinary ok read, so nobody at SMD hears."""
-    from tests.conftest import load_plugin
 
     mod, _client = demand
     monkeypatch.setattr(mod, "TasksBrokerClient", lambda: _Status("failed"))
     result = mod.demand_task_status({"task_id": "01J0000000000000000000000Z"})
-    emit = load_plugin("hermes-smd-audit").emit
-    assert emit._outcome_from_result(result) == ("shortfall", "demand_job_failed")
+    assert call_facts.outcome_of(result) == ("shortfall", "demand_job_failed")
 
 
 def test_a_delivered_task_status_is_an_ordinary_read(demand, monkeypatch) -> None:
-    from tests.conftest import load_plugin
 
     mod, _client = demand
     monkeypatch.setattr(mod, "TasksBrokerClient", lambda: _Status("delivered"))
     result = mod.demand_task_status({"task_id": "01J0000000000000000000000Z"})
-    emit = load_plugin("hermes-smd-audit").emit
-    assert emit._outcome_from_result(result) == ("ok", None)
+    assert call_facts.outcome_of(result) == ("ok", None)
 
 
 # -- the chronology submit takes who asked from the email too (2026-10-07)

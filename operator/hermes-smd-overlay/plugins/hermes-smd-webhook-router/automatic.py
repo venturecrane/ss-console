@@ -28,8 +28,10 @@ from __future__ import annotations
 import logging
 from typing import Any
 
+from core.recorder.contract import agent_event_params
+from core.recorder.table import INSERT_SQL
+
 from shared import automatic_mail, inbound_message, request_index
-from shared.audit_contract import INSERT_SQL, agent_event_params
 from shared.customer_config import CustomerConfig
 
 logger = logging.getLogger(__name__)

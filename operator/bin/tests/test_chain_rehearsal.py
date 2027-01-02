@@ -25,7 +25,7 @@ from bin.lib.console_d1 import (
     REHEARSAL_DRIVER_PREFIX,
     ConsoleD1,
 )
-from workspace_broker.chain import CHAIN_COLUMNS, GENESIS, compute_row_hash
+from core.recorder.chain import CHAIN_COLUMNS, GENESIS, compute_row_hash
 
 _HERE = Path(__file__).resolve()
 _OPERATOR = _HERE.parents[2]

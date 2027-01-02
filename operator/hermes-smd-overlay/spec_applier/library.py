@@ -64,9 +64,10 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from core.recorder.ids import sha256
+
 from config_applier.applier import atomic_write
 from shared import library_ledger
-from shared.ids import sha256
 from spec_applier.applier import (
     _DIR_MODE,
     _FILE_MODE,

@@ -27,7 +27,7 @@ document (``is_text_document``).
 
 TWO REFUSAL STATUSES (``refused`` / ``revise``). ``status: "refused"`` with a
 token ``reason`` is scored a shortfall by the audit
-(``hermes-smd-audit/emit.py`` ``_shortfall_code``), so SMD is paged without the
+(``core/recorder/call_facts.py`` ``_shortfall_code``), so SMD is paged without the
 Operator telling the firm anything about a check: it is for an outcome the
 Operator cannot fix by redrafting (an unreadable record, a missing checker, a
 format fault) and for the list checks above. ``status: "revise"`` is the

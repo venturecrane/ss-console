@@ -30,6 +30,7 @@ from tests.conftest import load_plugin
 OPERATOR = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(OPERATOR))
 
+from core.recorder.ledger import LedgerWriter  # noqa: E402
 from document_deliverables.support import (  # noqa: E402
     finish_from,
     handed_from_worker,
@@ -37,7 +38,6 @@ from document_deliverables.support import (  # noqa: E402
     result_check,
 )
 from workspace_broker import answered_since, handed, handed_return, task_intake  # noqa: E402
-from workspace_broker.audit_ledger import LedgerWriter  # noqa: E402
 from workspace_broker.demand_ledger import DemandLedger  # noqa: E402
 from workspace_broker.demand_verbs import DemandVerbs  # noqa: E402
 from workspace_broker.drafting_ledger import DraftingLedger  # noqa: E402

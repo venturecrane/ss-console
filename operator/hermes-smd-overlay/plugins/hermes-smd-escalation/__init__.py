@@ -43,8 +43,9 @@ from collections import OrderedDict
 from dataclasses import asdict
 from typing import Any
 
+from core.recorder.contract import sender_key
+
 from shared import broker_socket, capabilities, escalation_ledger, inbound, provenance, seat_doc
-from shared.audit_contract import sender_key
 from shared.customer_config import CustomerConfig
 from shared.tool_registration import register_wrapped_tool
 

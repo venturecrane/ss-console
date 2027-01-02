@@ -8,7 +8,8 @@ deliveries never count against the routed cap.
 
 from __future__ import annotations
 
-from shared.audit_contract import INSERT_SQL
+from core.recorder.table import INSERT_SQL
+
 from shared.gate_inbound_cap import (
     DEFAULT_INBOUND_DAILY_CAP,
     InboundWakeGuard,

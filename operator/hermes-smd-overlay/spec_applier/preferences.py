@@ -48,8 +48,9 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from core.recorder.ids import iso_utc, sha256
+
 from config_applier.applier import atomic_write
-from shared.ids import iso_utc, sha256
 from shared.person_prefs import (
     MAX_PREF_BODY_BYTES,
     PREFS_MANIFEST_NAME,

@@ -17,7 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "runners" / "tasks"
 
 from tasks import request_additions as ra
 from workspace_broker import delivered_matter, drafting_additions, drafting_waiting, smd_owed, verbs
-from workspace_broker.audit_ledger import LedgerWriter
+from core.recorder.ledger import LedgerWriter
 from workspace_broker.drafting_ledger import DraftingLedger
 from workspace_broker.drafting_verbs import DraftingVerbs
 from workspace_broker.server import Broker

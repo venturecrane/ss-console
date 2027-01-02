@@ -1,13 +1,6 @@
 {
   "pairs": [
     {
-      "adapterPath": "operator/adapter/audit_log.py",
-      "overlayPath": "plugins/hermes-smd-audit/emit.py",
-      "syncNote": "audit_log.py holds the list of action types the console accepts; emit.py holds the seat's writer and no such list (the seat's is plugins/hermes-smd-audit/schemas.py). A new action type changes audit_log.py alone: the workspace broker writes most straight to the hash-chained ledger, and those stay consoleOnly in audit-action-vocabulary.json. Task names follow work_kinds.py's rule: older JOB names and today's TASK names are both accepted. New metadata keys and counted filing statuses in emit.py need no change here: audit_log.py stores metadata whole and never reads its keys. The writer and its AuditWriteError differ on purpose: only the seat's tallies losses. 2027-01-01: each side lost code nothing called (emit.py its ToolCallTimer, audit_log.py its unused writers), one-sided; what both share is unchanged.",
-      "sha256": "0c57b22a42fa5653fb04aed8e64331f2b72e82c408315a63afe36d706c5c6f83",
-      "overlaySha256": "0c74ec9e31c1f789eee69eebe51fbad2a32c1c8b65c96dc0ad9f76db148cc4ab"
-    },
-    {
       "adapterPath": "operator/roles/couples/persona.md",
       "overlayPath": "tests/fixtures/roles/couples/persona.md",
       "syncNote": "The couples role persona (ss#3282). The seat image ships it at /app/roles/couples/persona.md and the overlay's translate renders it verbatim into SOUL.md; the overlay's tests/test_role_persona.py proves the persona and each of its safety rules arrive word for word by reading a byte copy. Paired so an edit on either side fails CI until both copies move together; the overlay half is a byte copy, so both hashes are equal. Current text: either partner acts alone, an assistant not a mediator, pictures and voice messages, and the partner_message_send bullet (ADR 0097).",

@@ -1,52 +1,12 @@
-"""Cross-process tally of audit rows that could not be persisted (ss-console #2498).
+"""The count of rows that could not be written, which any process on the seat can add to and the heartbeat reads.
 
-THE GAP THIS CLOSES. Every audit writer on the Machine swallows
-``AuditWriteError`` — by design: the ledger is observability, and a decision
-already enforced is never rolled back because its row failed to persist. The
-cost is that a failed write leaves a GAP, and a gap is exactly what a quiet
-seat also leaves. Reading the ledger, "the routines are off" and "the writer
-is broken" are the same picture. Off-Machine, nothing learned of it at all:
-``fleet_status`` carried ``last_audit_ts`` and nothing else, so a ledger that
-stopped being written looked identical to a ledger with nothing to write.
+A writer that loses a row goes on: what the row would have said was already decided. But a ledger with a lost row reads
+like a seat with nothing to say, so each loss is counted. The writers are the gateway, its scheduled scripts and root's
+appliers, and the reader is another process, so the count is a file: one byte a loss, appended, which needs no lock and
+loses none when a Broker outage makes many at once. It is never reset, so a restart neither hides a loss nor repeats it.
 
-WHY A FILE AND NOT A COUNTER IN MEMORY. The failures happen in the AGENT
-process (hooks), in cron ``pre_run`` children, and in the config applier. The
-heartbeat that reports them runs in the GATE process and opens the ledger
-read-only in its own process (:func:`shared.heartbeat.read_audit_facts`).
-A process variable cannot cross that boundary. This is the same crossing
-``shared.audit_status`` and ``shared.webhook_surface_check`` already make, and
-it uses the same directory for the same reason: ``$HERMES_HOME/.smd/`` is on
-the Fly volume, written by the agent, read by the gate.
-
-WHY A BYTE TALLY AND NOT A JSON COUNTER. Several processes bump this
-concurrently and none of them may block or fail. A JSON read-modify-write
-loses increments under exactly the burst a broker outage produces — the case
-the counter exists for. Appending ONE BYTE per failure is atomic for every
-writer under POSIX ``O_APPEND`` with no lock, and the count is then
-``st_size``: O(1) to read, impossible to race, and readable by a process that
-holds no write permission at all.
-
-Deliberately NOT pid-guarded and deliberately NOT reset at boot, unlike the
-sentinels next to it. Those answer "what is true THIS boot"; this answers "how
-many rows has this seat ever lost", which is the question a console-side delta
-can act on. A restart that reset the tally would re-alert on every reboot and
-would hide failures that happened just before a crash.
-
-Growth: one byte per lost row, on a volume, forever. A seat that loses ten
-thousand rows has a ten-kilobyte file and a much larger problem.
-
-WHY A REASON FILE BESIDE IT (2026-10-20). The count says THAT rows were lost and
-nothing else. The reason was a rate-limited WARNING in the losing process's own
-log: on a seat that is a file nobody may read (it carries client content), at
-most once per five minutes per process, and Sentry saw it only as a breadcrumb.
-So "captain-mark lost 2 rows after each release" was countable and could not be
-explained. Each loss now also appends one line to
-``audit_write_failures.reasons``: a reason CLASS from a closed vocabulary
-(:data:`REASONS`) and, when known, the row's ``action_type``. Both are
-constants of the code, never content: no recipient, no matter, no message
-text, no metadata. The heartbeat reports the histogram and the console names
-the classes in its warning. The tally stays the count of record; the reason
-file explains it and is never used to compute it.
+Beside it, one line a loss says why: a class from ``REASONS`` and the row's action type, both words of this code. The
+bytes are the count; the lines only explain it.
 """
 
 from __future__ import annotations
@@ -58,14 +18,11 @@ import stat
 from collections import Counter
 from pathlib import Path
 
-from shared.audit_status import NoAuditWarner
+from core.recorder.status import NoAuditWarner
 
 logger = logging.getLogger(__name__)
 
-#: A broker outage produces a BURST of failures, and every one of them must be
-#: counted while at most one of them says so in the log. The tally is the
-#: signal; the log line is the human-readable echo, rate-limited by the same
-#: mechanism the other no-audit path already uses.
+#: Every loss is counted; the log says so at most once in a while.
 _WARNER = NoAuditWarner()
 
 #: Relative to HERMES_HOME, alongside ``audit_status.json`` and
@@ -118,9 +75,13 @@ def loss_key(reason: str | None, action_type: str | None = None) -> str:
     return cls
 
 
+def own_home(hermes_home: str | None = None) -> Path:
+    """The home this process runs in: the seat's, or the profile's inside ``hermes -p <profile>``."""
+    return Path(hermes_home or os.environ.get("HERMES_HOME") or _DEFAULT_HERMES_HOME)
+
+
 def tally_path(hermes_home: str | None = None) -> Path:
-    home = hermes_home or os.environ.get("HERMES_HOME") or _DEFAULT_HERMES_HOME
-    return Path(home) / _TALLY_RELPATH
+    return own_home(hermes_home) / _TALLY_RELPATH
 
 
 def record_audit_write_failure(
@@ -137,7 +98,7 @@ def record_audit_write_failure(
     the append fails.
 
     The directory is NEVER created here. On a real Machine ``.smd`` is created
-    by :func:`shared.audit_status.write_audit_status` at plugin registration,
+    by :func:`core.recorder.status.write_audit_status` at plugin registration,
     before any hook can fire, so the tally always has a home when it matters.
     Off-Machine (CI, a dev shell, a unit test that constructs an
     ``AuditWriteError``) the directory is absent and this is a no-op, so
@@ -150,7 +111,7 @@ def record_audit_write_failure(
     """
     path = tally_path(hermes_home)
     if not path.parent.is_dir():
-        logger.debug("audit_failure_counter: no tally dir at %s; not counted", path.parent)
+        logger.debug("lost_rows: no tally dir at %s; not counted", path.parent)
         return False
     key = loss_key(reason, action_type)
     if _is_root():
@@ -158,14 +119,14 @@ def record_audit_write_failure(
     try:
         fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
     except OSError as exc:
-        logger.warning("audit_failure_counter: cannot open tally (%s): %s", path, exc)
+        logger.warning("lost_rows: cannot open tally (%s): %s", path, exc)
         return False
     try:
         # One byte, one lost row. A single small write to an O_APPEND fd is
         # atomic across processes, so concurrent writers cannot lose a count.
         os.write(fd, b"\x01")
     except OSError as exc:
-        logger.warning("audit_failure_counter: tally append failed (%s): %s", path, exc)
+        logger.warning("lost_rows: tally append failed (%s): %s", path, exc)
         return False
     finally:
         os.close(fd)
@@ -181,7 +142,7 @@ def _is_root() -> bool:
 def _record_as_root(agent_tally: Path, key: str, context: str) -> bool:
     """Tally a root writer's loss in a root-owned directory. Never raises.
 
-    WHY NOT ``.smd`` (review 2026-10-20). ``.smd`` belongs to the agent uid, and
+    ``.smd`` belongs to the agent uid, and
     a root ``open()`` there follows whatever the agent planted: a symlink named
     like the tally to ``/etc/shadow`` or the ledger would have root append to it,
     and the follow-up chown that kept the file readable handed the agent its
@@ -198,19 +159,17 @@ def _record_as_root(agent_tally: Path, key: str, context: str) -> bool:
     except FileExistsError:
         pass
     except OSError as exc:
-        logger.warning("audit_failure_counter: cannot create %s: %s", dpath, exc)
+        logger.warning("lost_rows: cannot create %s: %s", dpath, exc)
         return False
     try:
         dfd = os.open(dpath, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
     except OSError as exc:
-        logger.warning("audit_failure_counter: refusing %s (not a plain directory): %s", dpath, exc)
+        logger.warning("lost_rows: refusing %s (not a plain directory): %s", dpath, exc)
         return False
     try:
         st = os.fstat(dfd)
         if st.st_uid != os.geteuid() or st.st_mode & (stat.S_IWGRP | stat.S_IWOTH):
-            logger.warning(
-                "audit_failure_counter: refusing %s: not root-owned or writable by others", dpath
-            )
+            logger.warning("lost_rows: refusing %s: not root-owned or writable by others", dpath)
             return False
         if not _append_at(dfd, _TALLY_RELPATH.name, b"\x01"):
             return False
@@ -225,11 +184,9 @@ def _record_as_root(agent_tally: Path, key: str, context: str) -> bool:
 def _append_at(dfd: int, name: str, data: bytes) -> bool:
     """One O_APPEND write to ``name`` inside ``dfd``, never through a link."""
     try:
-        fd = os.open(
-            name, os.O_WRONLY | os.O_CREAT | os.O_APPEND | os.O_NOFOLLOW, 0o644, dir_fd=dfd
-        )
+        fd = os.open(name, os.O_WRONLY | os.O_CREAT | os.O_APPEND | os.O_NOFOLLOW, 0o644, dir_fd=dfd)
     except OSError as exc:
-        logger.warning("audit_failure_counter: cannot open root %s: %s", name, exc)
+        logger.warning("lost_rows: cannot open root %s: %s", name, exc)
         return False
     try:
         if not stat.S_ISREG(os.fstat(fd).st_mode):
@@ -241,7 +198,7 @@ def _append_at(dfd: int, name: str, data: bytes) -> bool:
         os.write(fd, data)
         return True
     except OSError as exc:
-        logger.warning("audit_failure_counter: root %s append failed: %s", name, exc)
+        logger.warning("lost_rows: root %s append failed: %s", name, exc)
         return False
     finally:
         os.close(fd)
@@ -251,19 +208,15 @@ def _reason_unwritten(path: object, key: str, exc: object) -> None:
     """A counted loss whose reason line could not be written. Pages (ERROR),
     because the tally then holds a byte nothing explains, and that must never
     be silent: it is the one way the two files can disagree from now on."""
-    logger.error(
-        "audit_failure_counter: a counted loss has no reason line [%s] (%s): %s", key, path, exc
-    )
+    logger.error("lost_rows: a counted loss has no reason line [%s] (%s): %s", key, path, exc)
 
 
 def _append_reason(path: Path, key: str) -> None:
     """One line, one O_APPEND write: atomic across writers like the tally byte.
 
     Every counted loss gets exactly one line: there is no dedupe and no rate
-    limit here (only the log line beside it is rate-limited). A tally ahead of
-    its reasons means bytes written before this file existed (2026-10-20,
-    overlay #527; before it one lost row was also counted twice) or a failure
-    here, which pages.
+    limit here. A count ahead of its reasons is losses older than this file, or a
+    failure here, which pages.
     """
     try:
         fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
@@ -279,7 +232,7 @@ def _append_reason(path: Path, key: str) -> None:
 
 
 def seat_home(hermes_home: str | None = None) -> Path:
-    home = Path(hermes_home or os.environ.get("HERMES_HOME") or _DEFAULT_HERMES_HOME)
+    home = own_home(hermes_home)
     # A caller running inside a profile home still answers for the whole seat.
     if home.parent.name == "profiles":
         home = home.parent.parent
@@ -300,16 +253,8 @@ def read_audit_write_failures(hermes_home: str | None = None) -> int | None:
     * ``n > 0`` — that many rows have been lost since the volume was created,
       summed across the seat home AND every profile home that still exists.
 
-    WHY THE SUM. The tally lives under ``$HERMES_HOME``, and that is not one
-    directory on a seat. The gateway runs as ``hermes -p operator gateway run``,
-    so inside the process ``HERMES_HOME`` is ``/opt/data/profiles/operator`` and
-    its losses land in ``profiles/operator/.smd``; the gate process that reports
-    them runs with ``/opt/data``. Reading only the caller's own home made every
-    row the GATEWAY lost invisible to the console: on pilot-smokeball 2026-09-26
-    the heartbeat said 13 while the gateway's own file held 238 (its
-    ``audit_status.json`` names pid 650, the gateway). Summing on read counts that
-    history without moving a byte, and a writer in any profile is counted the
-    moment it writes.
+    The sum, because the gateway runs as ``hermes -p <profile>`` with the profile's home as its own, and the process
+    that reports runs with the seat's: each alone would miss the other's losses.
     """
     home = seat_home(hermes_home)
     root = tally_path(str(home))
@@ -335,14 +280,14 @@ def _tally_size(path: Path, *, required: bool) -> int | None:
     except FileNotFoundError:
         return 0
     except OSError as exc:
-        logger.warning("audit_failure_counter: cannot stat tally (%s): %s", path, exc)
+        logger.warning("lost_rows: cannot stat tally (%s): %s", path, exc)
         return None
     if not stat.S_ISREG(st.st_mode):
         # A directory's st_size is a real number and a meaningless count. Report
         # "cannot answer" rather than a fabricated figure — a wrong number here
         # would page someone about failures that never happened.
         logger.warning(
-            "audit_failure_counter: tally path %s is not a regular file%s",
+            "lost_rows: tally path %s is not a regular file%s",
             path,
             "" if required else "; not counted",
         )
@@ -383,20 +328,20 @@ def _read_reason_keys(path: Path) -> Counter[str]:
     except FileNotFoundError:
         return counts
     except OSError as exc:
-        logger.warning("audit_failure_counter: cannot read reasons (%s): %s", path, exc)
+        logger.warning("lost_rows: cannot read reasons (%s): %s", path, exc)
         return counts
     try:
         with os.fdopen(fd, "rb") as fh:
             st = os.fstat(fh.fileno())
             if not stat.S_ISREG(st.st_mode):
-                logger.warning("audit_failure_counter: reasons %s is not a regular file", path)
+                logger.warning("lost_rows: reasons %s is not a regular file", path)
                 return counts
             if st.st_size > _REASONS_READ_CAP_BYTES:
                 fh.seek(st.st_size - _REASONS_READ_CAP_BYTES)
                 fh.readline()  # drop the partial first line
             raw = fh.read(_REASONS_READ_CAP_BYTES)
     except OSError as exc:
-        logger.warning("audit_failure_counter: cannot read reasons (%s): %s", path, exc)
+        logger.warning("lost_rows: cannot read reasons (%s): %s", path, exc)
         return counts
     for line in raw.decode("ascii", errors="replace").splitlines():
         match = _KEY_RE.fullmatch(line.strip())

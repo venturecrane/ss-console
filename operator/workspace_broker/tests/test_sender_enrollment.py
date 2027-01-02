@@ -22,7 +22,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from workspace_broker import participant_fence, sender_enrollment as se
-from workspace_broker.audit_ledger import LedgerWriter
+from core.recorder.ledger import LedgerWriter
 from workspace_broker.recipient_policy import authored_policy
 from workspace_broker.sender_enrollment_cli import main as cli_main
 from workspace_broker.server import Broker
