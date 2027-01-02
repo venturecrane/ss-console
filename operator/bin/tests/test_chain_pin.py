@@ -9,7 +9,7 @@ while proving nothing about the pin (Law 12: build the falsifier into the
 instrument, and test the probe on a known case).
 
 The fixture is a REAL chain built through ``compute_row_hash`` from
-``operator/workspace_broker/chain.py`` -- the same function the broker writes
+``operator/core/recorder/chain.py`` -- the same function the broker writes
 with -- not hand-written hashes. A hand-written fixture would be pinned to this
 test's idea of the canonicalization rather than to the shipped one, and would
 keep passing after a canonicalization change that broke every real ledger.
@@ -33,7 +33,7 @@ from bin.lib.chain_pin import (
     PIN_UNCHANGED,
     check_pinned_head,
 )
-from workspace_broker.chain import CHAIN_COLUMNS, GENESIS, compute_row_hash, verify_chain
+from core.recorder.chain import CHAIN_COLUMNS, GENESIS, compute_row_hash, verify_chain
 
 _HERE = Path(__file__).resolve()
 _OPERATOR = _HERE.parents[2]

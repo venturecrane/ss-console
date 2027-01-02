@@ -19,7 +19,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from workspace_broker.audit_ledger import LedgerWriter
+from core.recorder.ledger import LedgerWriter
 from workspace_broker.server import Broker
 
 AGENT_UID = 1000
@@ -77,7 +77,7 @@ def test_a_seat_probe_script_write_is_recorded_as_smd(tmp_path: Path) -> None:
 
 
 def test_the_operators_own_write_is_recorded_as_the_agent(tmp_path: Path, monkeypatch) -> None:
-    from workspace_broker import audit_verbs
+    from core.recorder import verbs as audit_verbs
 
     monkeypatch.setattr(audit_verbs, "peer_parent_pid", lambda pid: GATEWAY_PID)
     broker = _broker(tmp_path)
@@ -91,7 +91,7 @@ def test_an_operator_claim_from_a_process_the_gateway_did_not_start_is_refused(t
     """Every agent-uid process can reach this verb. Only the broker's own read of
     the peer's parent can make a row say the Operator did it. Falsifier: trust
     the caller's actor and this row lands as the Operator's."""
-    from workspace_broker import audit_verbs
+    from core.recorder import verbs as audit_verbs
 
     monkeypatch.setattr(audit_verbs, "peer_parent_pid", lambda pid: 31337)
     broker = _broker(tmp_path)
@@ -105,7 +105,7 @@ def test_an_operator_claim_from_a_process_the_gateway_did_not_start_is_refused(t
 def test_the_broker_reads_a_real_parent_pid_from_proc() -> None:
     import os
 
-    from workspace_broker.audit_verbs import peer_parent_pid
+    from core.recorder.verbs import peer_parent_pid
 
     if not os.path.exists(f"/proc/{os.getpid()}/stat"):
         pytest.skip("no /proc on this platform")
@@ -179,7 +179,7 @@ def _observation(**overrides) -> dict:
 
 @pytest.fixture
 def _from_the_gateway(monkeypatch) -> None:
-    from workspace_broker import audit_verbs
+    from core.recorder import verbs as audit_verbs
 
     monkeypatch.setattr(audit_verbs, "peer_parent_pid", lambda pid: GATEWAY_PID)
 
@@ -208,7 +208,7 @@ def test_an_observation_with_no_matter_is_still_recorded(tmp_path: Path) -> None
 
 
 def test_an_observation_claiming_the_operator_from_outside_the_gateway_is_refused(tmp_path: Path, monkeypatch) -> None:
-    from workspace_broker import audit_verbs
+    from core.recorder import verbs as audit_verbs
 
     monkeypatch.setattr(audit_verbs, "peer_parent_pid", lambda pid: 31337)
     broker = _broker(tmp_path)

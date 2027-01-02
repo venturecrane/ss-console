@@ -125,7 +125,7 @@ def sender_key(value: Any) -> str | None:
     Built on :func:`normalize_address` and therefore on :func:`canonicalize`,
     which is the whole reason it lives in THIS module rather than beside a
     writer. A key is only a join if both ends reduce the same human to the same
-    bytes, and the overlay's twin (``shared/audit_contract.sender_key``) applies
+    bytes, and the overlay's twin (``core.recorder.contract.sender_key``) applies
     the identical NFC + strip + lower before hashing. Hashing the raw string
     instead would give the same person two identities the day one mail client
     sends a decomposed ``é``.

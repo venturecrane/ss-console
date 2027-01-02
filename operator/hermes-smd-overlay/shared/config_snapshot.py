@@ -40,8 +40,9 @@ from pathlib import Path
 from typing import Any
 
 import yaml
+from core.recorder import status as audit_status
 
-from shared import audit_status, seat_config
+from shared import seat_config
 from shared.consumes_conformance import declared_vars
 
 SCHEMA = "operator.runtime.config/v1"
@@ -349,7 +350,7 @@ def build_snapshot(
     degraded.append({"field": "registry", "reason": "agent in-memory registry not gate-readable"})
 
     # audit wiring (#64): the fact is computed by the caller from the agent's
-    # boot sentinel (shared.audit_status). None here means the caller didn't
+    # boot sentinel (core.recorder.status). None here means the caller didn't
     # evaluate it at all — degrade rather than fabricate an "unwired".
     if audit is None:
         audit = {"writer_wired": None, "transport": None, "reason": None}

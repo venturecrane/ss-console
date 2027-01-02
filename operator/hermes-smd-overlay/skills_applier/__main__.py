@@ -284,7 +284,7 @@ def build_loop(*, with_audit: bool) -> SkillsPollLoop:
     )
     audit = None
     if with_audit:
-        from shared.audit_client import audit_client_from_env
+        from core.recorder.client import audit_client_from_env
 
         audit = audit_client_from_env(customer_slug=slug)
     return SkillsPollLoop(

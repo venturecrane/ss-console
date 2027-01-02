@@ -28,7 +28,7 @@ from pathlib import Path
 from hashlib import sha256
 from typing import Any
 
-from .audit_ledger import _iso_utc
+from core.recorder.ids import iso_utc as _iso_utc
 from .establishment_constants import (
     ESTABLISHMENT_SUBMITTED_ACTION_TYPE,
     MAX_DOCS_PER_SET,

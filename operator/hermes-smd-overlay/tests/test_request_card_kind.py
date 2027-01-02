@@ -28,11 +28,11 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
+from core.recorder.table import CREATE_TABLE_SQL
 
 from shared import heartbeat as hb
 from shared import request_card_kind as rk
 from shared import request_cards as rc
-from shared.audit_contract import CREATE_TABLE_SQL
 
 _OPERATOR = Path(__file__).resolve().parents[2]
 #: The broker's ledgers and the runner's work_kind_proof, loaded per module by

@@ -114,7 +114,7 @@ def test_a_definitive_answer_is_cached_per_process(tmp_path, monkeypatch):
 def test_a_failed_health_probe_tallies_no_lost_audit_row(tmp_path, monkeypatch):
     """Reusing BrokerAuditClient._request would raise AuditWriteError, whose
     constructor counts a lost row. A probe that fails lost nothing."""
-    from shared import audit_failure_counter as counter
+    from core.recorder import lost_rows as counter
 
     (tmp_path / ".smd").mkdir()
     monkeypatch.setenv("HERMES_HOME", str(tmp_path))

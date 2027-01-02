@@ -22,15 +22,10 @@ from __future__ import annotations
 import hashlib
 
 import pytest
+from core.recorder.contract import agent_event_params, canonical_address, sender_key
+from core.recorder.table import COLUMNS
 
 from shared import matter_binding, matter_gate, object_identity
-from shared.audit_contract import (
-    COLUMNS,
-    JOIN_KEYS,
-    agent_event_params,
-    canonical_address,
-    sender_key,
-)
 
 _ADDRESS = "Paralegal <Paralegal@example.test>"
 _BARE = "paralegal@example.test"
@@ -132,25 +127,10 @@ def test_absent_joins_stay_null_rather_than_empty_strings():
     assert row["metadata"] is None
 
 
-def test_the_join_vocabulary_is_pinned():
-    """Two repos and six writers spell these; a rename in one place is a query
-    that silently reaches half the rows."""
-    assert set(JOIN_KEYS) == {
-        "sender_key",
-        "vendor_message_id",
-        "session_id",
-        "matter_ref",
-        "document_id",
-        "memo_id",
-        "draft_id",
-        "written_body_sha256",
-    }
-
-
 def test_the_hash_canonicalization_is_untouched():
     """No new COLUMN, so no existing row's stored hash can stop verifying. The
-    twelve hashed columns are the contract (``shared/audit_chain.py``)."""
-    from shared import audit_chain
+    twelve hashed columns are the contract (``core/recorder/chain.py``)."""
+    from core.recorder import chain as audit_chain
 
     assert len(COLUMNS) == 12
     values = agent_event_params(action_type="REPLY_SENT", session_id="s", matter_ref="m", now_ms=0)

@@ -25,9 +25,9 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from core.recorder.table import CREATE_TABLE_SQL
 
 from shared import msgraph_poller, request_cards, request_index, smd_owed
-from shared.audit_contract import CREATE_TABLE_SQL
 from tests_e2e._model_stub import AnthropicMessagesStub, ModelScript
 
 OVERLAY = Path(__file__).resolve().parents[1]

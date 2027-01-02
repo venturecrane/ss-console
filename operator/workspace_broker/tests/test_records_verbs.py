@@ -19,7 +19,7 @@ from records_contract import both_names
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from workspace_broker import handed, records_verbs, smd_owed, verbs
-from workspace_broker.audit_ledger import LedgerWriter
+from core.recorder.ledger import LedgerWriter
 from workspace_broker.records_verbs import staff_list
 from workspace_broker.server import Broker
 

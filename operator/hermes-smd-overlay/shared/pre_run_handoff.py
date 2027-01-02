@@ -38,7 +38,7 @@ WHY A FILE. The writer is a separate short-lived PROCESS — ``pre_run.py``, run
 by the scheduler before the turn — and the reader is the agent process's
 ``pre_llm_call`` hook. Nothing else crosses that boundary; this is the same
 crossing (and the same directory, on the same Fly volume) that
-``shared.audit_status``, ``shared.audit_failure_counter`` and
+``core.recorder.status``, ``core.recorder.lost_rows`` and
 ``shared.webhook_surface_check`` already make.
 
 Every entry point here is best-effort and returns rather than raises. A handoff

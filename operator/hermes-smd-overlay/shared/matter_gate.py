@@ -603,7 +603,7 @@ def matter_ref_for(session_id: object, cited: Iterable[str] = ()) -> str | None:
 
     Returns the CONNECTOR MATTER ID, never a cited token. The per-tool writer
     already puts the connector id in this column
-    (``plugins/hermes-smd-audit/emit.py``), and a column carrying ids on some
+    (``core/recorder/emit.py``), and a column carrying ids on some
     rows and firm-facing numbers on others cannot be joined at all.
     """
     try:

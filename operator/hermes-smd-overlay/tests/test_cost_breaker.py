@@ -16,9 +16,9 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
+from core.recorder.table import INSERT_SQL
 
 from shared import cost_breaker
-from shared.audit_contract import INSERT_SQL
 from shared.cost_breaker import (
     _CREATE_TABLE_SQL,
     StickyStopError,

@@ -45,7 +45,11 @@ def graph_seat(monkeypatch):
 
 def _dispatch_calls() -> list[tuple[str, int, set[str]]]:
     found = []
-    for path in [*ROOT.glob("plugins/*/*.py"), *ROOT.glob("shared/*.py")]:
+    for path in [
+        *ROOT.glob("plugins/*/*.py"),
+        *ROOT.glob("shared/*.py"),
+        *ROOT.glob("../core/*/*.py"),
+    ]:
         tree = ast.parse(path.read_text(encoding="utf-8"))
         for node in ast.walk(tree):
             if not isinstance(node, ast.Call):

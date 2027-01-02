@@ -17,10 +17,10 @@ import threading
 from pathlib import Path
 
 import pytest
-
-from shared import audit_failure_counter as counter
-from shared.audit_client import AuditWriteError, BrokerAuditClient
-from shared.audit_contract import INSERT_SQL, agent_event_params
+from core.recorder import lost_rows as counter
+from core.recorder.client import AuditWriteError, BrokerAuditClient
+from core.recorder.contract import agent_event_params
+from core.recorder.table import INSERT_SQL
 
 
 @pytest.fixture
@@ -333,7 +333,7 @@ def test_a_concurrent_burst_gives_one_line_per_byte(machine_home):
 def test_every_raise_site_and_every_abandoned_row_gets_a_line(machine_home):
     """Through the real loss paths: AuditWriteError raises and a gap buffer
     abandoning several rows at once."""
-    from shared.audit_client import _GapBuffer
+    from core.recorder.client import _GapBuffer
 
     for _ in range(2):
         AuditWriteError("x", reason="broker_io", action_type="TOOL_CALL_COMPLETED")

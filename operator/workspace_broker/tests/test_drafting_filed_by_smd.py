@@ -19,7 +19,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from workspace_broker.audit_ledger import LedgerWriter
+from core.recorder.ledger import LedgerWriter
 from workspace_broker.drafting_ledger import DraftingLedger
 from workspace_broker.drafting_verbs import DraftingVerbs
 from workspace_broker.server import Broker

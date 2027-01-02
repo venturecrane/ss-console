@@ -48,7 +48,9 @@ import time
 from pathlib import Path
 from typing import Any
 
-from shared.audit_contract import INSERT_SQL, agent_event_params
+from core.recorder.contract import agent_event_params
+from core.recorder.table import INSERT_SQL
+
 from shared.selfcheck import is_selfcheck_session
 
 logger = logging.getLogger(__name__)

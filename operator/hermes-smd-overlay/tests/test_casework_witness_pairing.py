@@ -7,7 +7,7 @@ row's ``session_id`` (ss-console ``operator/workspace_broker/casework_verbs.py``
 ``update_task_witnessed``). The audit plugin stamps the RAW ``post_tool_call``
 session id (``plugins/hermes-smd-audit/__init__.py`` on_post_tool_call ->
 ``emit.py`` ``metadata["session_id"]``), and ships the row through the broker
-client (``shared/audit_client.py`` ``audit_append``), so it lands in the broker's
+client (``core/recorder/client.py`` ``audit_append``), so it lands in the broker's
 own audit DB. The replay queue, by contrast, is keyed by the provenance-resolved
 id. This pins that the completed row carries the RAW id, the one the witness
 compares, even where the two differ.

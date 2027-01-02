@@ -26,7 +26,7 @@ from pathlib import Path
 
 import pytest
 
-from workspace_broker.chain import CHAIN_COLUMNS, GENESIS, compute_row_hash
+from core.recorder.chain import CHAIN_COLUMNS, GENESIS, compute_row_hash
 
 _HERE = Path(__file__).resolve()
 _OPERATOR = _HERE.parents[2]

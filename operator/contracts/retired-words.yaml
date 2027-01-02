@@ -34,7 +34,7 @@ words:
 
   - word: Trust ceiling
     say: Permissions, or a permission's level
-    count: 340
+    count: 329
     anywhere: [trust ceiling]
 
   - word: Hosted agent
@@ -114,12 +114,12 @@ words:
 
   - word: Persona
     say: The Operator, its name, its Style, its Handbook or its Permissions, whichever is meant
-    count: 5075
+    count: 5069
     anywhere: [persona]
 
   - word: Entitlement
     say: Permissions
-    count: 748
+    count: 747
     anywhere: [entitlement]
 
   - word: Exposure
@@ -132,7 +132,7 @@ words:
 
   - word: Ceiling
     say: Permissions, a permission's level, or its limit
-    count: 1228
+    count: 1223
     names: [ceiling]
     told_apart: >-
       In a name it is a permission's level or limit. A limit on size, money, time, memory or tries is the ordinary use:
@@ -236,7 +236,7 @@ words:
 
   - word: Job
     say: Task
-    count: 4470
+    count: 4467
     names: [job]
     told_apart: >-
       In a name it is one piece of work. The runtime's scheduled jobs, a CI job, the signing queue's outbox jobs and

@@ -49,6 +49,7 @@ from adapter.evidence import (
     PacketRequest,
 )
 from adapter.evidence.packet import SqliteReadExecutor
+from core.recorder.table import CREATE_UNCHAINED_SQL
 
 log = logging.getLogger("aie.bin.evidence")
 
@@ -56,24 +57,6 @@ log = logging.getLogger("aie.bin.evidence")
 # ---------------------------------------------------------------------------
 # Local-dev audit + read executors
 # ---------------------------------------------------------------------------
-
-
-_AUDIT_LOCAL_SCHEMA = """
-CREATE TABLE IF NOT EXISTS audit_log (
-  id            TEXT PRIMARY KEY,
-  ts            TEXT NOT NULL,
-  action_type   TEXT NOT NULL,
-  actor         TEXT NOT NULL,
-  actor_role    TEXT,
-  skill_name    TEXT,
-  matter_ref    TEXT,
-  input_digest  TEXT,
-  output_digest TEXT,
-  diff_digest   TEXT,
-  trust_ceiling TEXT,
-  metadata      TEXT
-);
-"""
 
 
 def _build_local_audit_writer(audit_db_path: Path):
@@ -89,7 +72,7 @@ def _build_local_audit_writer(audit_db_path: Path):
 
     audit_db_path.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(str(audit_db_path))
-    conn.executescript(_AUDIT_LOCAL_SCHEMA)
+    conn.executescript(CREATE_UNCHAINED_SQL)
     return AuditLogWriter(SqliteExecutor(conn)), conn
 
 

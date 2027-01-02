@@ -518,9 +518,9 @@ def _audit_suppression(*, route: str, request_id: str, reason: str) -> None:
         )
         return
     try:
-        from shared.audit_contract import INSERT_SQL, agent_event_params
+        from core.recorder import contract, table
 
-        params = agent_event_params(
+        params = contract.agent_event_params(
             action_type="WEBHOOK_SUPPRESSED",
             metadata={
                 "gate_trigger_exclusion": True,
@@ -536,9 +536,9 @@ def _audit_suppression(*, route: str, request_id: str, reason: str) -> None:
         # (no broker socket) has no such verb and writes the INSERT itself.
         suppressed_append = getattr(_GATE_AUDIT_CLIENT, "execute_suppressed_webhook", None)
         if suppressed_append is not None:
-            suppressed_append(INSERT_SQL, *params)
+            suppressed_append(table.INSERT_SQL, *params)
         else:
-            _GATE_AUDIT_CLIENT.execute(INSERT_SQL, *params)
+            _GATE_AUDIT_CLIENT.execute(table.INSERT_SQL, *params)
     except Exception as exc:  # noqa: BLE001
         logger.error(
             "gate: suppression audit write failed (suppression stands): route=%s id=%s reason=%s err=%s",
@@ -1452,7 +1452,7 @@ def main() -> int:
     # regardless). The cap is live-read from customer.yaml per delivery.
     global _INBOUND_GUARD
     try:
-        from shared.audit_client import audit_client_from_env
+        from core.recorder.client import audit_client_from_env
 
         _audit_client = audit_client_from_env(
             customer_slug=os.environ.get("SMD_CUSTOMER_SLUG") or os.environ.get("CUSTOMER_SLUG")

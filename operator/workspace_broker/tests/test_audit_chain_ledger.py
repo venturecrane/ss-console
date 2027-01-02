@@ -6,13 +6,9 @@ from __future__ import annotations
 
 import sqlite3
 
-from workspace_broker.audit_ledger import CHAIN_COLUMN_ALTERS, LedgerWriter
-from workspace_broker.chain import (
-    CHAIN_COLUMNS,
-    GENESIS,
-    legacy_anchor,
-    verify_chain,
-)
+from core.recorder.table import CHAIN_COLUMN_ALTERS
+from core.recorder.ledger import LedgerWriter
+from core.recorder.chain import CHAIN_COLUMNS, GENESIS, legacy_anchor, verify_chain
 
 _LEGACY_CREATE = (
     "CREATE TABLE audit_log ("

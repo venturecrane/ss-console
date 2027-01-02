@@ -19,6 +19,7 @@ import sqlite3
 from datetime import UTC, datetime, timedelta
 
 import pytest
+from core.recorder import call_facts
 
 from shared import heartbeat as hb
 from shared.trust_decision import TRUST_DECISIONS, TrustDecision
@@ -71,7 +72,7 @@ def _emit(emit, client, *, tool, result, args=None, session="sess-1", call_id="c
 
 
 # ---------------------------------------------------------------------------
-# _outcome_from_result
+# outcome_of
 # ---------------------------------------------------------------------------
 
 
@@ -106,7 +107,7 @@ def _emit(emit, client, *, tool, result, args=None, session="sess-1", call_id="c
     ],
 )
 def test_outcome_v3_shapes_raw_fenced_and_enveloped(emit, payload, expected):
-    f = emit._outcome_from_result
+    f = call_facts.outcome_of
     assert f(json.dumps(payload)) == expected
     assert f(_enveloped(payload)) == expected
     assert f(_fence(json.dumps(payload))) == expected
@@ -114,7 +115,7 @@ def test_outcome_v3_shapes_raw_fenced_and_enveloped(emit, payload, expected):
 
 
 def test_an_error_shape_still_wins_over_a_shortfall(emit):
-    f = emit._outcome_from_result
+    f = call_facts.outcome_of
     assert f(_fence(json.dumps({"error": "boom", "readable": False}))) == ("error", "boom")
     # The OUTER object's failure is kept even though the peel would drop it.
     assert f(json.dumps({"ok": False, "result": json.dumps({"status": "filed"})})) == (
@@ -251,11 +252,11 @@ def test_object_digest_and_skill_procedure(emit):
         emit, FakeD1Client(), tool="skill_view", args={"name": "combined-post-intake"}, result="x"
     )
     assert md["skill_procedure"] == "combined-post-intake"
-    a = emit.object_digest(_filing_args(1, 2))
-    b = emit.object_digest({**_filing_args(1, 2), "download_url": "spool:" + "9" * 32})
+    a = call_facts.object_digest(_filing_args(1, 2))
+    b = call_facts.object_digest({**_filing_args(1, 2), "download_url": "spool:" + "9" * 32})
     assert a == b, "a re-spooled token for the same bytes is the same object"
-    assert emit.object_digest(_filing_args(1, 3)) != a
-    assert emit.object_digest(None) is None
+    assert call_facts.object_digest(_filing_args(1, 3)) != a
+    assert call_facts.object_digest(None) is None
     assert len(a) == 32
 
 

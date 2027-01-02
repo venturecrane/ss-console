@@ -1,5 +1,6 @@
 {
   "seat-config-callers": [
+    "concepts.broker-socket.rows.operator/hermes-smd-overlay/shared/audit_client.py::BrokerAuditClient._send -> operator/core/recorder/client.py::BrokerAuditClient._send",
     "concepts.customer-yaml.rows.operator/connectors/smokeball/smokeball_connector/matter_files.py::load_recipients",
     "concepts.slug.rows.operator/adapter/d1_env.py::namespaced_executor_from_env",
     "concepts.customer-yaml.rows.operator/workspace_broker/mailbox_keeper_verbs.py::_seat_doc",

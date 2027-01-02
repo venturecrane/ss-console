@@ -169,7 +169,7 @@ def test_reply_status_reads_only_that_tasks_rows(tmp_path):
 def _held_row(db: str, ts: str, meta: dict) -> None:
     import sqlite3
 
-    from workspace_broker.audit_ledger import CREATE_TABLE_SQL
+    from core.recorder.table import CREATE_TABLE_SQL
 
     conn = sqlite3.connect(db)
     try:
@@ -310,7 +310,7 @@ def _medchron(tmp_path):
     import test_medchron_verbs as mt
 
     db = str(tmp_path / "audit.db")
-    from workspace_broker.audit_ledger import LedgerWriter
+    from core.recorder.ledger import LedgerWriter
     from workspace_broker.medchron_ledger import MedchronLedger
     from workspace_broker.medchron_verbs import MedchronVerbs
 

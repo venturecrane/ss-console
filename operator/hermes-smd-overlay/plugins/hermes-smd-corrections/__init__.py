@@ -80,9 +80,10 @@ import logging
 import os
 from typing import Any
 
+from core.recorder.contract import agent_event_params
+from core.recorder.table import INSERT_SQL as _INSERT_SQL
+
 from shared import broker_socket
-from shared.audit_contract import INSERT_SQL as _INSERT_SQL
-from shared.audit_contract import agent_event_params
 from shared.inbound import SESSION_INBOUND_ORIGIN, SESSION_TAINT, TRUST_CLASS_INTERNAL
 from shared.tool_registration import register_wrapped_tool
 
@@ -193,7 +194,7 @@ REFUSAL_NOT_ADMIN = "sender_not_admin"
 #: — the audit_log column is the broad class, the metadata names the specific
 #: decision). ``RBAC_EVENT`` is the existing verb for access-control
 #: bookkeeping and is already accepted by BOTH vocabularies
-#: (``plugins/hermes-smd-audit/schemas.py``'s ACCEPTED_ACTION_TYPES and
+#: (``core/recorder/schemas.py``'s ACCEPTED_ACTION_TYPES and
 #: ss-console's ``AUDIT_ACTION_TYPES``), so this needs no new action_type and no
 #: vocabulary PR: a refusal to run a privileged verb because the requester lacks
 #: the admin role is exactly an RBAC decision.
@@ -220,7 +221,8 @@ def _audit_client() -> tuple[Any, str | None]:
         return _AUDIT_CLIENT, _AUDIT_CUSTOMER_SLUG
     _AUDIT_WIRED = True
     try:
-        from shared.audit_client import audit_client_from_env
+        from core.recorder.client import audit_client_from_env
+
         from shared.secrets import require
 
         secrets_map = require("SMD_CUSTOMER_SLUG", "SMD_D1_AUDIT_BINDING")

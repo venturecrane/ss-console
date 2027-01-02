@@ -15,7 +15,7 @@ tool surface only exists in the AGENT (gateway) process; this check runs inside
 the GATE's heartbeat emitter, which cannot see the agent's registry. So the
 activation gate resolves it once at ``gateway:startup`` and writes the outcome
 to ``$HERMES_HOME/.smd/webhook_surface.json``; this reads it back. Identical
-crossing to ``shared.audit_status``, including its staleness key: a handler
+crossing to ``core.recorder.status``, including its staleness key: a handler
 cannot sentinel its own non-execution, so a file whose writing pid is gone is a
 PREVIOUS boot's answer and is held, never served as current.
 

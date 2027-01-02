@@ -10,6 +10,7 @@ import socket
 import threading
 
 import pytest
+from core.recorder import call_facts
 
 from shared import capabilities, inbound, runtime_read
 from shared.action_classes import ActionClass, classify_tool
@@ -311,15 +312,13 @@ def test_a_failed_task_status_is_a_shortfall_for_smd(broker):
     out = json.loads(result)
     assert out["job"] == {"id": "01J", "state": "failed"}
     assert out["status"] == "refused" and out["reason"] == "medchron_job_failed"
-    emit = load_plugin("hermes-smd-audit").emit
-    assert emit._outcome_from_result(result) == ("shortfall", "medchron_job_failed")
+    assert call_facts.outcome_of(result) == ("shortfall", "medchron_job_failed")
 
 
 def test_a_running_task_status_is_an_ordinary_read(broker):
     result = _tools()["medchron_task_status"]["handler"]({"task_id": "01J"})
     assert "status" not in json.loads(result)
-    emit = load_plugin("hermes-smd-audit").emit
-    assert emit._outcome_from_result(result)[0] == "ok"
+    assert call_facts.outcome_of(result)[0] == "ok"
 
 
 def test_status_by_matter_asks_for_the_matter_and_never_smuggles_a_task_id(broker):

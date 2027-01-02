@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 
 import pytest
+from core.recorder import call_facts
 
 from shared import inbound, provenance
 from shared.action_classes import ActionClass, classify_tool
@@ -341,22 +342,18 @@ def test_status_without_a_task_id_asks_nothing(lit, monkeypatch) -> None:
 def test_a_failed_task_status_is_a_shortfall_for_smd(lit, monkeypatch) -> None:
     """FALSIFIER: return the bare task and the failure is an ordinary ok read, so
     nobody at SMD hears; the message tells the agent to send the client nothing."""
-    from tests.conftest import load_plugin
 
     mod, _ = lit
     monkeypatch.setattr(mod, "TasksBrokerClient", lambda: _Status("failed"))
     result = mod.litigation_task_status({"task_id": TASK})
-    emit = load_plugin("hermes-smd-audit").emit
-    assert emit._outcome_from_result(result) == ("shortfall", "litigation_job_failed")
+    assert call_facts.outcome_of(result) == ("shortfall", "litigation_job_failed")
     assert "Send the client nothing" in json.loads(result)["message"]
 
 
 @pytest.mark.parametrize("state", ["delivered", "held", "running"])
 def test_a_non_failed_task_status_is_an_ordinary_read(lit, monkeypatch, state) -> None:
-    from tests.conftest import load_plugin
 
     mod, _ = lit
     monkeypatch.setattr(mod, "TasksBrokerClient", lambda: _Status(state))
     result = mod.litigation_task_status({"task_id": TASK})
-    emit = load_plugin("hermes-smd-audit").emit
-    assert emit._outcome_from_result(result) == ("ok", None)
+    assert call_facts.outcome_of(result) == ("ok", None)

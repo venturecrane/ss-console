@@ -113,13 +113,6 @@ modules:
     skills:
       - client-verification-tracker
 
-  # The audit ledger's hash chain: the broker writes with it, the gateway's
-  # export and verifier read with it (SEC-32).
-  audit_chain:
-    source: operator/workspace_broker/chain.py
-    copies:
-      - operator/hermes-smd-overlay/shared/audit_chain.py
-
   # The logic-in-code switch reader: one meaning in the gateway, the broker and
   # the Smokeball connector.
   logic_in_code:

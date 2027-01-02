@@ -104,10 +104,11 @@ import logging
 from types import MappingProxyType
 from typing import Any
 
+from core.recorder.contract import CANONICAL_TOOL_CALL_KEY, agent_event_params
+from core.recorder.status import NoAuditWarner
+from core.recorder.table import INSERT_SQL as _INSERT_SQL
+
 from shared import spec_manifest
-from shared.audit_contract import CANONICAL_TOOL_CALL_KEY, agent_event_params
-from shared.audit_contract import INSERT_SQL as _INSERT_SQL
-from shared.audit_status import NoAuditWarner
 from shared.customer_config import CustomerConfig
 
 logger = logging.getLogger(__name__)
@@ -293,7 +294,8 @@ def _audit_client() -> tuple[Any, str | None]:
         return _AUDIT_CLIENT, _AUDIT_CUSTOMER_SLUG
     _AUDIT_WIRED = True
     try:
-        from shared.audit_client import audit_client_from_env
+        from core.recorder.client import audit_client_from_env
+
         from shared.secrets import require
 
         secrets_map = require("SMD_CUSTOMER_SLUG", "SMD_D1_AUDIT_BINDING")

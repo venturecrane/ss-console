@@ -12,7 +12,7 @@ import pytest
 from shared import runtime_read
 
 from workspace_broker import handed, handed_record, handed_return, handed_settle, smd_owed
-from workspace_broker.chain import verify_chain
+from core.recorder.chain import verify_chain
 from workspace_broker.handed_return import Refused
 from workspace_broker.tests import test_litigation_verbs as lv
 from workspace_broker.tests.test_handed_chronology_debit import CHRON

@@ -22,7 +22,7 @@ A shorter window is a change to the engagement, not a `customer.yaml` edit.
 
 ## While the seat runs
 
-Nothing deletes audit rows on a live seat. The ledger is append-only sqlite owned by the broker on the seat's volume (`operator/workspace_broker/audit_ledger.py`, which has no update or delete verb), with daily off-seat chain checks ([What the audit record can and cannot prove](../../handbook/security-trust.md#what-the-audit-record-can-and-cannot-prove)). The same daily job (`.github/workflows/audit-chain-verify.yml`) writes a copy to the object-locked `audit/<slug>/` prefix in the `smd-audit-archive` bucket, which decommission never deletes (`operator/bin/lib/decommission_inventory.py`). The retention window governs what happens at decommission.
+Nothing deletes audit rows on a live seat. The ledger is append-only sqlite owned by the broker on the seat's volume (`operator/core/recorder/ledger.py`, which has no update or delete verb), with daily off-seat chain checks ([What the audit record can and cannot prove](../../handbook/security-trust.md#what-the-audit-record-can-and-cannot-prove)). The same daily job (`.github/workflows/audit-chain-verify.yml`) writes a copy to the object-locked `audit/<slug>/` prefix in the `smd-audit-archive` bucket, which decommission never deletes (`operator/bin/lib/decommission_inventory.py`). The retention window governs what happens at decommission.
 
 The portal's compliance view shows the vertical default (`src/lib/portal/operator/compliance.ts`). It does not yet show an authored override.
 

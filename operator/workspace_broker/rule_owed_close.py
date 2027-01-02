@@ -48,7 +48,7 @@ from collections.abc import Iterable
 from typing import Any
 
 from . import email_ref, rule_record_replace, rule_store_read, smd_owed
-from .audit_ledger import _iso_utc
+from core.recorder.ids import iso_utc as _iso_utc
 from .broker_context import BrokerContext
 from .preference_marker import mark_of, result_row
 from .rule_reach import canon_subject
