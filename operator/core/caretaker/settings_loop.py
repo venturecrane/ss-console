@@ -25,44 +25,33 @@ issue; the safety-critical ceiling fields ARE live. The reload tier is Phase 2.)
 
 from __future__ import annotations
 
-import logging
 import os
-import signal
 import sys
-import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from core.recorder.client import audit_client_from_env
-
-from config_applier.applier import (
+from core.caretaker import loop as root
+from core.caretaker.fetch import Fault, head_etag
+from core.caretaker.kind_proofs import build_adopter
+from core.caretaker.settings import (
     ApplyOutcome,
     ConfigApplyError,
     apply,
     atomic_write,
     config_key,
 )
-from config_applier.work_kind_proofs import build_adopter
 from shared import seat_layout
 
-logger = logging.getLogger(__name__)
+WHO = "config_applier"
+logger = root.logger_for(WHO, __name__)
 
-# Env var names + defaults. The entrypoint sets the R2 vars and CUSTOMER_SLUG;
-# the SMD_APPLIER_* tuning knobs default sensibly so the box needs only the
-# required four.
-_ENV_R2_ENDPOINT = "R2_ENDPOINT_URL"
-_ENV_R2_KEY_ID = "R2_ACCESS_KEY_ID"
-_ENV_R2_SECRET = "R2_SECRET_ACCESS_KEY"
-_ENV_R2_BUCKET = "R2_BUCKET_CONFIG"
-_ENV_SLUG = "CUSTOMER_SLUG"
 _ENV_VOLUME = "SMD_APPLIER_VOLUME_PATH"
 _ENV_EPOCH_FILE = "SMD_APPLIER_EPOCH_FILE"
-_ENV_POLL_SECONDS = "SMD_APPLIER_POLL_SECONDS"
 
 _DEFAULT_VOLUME = seat_layout.VOLUME_CUSTOMER_YAML
 _DEFAULT_EPOCH_FILE = "/opt/data/.config-epoch"
-_DEFAULT_POLL_SECONDS = 15
+_DEFAULT_POLL_SECONDS = 15.0
 
 
 # ---------------------------------------------------------------------------
@@ -81,16 +70,12 @@ def read_epoch(epoch_file: Path) -> int | None:
     except FileNotFoundError:
         return None
     except OSError as exc:
-        logger.warning(
-            "applier: could not read epoch file %s (%s); treating as absent", epoch_file, exc
-        )
+        logger.warning("applier: could not read epoch file %s (%s); treating as absent", epoch_file, exc)
         return None
     try:
         return int(text)
     except ValueError:
-        logger.warning(
-            "applier: epoch file %s holds non-int %r; treating as absent", epoch_file, text
-        )
+        logger.warning("applier: epoch file %s holds non-int %r; treating as absent", epoch_file, text)
         return None
 
 
@@ -150,14 +135,10 @@ class PollLoop:
         applying against an object it could not even HEAD."""
         key = config_key(self.slug)
         try:
-            head = self.s3_client.head_object(Bucket=self.bucket, Key=key)
-        except Exception as exc:  # noqa: BLE001 — any HEAD fault is a skip-this-tick
-            logger.warning(
-                "applier: HEAD s3://%s/%s failed (%s); will retry", self.bucket, key, exc
-            )
+            return head_etag(self.s3_client, self.bucket, key)
+        except Fault as exc:
+            logger.warning("applier: %s; will retry", exc)
             return None
-        etag = head.get("ETag") if isinstance(head, dict) else getattr(head, "ETag", None)
-        return etag if isinstance(etag, str) else None
 
     def _seed_cache(self) -> None:
         """Seed ``_last_etag`` on the first tick so a boot-time-current config is
@@ -254,7 +235,7 @@ class PollLoop:
             return
         try:
             self.spec_verifier.step()
-        except Exception:  # noqa: BLE001 -- shadow mode must never cost the apply path
+        except Exception:
             logger.exception("applier: spec verifier step failed; config apply unaffected")
 
     def _adopt_work_kind_proofs(self) -> None:
@@ -264,7 +245,7 @@ class PollLoop:
             return
         try:
             self.work_kind_proofs.step()
-        except Exception:  # noqa: BLE001 -- the kind proofs step must never cost the config apply
+        except Exception:
             logger.exception("applier: kind proofs step failed; config apply unaffected")
 
     def run_forever(self, stop) -> None:
@@ -281,17 +262,7 @@ class PollLoop:
             self.volume_path,
             self.poll_seconds,
         )
-        while not stop():
-            try:
-                self.run_once()
-            except Exception:  # noqa: BLE001 — the loop must outlive any single tick
-                logger.exception("applier: unexpected error in poll tick; continuing")
-            # Sleep in short slices so a stop signal is honored promptly.
-            slept = 0.0
-            while slept < self.poll_seconds and not stop():
-                time.sleep(min(1.0, self.poll_seconds - slept))
-                slept += 1.0
-        logger.info("applier: stop requested; poll loop exiting cleanly")
+        root.run_forever(self.run_once, seconds=self.poll_seconds, stop=stop, log=logger, who=WHO)
 
 
 # ---------------------------------------------------------------------------
@@ -299,60 +270,20 @@ class PollLoop:
 # ---------------------------------------------------------------------------
 
 
-def _build_s3_client() -> Any:
-    """Construct the boto3 R2 client from env. Imported lazily so the module is
-    importable (and unit-testable with fakes) on a box without boto3 configured.
-    """
-    import boto3  # lazy: tests inject a fake client and never reach here
-
-    return boto3.client(
-        "s3",
-        endpoint_url=os.environ[_ENV_R2_ENDPOINT],
-        aws_access_key_id=os.environ[_ENV_R2_KEY_ID],
-        aws_secret_access_key=os.environ[_ENV_R2_SECRET],
-    )
-
-
-def _require_env(name: str) -> str:
-    value = os.environ.get(name)
-    if not value:
-        raise SystemExit(f"config_applier: required env var {name} is unset")
-    return value
-
-
-def _poll_seconds_from_env() -> float:
-    raw = os.environ.get(_ENV_POLL_SECONDS)
-    if not raw:
-        return float(_DEFAULT_POLL_SECONDS)
-    try:
-        value = float(raw)
-    except ValueError:
-        logger.warning(
-            "applier: %s=%r not a number; using default %ss",
-            _ENV_POLL_SECONDS,
-            raw,
-            _DEFAULT_POLL_SECONDS,
-        )
-        return float(_DEFAULT_POLL_SECONDS)
-    # Guard against a pathological 0 / negative interval (busy-loop / no sleep).
-    return value if value >= 1.0 else float(_DEFAULT_POLL_SECONDS)
-
-
 def build_loop() -> PollLoop:
     """Construct a :class:`PollLoop` wired to real R2 + broker audit from env."""
-    slug = _require_env(_ENV_SLUG)
-    bucket = _require_env(_ENV_R2_BUCKET)
+    slug, bucket = root.slug_and_bucket(WHO)
     volume = Path(os.environ.get(_ENV_VOLUME) or _DEFAULT_VOLUME)
     epoch_file = Path(os.environ.get(_ENV_EPOCH_FILE) or _DEFAULT_EPOCH_FILE)
-    s3_client = _build_s3_client()
+    s3_client = root.vault_client(WHO)
     return PollLoop(
         s3_client=s3_client,
         bucket=bucket,
         slug=slug,
         volume_path=volume,
         epoch_file=epoch_file,
-        audit_client=audit_client_from_env(customer_slug=slug),
-        poll_seconds=_poll_seconds_from_env(),
+        audit_client=root.recorder_client(slug),
+        poll_seconds=root.poll_seconds("SMD_APPLIER_POLL_SECONDS", _DEFAULT_POLL_SECONDS),
         spec_verifier=_build_spec_verifier(s3_client, bucket, slug, volume),
         work_kind_proofs=build_adopter(s3_client, bucket, slug),
     )
@@ -361,7 +292,7 @@ def build_loop() -> PollLoop:
 def _build_spec_verifier(s3_client: Any, bucket: str, slug: str, volume: Path) -> Any:
     """The shadow-mode spec verifier, or None (logged) when it cannot load."""
     try:
-        from config_applier.spec_verifier import SpecVerifier
+        from core.caretaker.seat_spec import SpecVerifier
     except ImportError as exc:
         logger.error("applier: spec verifier unavailable (%s); seat specs go unverified", exc)
         return None
@@ -369,35 +300,9 @@ def _build_spec_verifier(s3_client: Any, bucket: str, slug: str, volume: Path) -
 
 
 def main(argv: list[str] | None = None) -> int:
-    """Entry point for ``python -m config_applier``.
-
-    Builds the loop from env, installs SIGTERM/SIGINT handlers for a clean exit,
-    and polls until signalled. Returns a process exit code.
-    """
-    logging.basicConfig(
-        level=os.environ.get("SMD_APPLIER_LOG_LEVEL", "INFO"),
-        format="%(asctime)s %(levelname)s %(name)s %(message)s",
-    )
-
-    stopped = {"flag": False}
-
-    def _request_stop(signum, _frame) -> None:
-        logger.info("applier: received signal %s; requesting clean stop", signum)
-        stopped["flag"] = True
-
-    signal.signal(signal.SIGTERM, _request_stop)
-    signal.signal(signal.SIGINT, _request_stop)
-
-    try:
-        loop = build_loop()
-    except SystemExit as exc:
-        logger.error("applier: startup failed: %s", exc)
-        return 2
-
-    loop.run_forever(stop=lambda: stopped["flag"])
-    # 130, not 0: a signalled stop means the Machine is going down, and the
-    # entrypoint's respawn loop must not restart an applier into a dying box.
-    return 130 if stopped["flag"] else 0
+    """Entry point for ``python -m config_applier``: poll until signalled."""
+    root.wants_once(argv, who=WHO, boot=False)
+    return root.serve(lambda: build_loop(), who=WHO, level_var="SMD_APPLIER_LOG_LEVEL", log=logger)
 
 
 if __name__ == "__main__":

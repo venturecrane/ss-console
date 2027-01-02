@@ -10,7 +10,7 @@ files the firm's served copy into its Document Library folder and leaves, in a
 directory, the copy and what it knows about it; this, as root, checks both and
 writes them to the vault the way every library file is written: the copy FIRST,
 the previous ledger, the ledger LAST, then the wait for the seat's spec applier
-(``spec_applier/library.py``), which lays the copy down by its digest.
+(``core/caretaker/firm_library.py``), which lays the copy down by its digest.
 
 THE DIRECTORY::
 
@@ -62,6 +62,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from core.caretaker import firm_library as lib
+
 from establish_intake import library_accept as A
 from establish_intake import library_retire as R
 from establish_intake.intake import (
@@ -72,7 +74,6 @@ from establish_intake.intake import (
 )
 from establish_intake.library_stock import SMD_STOCKED
 from shared import library_ledger as L
-from spec_applier import library as lib
 
 COPY = "court-form.pdf"
 SIDECAR = "court-form.json"

@@ -337,7 +337,7 @@
     },
     "CONFIG_WRITE": {
       "side": "overlay",
-      "overlayProducer": "config_applier/applier.py (ADR 0044 WS3)",
+      "overlayProducer": "core/caretaker/settings.py (ADR 0044 WS3)",
       "reason": "one row per live customer.yaml apply; digests carry old/new config provenance, never content."
     },
     "CONFIRM_SEND_DISPATCHED": {

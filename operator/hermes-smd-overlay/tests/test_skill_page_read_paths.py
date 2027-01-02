@@ -29,9 +29,9 @@ from pathlib import Path
 
 import pytest
 import yaml
+from core.caretaker import skills_volume as sync
 
 from shared import skill_pages
-from skills_applier import sync
 
 REPO_SKILLS = Path(__file__).resolve().parents[2] / "skills"
 #: An absolute path naming a skills root and an entry under it: ``<root>/skills/<x>/``.

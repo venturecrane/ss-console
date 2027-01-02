@@ -18,11 +18,7 @@ import stat
 from pathlib import Path
 
 import pytest
-from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
-from cryptography.hazmat.primitives.serialization import load_pem_public_key
-
-from config_applier.__main__ import PollLoop
-from config_applier.spec_verifier import (
+from core.caretaker.seat_spec import (
     REVERIFY_SECONDS,
     ImageView,
     SpecVerifier,
@@ -30,6 +26,9 @@ from config_applier.spec_verifier import (
     key_id_of,
     write_state,
 )
+from core.caretaker.settings_loop import PollLoop
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+from cryptography.hazmat.primitives.serialization import load_pem_public_key
 
 SLUG = "seat-alpha"
 FIXTURE = Path(__file__).parent / "fixtures" / "seat_spec"

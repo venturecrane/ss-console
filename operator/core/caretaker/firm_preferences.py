@@ -1,6 +1,6 @@
 """Root-owned per-person preference install (ss ADR 0085 §6, ss#2067).
 
-The per-person sibling of ``spec_applier.applier``: pull → parse → verify →
+The per-person sibling of ``firm_forms``: pull → parse → verify →
 install root-owned → commit a root-computed manifest. Same five steps, same
 fail-static rule, same hardening walk — a SEPARATE module so the firm-spec
 path's logic (and its tests) stay byte-for-byte untouched. The SINGLE install
@@ -50,7 +50,8 @@ from typing import Any
 
 from core.recorder.ids import iso_utc, sha256
 
-from config_applier.applier import atomic_write
+from core.caretaker.fetch import get, listing
+from core.caretaker.settings import atomic_write
 from shared.person_prefs import (
     MAX_PREF_BODY_BYTES,
     PREFS_MANIFEST_NAME,
@@ -58,7 +59,7 @@ from shared.person_prefs import (
     normalize_person_address,
     person_slug,
 )
-from spec_applier.applier import (
+from core.caretaker.firm_forms import (
     _DIR_MODE,
     _FILE_MODE,
     SCHEMA_VERSION,
@@ -68,7 +69,7 @@ from spec_applier.applier import (
     _harden_ancestors,
 )
 
-logger = logging.getLogger(__name__)
+logger = logging.getLogger("spec_applier.preferences")
 
 _PREVIOUS_SUFFIX = ".previous.json"
 
@@ -135,50 +136,14 @@ def list_pref_keys(s3_client: Any, bucket: str, slug: str) -> list[str]:
     fault: a failed list must SKIP the cycle, never read as an empty prefix
     (the module docstring's outage-vs-deletion distinction).
     """
-    prefix = preferences_prefix(slug)
-    keys: list[str] = []
-    token: str | None = None
-    while True:
-        kwargs: dict[str, Any] = {"Bucket": bucket, "Prefix": prefix}
-        if token:
-            kwargs["ContinuationToken"] = token
-        try:
-            page = s3_client.list_objects_v2(**kwargs)
-        except Exception as exc:  # noqa: BLE001 — any list fault skips the cycle
-            raise SpecApplyError(
-                f"list_pref_keys: could not list s3://{bucket}/{prefix}: {exc}"
-            ) from exc
-        if not isinstance(page, dict):
-            raise SpecApplyError(f"list_pref_keys: non-dict list response for {prefix}")
-        for entry in page.get("Contents") or []:
-            key = entry.get("Key") if isinstance(entry, dict) else None
-            if not isinstance(key, str):
-                continue
-            if key.endswith(_PREVIOUS_SUFFIX) or not key.endswith(".json"):
-                continue
-            keys.append(key)
-        if not page.get("IsTruncated"):
-            break
-        token = page.get("NextContinuationToken")
-        if not token:
-            break
-    return sorted(keys)
+    found = listing(s3_client, bucket, preferences_prefix(slug), fault=SpecApplyError)
+    return sorted(key for key, _etag in found if key.endswith(".json") and not key.endswith(_PREVIOUS_SUFFIX))
 
 
 def _pull(s3_client: Any, bucket: str, key: str) -> bytes:
-    try:
-        response = s3_client.get_object(Bucket=bucket, Key=key)
-    except Exception as exc:  # noqa: BLE001
-        raise SpecApplyError(f"could not read s3://{bucket}/{key}: {exc}") from exc
-    body = response.get("Body") if isinstance(response, dict) else getattr(response, "Body", None)
-    if body is None:
-        raise SpecApplyError(f"response for {key} has no Body")
-    data = body.read()
-    if isinstance(data, str):
-        data = data.encode("utf-8")
-    if not isinstance(data, (bytes, bytearray)):
-        raise SpecApplyError(f"body of {key} is not bytes (got {type(data).__name__})")
-    return bytes(data)
+    # No cap: the body's own size is checked against what the object declares. An
+    # object gone since the list is a fault: the next list says what is true.
+    return get(s3_client, bucket, key, cap=None, fault=SpecApplyError, missing=SpecApplyError)
 
 
 # ---------------------------------------------------------------------------
@@ -218,8 +183,7 @@ def parse_pref_object(key: str, data: bytes) -> tuple[ParsedPref | None, list[st
     stored_slug = doc.get("person_slug")
     if stored_slug != derived:
         errors.append(
-            f"{name}: person_slug {stored_slug!r} does not match the server-side "
-            f"derivation {derived!r} for {person}"
+            f"{name}: person_slug {stored_slug!r} does not match the server-side derivation {derived!r} for {person}"
         )
     if name != f"{derived}.json":
         errors.append(f"{name}: object key does not match the derived slug {derived!r}")
@@ -230,9 +194,7 @@ def parse_pref_object(key: str, data: bytes) -> tuple[ParsedPref | None, list[st
     else:
         encoded = body.encode("utf-8")
         if len(encoded) > MAX_PREF_BODY_BYTES:
-            errors.append(
-                f"{name}: body is {len(encoded)} bytes; the ceiling is {MAX_PREF_BODY_BYTES}"
-            )
+            errors.append(f"{name}: body is {len(encoded)} bytes; the ceiling is {MAX_PREF_BODY_BYTES}")
         declared = doc.get("sha256")
         if not isinstance(declared, str) or sha256(encoded) != declared.strip().lower():
             errors.append(f"{name}: body does not hash to its declared sha256")

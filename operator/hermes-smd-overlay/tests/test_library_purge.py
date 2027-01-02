@@ -9,9 +9,10 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from core.caretaker import firm_library as lib
+from core.caretaker import firm_library_purge as library_purge
+
 from shared import library_ledger as L
-from spec_applier import library as lib
-from spec_applier import library_purge
 from tests.library_fixtures import FakeVault, docx, p, sha
 
 SLUG = "example-firm"

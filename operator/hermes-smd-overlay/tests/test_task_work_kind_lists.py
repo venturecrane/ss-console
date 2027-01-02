@@ -11,8 +11,10 @@ from __future__ import annotations
 
 import re
 
-from firm_inputs_applier import applier
-from shared import capabilities, fleet_facts, heartbeat, request_cards, turn_sources
+from core.caretaker import firm_inputs as applier
+from core.caretaker import fleet_facts, heartbeat
+
+from shared import capabilities, request_cards, turn_sources
 from shared import work_kinds as jl
 from tests.conftest import load_plugin
 

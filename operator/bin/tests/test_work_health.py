@@ -669,7 +669,7 @@ def test_stalls_older_than_the_window_do_not_add_to_the_count():
 def test_stalls_spread_over_two_sessions_are_counted_together():
     """From the seat's own audit rows, through the heartbeat's query, to the line."""
     could_not._is_smd_address("")  # puts this repo's overlay on the path, as the program does
-    from shared import heartbeat
+    from core.caretaker import heartbeat
 
     conn = sqlite3.connect(":memory:")
     conn.execute("CREATE TABLE audit_log (id TEXT, ts TEXT, action_type TEXT, skill_name TEXT, metadata TEXT)")

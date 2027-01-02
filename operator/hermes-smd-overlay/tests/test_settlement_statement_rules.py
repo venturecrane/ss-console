@@ -14,8 +14,9 @@ from __future__ import annotations
 import io
 import json
 
+from core.caretaker.firm_forms import SCHEMA_VERSION, apply
+
 from shared import wording_rules, wording_rules_store
-from spec_applier.applier import SCHEMA_VERSION, apply
 
 RULE = "5e7a0c11"
 TEXT = "On every settlement statement, put the client's acknowledgment block on its own last page."

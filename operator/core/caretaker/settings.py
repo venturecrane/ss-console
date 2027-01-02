@@ -29,15 +29,16 @@ from pathlib import Path
 from typing import Any
 
 import yaml
+from core.caretaker.fetch import get
 from core.recorder.contract import agent_event_params
 from core.recorder.ids import sha256
 from core.recorder.table import INSERT_SQL
 
 from bootstrap.validate import validate_customer_yaml
-from config_applier import safety
+from core.caretaker import settings_safety as safety
 from shared import seat_config, seat_layout
 
-logger = logging.getLogger(__name__)
+logger = logging.getLogger("config_applier")
 
 
 class ConfigApplyError(RuntimeError):
@@ -115,27 +116,15 @@ def pull_config(s3_client: Any, bucket: str, slug: str) -> bytes:
             no readable ``Body`` — every R2 fault is wrapped so the caller has
             one error type to catch, and the running config is left untouched.
     """
-    key = config_key(slug)
-    try:
-        response = s3_client.get_object(Bucket=bucket, Key=key)
-    except Exception as exc:  # noqa: BLE001 — every R2 fault is unrecoverable here
-        raise ConfigApplyError(f"pull_config: could not read s3://{bucket}/{key}: {exc}") from exc
-
-    body = response.get("Body") if isinstance(response, dict) else getattr(response, "Body", None)
-    if body is None:
-        raise ConfigApplyError(f"pull_config: response for {key} has no Body")
-    try:
-        data = body.read()
-    except Exception as exc:  # noqa: BLE001
-        raise ConfigApplyError(f"pull_config: reading body of {key} failed: {exc}") from exc
-
-    if isinstance(data, str):
-        data = data.encode("utf-8")
-    if not isinstance(data, (bytes, bytearray)):
-        raise ConfigApplyError(
-            f"pull_config: body of {key} is not bytes (got {type(data).__name__})"
-        )
-    return bytes(data)
+    # No cap: the settings have never had one, and the validator reads what arrives.
+    return get(
+        s3_client,
+        bucket,
+        config_key(slug),
+        cap=None,
+        fault=ConfigApplyError,
+        missing=ConfigApplyError,
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -353,8 +342,7 @@ def _emit_config_write(
         return True
     except Exception as exc:  # noqa: BLE001 — audit failure never undoes the write
         logger.warning(
-            "config_applier: CONFIG_WRITE audit emission failed (%s); "
-            "config was written, audit row was not persisted",
+            "config_applier: CONFIG_WRITE audit emission failed (%s); config was written, audit row was not persisted",
             exc,
         )
         return False
@@ -404,13 +392,9 @@ def _validate_and_parse(new_bytes: bytes) -> tuple[dict[str, Any] | None, ApplyR
     try:
         cfg = seat_config.parse(new_bytes.decode("utf-8"))
     except (UnicodeDecodeError, yaml.YAMLError) as exc:  # pragma: no cover - validate caught it
-        return None, ApplyResult(
-            outcome=ApplyOutcome.REJECTED, reasons=(f"post-validate parse failed: {exc}",)
-        )
+        return None, ApplyResult(outcome=ApplyOutcome.REJECTED, reasons=(f"post-validate parse failed: {exc}",))
     if not isinstance(cfg, dict):
-        return None, ApplyResult(
-            outcome=ApplyOutcome.REJECTED, reasons=("validated config is not a mapping",)
-        )
+        return None, ApplyResult(outcome=ApplyOutcome.REJECTED, reasons=("validated config is not a mapping",))
     return cfg, None
 
 

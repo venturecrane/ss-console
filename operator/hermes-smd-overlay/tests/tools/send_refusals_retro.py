@@ -68,7 +68,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from shared.heartbeat import SEND_REFUSAL_WINDOW_HOURS, count_send_refusals  # noqa: E402
+from core.caretaker.heartbeat import SEND_REFUSAL_WINDOW_HOURS, count_send_refusals  # noqa: E402
 
 
 def _parse_day(value: str) -> date:

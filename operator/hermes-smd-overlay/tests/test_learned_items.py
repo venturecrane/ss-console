@@ -16,11 +16,11 @@ import types
 from pathlib import Path
 
 import pytest
+from core.caretaker.firm_forms import MAX_ADJUSTMENTS, SCHEMA_VERSION, apply
+from core.caretaker.firm_render import LEARNED_BLOCK, render_spec
 
 from establish_intake import withdraw
 from shared import layout_reach, wording_rules, wording_rules_store
-from spec_applier.applier import MAX_ADJUSTMENTS, SCHEMA_VERSION, apply
-from spec_applier.render import LEARNED_BLOCK, render_spec
 from tests.test_establish_intake_firm_adjust import (
     KEY,
     FakeS3,
@@ -386,7 +386,7 @@ def test_every_record_from_before_is_installed_byte_for_byte_as_it_was(tmp_path,
 #: access or decides whether a check runs. A new reader fails here until somebody has judged what it does.
 READERS = {
     "how the Operator's own emails are written": {"hermes-smd-overlay/shared/stated_rules.py"},
-    "installing them": {"hermes-smd-overlay/spec_applier/applier.py"},
+    "installing them": {"core/caretaker/firm_forms.py"},
     "what whoever writes or checks a document is shown": {
         "document_deliverables/plumbing/library.py",
         "document_deliverables/plumbing/reads.py",

@@ -18,10 +18,10 @@ import io
 import json
 
 import pytest
+from core.caretaker.firm_forms import MANIFEST_NAME, SCHEMA_VERSION, SpecApplyOutcome, apply
 
 from shared import layout_rules as lr
 from shared import layout_store as ls
-from spec_applier.applier import MANIFEST_NAME, SCHEMA_VERSION, SpecApplyOutcome, apply
 
 #: Every wording that compiles, and to what. This table IS the grammar's
 #: contract: a wording missing here is prose.

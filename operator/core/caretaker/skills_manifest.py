@@ -35,10 +35,17 @@ install a release nobody published.
 
 from __future__ import annotations
 
-import json
 import re
 from dataclasses import dataclass, field
-from typing import Any
+
+from core.caretaker.disk import MODE_EXEC, MODE_FILE
+from core.caretaker.fetch import (
+    SHA256_HEX,
+    Pointer,
+    Refused,
+    json_object,
+    parse_pointer,
+)
 
 POINTER_KEY_TEMPLATE = "vaults/{slug}/skills-pointer.json"
 MANIFEST_PREFIX = "fleet/skills/"
@@ -46,40 +53,19 @@ OBJECT_PREFIX = "fleet/skills/objects/"
 
 #: Caps. A skill is prose plus small scripts; anything past these is a mistake
 #: or an attempt to fill the root volume, and either way the release is refused.
-MAX_POINTER_BYTES = 64 * 1024
 MAX_MANIFEST_BYTES = 4 * 1024 * 1024
 MAX_FILE_BYTES = 4 * 1024 * 1024
 MAX_TOTAL_BYTES = 128 * 1024 * 1024
 MAX_FILES = 10_000
 
-MODE_FILE = 0o644
-MODE_EXEC = 0o755
 _MODES = {"0644": MODE_FILE, "644": MODE_FILE, "0755": MODE_EXEC, "755": MODE_EXEC}
 
-_VERSION = re.compile(r"\A[A-Za-z0-9][A-Za-z0-9._-]{0,63}\Z")
 #: Same alphabet bootstrap.sh's retired-skill prune accepts.
 _SKILL = re.compile(r"\A[a-z0-9][a-z0-9-]{0,63}\Z")
 #: No leading dot: no hidden files, no ``.``/``..``, and nothing that could
 #: collide with the installer's own ``.staging-*`` names.
 _SEGMENT = re.compile(r"\A[A-Za-z0-9_][A-Za-z0-9._-]{0,127}\Z")
-_SHA256 = re.compile(r"\A[0-9a-f]{64}\Z")
 _NEED_KINDS = ("paths", "tools", "verbs", "action_classes")
-
-
-class ManifestError(ValueError):
-    """A pointer or manifest that must not be adopted. ``reasons`` lists every
-    problem found, so one publish fault does not hide the next."""
-
-    def __init__(self, reasons: list[str]) -> None:
-        super().__init__("; ".join(reasons))
-        self.reasons = tuple(reasons)
-
-
-@dataclass(frozen=True)
-class Pointer:
-    version: str
-    manifest_key: str
-    manifest_sha256: str
 
 
 @dataclass(frozen=True)
@@ -115,7 +101,7 @@ class Manifest:
 
 def pointer_key(slug: str) -> str:
     if not isinstance(slug, str) or not slug.strip() or "/" in slug:
-        raise ManifestError(["customer slug is required and must be one path segment"])
+        raise Refused(["customer slug is required and must be one path segment"])
     return POINTER_KEY_TEMPLATE.format(slug=slug.strip())
 
 
@@ -123,52 +109,8 @@ def object_key(sha: str) -> str:
     return f"{OBJECT_PREFIX}{sha}"
 
 
-def valid_version(value: object) -> bool:
-    return isinstance(value, str) and bool(_VERSION.match(value))
-
-
-def _load_object(data: bytes, what: str, cap: int) -> dict[str, Any]:
-    if len(data) > cap:
-        raise ManifestError([f"{what} is {len(data)} bytes, over the {cap}-byte cap"])
-    try:
-        doc = json.loads(data.decode("utf-8"))
-    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
-        raise ManifestError([f"{what} is not valid UTF-8 JSON: {exc}"]) from exc
-    if not isinstance(doc, dict):
-        raise ManifestError([f"{what} must be a JSON object"])
-    return doc
-
-
-def parse_pointer(
-    data: bytes, *, manifest_prefix: str = MANIFEST_PREFIX, what: str = "skills pointer"
-) -> Pointer:
-    """A pointer whose ``manifest_key`` is a ``<manifest_prefix><v>.json`` key.
-
-    The prefix is a parameter so every release artifact that rides a pointer
-    (skills, and the ADR 0100 bundles in :mod:`bundle_installer`) shares one
-    parser and one set of refusal rules.
-    """
-    doc = _load_object(data, what, MAX_POINTER_BYTES)
-    reasons: list[str] = []
-    version = doc.get("version")
-    key = doc.get("manifest_key")
-    sha = doc.get("manifest_sha256")
-    if not valid_version(version):
-        reasons.append(f"pointer.version {version!r} is not a valid version")
-    if (
-        not isinstance(key, str)
-        or not key.startswith(manifest_prefix)
-        or not key.endswith(".json")
-        or key.startswith(OBJECT_PREFIX)
-        or ".." in key
-        or "//" in key
-    ):
-        reasons.append(f"pointer.manifest_key {key!r} is not a {manifest_prefix}<v>.json key")
-    if not isinstance(sha, str) or not _SHA256.match(sha):
-        reasons.append("pointer.manifest_sha256 must be 64 lowercase hex characters")
-    if reasons:
-        raise ManifestError(reasons)
-    return Pointer(version=version, manifest_key=key, manifest_sha256=sha)
+def parse_skills_pointer(data: bytes) -> Pointer:
+    return parse_pointer(data, under=MANIFEST_PREFIX, not_under=OBJECT_PREFIX, what="skills pointer")
 
 
 def _parse_rel(rel: object) -> tuple[str, str] | None:
@@ -214,7 +156,7 @@ def _parse_files(raw: object, reasons: list[str]) -> dict[str, FileEntry]:
             continue
         sha, size = entry.get("sha256"), entry.get("size")
         mode = _parse_mode(entry.get("mode"))
-        if not isinstance(sha, str) or not _SHA256.match(sha):
+        if not isinstance(sha, str) or not SHA256_HEX.match(sha):
             reasons.append(f"files[{key!r}].sha256 must be 64 lowercase hex characters")
             continue
         if isinstance(size, bool) or not isinstance(size, int) or size < 0:
@@ -260,10 +202,7 @@ def _parse_needs(raw: object, skills: set[str], reasons: list[str]) -> dict[str,
         if not isinstance(entry, dict):
             reasons.append(f"needs[{skill!r}] must be an object")
             continue
-        values = {
-            kind: _parse_str_list(entry.get(kind), f"needs[{skill!r}].{kind}", reasons)
-            for kind in _NEED_KINDS
-        }
+        values = {kind: _parse_str_list(entry.get(kind), f"needs[{skill!r}].{kind}", reasons) for kind in _NEED_KINDS}
         for path in values["paths"]:
             if not path.startswith("/"):
                 reasons.append(f"needs[{skill!r}].paths: {path!r} is not absolute")
@@ -272,13 +211,11 @@ def _parse_needs(raw: object, skills: set[str], reasons: list[str]) -> dict[str,
 
 
 def parse_manifest(data: bytes, *, expected_version: str) -> Manifest:
-    doc = _load_object(data, "skills manifest", MAX_MANIFEST_BYTES)
+    doc = json_object(data, "skills manifest", MAX_MANIFEST_BYTES)
     reasons: list[str] = []
     version = doc.get("version")
     if version != expected_version:
-        reasons.append(
-            f"manifest.version {version!r} does not match the pointer's {expected_version!r}"
-        )
+        reasons.append(f"manifest.version {version!r} does not match the pointer's {expected_version!r}")
     files = _parse_files(doc.get("files"), reasons)
     skills = {entry.skill for entry in files.values()}
     retired = _parse_str_list(doc.get("retired"), "manifest.retired", reasons)
@@ -291,7 +228,7 @@ def parse_manifest(data: bytes, *, expected_version: str) -> Manifest:
     source_sha = doc.get("source_sha")
     created_at = doc.get("created_at")
     if reasons:
-        raise ManifestError(reasons)
+        raise Refused(reasons)
     return Manifest(
         version=expected_version,
         source_sha=source_sha if isinstance(source_sha, str) else None,
@@ -300,26 +237,3 @@ def parse_manifest(data: bytes, *, expected_version: str) -> Manifest:
         retired=retired,
         needs=needs,
     )
-
-
-__all__ = [
-    "MANIFEST_PREFIX",
-    "MAX_FILES",
-    "MAX_FILE_BYTES",
-    "MAX_MANIFEST_BYTES",
-    "MAX_POINTER_BYTES",
-    "MAX_TOTAL_BYTES",
-    "MODE_EXEC",
-    "MODE_FILE",
-    "OBJECT_PREFIX",
-    "FileEntry",
-    "Manifest",
-    "ManifestError",
-    "Needs",
-    "Pointer",
-    "object_key",
-    "parse_manifest",
-    "parse_pointer",
-    "pointer_key",
-    "valid_version",
-]

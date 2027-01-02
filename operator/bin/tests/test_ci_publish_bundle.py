@@ -35,7 +35,7 @@ def _code() -> str:
 
 
 # -- the layout (ADR 0103), the script run end to end against fakes ---------------------
-INSTALLER_MANIFEST = SCRIPT.parents[1] / "operator" / "hermes-smd-overlay" / "bundle_installer" / "manifest.py"
+INSTALLER_MANIFEST = SCRIPT.parents[1] / "operator" / "core" / "caretaker" / "bundle_manifest.py"
 AFTER = "ab" * 20
 
 

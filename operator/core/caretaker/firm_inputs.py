@@ -21,6 +21,12 @@ ORDER OF A COMMIT, and why it is this order:
    swap the symlink with one ``os.replace`` (the commit point).
 6. Write the kind's verdict word, the state file, prune to three versions, and
    one CONFIG_WRITE audit row.
+
+WHAT IT NEVER DOES. It never swaps in a copy the validator refused, and does not try that
+ETag again until the vault's changes. It never touches a kind of work this seat does not
+author (``SMD_AUTHORED_KINDS``, set at boot). It never removes a kind's inputs because the
+vault no longer holds them: a removal reaches the seat at its next boot. A runner task
+resolves the symlink once, so a task already running keeps the version it started on.
 """
 
 from __future__ import annotations
@@ -39,13 +45,15 @@ from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
 from typing import Any
 
+from core.caretaker.disk import remove, replace_file
+from core.caretaker.fetch import Fault, Missing, get, head_etag, listing
 from shared import seat_layout
 
 logger = logging.getLogger("firm_inputs_applier")
 
 DEFAULT_CONFIG_DIR = seat_layout.SMD_CONFIG
 DEFAULT_STATE_DIR = "/run/smd-firm-inputs"
-DEFAULT_LANE_STATE_DIR = "/run/smd-kinds"
+DEFAULT_KIND_STATE_DIR = "/run/smd-kinds"
 DEFAULT_VALIDATOR_PYTHON = seat_layout.TASKS_PYTHON
 STATE_FILE = "state.json"
 #: The validator's first line for a kind's refused version, root-only, beside the state file:
@@ -71,7 +79,7 @@ class Outcome(enum.Enum):
 
 
 @dataclass(frozen=True)
-class Lane:
+class WorkKind:
     """One kind's inputs: where they live in the vault and on the seat."""
 
     name: str
@@ -124,29 +132,29 @@ class Lane:
 #: Every kind whose inputs the vault holds, with its broker copy. negotiation
 #: and note have no firm inputs; marketing's registers are read by the gateway
 #: and stay a boot-time fetch.
-WORK_KINDS: tuple[Lane, ...] = (
-    Lane("demand", "demand-firm.yaml"),
-    Lane("drafting", "drafting-firm.yaml"),
-    Lane("litigation", "litigation-firm.yaml", broker_copy="litigation-broker-firm.yaml"),
-    Lane("medchron", "medchron-firm.yaml", single_file=True),
+WORK_KINDS: tuple[WorkKind, ...] = (
+    WorkKind("demand", "demand-firm.yaml"),
+    WorkKind("drafting", "drafting-firm.yaml"),
+    WorkKind("litigation", "litigation-firm.yaml", broker_copy="litigation-broker-firm.yaml"),
+    WorkKind("medchron", "medchron-firm.yaml", single_file=True),
     # The firm's attorney roster (design 2026-11-06, "who an attorney is"): not a
     # task kind, one file every document path reads (operator_connector_sdk
     # library/roster.py, validated by ``python -m tasks.attorneys.firm``).
-    Lane("attorneys", "attorneys.json", public=True),
+    WorkKind("attorneys", "attorneys.json", public=True),
 )
-LANES_BY_NAME = {lane.name: lane for lane in WORK_KINDS}
+KINDS_BY_NAME = {kind.name: kind for kind in WORK_KINDS}
 #: Firm inputs that are not a kind: watched on every seat that authors any kind
 #: (the only seats with a runner to validate them and a reader to use them).
 SHARED_INPUTS = ("attorneys",)
 
 
-def authored_work_kinds(raw: str | None) -> tuple[Lane, ...]:
+def authored_work_kinds(raw: str | None) -> tuple[WorkKind, ...]:
     """The kinds of ``SMD_AUTHORED_KINDS`` (a comma list) that have firm inputs,
     and the shared inputs when any kind is authored."""
     names = {part.strip() for part in (raw or "").split(",") if part.strip()}
     if names:
         names |= set(SHARED_INPUTS)
-    return tuple(lane for lane in WORK_KINDS if lane.name in names)
+    return tuple(kind for kind in WORK_KINDS if kind.name in names)
 
 
 def etag8(etag: object) -> str | None:
@@ -161,19 +169,19 @@ def utc_now() -> str:
     return _dt.datetime.now(_dt.UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def current_target(lane: Lane, config_dir: Path) -> str | None:
+def current_target(kind: WorkKind, config_dir: Path) -> str | None:
     """The live symlink's target name, or None when it is absent or not a link."""
-    live = lane.live(config_dir)
+    live = kind.live(config_dir)
     if not os.path.islink(live):
         return None
     return os.path.basename(os.readlink(live))
 
 
-def current_label(lane: Lane, config_dir: Path) -> str | None:
-    target = current_target(lane, config_dir)
+def current_label(kind: WorkKind, config_dir: Path) -> str | None:
+    target = current_target(kind, config_dir)
     if target is None or not (config_dir / target).exists():
         return None
-    m = lane.version_re().match(target)
+    m = kind.version_re().match(target)
     return m.group(1) if m else None
 
 
@@ -208,7 +216,7 @@ def run_validator(argv: list[str]) -> ValidatorResult:
     env = {k: os.environ[k] for k in _VALIDATOR_ENV_KEYS if os.environ.get(k)}
     env["PYTHONDONTWRITEBYTECODE"] = "1"
     try:
-        proc = subprocess.run(  # noqa: S603 - fixed argv from the lane table, no shell
+        proc = subprocess.run(  # noqa: S603 - fixed argv from the kind table, no shell
             argv,
             env=env,
             cwd="/",
@@ -234,13 +242,6 @@ def _default_gid(group: str) -> int:
     return grp.getgrnam(group).gr_gid
 
 
-def _remove(path: Path) -> None:
-    if path.is_dir() and not path.is_symlink():
-        shutil.rmtree(path)
-    else:
-        path.unlink(missing_ok=True)
-
-
 def _public_dir(d: Path) -> None:
     """Create ``d`` and make it 0755 explicitly. ``mkdir(mode=0o755)`` is masked by the process
     umask, and the root poller inherits the entrypoint's ``umask 027``: on 2026-11-05 the state
@@ -263,10 +264,10 @@ class FirmInputsApplier:
     s3_client: Any
     bucket: str
     slug: str
-    lanes: tuple[Lane, ...]
+    kinds: tuple[WorkKind, ...]
     config_dir: Path = Path(DEFAULT_CONFIG_DIR)
     state_dir: Path = Path(DEFAULT_STATE_DIR)
-    lane_state_dir: Path = Path(DEFAULT_LANE_STATE_DIR)
+    kind_state_dir: Path = Path(DEFAULT_KIND_STATE_DIR)
     validator_python: str = DEFAULT_VALIDATOR_PYTHON
     validator: ValidatorRunner = run_validator
     chown: Callable[[str, int, int], None] = os.chown
@@ -281,55 +282,44 @@ class FirmInputsApplier:
 
     # ---------- the vault ----------
 
-    def head_label(self, lane: Lane) -> str | None | Outcome:
+    def head_label(self, kind: WorkKind) -> str | None | Outcome:
         """The marker's etag8; ``Outcome.ABSENT`` on a clean 404; None when unreadable."""
         try:
-            head = self.s3_client.head_object(Bucket=self.bucket, Key=lane.marker_key(self.slug))
-        except Exception as exc:  # noqa: BLE001 - absent or unreachable: skip this tick
-            code = str(getattr(exc, "response", {}).get("Error", {}).get("Code", ""))
-            word = "absent" if code in ("404", "NoSuchKey", "NotFound") else "unreadable"
-            if self._logged_head.get(lane.name) != word:
-                self._logged_head[lane.name] = word
-                logger.info("firm_inputs_applier: %s marker %s (%s)", lane.name, word, exc)
-            return Outcome.ABSENT if word == "absent" else None
-        self._logged_head.pop(lane.name, None)
-        etag = head.get("ETag") if isinstance(head, dict) else getattr(head, "ETag", None)
+            etag = head_etag(self.s3_client, self.bucket, kind.marker_key(self.slug))
+        except Fault as exc:  # absent or unreachable: skip this tick
+            absent = isinstance(exc, Missing)
+            word = "absent" if absent else "unreadable"
+            if self._logged_head.get(kind.name) != word:
+                self._logged_head[kind.name] = word
+                logger.info("firm_inputs_applier: %s marker %s (%s)", kind.name, word, exc)
+            return Outcome.ABSENT if absent else None
+        self._logged_head.pop(kind.name, None)
         return etag8(etag)
 
-    def _keys(self, prefix: str) -> list[str]:
-        keys: list[str] = []
-        token: str | None = None
-        while True:
-            kwargs: dict[str, Any] = {"Bucket": self.bucket, "Prefix": prefix}
-            if token:
-                kwargs["ContinuationToken"] = token
-            page = self.s3_client.list_objects_v2(**kwargs)
-            keys += [o["Key"] for o in page.get("Contents") or [] if not o["Key"].endswith("/")]
-            if not page.get("IsTruncated"):
-                return keys
-            token = page.get("NextContinuationToken")
-
     def _get(self, key: str, dest: Path) -> None:
-        body = self.s3_client.get_object(Bucket=self.bucket, Key=key)["Body"]
+        # No cap: a firm's finished examples have no size SMD sets, and the kind's
+        # own validator judges them before they are used.
+        data = get(self.s3_client, self.bucket, key, cap=None)
         dest.parent.mkdir(parents=True, exist_ok=True)
-        with open(dest, "wb") as fh:
-            fh.write(body.read())
+        dest.write_bytes(data)
 
-    def _stage(self, lane: Lane) -> Path:
-        stage = self.config_dir / f"{lane.staging_prefix()}{secrets.token_hex(4)}"
-        if lane.single_file:
+    def _stage(self, kind: WorkKind) -> Path:
+        stage = self.config_dir / f"{kind.staging_prefix()}{secrets.token_hex(4)}"
+        if kind.single_file:
             stage = stage.with_name(stage.name + ".yaml")
-            self._get(lane.marker_key(self.slug), stage)
+            self._get(kind.marker_key(self.slug), stage)
             return stage
         stage.mkdir(mode=0o700)
-        prefix = lane.prefix(self.slug)
-        for key in self._keys(prefix):
+        prefix = kind.prefix(self.slug)
+        for key, _etag in listing(self.s3_client, self.bucket, prefix):
+            if key.endswith("/"):
+                continue
             rel = _safe_rel(key, prefix)
             if rel is None:
                 raise ValueError(f"refusing vault key {key!r}")
             self._get(key, stage.joinpath(*rel.parts))
-        if not (stage / lane.marker).is_file():
-            raise FileNotFoundError(f"{lane.marker} did not arrive")
+        if not (stage / kind.marker).is_file():
+            raise FileNotFoundError(f"{kind.marker} did not arrive")
         return stage
 
     # ---------- the seat ----------
@@ -343,31 +333,31 @@ class FirmInputsApplier:
             return
         for root, _dirs, files in os.walk(path):
             self.chown(root, 0, gid)
-            # nosemgrep: python.lang.security.audit.insecure-file-permissions.insecure-file-permissions - root:tasks 0750 is the lane inputs' boot mode (entrypoint lane fragments): the jobs child must traverse it and nobody else may; 0755 only for the attorney roster, which the gateway reads and only root writes
+            # nosemgrep: python.lang.security.audit.insecure-file-permissions.insecure-file-permissions - root:tasks 0750 is the kind inputs' boot mode (entrypoint kind fragments): the jobs child must traverse it and nobody else may; 0755 only for the attorney roster, which the gateway reads and only root writes
             os.chmod(root, dmode)
             for name in files:
                 p = os.path.join(root, name)
                 self.chown(p, 0, gid)
                 os.chmod(p, fmode)
 
-    def _broker_copy(self, lane: Lane, version: Path) -> None:
-        if lane.broker_copy is None:
+    def _broker_copy(self, kind: WorkKind, version: Path) -> None:
+        if kind.broker_copy is None:
             return
-        dest = self.config_dir / lane.broker_copy
-        tmp = self.config_dir / f".{lane.broker_copy}.{secrets.token_hex(4)}"
-        shutil.copyfile(version / lane.marker, tmp)
+        dest = self.config_dir / kind.broker_copy
+        tmp = self.config_dir / f".{kind.broker_copy}.{secrets.token_hex(4)}"
+        shutil.copyfile(version / kind.marker, tmp)
         self.chown(str(tmp), 0, self.group_id("workspace-broker"))
         os.chmod(tmp, 0o640)
         os.replace(tmp, dest)
 
-    def _swap(self, lane: Lane, version_name: str) -> None:
-        live = lane.live(self.config_dir)
+    def _swap(self, kind: WorkKind, version_name: str) -> None:
+        live = kind.live(self.config_dir)
         if os.path.lexists(live) and not os.path.islink(live):
             # A copy that predates versioning: it becomes the legacy version so
             # the swap below can land (the boot fragments convert it first).
-            legacy = self.config_dir / lane.version_name(LEGACY_LABEL)
+            legacy = self.config_dir / kind.version_name(LEGACY_LABEL)
             if os.path.lexists(legacy):
-                _remove(legacy)
+                remove(legacy)
             os.rename(live, legacy)
         tmp = self.config_dir / f".{live.name}.link-{secrets.token_hex(4)}"
         os.symlink(version_name, tmp)
@@ -377,15 +367,15 @@ class FirmInputsApplier:
             tmp.unlink(missing_ok=True)
             raise
 
-    def prune(self, lane: Lane) -> list[str]:
+    def prune(self, kind: WorkKind) -> list[str]:
         """Keep the newest ``KEEP_VERSIONS`` versions and the live one; drop stragglers."""
-        pattern = lane.version_re()
-        live = current_target(lane, self.config_dir)
+        pattern = kind.version_re()
+        live = current_target(kind, self.config_dir)
         versions: list[tuple[float, str]] = []
         removed: list[str] = []
         for entry in os.scandir(self.config_dir):
-            if entry.name.startswith(lane.staging_prefix()):
-                _remove(Path(entry.path))
+            if entry.name.startswith(kind.staging_prefix()):
+                remove(Path(entry.path))
                 removed.append(entry.name)
             elif pattern.match(entry.name):
                 versions.append((entry.stat(follow_symlinks=False).st_mtime, entry.name))
@@ -394,24 +384,22 @@ class FirmInputsApplier:
             if name == live:
                 continue
             try:
-                _remove(self.config_dir / name)
+                remove(self.config_dir / name)
                 removed.append(name)
             except OSError as exc:
                 logger.warning("firm_inputs_applier: could not prune %s: %s", name, exc)
         return removed
 
-    def _record_lane_word(self, lane: Lane, word: str) -> None:
-        d = self.lane_state_dir
+    def _record_lane_word(self, kind: WorkKind, word: str) -> None:
+        d = self.kind_state_dir
         try:
             _public_dir(d)
-            tmp = d / f".{lane.name}.inputs.{secrets.token_hex(4)}"
+            tmp = d / f".{kind.name}.inputs.{secrets.token_hex(4)}"
             tmp.write_text(word + "\n", encoding="ascii")
             os.chmod(tmp, 0o644)
-            os.replace(tmp, d / f"{lane.name}.inputs")
+            os.replace(tmp, d / f"{kind.name}.inputs")
         except OSError as exc:
-            logger.warning(
-                "firm_inputs_applier: could not record %s inputs word: %s", lane.name, exc
-            )
+            logger.warning("firm_inputs_applier: could not record %s inputs word: %s", kind.name, exc)
 
     # ---------- state ----------
 
@@ -425,136 +413,128 @@ class FirmInputsApplier:
     def _write_state(self, state: dict[str, dict[str, Any]]) -> None:
         try:
             _public_dir(self.state_dir)
-            tmp = self.state_dir / f".{STATE_FILE}.{secrets.token_hex(4)}"
-            tmp.write_text(json.dumps(state, sort_keys=True, indent=1), encoding="utf-8")
-            os.chmod(tmp, 0o644)
-            os.replace(tmp, self.state_dir / STATE_FILE)
+            body = json.dumps(state, sort_keys=True, indent=1).encode("utf-8")
+            replace_file(self.state_dir / STATE_FILE, body, mode=0o644)
         except OSError as exc:
             logger.warning("firm_inputs_applier: could not write %s: %s", STATE_FILE, exc)
 
-    def _write_rejected_detail(self, lane: Lane, first_line: str | None) -> None:
-        """The validator's first line for ``lane``'s refused version, root-only (0640), beside the
+    def _write_rejected_detail(self, kind: WorkKind, first_line: str | None) -> None:
+        """The validator's first line for ``kind``'s refused version, root-only (0640), beside the
         state file; removed when the kind has no refused version. Never in state.json: that file is
         read by the hermes-run heartbeat, and a validator's words can quote a firm's own values."""
-        dest = self.state_dir / f"{lane.name}{REJECTED_DETAIL_SUFFIX}"
+        dest = self.state_dir / f"{kind.name}{REJECTED_DETAIL_SUFFIX}"
         try:
             if not first_line:
                 dest.unlink(missing_ok=True)
                 return
             _public_dir(self.state_dir)
-            tmp = self.state_dir / f".{dest.name}.{secrets.token_hex(4)}"
-            tmp.write_text(first_line.rstrip("\n") + "\n", encoding="utf-8")
-            os.chmod(tmp, 0o640)
-            os.replace(tmp, dest)
+            body = (first_line.rstrip("\n") + "\n").encode("utf-8")
+            replace_file(dest, body, mode=0o640)
         except OSError as exc:
             logger.warning("firm_inputs_applier: could not write %s: %s", dest.name, exc)
 
-    def _applied_at(self, lane: Lane, label: str) -> str:
+    def _applied_at(self, kind: WorkKind, label: str) -> str:
         try:
-            mtime = (self.config_dir / lane.version_name(label)).stat().st_mtime
+            mtime = (self.config_dir / kind.version_name(label)).stat().st_mtime
         except OSError:
             return self.now()
         return _dt.datetime.fromtimestamp(mtime, _dt.UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
     # ---------- one kind, one tick ----------
 
-    def tick_lane(self, lane: Lane, state: dict[str, dict[str, Any]]) -> Outcome:
-        label = self.head_label(lane)
-        live = current_label(lane, self.config_dir)
-        entry = state.get(lane.name) or {}
+    def tick_kind(self, kind: WorkKind, state: dict[str, dict[str, Any]]) -> Outcome:
+        label = self.head_label(kind)
+        live = current_label(kind, self.config_dir)
+        entry = state.get(kind.name) or {}
         if isinstance(label, Outcome) or label is None:
             if live is not None and entry.get("etag8") != live:
-                state[lane.name] = {
+                state[kind.name] = {
                     "etag8": live,
                     "verdict": "fetched",
-                    "applied_at": self._applied_at(lane, live),
+                    "applied_at": self._applied_at(kind, live),
                 }
             return Outcome.ABSENT if isinstance(label, Outcome) else Outcome.RETRY
-        if label == live:
+        if live is not None and label == live:
             if entry.get("etag8") != live or entry.get("verdict") != "fetched":
-                state[lane.name] = {
+                state[kind.name] = {
                     "etag8": live,
                     "verdict": "fetched",
-                    "applied_at": self._applied_at(lane, live),
+                    "applied_at": self._applied_at(kind, live),
                 }
             return Outcome.UNCHANGED
         if entry.get("verdict") == "rejected" and entry.get("rejected_etag8") == label:
             return Outcome.UNCHANGED
-        return self.adopt(lane, label, state)
+        return self.adopt(kind, label, state)
 
-    def adopt(self, lane: Lane, label: str, state: dict[str, dict[str, Any]]) -> Outcome:
-        live = current_label(lane, self.config_dir)
+    def adopt(self, kind: WorkKind, label: str, state: dict[str, dict[str, Any]]) -> Outcome:
+        live = current_label(kind, self.config_dir)
         if live is not None and not self.validator_ready(self.validator_python):
-            if lane.name not in self._logged_unready:
-                self._logged_unready.add(lane.name)
+            if kind.name not in self._logged_unready:
+                self._logged_unready.add(kind.name)
                 logger.error(
                     "firm_inputs_applier: %s has version %s waiting but the validator %s cannot run;"
                     " keeping %s until it can",
-                    lane.name,
+                    kind.name,
                     label,
                     self.validator_python,
                     live,
                 )
             return Outcome.RETRY
-        self._logged_unready.discard(lane.name)
+        self._logged_unready.discard(kind.name)
         try:
-            stage = self._stage(lane)
+            stage = self._stage(kind)
         except Exception as exc:  # noqa: BLE001 - a fetch fault retries next tick
-            logger.error(
-                "firm_inputs_applier: %s stage of %s failed (%s); retrying", lane.name, label, exc
-            )
-            self.prune(lane)
+            logger.error("firm_inputs_applier: %s stage of %s failed (%s); retrying", kind.name, label, exc)
+            self.prune(kind)
             return Outcome.RETRY
-        after = self.head_label(lane)
+        after = self.head_label(kind)
         if after != label:
             logger.warning(
                 "firm_inputs_applier: %s changed during staging (%s -> %s); retrying",
-                lane.name,
+                kind.name,
                 label,
                 after,
             )
-            _remove(stage)
+            remove(stage)
             return Outcome.RETRY
         try:
-            self._own(stage, "tasks", lane.public)
+            self._own(stage, "tasks", kind.public)
         except (OSError, KeyError) as exc:
             logger.error(
                 "firm_inputs_applier: %s could not own the staged copy (%s); retrying",
-                lane.name,
+                kind.name,
                 exc,
             )
-            _remove(stage)
+            remove(stage)
             return Outcome.RETRY
-        verdict = self.validator(lane.validator_argv(self.validator_python, stage))
+        verdict = self.validator(kind.validator_argv(self.validator_python, stage))
         if verdict.refused:
-            _remove(stage)
+            remove(stage)
             logger.error(
                 "firm_inputs_applier: %s inputs %s REJECTED by the validator (%s); keeping %s",
-                lane.name,
+                kind.name,
                 label,
                 verdict.first_line,
                 live,
             )
-            prior = state.get(lane.name) or {}
-            state[lane.name] = {
+            prior = state.get(kind.name) or {}
+            state[kind.name] = {
                 "etag8": live,
                 "verdict": "rejected",
                 "rejected_etag8": label,
-                "applied_at": (prior.get("applied_at") or self._applied_at(lane, live))
-                if live
-                else None,
+                "applied_at": (prior.get("applied_at") or self._applied_at(kind, live)) if live else None,
                 "checked_at": self.now(),
             }
-            self._write_rejected_detail(lane, verdict.first_line)
-            self._record_lane_word(lane, "rejected")
-            self._emit(lane, label, live, "rejected", verdict.first_line)
+            self._write_rejected_detail(kind, verdict.first_line)
+            self._record_lane_word(kind, "rejected")
+            self._emit(kind, label, live, "rejected", verdict.first_line)
             return Outcome.REJECTED
         if not verdict.ok:
             if live is not None:
-                _remove(stage)
+                remove(stage)
                 logger.error(
                     "firm_inputs_applier: %s validator could not run (exit %s: %s); keeping %s, retrying",
-                    lane.name,
+                    kind.name,
                     verdict.code,
                     verdict.first_line,
                     live,
@@ -562,59 +542,50 @@ class FirmInputsApplier:
                 return Outcome.RETRY
             logger.warning(
                 "firm_inputs_applier: %s validator could not run (exit %s); this seat has no copy, adopting %s UNCHECKED",
-                lane.name,
+                kind.name,
                 verdict.code,
                 label,
             )
-        version = self.config_dir / lane.version_name(label)
+        version = self.config_dir / kind.version_name(label)
         try:
             if os.path.lexists(version):
-                _remove(version)
+                remove(version)
             os.rename(stage, version)
             os.utime(version)
-            if not lane.single_file:
-                self._broker_copy(lane, version)
-            self._swap(lane, version.name)
+            if not kind.single_file:
+                self._broker_copy(kind, version)
+            self._swap(kind, version.name)
         except (OSError, KeyError) as exc:
-            logger.error(
-                "firm_inputs_applier: %s commit of %s failed (%s); retrying", lane.name, label, exc
-            )
-            _remove(stage)
+            logger.error("firm_inputs_applier: %s commit of %s failed (%s); retrying", kind.name, label, exc)
+            remove(stage)
             return Outcome.RETRY
         applied_at = self.now()
-        state[lane.name] = {"etag8": label, "verdict": "fetched", "applied_at": applied_at}
-        self._write_rejected_detail(lane, None)
-        self._record_lane_word(lane, "fetched")
-        self.prune(lane)
-        logger.info(
-            "firm_inputs_applier: %s inputs APPLIED %s (previous %s)", lane.name, label, live
-        )
-        self._emit(lane, label, live, "applied", None)
+        state[kind.name] = {"etag8": label, "verdict": "fetched", "applied_at": applied_at}
+        self._write_rejected_detail(kind, None)
+        self._record_lane_word(kind, "fetched")
+        self.prune(kind)
+        logger.info("firm_inputs_applier: %s inputs APPLIED %s (previous %s)", kind.name, label, live)
+        self._emit(kind, label, live, "applied", None)
         return Outcome.APPLIED
 
     def tick(self) -> dict[str, Outcome]:
         state = self.read_state()
         before = json.dumps(state, sort_keys=True)
         outcomes: dict[str, Outcome] = {}
-        for lane in self.lanes:
+        for kind in self.kinds:
             try:
-                outcomes[lane.name] = self.tick_lane(lane, state)
-            except Exception:  # noqa: BLE001 - one kind's fault must not stop the others
-                logger.exception("firm_inputs_applier: %s tick failed", lane.name)
-                outcomes[lane.name] = Outcome.RETRY
+                outcomes[kind.name] = self.tick_kind(kind, state)
+            except Exception:
+                logger.exception("firm_inputs_applier: %s tick failed", kind.name)
+                outcomes[kind.name] = Outcome.RETRY
         for name in list(state):
-            if name not in {lane.name for lane in self.lanes}:
+            if name not in {kind.name for kind in self.kinds}:
                 del state[name]
-        if (
-            json.dumps(state, sort_keys=True) != before
-            or not (self.state_dir / STATE_FILE).exists()
-        ):
+        if json.dumps(state, sort_keys=True) != before or not (self.state_dir / STATE_FILE).exists():
             self._write_state(state)
         return outcomes
 
-    def _emit(
-        self, lane: Lane, label: str, previous: str | None, outcome: str, detail: str | None
-    ) -> None:
+    def _emit(self, kind: WorkKind, label: str, previous: str | None, outcome: str, detail: str | None) -> None:
         if self.audit_client is None:
             return
         from core.recorder import contract, table
@@ -622,7 +593,7 @@ class FirmInputsApplier:
         metadata = {
             "firm_inputs_apply": True,
             "customer": self.slug,
-            "input": lane.name,
+            "input": kind.name,
             "version": label,
             "previous": previous,
             "outcome": outcome,
@@ -633,10 +604,7 @@ class FirmInputsApplier:
         params[3] = "firm-inputs-applier"
         params[4] = "operator"
         try:
-            write = (
-                getattr(self.audit_client, "execute_config_write", None)
-                or self.audit_client.execute
-            )
+            write = getattr(self.audit_client, "execute_config_write", None) or self.audit_client.execute
             write(table.INSERT_SQL, *params)
         except Exception as exc:  # noqa: BLE001 - audit never undoes an adoption
             logger.warning("firm_inputs_applier: CONFIG_WRITE audit emission failed (%s)", exc)
@@ -647,12 +615,12 @@ __all__ = [
     "DEFAULT_STATE_DIR",
     "KEEP_VERSIONS",
     "WORK_KINDS",
-    "LANES_BY_NAME",
+    "KINDS_BY_NAME",
     "SHARED_INPUTS",
     "LEGACY_LABEL",
     "STATE_FILE",
     "FirmInputsApplier",
-    "Lane",
+    "WorkKind",
     "Outcome",
     "ValidatorResult",
     "authored_work_kinds",

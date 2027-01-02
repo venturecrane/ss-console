@@ -23,10 +23,9 @@ import tarfile
 from pathlib import Path
 
 import pytest
-
-from bundle_installer import __main__ as cli
-from bundle_installer import installer as ins
-from bundle_installer.manifest import (
+from core.caretaker import bundle as ins
+from core.caretaker import bundle_boot as cli
+from core.caretaker.bundle_manifest import (
     TASKS,
     UNKEYED_LAYOUT,
     layout_latest_key,
@@ -34,7 +33,7 @@ from bundle_installer.manifest import (
     pointer_key,
     tarball_key,
 )
-from skills_applier.manifest import ManifestError
+from core.caretaker.fetch import Refused
 
 zstd = pytest.importorskip("compression.zstd", reason="the seat's Python 3.14 reads .tar.zst")
 
@@ -439,7 +438,7 @@ def test_a_manifest_without_a_layout_key_is_layout_one():
     assert parse_bundle_manifest(doc(), name="jobs", expected_version=V1).layout == 1
     assert parse_bundle_manifest(doc(layout=2), name="jobs", expected_version=V1).layout == 2
     for bad in ("2", True, 0, -1, 1.5):
-        with pytest.raises(ManifestError, match="manifest.layout"):
+        with pytest.raises(Refused, match="manifest.layout"):
             parse_bundle_manifest(doc(layout=bad), name="jobs", expected_version=V1)
 
 

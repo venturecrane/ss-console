@@ -14,8 +14,9 @@ from __future__ import annotations
 
 from textwrap import dedent
 
+from core.caretaker.settings_safety import live_writable, non_live_writable_changes
+
 from bootstrap.validate import validate_customer_yaml
-from config_applier.safety import live_writable, non_live_writable_changes
 from shared.customer_config import CustomerConfig
 from tests.test_customer_config import VALID_YAML
 

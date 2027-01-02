@@ -17,7 +17,7 @@ from tasks.library_setup.stock import MADE, SIDECAR
 
 DATA = b"PK\x03\x04 an invented finished paper"
 SHA = hashlib.sha256(DATA).hexdigest()
-APPLIER = Path(__file__).resolve().parents[3] / "hermes-smd-overlay" / "spec_applier" / "library.py"
+APPLIER = Path(__file__).resolve().parents[3] / "core" / "caretaker" / "firm_library.py"
 
 
 def _pair(tmp_path: Path, **over) -> Path:

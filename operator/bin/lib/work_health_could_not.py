@@ -14,13 +14,14 @@ from bin.lib.work_health import Config, Item, card_id, hhmm, item, meta, parse_t
 
 
 def _is_smd_address(value: object) -> bool:
-    """``shared.heartbeat._is_smd_address``, the one test of SMD's own addresses
-    (its domains live in ``shared.customer_config``), read from the overlay in
-    this repo when the overlay is not installed in this interpreter."""
-    overlay = str(Path(__file__).resolve().parents[2] / "hermes-smd-overlay")
-    if overlay not in sys.path:
-        sys.path.append(overlay)  # appended: an installed overlay still wins
-    from shared.heartbeat import _is_smd_address as test
+    """The heartbeat's ``_is_smd_address``, the one test of SMD's own addresses
+    (its domains live in ``shared.customer_config``), read from this repo when
+    Core and the overlay are not installed in this interpreter."""
+    operator = Path(__file__).resolve().parents[2]
+    for home in (str(operator), str(operator / "hermes-smd-overlay")):
+        if home not in sys.path:
+            sys.path.append(home)  # appended: an installed copy still wins
+    from core.caretaker.heartbeat import _is_smd_address as test
 
     return test(value)
 

@@ -41,8 +41,8 @@ sources:
     href: https://github.com/venturecrane/ss-console/blob/main/scripts/compile-seat-spec.ts
   - label: scripts/ci-publish-customer-configs.sh (the one writer of a seat's config)
     href: https://github.com/venturecrane/ss-console/blob/main/scripts/ci-publish-customer-configs.sh
-  - label: operator/hermes-smd-overlay/config_applier/spec_verifier.py (the seat's verifier)
-    href: https://github.com/venturecrane/ss-console/blob/main/operator/hermes-smd-overlay/config_applier/spec_verifier.py
+  - label: operator/core/caretaker/seat_spec.py (the seat's verifier)
+    href: https://github.com/venturecrane/ss-console/blob/main/operator/core/caretaker/seat_spec.py
   - label: ADR 0095 (one repository for the seat runtime)
     href: https://github.com/venturecrane/ss-console/blob/main/docs/adr/0095-one-repository-for-the-seat-runtime.md
   - label: operator/templates/Dockerfile
@@ -1097,7 +1097,7 @@ environment and of nothing else, read only when the repository variable
 did not change in the push are converged too, so a push range that was never
 processed is healed by the next one. The seat's root config applier adopts a
 changed `kind-proofs.yaml` within a poll interval
-(`config_applier/work_kind_proofs.py`), so a merged revocation or proof reaches the
+(`core/caretaker/kind_proofs.py`), so a merged revocation or proof reaches the
 proof gate with no restart or release; before 2026-12-09 only the
 provisioner wrote that object, and PR #4475's revocations reached no seat. One
 publisher runs at a time, and a run whose commit is no longer main's head when
@@ -1167,7 +1167,7 @@ seat runs, and provisioning stages them through the same script
 ([Changing a Client's Operator](/admin/playbook/changing-a-clients-operator)).
 
 On the seat, the root `config_applier` loop runs a spec verifier
-(`config_applier/spec_verifier.py`) in **shadow mode**: it verifies the
+(`core/caretaker/seat_spec.py`) in **shadow mode**: it verifies the
 pointer's signature against `/app/seat-spec.pub`, baked into the image, and the
 spec's requirements against that image, writes its verdict to
 `/run/smd-spec/state.json`, and the heartbeat carries it as `spec`. The seat

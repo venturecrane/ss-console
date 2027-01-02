@@ -30,7 +30,7 @@ enforced_by:
   - operator/connectors/_sdk/tests/test_attorney_roster.py
   - operator/runners/tasks/tests/test_attorney_roster.py
   - operator/templates/seat-spec.pub
-  - operator/hermes-smd-overlay/config_applier/spec_verifier.py
+  - operator/core/caretaker/seat_spec.py
   - operator/hermes-smd-overlay/shared/spec_check.py
   - workers/fleet-alerts/src/spec.ts
   - .github/workflows/deploy.yml

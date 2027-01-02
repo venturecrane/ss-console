@@ -152,7 +152,7 @@ vars:
     requirement: optional
     consumed_by: [bootstrap-translate, webhook-gate]
     note: "the mcp channel's HMAC secret. Read as a literal by translate (route materialization, fail-closed/omitted when unset) and via the WEBHOOK_SECRET_<ROUTE> family by the gate's loopback-forward signing. Also the console-proxy bearer for the console-sole door (ADR 0057 amendment): the gate's /mcp/turn and /webhooks/handoff require Bearer WEBHOOK_SECRET_MCP. Gates the webhook-gate launch in bootstrap.sh (AGENTMAIL or MCP secret)."
-  # ---- ADR 0023 Wave 1: Machine → control-plane heartbeat (shared/heartbeat.py, in the gate) ----
+  # ---- ADR 0023 Wave 1: Machine → control-plane heartbeat (core/caretaker/heartbeat.py, in the gate) ----
   MACHINE_HEARTBEAT_KEY:
     discovery: static
     stage: agent

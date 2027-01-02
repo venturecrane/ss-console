@@ -1,4 +1,4 @@
-"""Unit tests for ``config_applier.__main__`` — the root poll loop.
+"""Unit tests for ``core.caretaker.settings_loop`` — the root poll loop.
 
 Drives :class:`PollLoop.run_once` with a fake S3 (``head_object`` + ``get_object``
 with an ETag that changes when the served object changes), a fake audit client,
@@ -13,9 +13,8 @@ import os
 import stat
 
 import yaml
-
-from config_applier.__main__ import PollLoop, read_epoch, write_epoch
-from config_applier.applier import ApplyOutcome, atomic_write
+from core.caretaker.settings import ApplyOutcome, atomic_write
+from core.caretaker.settings_loop import PollLoop, read_epoch, write_epoch
 
 # ---------------------------------------------------------------------------
 # Fakes

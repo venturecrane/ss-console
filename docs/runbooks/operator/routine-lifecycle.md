@@ -32,7 +32,7 @@ Two rules that follow from the table:
    The deploy workflow projects config to D1 and R2. On the seat, the root config applier
    polls R2 about every 15 seconds and applies only the fields on its allow-list (routine
    levels and skill settings, permissions, `scope.inbound_allow_from`, `scope.admins`, and the
-   other paths in the overlay's `config_applier/safety.py`); a diff that touches any other
+   other paths in `operator/core/caretaker/settings_safety.py`); a diff that touches any other
    path is deferred whole and reaches the seat only when it is rebuilt
    (`operator/bin/reprovision.sh <slug>`). Rebuilding a seat after a merge is agent work
    (Captain, 2026-09-11). Until the seat has it, the portal and

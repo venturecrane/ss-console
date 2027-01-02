@@ -58,7 +58,7 @@ each seat's `kind-proofs.yaml` and, only if it passes, writes it to
 same helper the provisioner stages a new seat with), before the signed seat
 spec that names its sha256. A file the validator refuses publishes nothing for
 that seat and turns the deploy red. On the seat, the root config applier's
-poll loop (`config_applier/work_kind_proofs.py`, every 15 seconds) adopts a changed
+poll loop (`core/caretaker/kind_proofs.py`, every 15 seconds) adopts a changed
 object into `/opt/data/tasks/kind-proofs.yaml`, root-owned 0644, and the gate
 reads it on its next claim. A missing object, an R2 fault or a body the gate
 could not read keeps the copy the seat has, and `kind-proofs.runtime.json` is

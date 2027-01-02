@@ -225,7 +225,7 @@ def test_a_demand_wake_is_untouched(seat) -> None:
 
 
 def test_the_heartbeat_names_the_undelivered_task_reply() -> None:
-    from shared import heartbeat
+    from core.caretaker import heartbeat
 
     assert heartbeat._reply_code("REPLY_FAILED", "job_reply_undelivered: the send failed") == (
         "reply_failed:job_reply_undelivered"

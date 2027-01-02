@@ -1,7 +1,7 @@
 """The seat-spec verifier's verdict, for the heartbeat (`spec`).
 
 What it reads. The root ``config_applier`` loop's spec verifier
-(``config_applier/spec_verifier.py``, ss-console Wave 2 W4, shadow mode) writes
+(``core/caretaker/seat_spec.py``, ss-console Wave 2 W4, shadow mode) writes
 ``/run/smd-spec/state.json`` 0644 by rename, at least every five minutes, so
 this gate-uid process can read it.
 
