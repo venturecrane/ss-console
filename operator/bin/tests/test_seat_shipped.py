@@ -220,6 +220,19 @@ def _off_the_seat(repo: Path, module: str) -> subprocess.CompletedProcess[str]:
     )
 
 
+def test_what_import_roots_adds_takes_the_name_of_nothing_a_kind_imports() -> None:
+    """These roots come before the standard library and the pins, so a ``json.py`` at the top of one would be imported for
+    the real one off the seat, and not on it. FALSIFIER: the runner's own root, whose ``tasks`` is such a name."""
+
+    def taken(root: str) -> set[str]:
+        names = {p.stem for p in (REPO / root).iterdir() if p.suffix == ".py" or p.is_dir()}
+        return names & {"tasks", *CONNECTORS, *pins(), *sys.stdlib_module_names}
+
+    assert taken("operator/runners/tasks") == {"tasks"}
+    for root in ("operator/runners/tasks/beside", "operator/document_deliverables", "operator/packs"):
+        assert taken(root) == set(), root
+
+
 def test_a_moved_module_answers_off_the_seat_and_the_broker_does_not(tmp_path: Path) -> None:
     """FALSIFIER: the whole operator folder on the path, and a kind that imports the Broker passes here and fails there."""
     moved(tmp_path / "operator", "return 8")
