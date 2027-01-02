@@ -25,7 +25,7 @@ _run, _tasks = _helpers._run, _helpers._tasks
 
 KIND, ENTRY = "invented_rounds", "rounds"
 MINE = {"ready_made": [{"name": "other", "describe": "a request's own"}, {"name": ENTRY, "routine": KIND}]}
-OLD_WAY = f"-m document_deliverables.support.seat_task {ROW}"
+OLD_WAY = f"-m document_deliverables.coordinator.seat_task {ROW}"
 
 
 def _settings(tmp: Path, text: str) -> None:
@@ -49,7 +49,7 @@ def test_a_routine_is_taken_for_the_roles_and_its_task_says_the_seat_queued_it_a
     home.mkdir(parents=True)
     (home / "matter").write_text("M-7")
     driver, ended = _run(tmp_path, KIND, "to_monitor", OPS_WORKRUNNER_AGENT="false")  # no canary holds it
-    assert driver.startswith(f"-m document_deliverables.plumbing.take {ROW} ") and driver.rstrip().endswith(
+    assert driver.startswith(f"-m document_deliverables.coordinator.take {ROW} ") and driver.rstrip().endswith(
         f"--routine {ENTRY}"
     )
     assert ended == f"end {ROW} 1 done to_monitor"
@@ -84,7 +84,7 @@ def test_a_kind_with_no_routine_here_runs_as_before(tmp_path: Path, settings: st
 def test_a_request_is_still_taken_with_no_routine(tmp_path: Path) -> None:
     _settings(tmp_path, _firms(x=MINE))
     driver, _ = _run(tmp_path, "as_asked", "to_monitor")
-    assert driver.startswith(f"-m document_deliverables.plumbing.take {ROW} ") and "--routine" not in driver
+    assert driver.startswith(f"-m document_deliverables.coordinator.take {ROW} ") and "--routine" not in driver
     assert "Handed request row" in _tasks(tmp_path)[0].read_text()
 
 

@@ -17,7 +17,8 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from document_deliverables.support import sitting_end, worker_cli
+from document_deliverables.support import sitting_end
+from document_deliverables.worker import worker_cli
 from document_deliverables.support.accounts import METERED, SUBSCRIPTION, UNKNOWN, WallAccounts
 
 #: The client's metered key's name, from its one home (worker_cli.METERED_KEYS).
@@ -116,8 +117,9 @@ from document_deliverables.runs.core.runner import Runner
 from document_deliverables.runs.core.runtime import Runtime
 from document_deliverables.runs.standins.clock import SystemClock
 from document_deliverables.runs.standins.kit import standin_ports
-from document_deliverables.support import seat_task, sitting_end, worker_cli
+from document_deliverables.support import sitting_end
 from document_deliverables.support.accounts import WallAccounts
+from document_deliverables.worker import worker_cli
 
 tmp = Path(sys.argv[1])
 order = json.loads(sys.argv[2])
@@ -154,7 +156,7 @@ print(json.dumps({
     "state": str(store.task(st.conn, 1)["state"]),
     "deferral": work.deferral(st.conn, 1),
     "ending": sitting_end.deferred_ending(st.conn, 1, "m", "m"),
-    "seat_ending": seat_task.ending(st.conn, 1, "m"),
+    "seat_ending": sitting_end.ending(st.conn, 1, "m"),
     "spent": spend.spend_of(st.conn, 1),
     "notional": [json.loads(r[0])["usage"].get("subscription_notional_micros") for r in st.conn.execute(
         "SELECT reply_json FROM calls WHERE job_id = 1 AND settled IS NOT NULL")],

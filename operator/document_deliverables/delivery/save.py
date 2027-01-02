@@ -24,7 +24,7 @@ from records_contract import first_copy
 
 from document_deliverables.plumbing import NOTHING_SENT, Answer, Seat, later
 from document_deliverables.seat import ops
-from document_deliverables.plumbing.thread import whole
+from document_deliverables.coordinator.thread import whole
 
 SAVES, PLAN, SENT = "saves", "saves/plan.json", "saves/record-sent.json"
 #: Sent, and not seen on the matter yet: looked for again later (its first words are what the Coordinator goes by).
@@ -204,7 +204,7 @@ def _parts(path: Any) -> tuple[str, ...]:
     return tuple(p.strip() for p in str(path or "").split("/") if p.strip())
 
 
-def _key(path: Any) -> tuple[str, ...]:
+def folder_key(path: Any) -> tuple[str, ...]:
     """A folder's path as two are compared: look-alike characters, spacing, case and end punctuation set aside."""
     plain = (" ".join(unicodedata.normalize("NFKC", p).translate(_LOOKS).split()) for p in _parts(path))
     return tuple(p.rstrip(".,;:!? ").casefold() for p in plain)
@@ -219,8 +219,8 @@ def _find(got: Answer, want: tuple[str, ...]) -> tuple[str, tuple[str, ...]]:
         held = [str(x.get("created") or "~") for x in got["files"] if x.get("folderId") == f["id"]]
         return _parts(f["path"])[-1] not in want, -len(held), min(held, default="~")
 
-    folders = [(_key(f["path"]), f) for f in got["folders"] if _parts(f["path"])]
-    key = _key("/".join(want))
+    folders = [(folder_key(f["path"]), f) for f in got["folders"] if _parts(f["path"])]
+    key = folder_key("/".join(want))
     for n in range(len(key), 0, -1):
         hits = [(k, f) for k, f in folders if k == key[:n]]
         hits = hits or [(k, f) for k, f in folders if len(key) == 1 and k[-1:] == key]
@@ -248,7 +248,7 @@ def folder_for(home: Path, seat: Seat, matter: str, name: str) -> str:
 
 def _made(home: Path, seat: Seat, matter: str, parent: str, name: str) -> str:
     """The new folder's id; "" while it is not known."""
-    told = hashlib.sha256("/".join((matter, parent, *_key(name))).encode()).hexdigest()[:16]
+    told = hashlib.sha256("/".join((matter, parent, *folder_key(name))).encode()).hexdigest()[:16]
     at = receipt(home, f"folder-{told}")
     if not (held := load(at)):
         keep(at, held := {"name": name, "folder_id": ""})

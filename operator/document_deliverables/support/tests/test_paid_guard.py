@@ -17,13 +17,14 @@ from pathlib import Path
 
 import pytest
 
-from document_deliverables.support import paid_guard, rehearse_task, worker_cli
+from document_deliverables.support import paid_guard, rehearse_task
+from document_deliverables.worker import worker_cli
 from document_deliverables.support.paid_guard import PaidRunRefused, client_key_billing, refuse_on_client_key
 from workspace_broker.model_call import KEY_ENV
 
 PACKAGE = Path(paid_guard.__file__).resolve().parent
 #: The second after the first: a module that moved there left a pointer of its name here.
-FOLDERS = (PACKAGE, PACKAGE.parent / "seat" / "calls")
+FOLDERS = (PACKAGE, *(PACKAGE.parent / at for at in ("seat/calls", "coordinator", "worker")))
 #: A call that builds a real worker or model client: the agent (CliWorker, walled, WalledWorker), the
 #: direct model port (for_workspace) or the wrapper's API client.
 BUILDS = re.compile(r"(?<![\w.])(CliWorker|walled|WalledWorker|WrapperClient)\(|\bfor_workspace\(")
@@ -110,7 +111,7 @@ def test_every_module_that_builds_a_real_worker_is_guarded_or_is_the_paid_route(
         for name, text in _sources().items()
         if any(BUILDS.search(line) and not DEFINES.match(line) for line in text.splitlines())
     }
-    assert builders, "the scan found no module that builds a worker: the pattern is broken"
+    assert {"seat_task", "worker_cli"} <= set(builders), "the scan found no worker built: the pattern is broken"
     unguarded = [
         name
         for name, text in builders.items()

@@ -10,7 +10,7 @@ from typing import Any
 
 import pytest
 
-from document_deliverables import agents
+from document_deliverables.coordinator import agents
 from document_deliverables.tests.stand import NOTICE, Stand, session
 from document_deliverables.tests.stand import stand as own
 from document_deliverables.tests.test_rules_marked import FIRMS, KIND, STATED, hands_back, line

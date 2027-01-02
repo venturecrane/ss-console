@@ -33,7 +33,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from document_deliverables.plumbing.scripts import PROGRAMS
+from document_deliverables.coordinator.scripts import PROGRAMS
 
 if TYPE_CHECKING:
     from document_deliverables.seat.calls.seat_calls import SeatCall

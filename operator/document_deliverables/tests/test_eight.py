@@ -21,12 +21,12 @@ from document_deliverables.support.tests import test_result_bar as bar
 
 from bin.lib import work_health_workspace_eight
 
-from document_deliverables import finish, record, save, supervisor
-from document_deliverables.coordinator import coordinator
-from document_deliverables.agents import PAGES
-from document_deliverables.plumbing import ready_made, take, thread
+from document_deliverables.delivery import save
+from document_deliverables import supervisor
+from document_deliverables.coordinator import coordinator, finish, ready_made, record, take, thread
+from document_deliverables.coordinator.agents import page as page_of
 from document_deliverables.seat import door as plumbing_seat
-from document_deliverables.record import Record
+from document_deliverables.coordinator.record import Record
 from document_deliverables.tests.plumbing.fake_seat import AFTER, HALF, ROW, Killed
 from document_deliverables.tests.stand import APP, LATER, Stand, Wire, stand
 
@@ -65,7 +65,7 @@ def dies_once(monkeypatch: pytest.MonkeyPatch, stand: Stand, when: Any) -> None:
 def test_a_request_is_planned_fixed_once_saved_once_answered_once(stand: Stand) -> None:
     fixed_once(stand)
     assert stand.go() == "filed" and stand.steps() == STEPS
-    pages = [re.search(r"pages/(\w+)\.md", m) for _s, m in stand.ran]
+    pages = [re.search(r"/(\w+)\.md and do", m) for _s, m in stand.ran]
     assert [m and m.group(1) for m in pages] == ["lead", "worker", "checker", "worker", "checker"]
     assert "WRONG: the date." in stand.given("fix") and "WRONG: the date." in stand.given("confirm")
     assert stand.sent().count("send_file") == 1 and stand.replies() == ["It is there."]
@@ -96,7 +96,7 @@ def test_a_request_taken_before_notes_were_laid_out_goes_on_without_them(
     monkeypatch.setattr(thread, "person", lambda *_a: None)
     assert stand.go() == "filed" and stand.steps() == STEPS
     for page in ("lead", "worker", "checker"):
-        text = " ".join((PAGES / f"{page}.md").read_text().split())
+        text = " ".join(page_of(page).read_text().split())
         assert text.count("person.txt") == 1 and ("if there is one" in text or "If there is a `person.txt`" in text)
 
 
@@ -108,7 +108,7 @@ def test_every_agent_is_told_its_one_tool_and_the_worker_how_to_hand_back(stand:
         "Nobody resumes you." in g and "-m document_deliverables.tool <verb>" in g for g in given.values()
     )
     assert not any("row_tools" in g for g in given.values())
-    form = page("worker.md").partition("## The hand-back")[2]
+    form = page("worker").partition("## The hand-back")[2]
     assert "Nothing made at all is new_document with no files, never answer." in form
     assert '"rules": [{"how": "<stated or learned>", "message_id": "' in form and '"preferences"' not in form
     for step in ("worker", "fix"):
@@ -617,6 +617,17 @@ def test_the_list_as_a_command(stand: Stand, capsys: pytest.CaptureFixture[str])
     assert re.fullmatch(rf"EIGHT {ROW} lead \d+ person:matter_not_found -", first) and last == "EIGHTLISTED"
 
 
+def test_the_hourly_check_runs_it_by_the_name_it_says(stand: Stand) -> None:
+    """Our own machine may be a release behind this tree (bin/tests pins the name in its command). FALSIFIER: take away document_deliverables/record.py."""
+    stand.does["lead"] = lambda: "LEAD: CANNOT TELL THE MATTER"
+    stand.go()
+    env = {"HOME": str(stand.home), "PATH": os.environ["PATH"], "PYTHONPATH": os.pathsep.join(sys.path)}
+    for program in ("document_deliverables.record", "document_deliverables.coordinator.record"):
+        argv = [sys.executable, "-m", program, "--seat-app", APP, "--repo", str(stand.repo)]
+        ran = subprocess.run(argv, env=env, capture_output=True, text=True, check=False)  # noqa: S603 - this python, on this tree's own module
+        assert ran.returncode == 0 and f" {ROW} lead " in ran.stdout and len(ran.stdout.splitlines()) == 2, ran.stderr
+
+
 # -- the pages ---------------------------------------------------------------------------------------------------------
 
 
@@ -639,25 +650,31 @@ def test_no_kind_of_document_is_named_in_the_pages_or_the_code() -> None:
         "matter_file/stages/",
         "seat/calls/",
         "seat/wire/",
+        "worker/",
+        "coordinator/seat_task.py",
     )
-    code = [p for p in PAGES.parent.rglob("*.py") if not p.relative_to(PAGES.parent).as_posix().startswith(other)]
-    for path in [*PAGES.glob("*.md"), *PAGES.parent.rglob("README.md"), *code]:
+    system = Path(finish.__file__).resolve().parents[1]
+    code = [p for p in system.rglob("*.py") if not p.relative_to(system).as_posix().startswith(other)]
+    for path in [*map(page_of, AGENTS), *system.rglob("README.md"), *code]:
         assert not named.search(path.read_text()), path.name
 
 
+AGENTS = ("lead", "worker", "checker", "supervisor")
+
+
 def page(name: str) -> str:
-    return " ".join((PAGES / name).read_text().split())
+    return " ".join(page_of(name).read_text().split())
 
 
 def test_smds_notes_are_read_below_the_clients_own_words_and_prove_nothing() -> None:
-    worker, checker = page("worker.md"), page("checker.md")
+    worker, checker = page("worker"), page("checker")
     assert "smd-notes.txt, read it." in worker and "It is never proof for a finding." in checker
     assert "Never quote them, mention them to the client or call them the client's rule." in worker
     assert "beginning NOTE DISAGREES, above the VERDICT line." in checker
 
 
 def test_the_worker_keeps_what_a_paper_stated_and_never_weakens_a_denial() -> None:
-    worker = page("worker.md")
+    worker = page("worker")
     assert (
         "every fact it stated, unless the request undoes one, leaves it out or asks for a cut that takes it." in worker
     )
@@ -667,7 +684,7 @@ def test_the_worker_keeps_what_a_paper_stated_and_never_weakens_a_denial() -> No
 
 
 def test_a_reply_adds_nothing_and_still_says_what_was_assumed_missing_or_not_made() -> None:
-    worker = page("worker.md")
+    worker = page("worker")
     assert "Beyond the answer and what this page tells you to say, add nothing" in worker
     assert "Every condition and deadline on what you do say stays." in worker
     assert "what you assumed, what you could not find, and what the reader must know or do" in worker
@@ -677,14 +694,14 @@ def test_a_reply_adds_nothing_and_still_says_what_was_assumed_missing_or_not_mad
 def test_another_persons_paper_never_lends_its_signer_to_the_work() -> None:
     assert (
         "from another person's paper, name that person in the plan, and say that the caption, signature block and "
-        "personal details are the signer's." in page("lead.md")
+        "personal details are the signer's." in page("lead")
     )
-    checker = page("checker.md")
+    checker = page("checker")
     assert "name, bar number or contact details left in the work from the paper it started from is WRONG." in checker
 
 
 def test_a_rule_that_points_to_other_rules_is_held_to_all_of_them_on_the_printed_page() -> None:
-    lead, worker, checker = page("lead.md"), page("worker.md"), page("checker.md")
+    lead, worker, checker = page("lead"), page("worker"), page("checker")
     assert "A rule with no such line was not checked." in checker
     for text in (worker, checker):  # "with line 1" is that line: a name just above it was passed as spacing, 2026-12-30
         assert "level with that number" in text.replace("level with that\n  number", "level with that number")
@@ -698,6 +715,6 @@ def test_a_rule_that_points_to_other_rules_is_held_to_all_of_them_on_the_printed
 
 
 def test_the_checker_tells_an_amended_paper_from_a_later_draft_and_reads_where_it_goes() -> None:
-    checker = page("checker.md")
+    checker = page("checker")
     assert "An amended or supplemental paper is a new paper, and a later draft of one on the matter" in checker
     assert "Read the reply and any notes" in checker and "the folder named for it" in checker

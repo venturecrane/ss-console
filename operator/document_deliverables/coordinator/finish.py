@@ -21,12 +21,13 @@ from document_deliverables.matter_file.papers import hidden
 from tasks.wording_rules_store import ABOUT_EMAILS, learned
 from workspace_broker.knowledge_for import people_of, who_is
 
-from document_deliverables import attach, reply, save
+from document_deliverables.delivery import attach, reply, save
 from document_deliverables.matter_file import files, strip
-from document_deliverables.plumbing import OPS, PAUSED, STAGED, Row, Seat, firm, later, ready_made, thread  # fmt: skip
+from document_deliverables.plumbing import OPS, PAUSED, STAGED, Row, Seat, firm, later  # fmt: skip
+from document_deliverables.coordinator import ready_made, thread
 from document_deliverables.seat import ops, reads, door as seat  # fmt: skip
-from document_deliverables.record import Record
-from document_deliverables.save import Stop, asked
+from document_deliverables.coordinator.record import Record
+from document_deliverables.delivery.save import Stop, asked
 
 NEW_EMAIL, ANSWERED = "new_email_from_the_client", "finish_answered_since"  # back to the Lead: nothing is saved yet
 SAID, FOR_SMD = "saves/refused.txt", "saves/refused-for-smd.txt"  # why the last try saved nothing: the Worker's, SMD's
@@ -152,7 +153,7 @@ Nobody resumes you. When a tool says to wait, wait and ask it again, or hand bac
     def _nothing_new(self, row: Row) -> None:
         """No email, and no reply of ours, that the Lead has not read: one goes back to it. A reply it has read is no bar:
         the seat, which sends nothing in a thread answered since the claim, is told by moving the claim to now."""
-        if not (read := thread._after(self.rec.home)):
+        if not (read := thread.after(self.rec.home)):
             raise Stop("mailbox_unread")
         got = asked(ops.answer_thread(self.seat, request_ref=row.request_ref, since=read["read_to"]))
         if any(m.get("queued") is not True for m in got["messages"]):
@@ -228,7 +229,7 @@ Nobody resumes you. When a tool says to wait, wait and ask it again, or hand bac
                 wrong.append(f"{path.name} is not the kind of file {name} is, so it cannot be its new version.")
         elif Path(name).suffix.lower() != path.suffix.lower():
             name += path.suffix
-        if not fid and not any(save._key(f.get("folder_name"))):
+        if not fid and not any(save.folder_key(f.get("folder_name"))):
             wrong.append(f"{name} names no folder: give its folder_name.")
         task = attach.task_of(on, f, name, wrong)
         saved = name if Path(name).suffix else path.name
@@ -273,7 +274,7 @@ Nobody resumes you. When a tool says to wait, wait and ask it again, or hand bac
         """Whether a seat not restarted since this release took the rule: one stated, by its writer, for a kind. SMD has
         what it cannot say; a learned one is dropped, as by that release. Goes when none is left (alignment.md)."""
         people = people_of(asked(ops.firm_files(self.seat, names=[reads.ROSTER]))["files"][reads.ROSTER])
-        name, _all = who_is(parseaddr(thread._after(self.rec.home)["requester"])[1], people or {})
+        name, _all = who_is(parseaddr(thread.after(self.rec.home)["requester"])[1], people or {})
         about, kinds = ("emails", ["emails"]) if r["about"] == ABOUT_EMAILS else (r["about"], r["kinds"])
         if {*r} & {"reader", "matter"} or r.get("whose", "sender") not in ("sender", "everyone", name):
             return False

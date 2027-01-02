@@ -111,7 +111,7 @@ describe('a checkout pulled under an image already deployed', () => {
 
   it('runs nothing in the image that the image does not have: the walled agent, and its no-network runner', () => {
     const code = readFileSync(
-      join(ROOT, 'operator/document_deliverables/support/worker_cli.py'),
+      join(ROOT, 'operator/document_deliverables/worker/worker_cli.py'),
       'utf8'
     )
     const said = [...code.matchAll(/^WALLED_(?:AGENT|OFFLINE) = .*$/gm)].flatMap(

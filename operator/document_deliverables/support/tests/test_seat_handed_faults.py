@@ -11,7 +11,8 @@ import pytest
 
 from document_deliverables.runs.ports.errors import NotSupported
 from document_deliverables.seat.calls import seat_errors
-from document_deliverables.support import seat_task
+from document_deliverables.support import document_delivery
+from document_deliverables.seat.calls.seat_doorway import SeatDoorway
 from document_deliverables.seat.calls import seat_calls
 from document_deliverables.support.tests.test_seat_task import TASK, FakeSeat
 
@@ -41,7 +42,7 @@ def test_nothing_is_stopped_for_a_record_that_would_be_refused(tmp_path: Path) -
     """A filing not proven (no file id, no sha256) stops nothing: the seat task is left waiting."""
     unproven = {"k": {"file_id": None, "name": "R.docx", "bytes": 3, "sha256": "unproven", "folder_id": "fo"}}
     seat = FakeSeat()
-    assert seat_task.deliver(seat, TASK, unproven) == "deliver_unproven_filing" and seat.ops == []
+    assert document_delivery.deliver(seat, TASK, unproven) == "deliver_unproven_filing" and seat.ops == []
 
 
 class _StoppedByAnother(FakeSeat):
@@ -64,7 +65,7 @@ def test_only_the_work_runners_own_stop_lets_a_task_be_delivered(
     assert other("stop", {"task": TASK}) == {"ok": False, "error": "stopped_by_another"}
     seat = _StoppedByAnother()
     filed = {"0": {"file_id": "fi-1", "name": "R.docx", "bytes": 3, "sha256": "a" * 64, "folder_id": "fo"}}
-    assert seat_task.deliver(seat, TASK, filed) == "stop_stopped_by_another"
+    assert document_delivery.deliver(seat, TASK, filed) == "stop_stopped_by_another"
     assert not any(o.startswith("deliver") for o in seat.ops)
 
 
@@ -88,7 +89,7 @@ def test_a_new_file_cut_short_is_never_looked_for_on_the_matter(
 
     monkeypatch.setattr("document_deliverables.seat.calls.seat_doorway.read_kept", lambda *_a: data)
     delivered = {"folder_id": "fo-1", "files": {"fi-si": {"name": "SI.docx", "base_sha256": "b"}}}
-    door = seat_task.SeatDoorway(
+    door = SeatDoorway(
         seat=seat, matter="M-1", matter_id="m-1", folders={}, home=tmp_path, folder="F", delivered=delivered
     )
     with pytest.raises(SystemExit):
@@ -175,7 +176,7 @@ def test_an_agent_run_is_held_to_the_time_left_and_not_started_with_too_little(t
     than MIN_RUN_S left nothing is started and nothing spent."""
     import time
 
-    from document_deliverables.support import worker_cli
+    from document_deliverables.worker import worker_cli
 
     seen: list[int] = []
 
@@ -212,7 +213,7 @@ def test_after_a_first_filing_cut_short_no_new_file_makes_a_second_folder(
         raise SystemExit("killed mid-filing")
 
     monkeypatch.setattr("document_deliverables.seat.calls.seat_doorway.read_kept", lambda *_a: b"bytes")
-    door = seat_task.SeatDoorway(seat=seat, matter="M-1", matter_id="m-1", folders={}, home=tmp_path, folder="F")
+    door = SeatDoorway(seat=seat, matter="M-1", matter_id="m-1", folders={}, home=tmp_path, folder="F")
     with pytest.raises(SystemExit):
         door.perform(ID_A, "file_document", "M-1", {"matter": "M-1", "name": "Responses SI 1.docx"})
     note = {"matter": "M-1", "name": "Check before serving.docx", "role": "attorney_notes"}

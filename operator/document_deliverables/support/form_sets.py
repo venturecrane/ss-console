@@ -226,7 +226,7 @@ def serve(query: dict[str, Any], folders: dict[str, Path], out_dir: Path, attorn
 
 
 def attorney_of(inputs: Path) -> str | None:
-    """The task's responsible attorney by name, as its lay-out chose it (seat_task ``WHOSE``); None when not known."""
+    """The task's responsible attorney by name, as its lay-out chose it (chron_waits ``WHOSE``); None when not known."""
     try:
         whose = json.loads((inputs / "whose.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):

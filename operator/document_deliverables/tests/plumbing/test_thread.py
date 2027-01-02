@@ -8,7 +8,8 @@ from typing import Any
 
 import pytest
 
-from document_deliverables.plumbing import AFTER_CLAIM, REQUEST_DIR, Row, take, thread
+from document_deliverables.plumbing import AFTER_CLAIM, REQUEST_DIR, Row
+from document_deliverables.coordinator import take, thread
 from document_deliverables.seat import ops
 from document_deliverables.tests.plumbing.fake_seat import CLAIMED, MATTER, ROW, FakeSeat, Killed
 
@@ -96,7 +97,7 @@ def test_notes_that_cannot_be_read_are_said_so_and_the_request_goes_on(seat: Fak
     seat.fail(error="ways_unread", op="knowledge_for")
     ok, _said = lay(seat, home)
     assert ok and "COULD NOT BE READ (ways_unread), not known to be empty" in (person(home) or "")
-    assert thread._after(home).get("read_to", "") == ours(seat, home).claimed_at
+    assert thread.after(home).get("read_to", "") == ours(seat, home).claimed_at
 
 
 def test_a_forwarded_request_goes_by_the_person_who_wrote_to_us(seat: FakeSeat, home: Path) -> None:
@@ -269,7 +270,7 @@ def test_a_file_cut_short_is_fetched_again(seat: FakeSeat, home: Path) -> None:
 
 def new(seat: FakeSeat, home: Path) -> int | str:
     """How many emails came since the conversation was last laid out whole, by the mark the finish asks from."""
-    since = thread._after(home).get("read_to", "")
+    since = thread.after(home).get("read_to", "")
     got = ops.answer_thread(seat, request_ref=ours(seat, home).request_ref, since=since)
     return sum(m.get("queued") is not True for m in got["messages"]) if got["ok"] else str(got["error"])
 
@@ -306,25 +307,25 @@ def test_mail_that_came_before_the_claim_was_moved_is_still_new(seat: FakeSeat, 
 
 
 def test_a_conversation_counts_as_read_only_once_all_of_it_is_laid_out(seat: FakeSeat, home: Path) -> None:
-    assert thread._after(home).get("read_to", "") == ""
+    assert thread.after(home).get("read_to", "") == ""
     seat.mail["conv-1"][0]["attachments"] = [attached("a-1", "One.pdf")]
     seat.fail(op="answer_file")
     with pytest.raises(Killed):
         lay(seat, home)
-    assert thread._after(home).get("read_to", "") == ""
+    assert thread.after(home).get("read_to", "") == ""
     lay(seat, home)
-    assert thread._after(home).get("read_to", "") == ours(seat, home).claimed_at
+    assert thread.after(home).get("read_to", "") == ours(seat, home).claimed_at
     seat.mail["conv-1"].append(seat.message("m-2", "Also this.", LATER, attachments=[attached("a-2", "Two.pdf")]))
     seat.fail(op="answer_file")
     with pytest.raises(Killed):
         lay(seat, home)
     assert new(seat, home) == 1  # still unread: the reading was cut short
     lay(seat, home)
-    assert thread._after(home).get("read_to", "") == LATER and new(seat, home) == 0
+    assert thread.after(home).get("read_to", "") == LATER and new(seat, home) == 0
     seat.call("handover_answered", owed_id=ROW, reclaim=True)
-    assert thread._after(home).get("read_to", "") == LATER < ours(seat, home).claimed_at  # until it is read again
+    assert thread.after(home).get("read_to", "") == LATER < ours(seat, home).claimed_at  # until it is read again
     lay(seat, home)
-    assert thread._after(home).get("read_to", "") == ours(seat, home).claimed_at
+    assert thread.after(home).get("read_to", "") == ours(seat, home).claimed_at
 
 
 def test_a_second_request_in_the_conversation_is_its_own_runs(seat: FakeSeat, home: Path) -> None:

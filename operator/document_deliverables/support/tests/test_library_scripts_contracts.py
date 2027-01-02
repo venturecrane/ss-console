@@ -1,4 +1,4 @@
-"""The seat scripts that lay out a firm's library read only the contracts they know (document_deliverables/plumbing/scripts.py
+"""The seat scripts that lay out a firm's library read only the contracts they know (document_deliverables/coordinator/scripts.py
 ``LEDGER_HEAD``).
 
 Each script runs here as it runs on the seat (``python3 -I -c``), on an invented ledger. An entry whose

@@ -13,7 +13,8 @@ from document_deliverables.runs.core import intake, store
 from document_deliverables.runs.core.declaration import DeclarationError, parse
 from document_deliverables.runs.core.registry import Registry
 from document_deliverables.runs.standins.clock import SystemClock
-from document_deliverables.support import firm_answer, seat_task
+from document_deliverables.support import firm_answer
+from document_deliverables.coordinator import seat_task
 
 APP = "hermes-example"
 

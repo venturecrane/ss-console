@@ -11,7 +11,7 @@ Three answers, and what each does to the run:
 * the row is no longer open or no longer the workspace's (another route delivered it, or it went back to SMD):
   :class:`RowClosed`, nothing more is paid and the run ends with the row's own ending (``already_delivered`` /
   ``handover_not_ours``, the codes ``handed_task.run_task`` ends a closed row with);
-* a person holds it (:func:`held_by_person`, the test the agents make in document_deliverables/plumbing/thread.py): :class:`RowHeld`,
+* a person holds it (:func:`held_by_person`, the test the agents make in document_deliverables/coordinator/thread.py): :class:`RowHeld`,
   nothing is paid on the firm's key and the run ends ``continue``, so it is offered again and carries on by itself
   once the hold is lifted. Hand work runs on the subscription, never on the firm's key;
 * the seat cannot be read: prepare_reads.Unreachable, nothing is paid and the run ends ``continue`` (it waits).
@@ -66,7 +66,7 @@ def slug() -> str:
 def held_by_person(ops_home: Path, row_id: str, workspace: str | None = None) -> bool:
     """An ops-handoff task names the row (``~/inbox/task-*.md`` other than the Supervisor's own ``task-monitor-*``)
     and has not ended, or a seat folder a person made exists (``~/work/<slug>/seat/<row>/``): the same
-    test as document_deliverables/plumbing/thread.py. A hand task has ended once its session wrote its outcome to
+    test as document_deliverables/coordinator/thread.py. A hand task has ended once its session wrote its outcome to
     ``~/outbox/<the task's name>``
     (bin/ops-start): an ended task holds nothing, or the row waits on a person nobody is (2026-12-17). A hand task
     that cannot be read may name the row, so it is a hold."""

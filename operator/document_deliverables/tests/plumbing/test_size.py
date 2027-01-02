@@ -1,7 +1,7 @@
 """The hard limits on the size of the Coordinator and what it calls: small enough to be read whole. The folders
 beside it have none here: what a measured recipe runs on, the tools a request is worked with, the pickup, the reading
- of a matter's files, the Library's keeper, the calls to the seat with what a seat is shipped of them, and the table
- of cost limits, shipped there too."""
+ of a matter's files, the Library's keeper, the calls to the seat with what a seat is shipped of them, the table of
+ cost limits, shipped there too, the agent program a measured run starts, and the driver of a seat's queued task."""
 
 from __future__ import annotations
 
@@ -24,6 +24,8 @@ BESIDE = (
     "matter_file/stages",
     "seat/calls",
     "seat/wire",
+    "worker",
+    "coordinator/seat_task.py",
 )
 
 
@@ -39,8 +41,9 @@ def _leads_elsewhere(path: Path) -> bool:
 
 def _code() -> list[Path]:
     """Every module but those of a folder beside it, and the pointers moved ones leave (bin/tests/test_moved_pointers.py)."""
-    beside = tuple(f"{folder}/" for folder in BESIDE)
-    own = (p for p in SYSTEM.rglob("*.py") if not p.relative_to(SYSTEM).as_posix().startswith(beside))
+    beside = tuple(f"{name}/" for name in BESIDE)
+    inside = ((p, f"{p.relative_to(SYSTEM).as_posix()}/") for p in SYSTEM.rglob("*.py"))
+    own = (p for p, name in inside if not name.startswith(beside))
     return sorted(p for p in own if not _leads_elsewhere(p))
 
 

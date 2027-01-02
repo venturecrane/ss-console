@@ -1,13 +1,13 @@
 """A DRY SITTING: the real seat driver's own sitting against the real seat, with no seat write of any kind.
 
-    python -m document_deliverables.support.seat_task <task_id> --dry --seat-app hermes-<slug> --repo <checkout>
+    python -m document_deliverables.coordinator.seat_task <task_id> --dry --seat-app hermes-<slug> --repo <checkout>
         --out <dir> [--worker stub|subscription|walled] [--answers-from <task home>] [--cap-usd N]
-    python -m document_deliverables.support.seat_task --dry --matter <matter id> --matter-number <number>
+    python -m document_deliverables.coordinator.seat_task --dry --matter <matter id> --matter-number <number>
         --client "<First Last>" --birth-date <YYYY-MM-DD> --ask-file <path> [--revise --chronology-file-id <id>]
         --seat-app hermes-<slug> --repo <checkout> --out <dir> [--worker stub|subscription|walled]
-    python -m document_deliverables.support.seat_task --dry --negotiation --held [<task_id>]
+    python -m document_deliverables.coordinator.seat_task --dry --negotiation --held [<task_id>]
         --seat-app hermes-<slug> --repo <checkout> --out <dir> [--worker stub|subscription|walled]
-    python -m document_deliverables.support.seat_task --dry --negotiation --files <id,id,...>
+    python -m document_deliverables.coordinator.seat_task --dry --negotiation --files <id,id,...>
         --seat-app hermes-<slug> --repo <checkout> --out <dir> [--worker stub|subscription|walled]
 
 The same code a real sitting runs (seat_task ``run_task``, seat_chron_task ``run_chron``): the envelope read
@@ -444,7 +444,7 @@ def synthetic_envelope(a: argparse.Namespace) -> dict[str, Any]:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    ap = argparse.ArgumentParser(prog="python -m document_deliverables.support.seat_task --dry")
+    ap = argparse.ArgumentParser(prog="python -m document_deliverables.coordinator.seat_task --dry")
     ap.add_argument("task_id", nargs="?", default=None, help="a chronology task the seat still keeps an envelope of")
     ap.add_argument("--dry", action="store_true", required=True)
     ap.add_argument("--seat-app", required=True)
@@ -479,7 +479,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 def run(a: argparse.Namespace, seat: SeatCall, make_worker: Callable[[], Any], tools: Any = None) -> dict[str, Any]:
     """One dry sitting. Returns {"ending", "writes", "score"}; writes nothing to the seat."""
-    from document_deliverables.support import seat_task
+    from document_deliverables.coordinator import seat_task
     from document_deliverables.seat.calls import seat_chron_task
 
     started = time.monotonic()
@@ -667,8 +667,8 @@ def answers_home(a: argparse.Namespace) -> Path | None:
 
 def run_with_worker(a: argparse.Namespace, seat: SeatCall) -> dict[str, Any]:
     """One dry sitting on the worker named: the stub (no paid path open), or a real agent."""
-    from document_deliverables.support import seat_task
-    from document_deliverables.support.worker_cli import CliWorker, walled
+    from document_deliverables.coordinator import seat_task
+    from document_deliverables.worker.worker_cli import CliWorker, walled
 
     if a.worker == "stub":
         from document_deliverables.support.stub_worker import Answers, StubWorker, stub_paths

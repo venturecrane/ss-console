@@ -13,7 +13,10 @@ from pathlib import Path
 from typing import Any
 
 from document_deliverables.runs.ports.errors import ReceiverError
-from document_deliverables.support import work_kind_queues, seat_task, sitting_work_kinds
+from document_deliverables.support import work_kind_queues, sitting_work_kinds
+from document_deliverables.coordinator import seat_task
+from document_deliverables.support import chron_waits
+from document_deliverables.seat.calls.seat_doorway import SeatDoorway
 
 TASK = "01HZZZZZZZZZZZZZZZZZZZZZZZ"
 
@@ -147,13 +150,13 @@ def test_an_example_that_arrives_later_keeps_its_attorney_and_its_voice(tmp_path
         (inputs / name).mkdir(parents=True)
     (inputs / ".ready").write_text("")
     (inputs / "examples" / "old.txt").write_text("the folder as it was")
-    (inputs / seat_task.WHOSE).write_text(json.dumps({"key": "lee park", "name": "Lee Park", "source": "matter"}))
+    (inputs / chron_waits.WHOSE).write_text(json.dumps({"key": "lee park", "name": "Lee Park", "source": "matter"}))
     task = {"task_id": TASK, "document_class": "medical_chronology"}
     empty = FakeSeat(examples=0, base=0)
-    assert seat_task.example_arrived(empty, task, inputs) is False
+    assert chron_waits.example_arrived(empty, task, inputs) is False
     assert empty.ops == ["library"] and (inputs / "examples" / "old.txt").exists()  # the library alone, each poll
     later = FakeSeat()
-    assert seat_task.example_arrived(later, task, inputs) is True
+    assert chron_waits.example_arrived(later, task, inputs) is True
     assert later.ops == ["library", "voice"]  # its voice for the same attorney (FakeSeat checks the name)
     assert (inputs / "examples" / "examples-1.docx").exists() and (inputs / "base" / "base-1.docx").exists()
     assert not (inputs / "examples" / "old.txt").exists()
@@ -161,7 +164,7 @@ def test_an_example_that_arrives_later_keeps_its_attorney_and_its_voice(tmp_path
 
 def test_a_filing_for_another_matter_is_refused_before_the_seat(tmp_path: Path) -> None:
     seat = FakeSeat()
-    door = seat_task.SeatDoorway(seat=seat, matter="M-1", matter_id="m-1", folders={}, home=tmp_path)
+    door = SeatDoorway(seat=seat, matter="M-1", matter_id="m-1", folders={}, home=tmp_path)
     try:
         door.perform("1:1:file:x:file_document:0", "file_document", "M-2", {"matter": "M-2", "name": "x.docx"})
         raised = False

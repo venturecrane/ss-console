@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 from document_deliverables import tool
-from document_deliverables.plumbing import thread
+from document_deliverables.coordinator import thread
 from document_deliverables.tests.stand import Stand
 from document_deliverables.tests.stand import stand as own
 from document_deliverables.tests.test_strip import office

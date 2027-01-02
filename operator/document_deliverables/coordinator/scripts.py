@@ -1,5 +1,5 @@
-"""The programs run on the client's seat, by ``seat.py`` and ``reads.py`` here and by the older client
-(document_deliverables.support): their texts, each here alone. From ``make_folder`` on they write."""
+"""The programs run on the client's seat, by ``seat/door.py``, ``seat/reads.py`` and ``seat/calls/``:
+their texts, each here alone. From ``make_folder`` on they write."""
 
 #: The library's ledger as every program that reads it does (document_deliverables/library/by_hand/voice_inputs.py too): this kind's
 #: entries whose contract is known, and one entry's Word file. None when there is no readable ledger.

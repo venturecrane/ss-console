@@ -13,8 +13,9 @@ from typing import Any
 
 import pytest
 
-from document_deliverables import finish, record, save, supervisor
-from document_deliverables.coordinator import coordinator
+from document_deliverables.delivery import save
+from document_deliverables import supervisor
+from document_deliverables.coordinator import coordinator, finish, record
 from document_deliverables.plumbing import STAGED
 from document_deliverables.tests.plumbing.fake_seat import AFTER, BEFORE, FOLDER, MATTER, ROW, SIGNER
 from document_deliverables.tests.plumbing.fake_seat import Killed, killed_everywhere, sha
@@ -454,7 +455,7 @@ def imports(path: Path) -> list[str]:
 def test_nothing_here_asks_anything_of_the_code_before_it() -> None:
     """Nor of any trade's own pack. FALSIFIER: import anything of document_deliverables.support or packs, in any module, at the
     top or inside a function, or by way of what it imports."""
-    root = Path(str(save.__file__)).parent
+    root = Path(__file__).resolve().parents[1]
     beside = (
         "tests/",
         "runs/",
@@ -468,6 +469,8 @@ def test_nothing_here_asks_anything_of_the_code_before_it() -> None:
         "matter_file/stages/",
         "seat/calls/",
         "seat/wire/",
+        "worker/",
+        "coordinator/seat_task.py",
     )
     code = [p for p in root.rglob("*.py") if not p.relative_to(root).as_posix().startswith(beside)]
     assert len(code) > 15

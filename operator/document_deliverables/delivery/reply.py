@@ -12,12 +12,13 @@ from typing import Any
 
 from records_contract import first_copy
 
-from document_deliverables.asks import ending
+from document_deliverables.coordinator.asks import ending
 from document_deliverables.matter_file import files, strip
-from document_deliverables.plumbing import LISTING, WORKED_FROM, Row, Seat, thread
+from document_deliverables.plumbing import LISTING, WORKED_FROM, Row, Seat
+from document_deliverables.coordinator import thread
 from document_deliverables.seat import ops
-from document_deliverables.record import Record
-from document_deliverables.save import PLAN, SENT, Stop, asked, keep, load
+from document_deliverables.coordinator.record import Record
+from document_deliverables.delivery.save import PLAN, SENT, Stop, asked, keep, load
 
 #: The papers the matter got after an agent last listed it; the code that asks for the step; the step; what it writes.
 SINCE, PAPERS_SINCE, LAST_LOOK = "saves/since.json", "papers_since_the_work", "last look"
@@ -38,7 +39,7 @@ ACT = re.compile(rf"^\s*(?:[-*•]|\d+[.)])?\s*{thread.NOT_DONE}(.*?)(\[act [^\]
 def with_acts(message: str, row: Row, done: object = None) -> str:
     """The reply with the line of each act that waits, once, where its tag is not in it already. ``done``: the tags of
     those the Worker saw done."""
-    for before, tag, after in ACT.findall(thread._notes(row)):
+    for before, tag, after in ACT.findall(thread.notes(row)):
         if tag not in f"{message}{done}":
             message += f"\n\n{tag}{after}" if after.strip() else f"\n\n{before.strip()} {tag}"
     return message

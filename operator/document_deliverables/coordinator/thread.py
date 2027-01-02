@@ -107,13 +107,13 @@ def still_ours(seat: Seat, home: Path) -> Row | str:
     return Row(home.name, *(str(raw.get(k) or "") for k in keys), raw=raw, supports=tuple(got.get("supports") or ()))
 
 
-def _after(home: Path) -> dict[str, Any]:
+def after(home: Path) -> dict[str, Any]:
     return read_json(home / AFTER_CLAIM, {})
 
 
-def _notes(row: Row) -> str:
-    notes = (row.raw.get("envelope") or {}).get("seat_notes") or []
-    return "\n\n---\n\n".join(f"Email: {n.get('request_ref')}\n\n{str(n.get('text') or '').strip()}" for n in notes)
+def notes(row: Row) -> str:
+    held = (row.raw.get("envelope") or {}).get("seat_notes") or []
+    return "\n\n---\n\n".join(f"Email: {n.get('request_ref')}\n\n{str(n.get('text') or '').strip()}" for n in held)
 
 
 def lay(seat: Seat, home: Path, row: Row, say: Say) -> bool:
@@ -191,7 +191,7 @@ def _beside(request: Path, row: Row, say: Say) -> None:
         say(f"TASK {t['id']}: {what}, on matter {t['matter_id'] or 'not set yet'}{far}")
     if stop:
         say(f"The Operator's own try at this stopped at {stop}: that is about its try, not a limit on yours.")
-    if note := _notes(row):
+    if note := notes(row):
         whole(request / NOTE, note + "\n")
         say(f"The Operator left a note: {request / NOTE}")
         say("\n".join([*NOTE_WORDS, *([NOT_DONE_WORDS] if NOT_DONE in note else [])]))

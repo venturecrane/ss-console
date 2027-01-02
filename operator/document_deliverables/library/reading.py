@@ -17,7 +17,7 @@ from operator_connector_sdk.library import pick, voice  # pyright: ignore[report
 from workspace_broker.knowledge_for import people_of
 
 from document_deliverables.plumbing import LIBRARY, REQUEST_DIR, RULES, Row, Seat, later
-from document_deliverables.plumbing.thread import PERSON, person as likes, read_json, text_of
+from document_deliverables.coordinator.thread import PERSON, person as likes, read_json, text_of
 from document_deliverables.seat import ops, reads
 
 CHOICE, OTHERS, SPECS = "choice.json", "others", "specs/"

@@ -340,10 +340,10 @@ revoked for the task program in `kind-proofs.yaml`.
   replies if anyone is owed a reply; none is sent from the workspace. The workspace's settings
   name the kind (`workspaces.json`, the entry of `eight.ready_made` with
   `routine`), so `ops-coordinator-run` starts nothing itself: it takes the slot
-  for the Document Deliverables System (`document_deliverables.plumbing.take --routine`), leaves
+  for the Document Deliverables System (`document_deliverables.coordinator.take --routine`), leaves
   `~/inbox/monitor-<stamp>-<task_id>.md` and ends its claim `done to_monitor`.
   The next `bin/ops-supervisor` look (every 5 minutes) starts a Coordinator, which
-  starts the watch's program (`document_deliverables.support.seat_task`), waits for it and
+  starts the watch's program (`document_deliverables.coordinator.seat_task`), waits for it and
   asks the seat how the slot stands (`seat_negotiation state`). There is no
   Lead, Worker or Checker. A kind with no such entry runs under its claim, as
   the chronology and drafting kinds above do.
@@ -407,7 +407,7 @@ revoked for the task program in `kind-proofs.yaml`.
   or a code outside the one registry, `records_contract/plan_refusals.py`,
   which is ours to fix).
 - **The hold-and-check.** Run
-  `python -m document_deliverables.support.seat_task --dry --negotiation --held --seat-app hermes-<slug> --repo <checkout> --out <dir>`.
+  `python -m document_deliverables.coordinator.seat_task --dry --negotiation --held --seat-app hermes-<slug> --repo <checkout> --out <dir>`.
   It first reads the held set as ids alone (`plan_by_workspace --held
 --ids-only`: each held file, its matter and its counters, nothing fetched
   from Smokeball), then runs the real slot's code over the held documents in
@@ -421,7 +421,7 @@ revoked for the task program in `kind-proofs.yaml`.
   release that carries `--ids-only`; an older seat refuses it and the sitting
   says so.
 - **The capped rehearsal.** Run
-  `python -m document_deliverables.support.seat_task --dry --negotiation --files <id,id,...> --seat-app hermes-<slug> --repo <checkout> --out <dir>`
+  `python -m document_deliverables.coordinator.seat_task --dry --negotiation --files <id,id,...> --seat-app hermes-<slug> --repo <checkout> --out <dir>`
   (at most twenty file ids). It needs no held set and no task home: the seat
   plans exactly those documents, and the kind runs on them through the real
   slot, on the stub worker by default (no paid call), the seat's writer
@@ -499,7 +499,7 @@ in `handover.reasons` in `operator/ops-machine/workspaces.json`, and none while 
   yet waits on no other handed request by matter, and its finish files once, read back. A tick that passes no keys
   at all (one from before 2026-12-15) holds it on any live claim of the group, as before.
 - The claim runs no model. Every row, whatever its reason, is taken for the Document Deliverables System
-  (`operator/document_deliverables/plumbing/take.py` writes its matter, its cost limit, its conversation and the mark that it was
+  (`operator/document_deliverables/coordinator/take.py` writes its matter, its cost limit, its conversation and the mark that it was
   taken here), ending `done to_monitor` (below, "A firm's request, done by the Document Deliverables System"). One
   already delivered ends `done already_delivered`.
 - Delivered: the seat records it and the broker sends the Operator's one reply in code
@@ -521,7 +521,7 @@ marks "already saved or sent" is looked for on the matter before anything is fil
 
 **A request of one task or several: `hand_finish`** (`document_deliverables/support/hand_finish.py`), the only way for one that
 holds several tasks. It checks the person's files with code's check and then saves and replies through the system's own
-finish (`operator/document_deliverables/finish.py`), so each document goes on its own task's matter and one reply is sent:
+finish (`operator/document_deliverables/coordinator/finish.py`), so each document goes on its own task's matter and one reply is sent:
 
 ```
 cd ~/dev/ss-console/operator && PYTHONPATH=$PWD:$PWD/runners/tasks runners/tasks/.venv/bin/python -m document_deliverables.support.hand_finish read <row> --seat-app hermes-<slug>
@@ -531,7 +531,7 @@ cd ~/dev/ss-console/operator && PYTHONPATH=$PWD:$PWD/runners/tasks runners/tasks
 
 - `read` lays the conversation out and prints each task's id, kind of work and matter. Read the conversation then: an
   email or a task that comes after it stops the save (`new_email_from_the_client`) until `read` is run again.
-- `save` takes the Worker's own `result.json` (`operator/document_deliverables/pages/worker.md`), each file with its `task` where there
+- `save` takes the Worker's own `result.json` (`operator/document_deliverables/worker/worker.md`), each file with its `task` where there
   are several, its documents in `~/work/<slug>/handover-<row>/`. It prints what the check refused, noted, and had
   nothing to read (`NOT CHECKED`): look at those yourself. Nothing is saved unless it is the very file the check passed.
   It makes the same paid read of the facts as the older command below.
@@ -697,7 +697,7 @@ With `request` in a seat's `handed_reasons` (kind-proofs.yaml), a firm person's 
 
 `bin/ops-supervisor` (every 5 minutes, on where `monitor.eight` in workspaces.json is `standalone`) runs the Supervisor (`operator/document_deliverables/supervisor.py`), which starts one Coordinator per open request. The design is `operator/document_deliverables/README.md`; how the system reaches the seat is `operator/document_deliverables/plumbing/README.md`.
 
-- **The steps.** Lead, Worker, Checker, each one `claude -p` run on the firm's key with `--max-budget-usd`, the model in `monitor.model`, one page (`operator/document_deliverables/pages/`) and the settings `operator/document_deliverables/settings.json`, which leave out the repository's own instruction pages and hooks and allow one tool, `python -m document_deliverables.tool`. Each step's words are on the record before the next starts (`~/state/monitor/eight/<row>/state.json`), so a run cut short goes on from the step it was at. What the Checker marks wrong goes back to the Worker once; still wrong, the request goes to SMD (`still_wrong`).
+- **The steps.** Lead, Worker, Checker, each one `claude -p` run on the firm's key with `--max-budget-usd`, the model in `monitor.model`, one page (the `.md` in its own folder, as `operator/document_deliverables/lead/lead.md`) and the settings `operator/document_deliverables/settings.json`, which leave out the repository's own instruction pages and hooks and allow one tool, `python -m document_deliverables.tool`. Each step's words are on the record before the next starts (`~/state/monitor/eight/<row>/state.json`), so a run cut short goes on from the step it was at. What the Checker marks wrong goes back to the Worker once; still wrong, the request goes to SMD (`still_wrong`).
 - **One conversation, one request at a time.** A second request of the same email conversation starts once the first has ended, and reads its reply.
 - **Before anything is saved**, code looks for mail the Lead has not read. A new email, or a reply of ours sent since, sends the Lead back to the conversation, once. An email that comes after the first save is the next request's.
 - **What stops a save.** Hidden data is taken out of each document (`strip.py`). A full Social Security number in a document or the reply, a new version not made from the client's own copy, a folder that cannot be told, and a chronology that is not a measured run's output within the bar (`document_deliverables/support/result_bar.py`, the `accept` command in workspaces.json) go back to the Worker once, then to SMD.
@@ -706,7 +706,7 @@ With `request` in a seat's `handed_reasons` (kind-proofs.yaml), a firm person's 
 - **The seat out of reach.** The Coordinator asks again each minute for half an hour, then stops; the Supervisor starts a stopped step again, once.
 - **What comes to SMD.** The runaway stop ($200 a request, $450 for a chronology, set in workspaces.json `eight`; every paid run is counted, one that left no cost at all it was given), a step that stopped twice, a matter the Lead cannot tell, work still wrong after its fix, and a save or reply that did not go through. SMD is paged once with the code, and a task is left in `~/inbox/pending-<stamp>-<row>-person.md` with the ending, the record, the work and the documents, each marked where it may already be saved. The row stays open on the seat, so SMD can still save and answer it through the Operator (above, "Finishing a request by hand").
 - **A row a person holds** (an ops-handoff task naming it, or `~/work/<slug>/seat/<row>/`) is left alone: nothing is started, saved or sent.
-- **Where every request stands**, from the checkout's `operator` folder: `PYTHONPATH=$PWD:$PWD/runners/tasks runners/tasks/.venv/bin/python -m document_deliverables.record --seat-app hermes-<slug>`. The hourly health check reads the same list (`docs/handbook/work-health.md`).
+- **Where every request stands**, from the checkout's `operator` folder: `PYTHONPATH=$PWD:$PWD/runners/tasks runners/tasks/.venv/bin/python -m document_deliverables.coordinator.record --seat-app hermes-<slug>`. The hourly health check reads the same list (`docs/handbook/work-health.md`).
 
 There is no older route to set a request back to. With the switch off, no new request is worked on, the tick says so in `~/logs/monitor.log`, and a request that waits pages SMD once (`monitor_switched_off`).
 
@@ -728,7 +728,7 @@ The check and the finish, by hand, for a request of one task (one of several is 
 
 ### Sections and tables held to the firm's form
 
-This is part of `row_tools check`, so since 2026-12-24 it runs only on work finished by hand; on a request the Document Deliverables System makes, the Checker compares the work with the paper it started from (`operator/document_deliverables/pages/checker.md`).
+This is part of `row_tools check`, so since 2026-12-24 it runs only on work finished by hand; on a request the Document Deliverables System makes, the Checker compares the work with the paper it started from (`operator/document_deliverables/checker/checker.md`).
 
 `check` also compares each drafted Word paper's headings and tables with the firm's own papers of its kind: the slot's base and its finished examples, the same folders the format check reads (`document_deliverables/support/result_structure.py`, comparing by `packs/law_ca/documents/structure.py`). It reads headings and tables' header rows and first columns only. A heading every one of those papers has is held, in the order they all share; a heading that varies between them is never held; when they all carry the same headings, a heading none has is refused too. A table every paper has under a held heading is held to the header words they share and to what its rows are listed by (a date, a name, a short mark such as a letter). Each difference two or more of the firm's papers agree on refuses every time, by its own code (`section_added`, `section_missing`, `section_reordered`, `section_renamed`, `table_missing`, `table_columns_differ`, `table_rows_keyed_differently`). One only a single paper shows, a slot with a base and no example included, is a `format_differs` line: refused once, then the lead's to judge. A revision answers only for what it changed: a difference the delivered paper already had is not raised again. Where the checking agent runs (`monitor.verify: "agent"`) this code check is skipped and the checking agent's structure question judges it instead (`document_deliverables/support/structure_question.py`): a reader handed the outlines of the draft and of the firm's base and examples, which names the paper's kind and each difference that matters; a refusal found again on two changed attempts stands as `structure_passed_over`. The code check is removed in the change that switches the checking agent on.
 
@@ -761,7 +761,7 @@ A rule the seat never took is left in the row's `preferences-dropped.json` as a 
 `signer_preference_not_kept`.
 
 **Work finished by hand.** `hand_finish` saves and replies through the system's own finish, which hands over what
-`result.json` lists for the seat to keep, in the shape the Worker's page gives (`operator/document_deliverables/pages/worker.md`). The
+`result.json` lists for the seat to keep, in the shape the Worker's page gives (`operator/document_deliverables/worker/worker.md`). The
 older check and `--finish-from` hand over no rule. The Operator's own turn on the email reads what is stated there
 either way.
 
@@ -802,7 +802,7 @@ queue and no class, ends `kind_not_built:demand_letter`. The driver looks in eve
 ## A dry run, and filing one
 
 - **A $0 practice run** of a chronology, a negotiation slot or a litigation list the seat still keeps:
-  `python -m document_deliverables.support.seat_task <task_id> --dry --seat-app hermes-<slug> --repo <checkout> --out <dir>`.
+  `python -m document_deliverables.coordinator.seat_task <task_id> --dry --seat-app hermes-<slug> --repo <checkout> --out <dir>`.
   Every write is logged and answered as done; `<out>/filed/` holds what would be filed and
   `<out>/record.json` the file list its delivery is recorded with. It runs on the stub worker by default (`--worker stub`,
   `document_deliverables/support/stub_worker.py`): no paid call of any kind, each agent session, model call and batch
@@ -879,8 +879,8 @@ seat with `request` in its `handed_reasons` (the paragraph on `request` above). 
 request" message: the first thing they get is the one reply, with the papers attached.
 
 - **The Worker** finds the papers in the file, opens each to see it is the one asked for, and names it under
-  `attach` in what it hands back, with the pages where only some were asked for (`operator/document_deliverables/pages/worker.md`).
-- **Before the reply is kept**, the seat is asked whether each paper can go (`operator/document_deliverables/attach.py`, which runs
+  `attach` in what it hands back, with the pages where only some were asked for (`operator/document_deliverables/worker/worker.md`).
+- **Before the reply is kept**, the seat is asked whether each paper can go (`operator/document_deliverables/delivery/attach.py`, which runs
   `python -m tasks.handed_seat attach`). It fetches each one again by its id and refuses one that is not on the
   request's matter, changed since the Worker read it, is not a PDF or a saved email, is locked or carries active
   content, and a set over three papers (a page range counts as one) or 25 MB. Each refusal goes back to the Worker
@@ -937,7 +937,7 @@ hermes-<slug> --repo ~/dev/ss-console --home ~/workrunner`. It prints counts onl
   ending, SMD paged on a hold or a failure, and the DELIVER wake that replies to the firm, as on the seat's
   route. A delivered list ends the claim done; a held or failed one ends it done as `could_not:<stage>`, the
   seat holding it.
-- **A dry sitting of a list ($0).** `python -m document_deliverables.support.seat_task <task_id> --dry --seat-app
+- **A dry sitting of a list ($0).** `python -m document_deliverables.coordinator.seat_task <task_id> --dry --seat-app
 hermes-<slug> --repo ~/dev/ss-console --out <empty dir> [--answers-from <a past list's task home>]` runs the
   same sitting and the same child task with nothing written to the seat and no model called
   (`document_deliverables/support/litigation_dry.py`): the child gets the dry seat backend (`TASKS_SEAT=dry`,

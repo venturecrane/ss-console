@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from document_deliverables.plumbing import ready_made
+from document_deliverables.coordinator import ready_made
 from document_deliverables.seat.calls import seat_calls, seat_litigation as sl
 
 REPO = Path(__file__).resolve().parents[4]

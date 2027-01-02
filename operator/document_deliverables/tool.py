@@ -48,8 +48,9 @@ from document_deliverables.matter_file.papers import hidden
 
 from document_deliverables.library import reading
 from document_deliverables.matter_file import files
-from document_deliverables.plumbing import REQUEST_DIR, SEAT_APP, Seat, firm, later, ready_made, take, thread  # fmt: skip
-from document_deliverables.plumbing.thread import Say
+from document_deliverables.plumbing import REQUEST_DIR, SEAT_APP, Seat, firm, later  # fmt: skip
+from document_deliverables.coordinator import ready_made, take, thread
+from document_deliverables.coordinator.thread import Say
 
 #: Each verb, and how many words it takes after the request: the fewest and the most (None: any number).
 VERBS: dict[str, tuple[int, int | None]] = {

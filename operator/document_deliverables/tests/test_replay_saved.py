@@ -15,7 +15,8 @@ from records_contract import first_copy
 from document_deliverables.support import handed_from_worker
 from document_deliverables.support.result_check import Checked
 
-from document_deliverables import finish, save
+from document_deliverables.coordinator import finish
+from document_deliverables.delivery import save
 from document_deliverables.plumbing import CASE_FILES, LISTING
 from document_deliverables.tests import replay_saved
 from document_deliverables.tests.plumbing.fake_seat import FakeSeat

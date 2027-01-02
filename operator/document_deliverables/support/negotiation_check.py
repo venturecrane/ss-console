@@ -1,8 +1,8 @@
 """A HOLD-AND-CHECK of the negotiation watch over the seat's held documents, at no cost, writing nothing.
 
-    python -m document_deliverables.support.seat_task --dry --negotiation --held [<task_id>] --seat-app hermes-<slug>
+    python -m document_deliverables.coordinator.seat_task --dry --negotiation --held [<task_id>] --seat-app hermes-<slug>
         --repo <checkout> --out <dir> [--worker stub|subscription|walled]
-    python -m document_deliverables.support.seat_task --dry --negotiation --files <id,id,...> --seat-app hermes-<slug>
+    python -m document_deliverables.coordinator.seat_task --dry --negotiation --files <id,id,...> --seat-app hermes-<slug>
         --repo <checkout> --out <dir> [--worker stub|subscription|walled]
 
 The bar before the kind is switched on (docs/plans/document-deliverables/remaining-kinds.md, "Negotiation"): the held

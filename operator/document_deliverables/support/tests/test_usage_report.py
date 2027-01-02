@@ -12,9 +12,10 @@ from typing import Any
 
 import pytest
 
-from document_deliverables import changes, finish, reply
-from document_deliverables.coordinator import coordinator
-from document_deliverables.record import Place
+from document_deliverables.checker import changes
+from document_deliverables.delivery import reply
+from document_deliverables.coordinator import coordinator, finish
+from document_deliverables.coordinator.record import Place
 from document_deliverables.support import lead_spend, row_recipe, usage_report
 from workspace_broker import drafting_usage as du
 from workspace_broker import drafting_usage_store as store

@@ -14,15 +14,16 @@ import uuid
 from pathlib import Path
 from typing import Any
 
+import document_deliverables
 from document_deliverables.coordinator import limit
 from document_deliverables.plumbing import SEAT_APP
 from tasks import ledger
 from document_deliverables.seat.wire.seat_env import SEAT_TOKEN
-from document_deliverables.record import Place, Record
+from document_deliverables.coordinator.record import Place, Record
 
-PAGES = Path(__file__).resolve().parent / "pages"
+SYSTEM = Path(document_deliverables.__file__).resolve().parent
 OPS_TASK, CLAUDE, SETTINGS = "/opt/ops/bin/ops-job", "/opt/ops/bin/claude", "operator/document_deliverables/settings.json"  # fmt: skip
-PRICES = Path(__file__).resolve().parents[1] / "adapter/cost_telemetry/anthropic_pricing.json"
+PRICES = SYSTEM.parent / "adapter/cost_telemetry/anthropic_pricing.json"
 
 
 class CostLimit(Exception):
@@ -31,6 +32,11 @@ class CostLimit(Exception):
 
 class Stopped(Exception):
     """A step stopped without finishing: the Supervisor may start it again, once."""
+
+
+def page(agent: str) -> Path:
+    """The agent's own page, in its folder."""
+    return SYSTEM / agent / f"{agent}.md"
 
 
 def launch(place: Place, message: str, usd: float, sid: str, out: Path, lock: int | None = None,

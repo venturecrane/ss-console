@@ -63,9 +63,9 @@ def of_matter(seat: Seat, matter_id: str, request: str) -> Signer:
 
 
 def drafting(kind: str) -> bool:
-    """Whether ``kind`` (or a library slot's name) is one a firm's drafting task makes (seat_task.KIND_OF, the one
+    """Whether ``kind`` (or a library slot's name) is one a firm's drafting task makes (row_home.KIND_OF, the one
     list): the kinds the check holds to their signer's voice."""
-    from document_deliverables.support.seat_task import KIND_OF  # the runner's driver, which imports this module
+    from document_deliverables.support.row_home import KIND_OF
 
     return kind.partition(".")[0] in KIND_OF  # a slot is ``kind.variant``; no SDK read, so the seat's own check can ask
 

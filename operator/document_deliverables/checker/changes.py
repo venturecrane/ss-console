@@ -12,13 +12,14 @@ from records_contract.money import total_wrong
 from records_contract.word_compare import compared, made_from, text_of
 from document_deliverables.matter_file.papers import hidden
 
-from document_deliverables.asks import RIGHT, verdict
+from document_deliverables.coordinator.asks import RIGHT, verdict
 from document_deliverables.library import reading
 from document_deliverables.matter_file import files
-from document_deliverables.plumbing import CASE_FILES, ready_made
-from document_deliverables.plumbing.thread import read_json, whole
-from document_deliverables.record import Record
-from document_deliverables.save import keep
+from document_deliverables.plumbing import CASE_FILES
+from document_deliverables.coordinator import ready_made
+from document_deliverables.coordinator.thread import read_json, whole
+from document_deliverables.coordinator.record import Record
+from document_deliverables.delivery.save import keep
 
 #: The Checker's line on one rule for one paper (asks.py ``RULE``): its id, a mark, and where it looked.
 MARKED = re.compile(r"^[^\w\n]*(?:\d+[.)][^\w\n]*)?(?:(?:WRONG|COULD BE BETTER)[^\w\n]+)?RULE[^\w\n]+(\w+)[^\w\n]+"

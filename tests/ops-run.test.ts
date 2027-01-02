@@ -160,8 +160,8 @@ describe('the launcher', () => {
 
   it.each([
     ['supervisor', 'document_deliverables.supervisor'],
-    ['take', 'document_deliverables.plumbing.take'],
-    ['task', 'document_deliverables.support.seat_task'],
+    ['take', 'document_deliverables.coordinator.take'],
+    ['task', 'document_deliverables.coordinator.seat_task'],
     ['hand-over', 'document_deliverables.support.handed_stops'],
     ['library-keeper', 'document_deliverables.library.keeper.stock_keeper'],
     ['case-class', 'document_deliverables.support.case_class'],

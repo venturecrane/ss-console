@@ -17,6 +17,8 @@ import pytest
 
 BIN = Path(__file__).resolve().parents[1] / "bin"
 ROW = "01HMMMMMMMMMMMMMMMMMMMMMMM"
+#: An agent's page where it is, and by the link a request begun before 2027-01-02 was told.
+AGENT_PAGES = [x for a in ("lead", "worker", "checker", "supervisor") for x in (f"{a}/{a}.md", f"pages/{a}.md")]
 
 PY = """#!/bin/sh
 echo "$2 $3 $4" >> {t}/py
@@ -200,7 +202,9 @@ def test_the_agents_settings_leave_out_every_page_written_for_smds_own_sessions(
     # The workspace's checkout, and a rehearsal's copy of it, which Claude Code sees by its real path.
     for checkout in ("/home/ops/dev/ss-console", "/home/ops/rehearsal/ss-console"):
         assert [p for p in pages if not any(hits(f"{checkout}/{p}", g) for g in globs)] == []
-        assert not any(hits(f"{checkout}/operator/document_deliverables/pages/lead.md", g) for g in globs)
+        assert not any(
+            hits(f"{checkout}/operator/document_deliverables/{page}", g) for g in globs for page in AGENT_PAGES
+        )
     assert not any(hits("/home/ops/.claude/projects/-home-ops-dev-ss-console/memory/MEMORY.md", g) for g in globs)
 
 
@@ -312,7 +316,7 @@ def test_the_venv_is_left_alone_while_anything_runs_on_it_and_tried_on_the_next_
     running = (
         f"/bin/bash /opt/ops/bin/ops-coordinator-run {ROW} 1\n",
         f"{venv}/bin/python -m document_deliverables.support.row_tools recipe-run {ROW}\n",
-        "runners/tasks/.venv/bin/python -m document_deliverables.support.seat_task new\n",  # a hand filing, by its short path
+        "runners/tasks/.venv/bin/python -m document_deliverables.coordinator.seat_task new\n",  # a hand filing, by its short path
         "",  # a process list that could not be read
     )
     for said in running:
@@ -402,7 +406,7 @@ def test_a_runs_own_settings_are_written_by_no_agent_whichever_name_the_folder_h
 
 
 def test_the_eight_components_agents_reach_the_seat_through_their_one_tool_only() -> None:
-    """By operator/document_deliverables/settings.json. FALSIFIER: drop the deny of document_deliverables.save, or of the
+    """By operator/document_deliverables/settings.json. FALSIFIER: drop the deny of document_deliverables.delivery, or of the
     adapters, and an agent can save and reply by itself beside the one finish."""
     from fnmatch import fnmatchcase
 
@@ -417,12 +421,19 @@ def test_the_eight_components_agents_reach_the_seat_through_their_one_tool_only(
     for words in (
         *(
             f"-m document_deliverables.{m} {ROW}"
-            for m in ("coordinator", "supervisor", "finish", "save", "reply", "record", "plumbing.take")
+            for m in (
+                "coordinator.take",
+                "supervisor",
+                "coordinator.finish",
+                "delivery.save",
+                "delivery.reply",
+                "record",
+            )
         ),
         f"-m document_deliverables.support.row_tools thread {ROW}",
-        "-c 'from document_deliverables import finish'",
+        "-c 'from document_deliverables.coordinator import finish'",
         "-c 'from document_deliverables.plumbing import seat'",
-        "document_deliverables/save.py",
+        "document_deliverables/delivery/save.py",
         "-m tasks.seat",
     ):
         assert any(fnmatchcase(f"{py} {words}", d) for d in deny), words

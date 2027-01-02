@@ -1,5 +1,5 @@
 """What was changed in a paper of ours since we delivered it, listed for the Worker when it fetches that paper, so that
-the person's own changes are kept (document_deliverables/pages/worker.md, step 12), and what one shows of how they want
+the person's own changes are kept (document_deliverables/worker/worker.md, step 12), and what one shows of how they want
 such a paper is given to the seat as something learned (:func:`taught`, step 14).
 
 Code says that a paper changed and what differs, paragraph by paragraph. It is put beside the last copy we saved of it,
@@ -38,7 +38,7 @@ DROPPED = "preferences-dropped.json"
 AS_FETCHED = "case-files/as-fetched"
 #: In the home of the request that delivered a paper: the reply's record, which names it, and its bytes as saved.
 SENT, FILED = "saves/record-sent.json", "staged/filed"
-#: Where a ready-made run leaves what it made (document_deliverables/changes.py), and a request's saves that have no
+#: Where a ready-made run leaves what it made (document_deliverables/checker/changes.py), and a request's saves that have no
 #: reply yet: its plan, and the mark of each new version sent.
 MADE, PLAN, WENT = "*/*/filed", "saves/plan.json", "saves/receipt-file-{}.json"
 #: The most things learned that one request gives the seat, each of which it reads by itself.

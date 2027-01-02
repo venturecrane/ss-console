@@ -25,7 +25,7 @@ import pytest
 
 from packs.law_ca.chronology import common
 from packs.law_ca.chronology.facts import briefs as FB
-from document_deliverables.support import worker_cli
+from document_deliverables.worker import worker_cli
 
 OPERATOR = Path(__file__).resolve().parents[2]
 AGENT = OPERATOR / "ops-machine" / "bin" / "walled-agent"

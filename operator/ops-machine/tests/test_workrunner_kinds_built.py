@@ -12,7 +12,7 @@ from pathlib import Path
 
 import yaml
 
-from document_deliverables.support.seat_task import unbuilt
+from document_deliverables.coordinator.seat_task import unbuilt
 
 WORKSPACES = Path(__file__).resolve().parents[1] / "workspaces.json"
 CUSTOMERS = Path(__file__).resolve().parents[2] / "customers"

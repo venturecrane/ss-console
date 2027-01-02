@@ -12,11 +12,11 @@ from typing import Any
 
 import pytest
 
-from document_deliverables import reply
-from document_deliverables import save as saves
+from document_deliverables.delivery import reply
+from document_deliverables.delivery import save as saves
 from document_deliverables.matter_file import files
 from document_deliverables.library import reading
-from document_deliverables.plumbing import thread
+from document_deliverables.coordinator import thread
 from document_deliverables.tests.plumbing.fake_seat import AFTER, BEFORE, HALF, MATTER, ROW, SIGNER, Killed
 from document_deliverables.tests.stand import Stand, stand
 from document_deliverables.tests.test_tasks import BRIEF, FAR, LIST, MEMO, ask, on, two
@@ -244,7 +244,7 @@ def test_a_request_the_system_still_works_on_or_never_gave_back_is_left_alone(tw
 
 def test_the_persons_own_hold_does_not_stop_them_and_still_stops_everybody_else(back: Stand) -> None:
     """FALSIFIER: lift it where the system no longer looks, or leave it lifted."""
-    from document_deliverables.plumbing import thread
+    from document_deliverables.coordinator import thread
 
     (back.home / "inbox" / "task-hand-1.md").write_text(f"Finish {ROW} by hand.\n")
     assert thread.still_ours(back.seat, back.row_home) == "held_by_person"
@@ -409,7 +409,7 @@ def test_a_checked_save_gone_on_with_is_not_said_to_be_unchecked(
 
 
 def test_what_a_person_wrote_goes_as_they_wrote_it_whatever_came_in(stand: Stand) -> None:
-    """FALSIFIER: look the matter over as the system does (document_deliverables/reply.py ``true_now``): no Worker is there to ask, and
+    """FALSIFIER: look the matter over as the system does (document_deliverables/delivery/reply.py ``true_now``): no Worker is there to ask, and
     the work is saved with nothing said."""
     given_back(stand)
     assert read(stand) == "read"

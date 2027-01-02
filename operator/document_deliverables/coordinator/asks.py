@@ -18,7 +18,7 @@ def verdict(said: str) -> str:
 
 
 RIGHT = "verdict: right"
-#: What the Lead says after ``CHANGE:`` where we delivered a document in the conversation before (pages/lead.md, step 1).
+#: What the Lead says after ``CHANGE:`` where we delivered a document in the conversation before (lead/lead.md, step 1).
 CHANGES = ("correction", "new change", "unclear")
 
 _CAN_GO = f"""One reply carries at most {batches.MAX_FILES_PER_REPLY} papers, a page range counted as one, and \

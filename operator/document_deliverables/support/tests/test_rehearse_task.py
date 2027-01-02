@@ -8,7 +8,7 @@ import sys
 import time
 from pathlib import Path
 
-from document_deliverables.support.worker_cli import OFFLINE, CliWorker, default_command
+from document_deliverables.worker.worker_cli import OFFLINE, CliWorker, default_command
 
 
 def test_the_default_command_allows_only_the_fenced_tools_and_never_asks(tmp_path: Path) -> None:
@@ -55,7 +55,7 @@ def test_a_run_past_its_time_limit_is_killed_with_its_children(tmp_path: Path) -
 
 
 def test_the_task_says_how_to_read_word_and_pdf_and_where_to_write() -> None:
-    from document_deliverables.support.worker_cli import prompt
+    from document_deliverables.worker.worker_cli import prompt
 
     said = prompt(
         {"brief": "b", "inputs_dir": "/in", "out_dir": "/out", "limits": {"max_cost_micros": 1, "timeout_s": 1}}
@@ -65,7 +65,7 @@ def test_the_task_says_how_to_read_word_and_pdf_and_where_to_write() -> None:
 
 
 def test_an_account_out_of_usage_is_told_apart_from_a_failed_run() -> None:
-    from document_deliverables.support.worker_cli import _error
+    from document_deliverables.worker.worker_cli import _error
 
     said = {"is_error": True, "result": "You've hit your weekly limit, resets Dec 10, 10am"}
     assert _error(1, said, []) == "usage_limit"

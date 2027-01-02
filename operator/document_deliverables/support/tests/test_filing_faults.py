@@ -11,7 +11,8 @@ from typing import Any
 import pytest
 
 from document_deliverables.runs.ports.errors import WorkDeferred
-from document_deliverables.support import finish_from, seat_task
+from document_deliverables.support import finish_from
+from document_deliverables.coordinator import seat_task
 from document_deliverables.seat.calls.seat_doorway import SeatDoorway
 from document_deliverables.support.tests.test_finish_document import _finish, dry  # noqa: F401 - dry is a pytest fixture used by name
 from document_deliverables.support.tests.test_seat_documents import _Revise

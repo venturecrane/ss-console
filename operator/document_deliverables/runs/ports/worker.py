@@ -42,7 +42,7 @@ class WorkTask(TypedDict):
 
 
 #: What a run that goes on from an earlier run of the same task is told (core/resume.py, and the worker's own
-#: account loop, document_deliverables/support/worker_cli.py): its out folder already holds what that run wrote.
+#: account loop, document_deliverables/worker/worker_cli.py): its out folder already holds what that run wrote.
 RESUME_NOTE = (
     "An earlier run of this same task was stopped before it finished (a usage limit, its time or its budget). "
     "What it had written is already in your out folder: read it first, keep what is finished and right, and "

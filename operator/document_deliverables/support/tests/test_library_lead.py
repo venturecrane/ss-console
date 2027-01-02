@@ -406,7 +406,7 @@ def test_who_it_was_chosen_for_and_each_files_tier_are_in_the_tasks_record(tmp_p
 def _every_slot() -> list[tuple[str, str]]:
     """Every (name the lead may give, slot it stands for), from the maps ``named_slots`` itself reads."""
     from document_deliverables.support.handed_task import TASK_KINDS, named_slots
-    from document_deliverables.support.seat_task import KIND_OF
+    from document_deliverables.support.row_home import KIND_OF
 
     names = dict.fromkeys([*TASK_KINDS, *TASK_KINDS.values(), *KIND_OF, *KIND_OF.values()])
     out = [(n, slot) for n in names for slot, _sub in named_slots(n)[0]]

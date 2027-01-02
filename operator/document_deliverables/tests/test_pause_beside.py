@@ -7,9 +7,11 @@ from typing import Any
 
 import pytest
 
-from document_deliverables import finish, save, supervisor
-from document_deliverables.plumbing import take, thread
-from document_deliverables.record import Record
+from document_deliverables.coordinator import finish
+from document_deliverables.delivery import save
+from document_deliverables import supervisor
+from document_deliverables.coordinator import take, thread
+from document_deliverables.coordinator.record import Record
 from document_deliverables.tests.plumbing.fake_seat import ROW, FakeSeat
 from document_deliverables.tests.stand import Stand
 from document_deliverables.tests.stand import stand as own

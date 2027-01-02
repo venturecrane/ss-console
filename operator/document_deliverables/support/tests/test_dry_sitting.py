@@ -20,7 +20,8 @@ from typing import Any
 import pytest
 
 from packs.law_ca.tests import chron_support as kind
-from document_deliverables.support import dry_sitting, seat_task
+from document_deliverables.support import dry_sitting
+from document_deliverables.coordinator import seat_task
 from document_deliverables.seat.calls import seat_chron_task, seat_take
 from document_deliverables.support.tests.chron_fakes import TASK, ChronSeat, FakeTools, FakeWorker
 from document_deliverables.support.tests.test_real_kind_case import KindAgents

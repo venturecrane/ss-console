@@ -12,8 +12,8 @@ from typing import Any
 import pytest
 
 from bin.lib import work_health_workspace_eight as triage
-from document_deliverables import record
-from document_deliverables.finish import Route
+from document_deliverables.coordinator import record
+from document_deliverables.coordinator.finish import Route
 from document_deliverables.plumbing import AWAITING, PAUSED
 from document_deliverables.tests.plumbing.fake_seat import ROW
 from document_deliverables.tests.stand import Stand

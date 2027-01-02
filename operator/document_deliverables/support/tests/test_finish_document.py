@@ -1,7 +1,7 @@
 """A document task's dry folder finished for real: new versions of the delivered files, once.
 
 The dry folder is made by the dry seat itself (dry_sitting.py ``DrySeat``) from a revision's own reads, filing and
-delivery (seat_revise.py, seat_doorway.py, seat_task ``deliver``), so the finish reads what a dry run left."""
+delivery (seat_revise.py, seat_doorway.py, document_delivery.py), so the finish reads what a dry run left."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ from typing import Any
 
 import pytest
 
-from document_deliverables.support import dry_sitting, finish_from, seat_task
+from document_deliverables.support import document_delivery, dry_sitting, finish_from
 from document_deliverables.seat.calls import seat_revise
 from document_deliverables.seat.calls.seat_doorway import SeatDoorway
 from document_deliverables.support.tests.test_seat_documents import DELIVERED, _Revise
@@ -34,7 +34,7 @@ def dry(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     )
     payload = {"matter": "M-1", "name": DELIVERED, "revises": DELIVERED}
     receipt = door.perform("1:1:file:0:file_document:0", "file_document", "M-1", payload)
-    assert seat_task.deliver(door_seat, TASK, {"0": receipt}, "fo-prior") == "delivered"
+    assert document_delivery.deliver(door_seat, TASK, {"0": receipt}, "fo-prior") == "delivered"
     dry_sitting.write_manifest(out, TASK, home, door_seat)
     monkeypatch.undo()
     assert not {"file", "file_version", "stop", "deliver:dry", "deliver:confirm"} & set(seat.ops)

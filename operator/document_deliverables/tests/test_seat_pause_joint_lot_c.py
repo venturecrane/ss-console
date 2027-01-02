@@ -1,4 +1,4 @@
-"""Both halves of a pause together: the real programs the workspace runs on the seat (``plumbing/scripts.py`` and
+"""Both halves of a pause together: the real programs the workspace runs on the seat (``coordinator/scripts.py`` and
 ``seat/wire/workspace_seat.py``), in a real process of their own, against a stop file that says paused, and what they really
 printed read by the workspace's real seat, down to the one code it acts on.
 
@@ -29,7 +29,7 @@ from document_deliverables.seat.wire.seat import SeatError
 from document_deliverables.seat.wire.workspace_seat import RemoteApiError, WorkspaceSeat
 
 from document_deliverables.seat import door as real
-from document_deliverables.plumbing.scripts import PROGRAMS
+from document_deliverables.coordinator.scripts import PROGRAMS
 from document_deliverables.tests.plumbing.fake_seat import ALLOWS, SETTINGS
 
 REPO = Path(__file__).resolve().parents[3]

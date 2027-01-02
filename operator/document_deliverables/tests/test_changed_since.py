@@ -15,7 +15,8 @@ import pytest
 
 from records_contract import case_words, changed_since
 
-from document_deliverables import save, tool
+from document_deliverables.delivery import save
+from document_deliverables import tool
 from document_deliverables.matter_file import files
 from document_deliverables.plumbing import REQUEST_DIR
 from document_deliverables.support import result_preferences

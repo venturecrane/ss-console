@@ -12,9 +12,8 @@ from pathlib import Path
 
 import pytest
 
-from document_deliverables.coordinator import coordinator
-from document_deliverables.finish import Route
-from document_deliverables.plumbing import take
+from document_deliverables.coordinator import agents, coordinator, take
+from document_deliverables.coordinator.finish import Route
 from document_deliverables.runs.core import store
 from document_deliverables.runs.tests import _support
 from document_deliverables.tests.stand import Stand, stand
@@ -23,6 +22,18 @@ from document_deliverables.tests.test_eight import STEPS, dies_once, fixed_once
 __all__ = ["stand"]  # the fixture
 NOW = "runners/tasks/.venv/bin/python -m document_deliverables.tool"
 BEFORE = "runners/jobs/.venv/bin/python -m eight.tool"
+AGENTS = ("lead", "worker", "checker", "supervisor")
+
+
+def old_page(agent: str) -> Path:
+    return agents.SYSTEM / "pages" / f"{agent}.md"
+
+
+@pytest.mark.parametrize("agent", AGENTS)
+def test_an_agents_page_opens_by_the_name_it_was_told_before_2027_01_02(agent: str) -> None:
+    """An agent still at work on its step reads the page it was told. FALSIFIER: move a page and leave no link."""
+    assert old_page(agent).read_bytes() == agents.page(agent).read_bytes() != b""
+    assert old_page(agent).resolve() == agents.page(agent).resolve()
 
 
 @pytest.mark.parametrize("last", STEPS)
@@ -33,12 +44,13 @@ def test_a_request_stopped_after_any_step_goes_on_by_todays_command(
     with monkeypatch.context() as then:
         then.setattr(coordinator, "PYTHON", "runners/jobs/.venv/bin/python")
         then.setattr(Route, "TOOLS", Route.TOOLS.replace("document_deliverables", "eight"))
+        then.setattr(agents, "page", old_page)
         dies_once(monkeypatch, stand, lambda now: last in now.get("said", {}))
     begun = len(stand.ran)
-    assert all(BEFORE in told and NOW not in told for _step, told in stand.ran)
+    assert all(BEFORE in told and NOW not in told and "/pages/" in told for _step, told in stand.ran)
     _says_no_module(stand.home)
     assert stand.go() == "filed" and stand.steps() == STEPS
-    assert all(NOW in told and BEFORE not in told for _step, told in stand.ran[begun:])
+    assert all(NOW in told and BEFORE not in told and "/pages/" not in told for _step, told in stand.ran[begun:])
     assert stand.sent().count("send_file") == 1 and stand.replies() == ["It is there."]
     assert take.route(stand.row_home)
     _says_no_module(stand.home)

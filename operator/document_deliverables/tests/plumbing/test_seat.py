@@ -23,7 +23,7 @@ from document_deliverables.seat.calls import seat_errors
 from document_deliverables.seat.wire.workspace_seat import ACTOR
 
 from document_deliverables.plumbing import CUT_OFF, NOTHING_SENT, OPS, UNREACHABLE
-from document_deliverables.plumbing import scripts
+from document_deliverables.coordinator import scripts
 from document_deliverables.seat import reads
 from document_deliverables.seat import door as real
 from document_deliverables.tests.plumbing.fake_seat import ROW

@@ -3,7 +3,7 @@
     python -m document_deliverables.support.usage_report --seat-app A --repo R [--home ~] [--dry]
 
 The firm's ``eight.report`` in workspaces.json: every look of the Supervisor and every Coordinator starts it as it ends
-(operator/document_deliverables/plumbing/ready_made.py ``report``), and neither waits for it. ``--dry`` prints and sends nothing.
+(operator/document_deliverables/coordinator/ready_made.py ``report``), and neither waits for it. ``--dry`` prints and sends nothing.
 
 The seat keeps the firm's drafting costs and every rule about them (``workspace_broker/drafting_usage.py``); this
 program only reads. For every request whose files are still here (``~/workrunner/<row>``) it builds one payload:
@@ -38,10 +38,11 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from document_deliverables.plumbing import firm, ready_made
+from document_deliverables.plumbing import firm
+from document_deliverables.coordinator import ready_made
 from document_deliverables.seat import ops, door as seat
-from document_deliverables.plumbing.thread import ROW_ID, read_json, whole
-from document_deliverables.record import Place, Record
+from document_deliverables.coordinator.thread import ROW_ID, read_json, whole
+from document_deliverables.coordinator.record import Place, Record
 from document_deliverables.support import chron_records, prepare_reads, row_recipe, side_run
 
 NOT_RECORDED = "not recorded"

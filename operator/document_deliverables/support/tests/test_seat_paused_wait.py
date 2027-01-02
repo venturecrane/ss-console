@@ -15,7 +15,8 @@ from typing import Any
 
 import pytest
 
-from document_deliverables.support import litigation_sitting, seat_task, sitting
+from document_deliverables.support import litigation_sitting, sitting
+from document_deliverables.coordinator import seat_task
 from document_deliverables.seat.calls import seat_calls, seat_negotiation, seat_take
 from document_deliverables.seat.calls.seat_errors import call_seconds_left, set_call_deadline
 from document_deliverables.support.tests.test_negotiation_sitting import ENVELOPE, TASK, PLAN, Readers

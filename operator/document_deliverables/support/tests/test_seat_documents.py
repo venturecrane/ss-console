@@ -12,7 +12,9 @@ from typing import Any
 import pytest
 
 from packs.law_ca.tests import revise_support
-from document_deliverables.support import seat_task
+from document_deliverables.coordinator import seat_task
+from document_deliverables.support import document_delivery, row_home
+from document_deliverables.seat.calls.seat_doorway import SeatDoorway
 from document_deliverables.seat.calls import seat_calls, seat_notes, seat_scripts
 from document_deliverables.support.tests.test_seat_task import TASK, REF, FakeSeat
 
@@ -20,9 +22,9 @@ from document_deliverables.support.tests.test_seat_task import TASK, REF, FakeSe
 def test_every_class_switched_on_has_the_drafting_work_kinds_folder_title() -> None:
     from tasks.drafting import folder  # the one home of the folder name, which the drafting kind also uses
 
-    assert set(seat_task.KIND_OF) == set(folder.TITLES)
+    assert set(row_home.KIND_OF) == set(folder.TITLES)
     day = time.strptime("2026-12-06", "%Y-%m-%d")
-    assert seat_task.folder_name("depo_outline", TASK, day) == "Deposition Outline 12-06-26 (Operator ZZZZZZ)"
+    assert document_delivery.folder_name("depo_outline", TASK, day) == "Deposition Outline 12-06-26 (Operator ZZZZZZ)"
 
 
 def test_a_switched_on_document_class_is_named_as_unbuilt() -> None:
@@ -103,7 +105,7 @@ def test_two_filed_copies_under_one_name_are_each_revised_in_place_by_their_own_
     }
     assert sorted(p.name for p in (tmp_path / "delivered").iterdir()) == sorted(names.values())
     monkeypatch.setattr("document_deliverables.seat.calls.seat_doorway.read_kept", lambda *_a: b"revised")
-    door = seat_task.SeatDoorway(
+    door = SeatDoorway(
         seat=seat, matter="M-1", matter_id="m-1", folders={}, home=tmp_path, folder="unused", delivered=delivered
     )
     for i, name in enumerate(names.values()):
@@ -299,7 +301,7 @@ def test_a_revision_that_changed_only_an_exhibit_is_delivered_and_answered() -> 
             seen.append(args["record"])
         return seat(op, args)
 
-    assert seat_task.deliver(recording, TASK, {"0": _exhibit_receipt()}, "fo-prior") == "delivered"
+    assert document_delivery.deliver(recording, TASK, {"0": _exhibit_receipt()}, "fo-prior") == "delivered"
     assert seat.ops == ["stop", "deliver:dry", "deliver:confirm"]  # stopped once, recorded, one reply
     assert seen[0]["files"] == [
         {"file_id": "fi-exhibit-1", "name": "Exhibit 1 - Records.pdf", "bytes": 52000, "sha256": "e" * 64,
@@ -309,10 +311,10 @@ def test_a_revision_that_changed_only_an_exhibit_is_delivered_and_answered() -> 
 
 def test_a_first_draft_with_no_draft_filed_is_still_refused_before_anything_is_stopped() -> None:
     seat = FakeSeat()
-    assert seat_task.deliver(seat, TASK, {"0": _exhibit_receipt()}) == "deliver_no_draft"
+    assert document_delivery.deliver(seat, TASK, {"0": _exhibit_receipt()}) == "deliver_no_draft"
     assert seat.ops == []
     new_file = {**_exhibit_receipt(), "echo": {"role": "exhibit"}}  # a revision's new file, no version of one
-    assert seat_task.deliver(seat, TASK, {"0": new_file}, "fo-prior") == "deliver_no_draft" and seat.ops == []
+    assert document_delivery.deliver(seat, TASK, {"0": new_file}, "fo-prior") == "deliver_no_draft" and seat.ops == []
 
 
 #: Two deliveries in one thread: the set (folder fo-set) and a later one that filed an exhibit (fo-later).
@@ -331,7 +333,7 @@ def _door(tmp: Path, seat: _Revise, monkeypatch: pytest.MonkeyPatch) -> Any:
 
     delivered = seat_revise.lay_out_delivered(seat, {"task_id": TASK, "matter_id": "m-1", "revise": seat.revise}, tmp)
     monkeypatch.setattr("document_deliverables.seat.calls.seat_doorway.read_kept", lambda *_a: b"%PDF new exhibit")
-    return seat_task.SeatDoorway(
+    return SeatDoorway(
         seat=seat, matter="M-1", matter_id="m-1", folders={}, home=tmp, folder="unused", delivered=delivered
     )
 

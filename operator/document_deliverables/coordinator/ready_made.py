@@ -18,7 +18,7 @@ from typing import Any
 
 from document_deliverables.coordinator import limit
 from document_deliverables.plumbing import firm
-from document_deliverables.plumbing.thread import text_of, whole
+from document_deliverables.coordinator.thread import text_of, whole
 
 FOLDER, LOCK = "ready", "ready/lock"
 TRIES, ASK_S = 3, 900.0

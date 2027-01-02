@@ -1,6 +1,6 @@
 """A request handed by the Operator, or a scheduled run, made into a record here, before any agent sees it.
 
-    python -m document_deliverables.plumbing.take <row> --seat-app A --repo R --home ~/workrunner [--routine <entry>]
+    python -m document_deliverables.coordinator.take <row> --seat-app A --repo R --home ~/workrunner [--routine <entry>]
 
 It writes the request's matter, its cost limit, its conversation and, last, its ROUTE, the mark that it was taken here.
 With ``--routine`` the seat is asked nothing: the route alone is written, with the entry of ready_made.py it starts.
@@ -17,10 +17,10 @@ from email.utils import parseaddr
 from pathlib import Path
 from typing import Any
 
-from document_deliverables.coordinator import limit
-from document_deliverables.plumbing import AFTER_CLAIM, REQUEST_DIR, Seat, firm, thread
+from document_deliverables.coordinator import limit, thread
+from document_deliverables.plumbing import AFTER_CLAIM, REQUEST_DIR, Seat, firm
 from document_deliverables.seat import ops
-from document_deliverables.plumbing.thread import ROW_ID, Say, text_of, whole
+from document_deliverables.coordinator.thread import ROW_ID, Say, text_of, whole
 
 STANDALONE, ROUTINE = "standalone", "routine"
 TAKEN, DELIVERED = "to_monitor", "already_delivered"
@@ -71,7 +71,7 @@ def conversation(home: Path) -> str:
 def related(home: Path, say: Say) -> bool:
     """This sender's other requests on this workspace and anyone's still open, newest first, and how each ended."""
     asked = [h for h in home.parent.iterdir() if ROW_ID.fullmatch(h.name) and (h / AFTER_CLAIM).is_file()]
-    by = {h.name: parseaddr(str(thread._after(h).get("requester") or ""))[1].lower() for h in asked}
+    by = {h.name: parseaddr(str(thread.after(h).get("requester") or ""))[1].lower() for h in asked}
     if not (who := by.pop(home.name, "")):
         say("Run `thread` first: it finds who is asking.")
         return False
@@ -90,7 +90,7 @@ def related(home: Path, say: Say) -> bool:
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(prog="python -m document_deliverables.plumbing.take")
+    ap = argparse.ArgumentParser(prog="python -m document_deliverables.coordinator.take")
     ap.add_argument("row")
     for flag in ("--seat-app", "--repo", "--home"):
         ap.add_argument(flag, required=True)

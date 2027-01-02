@@ -28,7 +28,7 @@ import re
 from pathlib import Path
 from typing import Any
 
-from document_deliverables.plumbing.scripts import PROGRAMS
+from document_deliverables.coordinator.scripts import PROGRAMS
 from records_contract import file_marks
 
 from document_deliverables.seat.calls.seat_errors import SeatUnreachable, shown_name
