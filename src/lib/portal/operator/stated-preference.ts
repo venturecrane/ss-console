@@ -1,7 +1,7 @@
 /**
  * A rule the seat recorded itself from one of the client's staff's own words.
  *
- * One route writes it (operator/workspace_broker/rule_record_stated.py): anyone
+ * One route writes it (operator/core/knowledge_base/rule_record_stated.py): anyone
  * on the staff says how they want documents, or the Operator's own emails to
  * everyone there, written, or corrects one. Nobody was asked to confirm it, so its two audit rows carry this actor (preference_marker.py `MARK`): the
  * recording's row renders as the one line below, and the install's row renders
@@ -12,7 +12,7 @@
 
 import type { AuditEntry } from './audit'
 
-/** The `actor` of both rows (operator/workspace_broker/preference_marker.py `MARK`). */
+/** The `actor` of both rows (operator/core/knowledge_base/preference_marker.py `MARK`). */
 export const STATED_IN_REVISION_ACTOR = 'stated-in-revision'
 
 /** What the firm's feed says for the recording's row. */

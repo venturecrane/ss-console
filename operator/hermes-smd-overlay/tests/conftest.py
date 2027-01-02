@@ -20,6 +20,10 @@ from typing import Any
 
 import pytest
 
+# The decision corpus wraps the writing check's audit event by this name, which
+# no moved code imports any more: unloaded, the corpus would miss the event.
+import shared.spec_gate  # noqa: F401
+
 # The decision corpus's reach check (tests/decisions/reach.py): a test file that
 # reaches _relay_draft or _evaluate_tool_call must be in the corpus selection,
 # or a full run of this suite fails naming it.
@@ -119,6 +123,11 @@ def sent(requests: list[dict[str, Any]], action: str) -> dict[str, Any]:
         f"no {action} request reached the broker; saw {[r.get('action') for r in requests]}"
     )
     return mine[-1]
+
+
+def fresh(module: ModuleType) -> ModuleType:
+    """A Core module loaded again in place, so nothing an earlier test bound in it is left."""
+    return importlib.reload(module)
 
 
 def load_plugin(plugin_name: str) -> ModuleType:

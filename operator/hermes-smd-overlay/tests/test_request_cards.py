@@ -23,13 +23,13 @@ from textwrap import dedent
 
 import pytest
 from core.caretaker import heartbeat as hb
+from core.knowledge_base.spec_control_check import SpecControlCheck
 from core.recorder.table import CREATE_TABLE_SQL
 from core.scheduler.health import SchedulerCheck
 
 from shared import request_cards as rc
 from shared import request_index as ri
 from shared.connector_check import ConnectorCheck
-from shared.spec_control_check import SpecControlCheck
 from tests.conftest import load_plugin
 
 # Yesterday noon, never a fixed date: the request index's custody purges rows

@@ -13,8 +13,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-
-from shared import wording_rules_store
+from core.knowledge_base import wording_rules_store
 
 UNKNOWN = "fee_addendum"
 KNOWN = "memo"

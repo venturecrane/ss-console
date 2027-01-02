@@ -1,6 +1,10 @@
 {
   "seat-config-callers": [
+    "concepts.broker-socket.rows.operator/hermes-smd-overlay/plugins/hermes-smd-corrections/__init__.py::_broker_request -> operator/core/knowledge_base/corrections.py::_broker_request",
+    "concepts.broker-socket.rows.operator/workspace_broker/knowledge_for.py::_broker -> operator/core/knowledge_base/knowledge_base.py::_broker",
     "concepts.customer-yaml.rows.operator/connectors/_sdk/operator_connector_sdk/seat_limit.py::_level -> operator/core/enforcer/permissions.py::_level",
+    "concepts.customer-yaml.rows.operator/workspace_broker/library_setup_verbs.py::skill_enabled -> operator/core/knowledge_base/library_setup_verbs.py::skill_enabled",
+    "concepts.customer-yaml.rows.operator/workspace_broker/rule_reach_said.py::_settings -> operator/core/knowledge_base/rule_reach_said.py::_settings",
     "concepts.slug.rows.operator/connectors/_sdk/operator_connector_sdk/seat_limit.py::_level -> operator/core/enforcer/permissions.py::_level",
     "concepts.slug.rows.operator/hermes-smd-overlay/config_applier/__main__.py::_require_env -> operator/core/caretaker/loop.py::require_env",
     "concepts.slug.rows.operator/hermes-smd-overlay/firm_inputs_applier/__main__.py::_require_env -> operator/core/caretaker/loop.py::require_env",

@@ -144,7 +144,7 @@ def gather(
 
 #: The entry's machine list of the people its words name, as recipient
 #: digests (``shared.sent_lines.recipient_digest``). The purge
-#: (``workspace_broker/person_purge.py``, ``NAMED_FIELD``) removes an entry when
+#: (``core/knowledge_base/person_purge.py``, ``NAMED_FIELD``) removes an entry when
 #: the removed person's digest is here, exact match only, and never searches
 #: words. A test pins the two names equal.
 NAMED_FIELD = "named_sha256"

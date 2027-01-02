@@ -26,8 +26,7 @@ import hashlib
 import json
 
 import pytest
-
-from shared import spec_manifest, spec_stamp
+from core.knowledge_base import spec_manifest, spec_stamp
 
 BODY = "Lead with the answer. Decompose every number.\n"
 OTHER = "Open with the bottom line. Close with one next action.\n"

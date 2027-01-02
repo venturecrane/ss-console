@@ -1,7 +1,7 @@
 """Withdraw what the seat kept itself, a rule a person stated or a lesson learned: the root half (2026-12-22).
 
 WHY. What somebody at the firm says about how work is done, or teaches by correcting it, is kept
-(``workspace_broker/rule_record_stated.py``), and the rule carries :data:`APPLIED_AS` as its
+(``core/knowledge_base/rule_record_stated.py``), and the rule carries :data:`APPLIED_AS` as its
 ``applied_by``. When the firm asks for it to go, or the attorney leaves, SMD runs
 ``python -m workspace_broker.preference_purge``: the broker finds those rules, spools a
 ``firm_retire`` run whose submission carries ``withdraw`` in place of ``retire``, and this
@@ -19,9 +19,9 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from shared import wording_rules_store
+from core.knowledge_base import wording_rules_store
 
-#: The installed rule's mark (``workspace_broker/preference_marker.py`` ``APPLIED_AS``).
+#: The installed rule's mark (``core/knowledge_base/preference_marker.py`` ``APPLIED_AS``).
 APPLIED_AS = "operator:stated-in-revision"
 FIELDS = ("ids", "withdrawn_by", "at")
 MAX_IDS = 50

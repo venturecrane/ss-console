@@ -9,7 +9,7 @@ A seat that does not switch enrollment on, or authors no limit, has none. An adm
 champion is held to ``CHAMPION_DAILY_LIMIT`` whatever the seat authors. A day is a UTC calendar day.
 
 The counts are in ``/opt/data/smd/sender_daily.db``, one row per sender and day, keyed by the hash of the address;
-rows are kept three days, and a person's purge deletes theirs (``workspace_broker/person_purge.py``). A count that
+rows are kept three days, and a person's purge deletes theirs (``core/knowledge_base/person_purge.py``). A count that
 cannot be kept admits the email: the limit protects spend, and must not silence someone who may write."""
 
 from __future__ import annotations

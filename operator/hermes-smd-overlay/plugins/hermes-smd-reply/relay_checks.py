@@ -31,6 +31,7 @@ from types import ModuleType
 from typing import Any
 
 from core.gatekeeper import inbound
+from core.knowledge_base import spec_gate
 
 from shared import (
     advertising_gate,
@@ -44,7 +45,6 @@ from shared import (
     report_render,
     result_unwrap,
     rules_by_hand,
-    spec_gate,
     turn_says,
     whole_email,
 )

@@ -1,6 +1,6 @@
 """Authored-spec control self-check (ss-console #2234).
 
-The alarm half. ``shared.spec_gate`` already notices a broken control at the
+The alarm half. ``core.knowledge_base.spec_gate`` already notices a broken control at the
 send site and writes an audit row, but that is a record, not an alert: it fires
 only when something happens to send, and it lands in a per-seat SQLite file
 nobody watches. On ``pilot-smokeball`` it accumulated for six days while the
@@ -22,8 +22,7 @@ import hashlib
 import json
 
 import pytest
-
-from shared import spec_control_check, spec_manifest
+from core.knowledge_base import spec_control_check, spec_manifest
 
 
 def _declare(monkeypatch, declaration):

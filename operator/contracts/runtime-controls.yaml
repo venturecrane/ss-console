@@ -251,7 +251,7 @@ controls:
   spec_gate:
     control: spec_gate
     class: dispatch-guard
-    substrate_module: overlay:shared/spec_gate.py
+    substrate_module: core/knowledge_base/spec_gate.py
     wired_via: 'pre_tool_call / hermes-smd-trust'
     live_probe: ''
     probe_surface: ''
@@ -274,7 +274,7 @@ controls:
       so an agent could rewrite its own stamp. A declared-but-never-installed spec
       is a broken control whose cost depends on who is waiting (ss#2234): staff
       proceeds, outbound routes to a human, work_product and record refuse, and
-      shared/spec_control_check.py reports it on the heartbeat so the fleet-alerts
+      core/knowledge_base/spec_control_check.py reports it on the heartbeat so the fleet-alerts
       worker opens spec_control_broken. Until 2026-12-30 it was registered as
       spec_read_mark and also refused a send whose turn had not read the voice
       spec; the Captain had that removed because it never caught a mistake.
@@ -307,7 +307,7 @@ controls:
       input" (vfy_01KYZF6CYFRQ9SJDWQF0FDNX7W). So the kind of work DECLARES its class by
       calling a tool that means it, rather than being guessed at from a generic
       write that create_memo also serves for chronology rows. Runs the same
-      shared.spec_gate.check_spec_gate as its sibling, with output_class passed
+      core.knowledge_base.spec_gate.check_spec_gate as its sibling, with output_class passed
       explicitly; an explicit class only selects WHICH authored declaration is
       consulted and can never manufacture one, which is what makes accepting it
       from a tool handler safe. ACCEPTED LIMIT, registered here rather than left

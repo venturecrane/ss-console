@@ -456,7 +456,7 @@ def orphan_counts(cfg: Any) -> dict[str, int]:
     not be examined, so "could not look" never reads as none."""
     try:
         finder = _orphan_finder()
-        from workspace_broker.person_purge import PurgeTargets
+        from core.knowledge_base.person_purge import PurgeTargets
 
         roots = [p.root for p in record_store.authored_policies(cfg).values() if p.partitioned]
         listed = [e for e in [*cfg.inbound_roster, *cfg.admins] if not e.startswith("@")]

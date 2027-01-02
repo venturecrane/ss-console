@@ -24,7 +24,7 @@ from workspace_broker.agentmail_ops import AgentMailOps
 from core.recorder.ledger import LedgerWriter
 from workspace_broker.demand_ledger import DemandLedger
 from workspace_broker.msgraph_ops import MsGraphOps, MsGraphRefused
-from workspace_broker.pending_rule_store import PendingRuleStore
+from core.knowledge_base.pending_rule_store import PendingRuleStore
 from workspace_broker.recipient_policy import sender_key
 from workspace_broker.server import Broker
 

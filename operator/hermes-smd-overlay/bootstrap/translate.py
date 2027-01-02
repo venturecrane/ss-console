@@ -2250,7 +2250,7 @@ def _yaml_bytes(data: dict[str, Any]) -> bytes:
     ).encode()
 
 
-# The pointer stamp moved to shared/spec_stamp.py so the trust plugin can
+# The pointer stamp moved to core/knowledge_base/spec_stamp.py so the trust plugin can
 # refresh it on a RUNNING Machine. It lived here, and this module runs once at
 # boot — so a client's FIRST authored spec did not reach the model until a
 # reboot: the root poller installed it and wrote the manifest, but nothing
@@ -2259,9 +2259,10 @@ def _yaml_bytes(data: dict[str, Any]) -> bytes:
 # and the root applier writing here would recreate the 2026-07-16 root-owned
 # cron store), so it lives in shared/ where both callers reach it.
 # Aliased under the private names this module's call sites already use; the
-# stamp's own tests address shared.spec_stamp directly.
+# stamp's own tests address core.knowledge_base.spec_stamp directly.
+from core.knowledge_base.spec_stamp import render_pointer_block as _spec_pointer_block  # noqa: E402
+
 from shared.skill_pages import install_skill as _install_skill  # noqa: E402
-from shared.spec_stamp import render_pointer_block as _spec_pointer_block  # noqa: E402
 
 
 def _install_persona_skills(

@@ -362,7 +362,7 @@ exempt:
         - operator/hermes-smd-overlay/shared/output_checklist_rules.py
         - operator/hermes-smd-overlay/shared/output_checklist.py
         - operator/workspace_broker/establishment_store.py
-        - operator/workspace_broker/rule_record_verbs.py
+        - operator/core/knowledge_base/rule_record_verbs.py
         - operator/fixtures/law-firm/pi/client-verification-tracker/
         - operator/bin/spec_leak_check.py
         - operator/hermes-smd-overlay/tests/test_msgraph_attachments.py
@@ -476,7 +476,6 @@ exempt:
       in:
         - operator/core/scheduler/
         - operator/hermes-smd-overlay/shared/config_snapshot.py
-        - operator/hermes-smd-overlay/shared/cron_*
         - operator/hermes-smd-overlay/tests/test_cron_*
         - operator/hermes-smd-overlay/tests/test_scheduler_*
         - operator/hermes-smd-overlay/tests/test_config_snapshot*

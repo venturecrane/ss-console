@@ -320,7 +320,7 @@
       }
     },
     {
-      "_comment": "Migration 0139. The seat-spec verifier's verdict (overlay shared/spec_check.py over /run/smd-spec/state.json, written by the root config_applier's spec_verifier, Wave 2 W4 shadow mode). One object, validated whole by parseSpec: verdict from a closed vocabulary, hex fields of exact length or null, unmet ids [A-Za-z0-9:@/._-]{1,200}, at most 32, JSON at most 8192 chars, else NULL. Plain overwrite including NULL; NULL holds. Read by the spec_unverified pager.",
+      "_comment": "Migration 0139. The seat-spec verifier's verdict (core/knowledge_base/spec_check.py over /run/smd-spec/state.json, written by the root config_applier's spec_verifier, Wave 2 W4 shadow mode). One object, validated whole by parseSpec: verdict from a closed vocabulary, hex fields of exact length or null, unmet ids [A-Za-z0-9:@/._-]{1,200}, at most 32, JSON at most 8192 chars, else NULL. Plain overwrite including NULL; NULL holds. Read by the spec_unverified pager.",
       "name": "spec",
       "column": "spec_json",
       "sample": {

@@ -11,14 +11,14 @@ desk slice's digest. Two steps, each the seat's own code:
 2. :func:`cron_turn` runs the woken turn in the rehearsal's agent with a cron
    session id (``cron_<job id>_<date>_<time>``) whose job id is the MANAGED job
    ``bootstrap.translate`` materialized from the authored ``personas[].cron``
-   entry into the persona's ``cron/jobs.json``. So ``cron_attribution`` resolves
+   entry into the persona's ``cron/jobs.json``. So ``core.scheduler.running`` resolves
    the routine from the scheduler's own store, and the trust plugin's
    ``pre_llm_call`` dispatches the envelope (``shared.prerendered_dispatch``)
    through the full send gate before the model is asked anything.
 
 Departure from a seat, recorded: Hermes' scheduler is not running; the turn is
 started by this harness with the id the legacy scheduler stamped, which
-``cron_attribution.parse_cron_session`` reads first.
+``running.parse_cron_session`` reads first.
 """
 
 from __future__ import annotations

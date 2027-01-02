@@ -63,7 +63,9 @@ def test_the_tasks_runner_reads_the_spec_store_only_through_its_two_readers():
     twin = (_TASKS_RUNNER / "tasks" / "wording_rules_store.py").read_bytes()
     assert (
         twin
-        == (Path(__file__).resolve().parents[1] / "shared" / "wording_rules_store.py").read_bytes()
+        == (
+            Path(__file__).resolve().parents[2] / "core/knowledge_base/wording_rules_store.py"
+        ).read_bytes()
     )
     reader = (_TASKS_RUNNER / readers[0]).read_text("utf-8")
     store = (_TASKS_RUNNER / readers[1]).read_text("utf-8")

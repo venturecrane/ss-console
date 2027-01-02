@@ -111,7 +111,7 @@ from __future__ import annotations
 
 from .establishment_constants import *  # vocabulary and tuning surface
 from .establishment_validation import *  # validators and renderers
-from .pending_rule_store import PendingRuleStore
+from core.knowledge_base.pending_rule_store import PendingRuleStore
 from .establishment_store import EstablishmentStore
 
 # The private names too. Nothing outside this package imports them today, but

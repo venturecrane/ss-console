@@ -5,7 +5,7 @@ they send. Afterwards this module searches EVERY place the run could have left
 it and sorts each hit into one of three bins:
 
 * the PURGE SET: locations removing that person must clear
-  (``workspace_broker/person_purge.py`` deletes them);
+  (``core/knowledge_base/person_purge.py`` deletes them);
 * the NAMED-RETAINED SET: locations SMD decided to keep and says so (session
   transcripts, logs, the model provider's copy, ...);
 * UNDECLARED: anywhere else. A hit here is the finding this instrument exists

@@ -357,7 +357,7 @@
     },
     "SPEC_GATE_TRIGGERED": {
       "side": "overlay",
-      "overlayProducer": "shared/spec_gate.py (authored-format gate, overlay#207)",
+      "overlayProducer": "core/knowledge_base/spec_gate.py (authored-format gate, overlay#207)",
       "reason": "emitted when output fails the client-authored format spec."
     },
     "VOICE_GATE_TRIGGERED": {
@@ -688,17 +688,17 @@
     },
     "RULE_RECORDED_BY_SMD": {
       "side": "ss-console",
-      "producerFile": "operator/workspace_broker/rule_record_verbs.py",
+      "producerFile": "operator/core/knowledge_base/rule_record_verbs.py",
       "reason": "2026-11-23. Appended when SMD, as root, records a firm rule a client asked for in writing through rule_record_by_smd: the rule's text must be the client's own words in an email checked in the mailbox, which stands in for the read-back, and the rule commits through the same propose and submit path a confirmed yes takes. Ids and digests only: proposal and run ids, who recorded it, instructed_by, the email ids, text digest, subject, has_reason, has_refers_to, and the ids of the rules it replaces (2026-12-02); never the rule or reason."
     },
     "RULE_RETIRED_BY_SMD": {
       "side": "ss-console",
-      "producerFile": "operator/workspace_broker/rule_retire_verbs.py",
+      "producerFile": "operator/core/knowledge_base/rule_retire_verbs.py",
       "reason": "2026-12-02. Appended once, at the read-back that sees a rule SMD retired through rule_retire_by_smd gone from the store and the surviving rule kept; a retire the intake refused writes none. Ids only plus SMD's own reason: retired and surviving ids, match, property, run id, retired_by; never a rule's words."
     },
     "PREFERENCE_PURGED": {
       "side": "ss-console",
-      "producerFile": "operator/workspace_broker/preference_purge.py",
+      "producerFile": "operator/core/knowledge_base/preference_purge.py",
       "reason": "2026-12-22. Appended once, at the read-back that sees the rules SMD removed through preference_purge (rules and lessons the seat kept from a person's own words or corrections, rule_record_stated.py) gone from the store, after their rows in the broker's rule store are deleted; a removal the intake refused writes none. Ids and the document kind only; never a rule's words or the attorney."
     },
     "RULE_CLOSED_BY_SMD": {
@@ -762,32 +762,32 @@
     },
     "LIBRARY_SETUP_SUBMITTED": {
       "side": "ss-console",
-      "producerFile": "operator/workspace_broker/library_setup_verbs.py",
+      "producerFile": "operator/core/knowledge_base/library_setup_verbs.py",
       "reason": "Broker-written on library_setup_submit on a seat whose logic_in_code.library_setup is on: an administrator's \"set up our ...\" was queued. Job id and kind; never the request text."
     },
     "LIBRARY_SETUP_DELIVERED": {
       "side": "ss-console",
-      "producerFile": "operator/workspace_broker/library_setup_verbs.py",
+      "producerFile": "operator/core/knowledge_base/library_setup_verbs.py",
       "reason": "Broker-written when a switched-on seat's setup job ended with a reply owed: the list of candidates, none found, an attorney not on the roster, or a chosen document that could not be used. Ids, codes and counts."
     },
     "LIBRARY_SETUP_CHOSEN": {
       "side": "ss-console",
-      "producerFile": "operator/workspace_broker/library_setup_choose.py",
+      "producerFile": "operator/core/knowledge_base/library_setup_choose.py",
       "reason": "Broker-written on library_setup_choose when the administrator's reply chose a listed document for a kind and every check passed. The job ids and the number; never the words."
     },
     "LIBRARY_SETUP_ACCEPTED": {
       "side": "ss-console",
-      "producerFile": "operator/workspace_broker/library_setup_verbs.py",
+      "producerFile": "operator/core/knowledge_base/library_setup_verbs.py",
       "reason": "Broker-written when the made library file was filed in the firm's Document Library and accepted by the root writer (installed or pending install). Ids and codes."
     },
     "LIBRARY_SETUP_HELD": {
       "side": "ss-console",
-      "producerFile": "operator/workspace_broker/library_setup_verbs.py",
+      "producerFile": "operator/core/knowledge_base/library_setup_verbs.py",
       "reason": "Broker-written when a switched-on seat's setup job stopped for SMD (an unreadable switch, a roster or listing that could not be read, a filing or acceptance that did not prove out). The hold code."
     },
     "LIBRARY_SETUP_FAILED": {
       "side": "ss-console",
-      "producerFile": "operator/workspace_broker/library_setup_verbs.py",
+      "producerFile": "operator/core/knowledge_base/library_setup_verbs.py",
       "reason": "Broker-written when a switched-on seat's setup job ended without a verdict. The reason code."
     },
     "SENDER_ENROLLMENT_ATTEMPT": {

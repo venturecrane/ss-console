@@ -92,7 +92,7 @@ from . import bound_replies, delivery_proof, handed_settle, msgraph_lookup, repl
 from .broker_context import BrokerContext
 from .demand_ledger import DemandLedger
 from .drafting_ledger import DraftingLedger
-from .library_setup_ledger import DraftingOrSetup, of_drafting
+from core.knowledge_base.library_setup_ledger import DraftingOrSetup, of_drafting
 from .litigation_ledger import LitigationLedger
 from .medchron_ledger import MedchronLedger
 from .negotiation_ledger import NegotiationLedger

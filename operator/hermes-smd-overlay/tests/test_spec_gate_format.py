@@ -17,11 +17,7 @@ import hashlib
 import json
 
 import pytest
-
-from shared import (
-    spec_gate,
-    spec_manifest,
-)
+from core.knowledge_base import spec_gate, spec_manifest
 
 FOUR_RULES = {
     "opening_line_prefix": "Bottom line:",

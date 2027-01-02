@@ -75,7 +75,9 @@ from core.recorder.ids import iso_utc, sha256
 
 from core.caretaker.fetch import get
 from core.caretaker.settings import atomic_write
-from shared import layout_reach, layout_rules, wording_rules, wording_rules_store
+from core.knowledge_base import wording_rules_store
+from core.knowledge_base.store_limits import MAX_ADJUSTMENTS
+from shared import layout_reach, layout_rules, wording_rules
 from core.caretaker.firm_render import RENDERING, render_spec
 
 logger = logging.getLogger("spec_applier")
@@ -99,11 +101,6 @@ SPEC_PROPERTIES = ("voice", "format")
 #: past this is a mistake or an attempt to flood the drafting context, and
 #: either way the document is refused rather than truncated.
 MAX_SPEC_BYTES = 256 * 1024
-
-#: How many standing adjustments one property may carry. Past this the firm has
-#: a spec, not a list of afterthoughts, and the right move is to re-establish
-#: the property from documents rather than stack a fifty-first sentence on it.
-MAX_ADJUSTMENTS = 50
 
 #: Ceiling on one adjustment's text. It is a sentence the firm said out loud and
 #: confirmed by reply, not a document.

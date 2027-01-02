@@ -16,8 +16,9 @@ Two properties this suite pins by convention rather than by hope, following
 
 from __future__ import annotations
 
+from core.knowledge_base import spec_gate
+
 from shared import message_structure as ms
-from shared import spec_gate
 
 UNSTRUCTURED = (
     "Something happened today and here is a long flat sentence about it with no structure at all."

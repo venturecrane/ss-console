@@ -59,7 +59,8 @@ from typing import Any
 
 from records_contract import both_names
 
-from . import handed, task_intake, rule_said, smd_owed
+from core.knowledge_base import rule_said
+from . import handed, task_intake, smd_owed
 from .email_ref import is_email
 
 logger = logging.getLogger(__name__)

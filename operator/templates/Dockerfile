@@ -548,22 +548,19 @@ COPY operator/workspace_broker/ /opt/workspace-broker/workspace_broker/
 COPY operator/core/ /opt/workspace-broker/core/
 # The attorney roster's one reader (ADR 0094 amendment 2026-11-07), the SDK's own file and nothing else of the
 # SDK, whose other modules need packages the broker's venv must not have: the broker finds whose a rule is
-# through it (workspace_broker/rule_reach_said.py), under the same import name as everywhere else.
+# through it (core/knowledge_base/rule_reach_said.py), under the same import name as everywhere else.
 # The package folders above it are empty; the import check below fails the build if it is not there.
 COPY operator/connectors/_sdk/operator_connector_sdk/library/roster.py /opt/workspace-broker/operator_connector_sdk/library/roster.py
 # And the one reader of the seat's pause (operator_connector_sdk.seat_stop, stdlib only): a letter approved while the
 # Operator is paused is not sent (workspace_broker/send_as_acts.py).
 COPY operator/connectors/_sdk/operator_connector_sdk/seat_stop.py /opt/workspace-broker/operator_connector_sdk/seat_stop.py
-# The same for the one list of document kinds the root's wording store holds (shared.wording_rules_store, stdlib
-# only): the broker refuses a kind the root would reject before it writes or shows anything for it.
-COPY operator/hermes-smd-overlay/shared/wording_rules_store.py /opt/workspace-broker/shared/wording_rules_store.py
-# And the closed classifier of a reply that promises a follow-up (shared.reply_could_not, stdlib only): the broker
+# The closed classifier of a reply that promises a follow-up (shared.reply_could_not, stdlib only): the broker
 # writes that reply's owed row before it sends it, and refuses the send when it cannot (workspace_broker/promise_owed.py).
 COPY operator/hermes-smd-overlay/shared/reply_could_not.py /opt/workspace-broker/shared/reply_could_not.py
 # With the one rule for who that reply leaves waiting (shared.smd_addresses, stdlib only), the rule the seat reads too.
 COPY operator/hermes-smd-overlay/shared/smd_addresses.py /opt/workspace-broker/shared/smd_addresses.py
 # And the one reader of what is new in an email (shared.reply_text, stdlib only), the seat's own: a stated rule is looked
-# for in those words alone (workspace_broker/rule_record_verbs.py).
+# for in those words alone (core/knowledge_base/rule_record_verbs.py).
 COPY operator/hermes-smd-overlay/shared/reply_text.py /opt/workspace-broker/shared/reply_text.py
 RUN touch /opt/workspace-broker/operator_connector_sdk/__init__.py /opt/workspace-broker/operator_connector_sdk/library/__init__.py \
  /opt/workspace-broker/shared/__init__.py
@@ -586,7 +583,7 @@ RUN uv venv /opt/workspace-broker/.venv \
  && uv pip install --no-cache-dir --python /opt/workspace-broker/.venv/bin/python \
       --no-config --no-deps /app/broker-contract-src \
  && /opt/workspace-broker/.venv/bin/python -I -c \
-      "import sys; sys.path.insert(0, '/opt/workspace-broker'); import records_contract.set_names, core.recorder.ledger, workspace_broker.audit_ledger, workspace_broker.drafting_new_ask, workspace_broker.rule_record_stated, workspace_broker.promise_owed, workspace_broker.rule_email, shared.reply_text, operator_connector_sdk.library.roster, operator_connector_sdk.seat_stop" \
+      "import sys; sys.path.insert(0, '/opt/workspace-broker'); import records_contract.set_names, core.recorder.ledger, workspace_broker.audit_ledger, workspace_broker.drafting_new_ask, core.knowledge_base.rule_record_stated, workspace_broker.promise_owed, core.knowledge_base.rule_email, shared.reply_text, operator_connector_sdk.library.roster, operator_connector_sdk.seat_stop" \
  && rm -rf /app/broker-contract-src \
  && chmod -R a+rX /opt/workspace-broker \
  && chown -R root:root /opt/workspace-broker
@@ -689,6 +686,8 @@ moved = {'bundle_installer.__main__': 'core.caretaker.bundle_boot', \
 'shared.inbound_message': 'core.gatekeeper.inbound_message', \
 'shared.sender_auth': 'core.gatekeeper.sender_auth', \
 'shared.sender_enrollment': 'core.gatekeeper.sender_enrollment', \
+'shared.spec_gate': 'core.knowledge_base.spec_gate', \
+'shared.spec_manifest': 'core.knowledge_base.spec_manifest', \
 'skills_applier.__main__': 'core.caretaker.skills_loop', \
 'skills_applier.sync': 'core.caretaker.skills_volume', \
 'spec_applier.__main__': 'core.caretaker.firm_files_loop', \

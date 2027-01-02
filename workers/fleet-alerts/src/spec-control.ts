@@ -10,7 +10,7 @@
  *
  * The seat ships `spec_control` — a map of "<class>.<property>" →
  * `{declared, installed}` computed by comparing customer.yaml against the
- * root-owned spec manifest (overlay `shared/spec_control_check.py`) — on the
+ * root-owned spec manifest (overlay `core/knowledge_base/spec_control_check.py`) — on the
  * HEARTBEAT rather than at the send site, so a broken control is reported
  * whether or not the seat happens to be sending.
  *

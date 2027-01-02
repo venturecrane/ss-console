@@ -45,7 +45,7 @@ Three conditions on ``SMD_SPEC_DIR`` and everything under it:
 
 An ABSENT directory PASSES. That is deliberate and is not a hole: absent means
 no spec was installed, so there is nothing the agent could have authored and
-nothing any consumer will read — ``shared.spec_manifest`` returns no entries and
+nothing any consumer will read — ``core.knowledge_base.spec_manifest`` returns no entries and
 every gate that consulted it stays closed. Refusing to boot a seat that has no
 authored specs would brick every seat that has not adopted the feature.
 

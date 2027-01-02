@@ -4,7 +4,7 @@ Split out of ``establishment.py`` (2026-08-24). This is the stateful half: it
 owns the staging/runs/results directories, the audit-ledger writes, and the
 propose / read-back / confirm lifecycle for rules, acts and operations requests.
 
-It composes :class:`~workspace_broker.pending_rule_store.PendingRuleStore` for
+It composes :class:`~core.knowledge_base.pending_rule_store.PendingRuleStore` for
 the proposals table.
 
 Split again 2026-09-11 (code review 2026-09-10, Architecture 3): the four
@@ -60,9 +60,9 @@ from .establishment_validation import (
     safe_slug,
 )
 from . import act_staff_move
-from .pending_rule_store import PendingRuleStore
-from .preference_marker import result_row
-from .rule_reach import adjustment_for
+from core.knowledge_base.pending_rule_store import PendingRuleStore
+from core.knowledge_base.preference_marker import result_row
+from core.knowledge_base.rule_reach import adjustment_for
 
 logger = logging.getLogger(__name__)
 

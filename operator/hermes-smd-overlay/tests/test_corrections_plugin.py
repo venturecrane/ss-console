@@ -15,10 +15,7 @@ would reach a running seat:
     too — the cost of declining is a person restating a preference; the cost of
     accepting is a stranger's words in a reviewer's queue under the customer's
     name.
- 4. THE NUDGE MATCHES THE REFUSAL. ``record_peer_preference`` shipped registered
-    and unprompted and the lane had zero rows fleet-wide (overlay #170). The
-    nudge exists for that reason, and it must never advertise capture on a turn
-    ``pre_tool_call`` would refuse.
+ 4. NOTHING ADVERTISES THE TOOL. A standing rule has its own route.
  5. ONLY AN AUTHORED ADMIN INSTALLS A STANDING RULE, AND A REFUSAL IS LEGIBLE
     (ss-console #2429). Admin status is read from the VERIFIED inbound origin,
     never from the tool's arguments, and a refusal writes an ``RBAC_EVENT`` row
@@ -38,9 +35,10 @@ from textwrap import dedent
 
 import pytest
 from core.gatekeeper.inbound import SESSION_INBOUND_ORIGIN, TRUST_CLASS_INTERNAL, InboundOrigin
+from core.knowledge_base import corrections as corrections_home
 
 from shared.action_classes import ActionClass, classify_tool
-from tests.conftest import load_plugin
+from tests.conftest import fresh, load_plugin
 
 #: The two authored addresses every gate test turns on. Both are
 #: reply-authorized; only one is an administrator (ss ADR 0085 §2).
@@ -50,7 +48,7 @@ NON_ADMIN_ADDRESS = "runner@firm.example"
 
 @pytest.fixture
 def corrections(monkeypatch):
-    plugin = load_plugin("hermes-smd-corrections")
+    plugin = fresh(corrections_home)
     requests: list[dict] = []
 
     def fake_broker_request(payload):
@@ -78,9 +76,7 @@ def audit_rows(corrections, monkeypatch):
             rows.append((sql, params))
             return 1
 
-    monkeypatch.setattr(plugin, "_AUDIT_CLIENT", _FakeClient(), raising=False)
-    monkeypatch.setattr(plugin, "_AUDIT_CUSTOMER_SLUG", "acme", raising=False)
-    monkeypatch.setattr(plugin, "_AUDIT_WIRED", True, raising=False)
+    monkeypatch.setattr(plugin, "_record", lambda: (_FakeClient(), "acme"))
     return rows
 
 
@@ -161,7 +157,7 @@ def test_registers_tool_and_both_hooks(corrections):
         def register_hook(self, name, _cb):
             registered_hooks.append(name)
 
-    plugin.register(Ctx())
+    load_plugin("hermes-smd-corrections").register(Ctx())
     assert [t["name"] for t in registered_tools] == [plugin.TOOL_NAME]
     # The wrapped function shape — a bare JSON-schema advertises empty
     # parameters and the model cannot pass a single argument.
@@ -178,7 +174,7 @@ def test_marshalled_payload_carries_no_status(corrections):
     """`status` is a broker-side constant. A validated-but-caller-supplied status
     is one typo away from a caller-supplied `approved`; a constant cannot be."""
     plugin, requests = corrections
-    plugin._capture(
+    plugin.capture(
         {
             "output_class": "staff",
             "spec_property": "format",
@@ -206,7 +202,7 @@ def test_broker_verdict_is_returned_verbatim(corrections, monkeypatch):
         "_broker_request",
         lambda _p: {"error": "CorrectionValidationError", "message": "statement must not be empty"},
     )
-    out = json.loads(plugin._capture({"output_class": "staff", "spec_property": "voice"}))
+    out = json.loads(plugin.capture({"output_class": "staff", "spec_property": "voice"}))
     assert out["error"] == "CorrectionValidationError"
 
 
@@ -332,7 +328,7 @@ class TestAdminGateKillPair:
         assert audit_rows == []  # nothing refused, nothing to record
 
         # …and the capture then runs end to end, through the real handler.
-        out = json.loads(plugin._capture(dict(self._ARGS)))
+        out = json.loads(plugin.capture(dict(self._ARGS)))
         assert out["status"] == "proposed"
         assert len(broker_requests) == 1
         assert broker_requests[0]["action"] == "correction_propose"
@@ -433,9 +429,7 @@ class TestAdminGateKillPair:
             def execute(self, *_args, **_kwargs):
                 raise RuntimeError("d1 unreachable")
 
-        monkeypatch.setattr(plugin, "_AUDIT_CLIENT", _Boom(), raising=False)
-        monkeypatch.setattr(plugin, "_AUDIT_CUSTOMER_SLUG", "acme", raising=False)
-        monkeypatch.setattr(plugin, "_AUDIT_WIRED", True, raising=False)
+        monkeypatch.setattr(plugin, "_record", lambda: (_Boom(), "acme"))
 
         block = plugin.on_pre_tool_call(tool_name=plugin.TOOL_NAME, session_id="s-noaudit")
         assert block is not None and block["action"] == "block"
@@ -472,7 +466,9 @@ def test_nothing_advertises_capture_any_more(corrections, monkeypatch, tmp_path)
     """
     plugin, _ = corrections
     _admin_turn(plugin, monkeypatch, tmp_path)
-    assert plugin.on_pre_llm_call(session_id="s1", sender_id=ADMIN_ADDRESS) is None
+    hooks = load_plugin("hermes-smd-corrections")
+    for sender in (ADMIN_ADDRESS, "someone@example.com", ""):
+        assert hooks.on_pre_llm_call(session_id="s1", sender_id=sender) is None
 
 
 def test_the_tool_and_its_refusals_are_untouched(corrections, monkeypatch, tmp_path):
@@ -491,19 +487,4 @@ def test_the_tool_and_its_refusals_are_untouched(corrections, monkeypatch, tmp_p
 
 def test_the_description_sends_the_model_to_the_route_that_ends_in_effect(corrections):
     plugin, _ = corrections
-    assert "establish_propose" in plugin._DESCRIPTION
-
-
-def test_no_nudge_without_a_human(corrections, monkeypatch):
-    """A cron turn has nobody to state a correction; the line would be pure
-    context cost on every scheduled run."""
-    plugin, _ = corrections
-    _untainted(plugin, monkeypatch)
-    assert plugin.on_pre_llm_call(session_id="s1", sender_id="") is None
-
-
-def test_no_nudge_where_capture_would_be_refused(corrections, monkeypatch):
-    """The nudge must never advertise something pre_tool_call would refuse."""
-    plugin, _ = corrections
-    _tainted(plugin, monkeypatch)
-    assert plugin.on_pre_llm_call(session_id="s1", sender_id="someone@example.com") is None
+    assert "establish_propose" in plugin.DESCRIPTION

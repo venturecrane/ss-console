@@ -7,7 +7,7 @@ This gate is that enforcement.
 Binding — TWO regimes, resolved per (seat × output class), ADDITIVELY
 ---------------------------------------------------------------------
 The output class for a send derives from the recipient class the trust decision
-already resolved (``shared.spec_gate.resolve_output_class``). For that ONE
+already resolved (``core.knowledge_base.spec_gate.resolve_output_class``). For that ONE
 class:
 
 * **SPEC regime** — the seat's live ``customer.yaml`` declares
@@ -41,7 +41,7 @@ an ALLOWED **outside** ``EXTERNAL_SEND`` (outside / client / vendor classes)
 whose effective ceiling is ``autonomous``. Draft-for-review / confirm paths have
 a human in the loop; ``external_send_internal`` is ops traffic to rostered
 staff, not client-voice impersonation. Those are deliberately out of scope (the
-authored-spec gate covers ``staff`` separately — ``shared.spec_gate``).
+authored-spec gate covers ``staff`` separately — ``core.knowledge_base.spec_gate``).
 
 Fail behavior (fail-closed, ADR 0028 §4) — BOTH regimes
 -------------------------------------------------------
@@ -60,13 +60,13 @@ the only one.
 import logging
 from typing import Any
 
+from core.knowledge_base import spec_manifest
+from core.knowledge_base.spec_gate import resolve_output_class
 from core.recorder.contract import CANONICAL_TOOL_CALL_KEY, agent_event_params
 from core.recorder.status import NoAuditWarner
 from core.recorder.table import INSERT_SQL as _INSERT_SQL
 
-from shared import spec_manifest
 from shared.customer_config import CustomerConfig
-from shared.spec_gate import resolve_output_class
 
 logger = logging.getLogger(__name__)
 
@@ -250,7 +250,7 @@ def _spec_fail_reason(output_class: str) -> str | None:
 
     All three downgrade an OUTBOUND send to draft-for-review. This gate never
     fires on ``staff``, whose broken-control disposition changed on 2026-08-10
-    and lives in ``shared.spec_gate``.
+    and lives in ``core.knowledge_base.spec_gate``.
     """
     if spec_manifest.manifest_state() == spec_manifest.STATE_UNREADABLE:
         return _REASON_SPEC_UNPROVABLE

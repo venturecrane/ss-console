@@ -23,9 +23,10 @@ from zoneinfo import ZoneInfo
 
 import pytest
 from core.caretaker.firm_forms import MAX_ADJUSTMENTS, parse_and_verify, render_spec
+from core.knowledge_base import wording_rules_store
 
 from establish_intake.intake import EstablishIntake
-from shared import wording_rules, wording_rules_store
+from shared import wording_rules
 from tests.test_establish_intake_firm_adjust import (
     KEY,
     FakeS3,
@@ -392,5 +393,5 @@ def test_all_three_new_keys_install_through_the_intake_and_the_applier(tmp_path)
 )
 def test_the_root_fold_is_the_brokers(said, folded):
     """Whitespace collapsed, case folded, curly quotes and nbsp straightened:
-    the broker's ``_fold`` (``workspace_broker/rule_record_verbs.py``)."""
+    the broker's ``_fold`` (``core/knowledge_base/rule_record_verbs.py``)."""
     assert wording_rules.fold_text(said) == folded

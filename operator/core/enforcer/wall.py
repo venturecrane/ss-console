@@ -17,10 +17,12 @@ from collections import OrderedDict
 from pathlib import Path
 from typing import Any
 
+from core.knowledge_base import spec_stamp
+from core.knowledge_base.spec_gate import TEMPLATED_BODY_ARG
 from core.recorder.status import NoAuditWarner
+from core.scheduler import running
 from shared import (
     check_stalled,
-    cron_attribution,
     matter_binding,
     matter_gate,
     outbound_attachment,
@@ -32,7 +34,6 @@ from shared import (
     rendered_body_gate,
     search_egress,
     send_anchor,
-    spec_stamp,
 )
 from shared.broker_audit import write_decision
 from shared.casework_acts import CASEWORK_ACTS
@@ -40,7 +41,6 @@ from shared.outbound_recipient import extract_send_recipients
 from shared.pending_send import PENDING_SEND, PendingSend
 from shared.secrets import get_secret
 from shared.send_dispatch import CALENDAR_ARG, CodeFixedRecipients, DispatchResult
-from shared.spec_gate import TEMPLATED_BODY_ARG
 from shared.workspace_broker import GRANT_ARG, authorize
 
 from . import agreed_act, approval, enforce, held_record, outbound, outbound_send, voice_gate
@@ -1363,10 +1363,10 @@ def _seed_from_pre_run_handoff(session_id: str) -> None:
     resolved = provenance.resolve_session(session_id)
     if not resolved or resolved in _HANDOFF_SEEDED:
         return
-    routine = cron_attribution.resolve_routine(session_id)
+    routine = running.resolve_routine(session_id)
     if routine is None or not routine.skill:
         return
-    started_at = cron_attribution.parse_cron_session_started_at(session_id)
+    started_at = running.parse_cron_session_started_at(session_id)
     if started_at is None:
         return
     _HANDOFF_SEEDED[resolved] = True

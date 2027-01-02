@@ -1,0 +1,617 @@
+"""SMD records a firm rule the client asked for in writing (2026-11-23).
+
+    rule_record_by_smd   root only. A firm rule an attorney stated in an email
+                         this seat received, recorded and installed, with no
+                         letter to anyone.
+    rule_record_probe    root only. Where a recorded rule stands: committed, its
+                         install run, and whether that run says installed.
+
+WHY (Captain, 2026-11-23). An attorney wrote five rules for his discovery
+responses, each ending "This should be a firm rule", and the Operator refused
+them on reach. SMD has to be able to record a client's written instruction from
+its own side, reliably, without asking the attorney to confirm it again.
+
+THE CONTROL. The rule IS the client's own words,
+and the broker checks them against the mailbox itself, not against anything the
+caller says:
+
+* the sender is on this seat's roster (``scope.inbound_allow_from``);
+* the named email is a received message in this mailbox's Inbox, sent by that
+  sender (``rule_email``, Microsoft 365 or AgentMail: not this mailbox's own,
+  no foreign replyTo);
+* the audit log records it arriving (an ``INBOUND_RECEIVED`` row for its id);
+* the rule's text is pieces of what the sender wrote, word for word and in their
+  order (``rule_record_words.pieces_of``): the provider's
+  copy without the quoted history (``rule_email``), read by the seat's own
+  ``shared.reply_text.own_words``, compared with whitespace, case and curly quotes
+  folded;
+* a live record repeats the dry run's digest (``confirm``), so what is recorded
+  is what SMD read.
+
+ONE INSTALL PATH. The rule is proposed (``EstablishmentStore.propose``,
+``instructed_by`` the attorney), committed through
+``EstablishmentStore.commit_rule`` (consume,
+ESTABLISHMENT_SUBMITTED, the run the root intake installs), and its run is
+watched (``own_rule_verbs.install_watch``) so the seat's install check stamps
+``installed_at`` or records the failure as owed to SMD. Both rows carry the
+actor ``smd`` (``by_smd``, never a wire field), so the firm's activity feed does
+not call this a rule the firm confirmed. ``applied_by`` on the
+installed rule is the SMD address that recorded it; the root intake requires
+only that it is a non-empty string (``_verify_adjustment``), never a roster
+member, and ``test_the_root_intake_installs_what_smd_submits`` runs the real
+intake on the submission to prove it.
+
+DUPLICATES. The same sentence committed for this attorney under the same
+subject and observed installed is a no-op answering the existing id. One
+committed and not yet installed, or whose install failed, is refused naming its
+run. An open proposal of the same sentence under the same subject (a crash
+between the propose and the commit leaves one) is the row committed.
+
+THE AUDIT ROW, ``RULE_RECORDED_BY_SMD``: ids and digests only (proposal, run,
+who recorded it, who stated it, the email's ids, the rule's digest, the subject,
+``has_reason``). Never the rule or the reason.
+
+THE MOST ONE PROPERTY CARRIES (2026-12-02). A property past the applier's ``MAX_ADJUSTMENTS``
+refuses the whole spec document, which would stop every rule on the seat
+applying. The dry run and the live record count the property's rules as they
+would stand after this one (an installed duplicate folds and adds none) and
+refuse before writing anything when that passes the limit (``_adjustments``).
+A second guard: the root intake already refuses the adjustment over the
+limit and writes nothing; this one stops it before a proposal exists.
+
+WHAT IT CLOSES. A rule observed installed (its run's result, or the store
+carrying it, ``rule_owed_close``) closes the one ``rule_stated`` item of its
+email and any ``rule_install_failed`` item naming it; the rule stated again
+in a later email closes one stated item of that email too (``close_restated``).
+Either way it closes the task of this same rule left waiting (``waiting_rules``).
+Install evidence read off the store leaves an ``ESTABLISHMENT_RESULT`` row.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+import sqlite3
+import time
+from typing import Any
+
+from core.knowledge_base.store_limits import MAX_ADJUSTMENTS
+from core.knowledge_base import (
+    preference_marker,
+    rule_email,
+    rule_owed_close,
+    rule_record_replace,
+    rule_said,
+    rule_store_read,
+)
+from workspace_broker import own_rule_verbs
+from workspace_broker.mail_text import html_to_text
+from workspace_broker.broker_context import BrokerContext
+from workspace_broker.establishment_validation import (
+    EstablishmentValidationError,
+    _require_proposal_id,
+    normalize_outcome_reason,
+    normalize_rule_text,
+    require_address,
+)
+from workspace_broker.recipient_policy import authored_policy
+from core.knowledge_base.rule_reach import canon_subject as _canon
+from core.knowledge_base.rule_reach import LEARNED, firm_subject
+from core.knowledge_base.rule_record_words import NotTheirRule, RecordRefused, pieces_of, stated_at
+
+
+def _store(broker: BrokerContext) -> Any:
+    """The seat's establishment store; every verb here refuses first when it is absent."""
+    store = broker.establishment
+    if store is None:
+        raise RuntimeError("no establishment store on this broker")
+    return store
+
+
+def _ledger(broker: BrokerContext) -> Any:
+    """The seat's audit ledger; refused first when absent, like the store."""
+    ledger = broker.ledger
+    if ledger is None:
+        raise RuntimeError("no audit ledger on this broker")
+    return ledger
+
+
+#: Appended once per rule SMD records on a client's written instruction.
+RULE_RECORDED_BY_SMD_ACTION_TYPE = "RULE_RECORDED_BY_SMD"
+SCOPE = "firm_adjust"
+#: The most learned items one property holds (``shared.wording_rules.LEARNED_CAP``, pinned by a test).
+LEARNED_MAX = 20
+
+
+#: A quoted message, by the mark a mail program puts on one. The indent button makes the same element with no mark.
+_QUOTED = re.compile(r"""(?is)<blockquote\b[^>]*(?:\bcite\b|class=["'][^"']*quote)[^>]*>.*?</blockquote>""")
+
+
+def _plain(body: Any) -> str:
+    """An email body as the Operator read it: by the same function (``mail_text``), so words found there are here."""
+    if not isinstance(body, dict):
+        return ""
+    content = str(body.get("content") or "")
+    html = str(body.get("contentType") or "").lower() == "html"
+    return html_to_text(_QUOTED.sub(" ", content)) if html else content
+
+
+def _arrived(audit_db: str, graph_message_id: str) -> bool:
+    """Whether the broker's own audit log records this email arriving."""
+    try:
+        conn = sqlite3.connect(audit_db, timeout=5.0)
+        try:
+            rows = conn.execute(
+                "SELECT metadata FROM audit_log WHERE action_type='INBOUND_RECEIVED' AND metadata LIKE ?",
+                (f"%{graph_message_id}%",),
+            ).fetchall()
+        finally:
+            conn.close()
+    except sqlite3.Error:
+        return False
+    for (metadata,) in rows:
+        try:
+            if json.loads(metadata or "{}").get("vendor_message_id") == graph_message_id:
+                return True
+        except ValueError:
+            continue
+    return False
+
+
+def _own_words(body: str) -> str:
+    """What the sender wrote new in this email, by the overlay's own reader, so the seat and the broker never differ on
+    whose words they are. Imported here: only a check of an email needs it, and without it no words are anybody's."""
+    from shared import reply_text  # pyright: ignore[reportMissingImports]
+
+    return reply_text.own_words(body)
+
+
+def _evidence(broker: BrokerContext, sender: str, message_id: str) -> tuple[dict[str, str], str]:
+    """Every check on the client's email, fresh from the mailbox, and what he
+    wrote in it (his own words). Raises ``RecordRefused``."""
+    if not authored_policy(broker.customer_path).allows_reply_to(sender):
+        raise NotTheirRule(f"{sender} is not on this seat's roster (scope.inbound_allow_from)")
+    if not broker.audit_db_path:
+        raise RecordRefused("this seat has no audit log to check the email against")
+    found = rule_email.read(broker, message_id)
+    if found["sender"] != sender:
+        raise NotTheirRule(f"that email was sent by {found['sender']}, not {sender}")
+    if not _arrived(str(broker.audit_db_path), message_id):
+        raise RecordRefused("the audit log holds no record of that email arriving on this seat")
+    return found["email"], _own_words(next((t for t in map(_plain, found["bodies"]) if t), ""))
+
+
+def _digest(p: dict[str, Any]) -> str:
+    """What a live record must repeat: the email, the words, the reach, who and
+    why, the pieces before the last and the rules replaced."""
+    fields = {k: p[k] for k in ("sender", "text", "subject", "recorded_by", "reason", "refers_to")}
+    fields |= {"message_id": p["email"]["graph_message_id"], "replaces": [r["proposal_id"] for r in p["replacing"]]}
+    return hashlib.sha256(json.dumps(fields, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+
+
+def preview(
+    broker: BrokerContext, request: dict[str, Any], read: tuple[dict[str, str], str] | None = None
+) -> dict[str, Any]:
+    """Every check, fresh (``read``: :func:`_evidence`, when this same call has read it). Writes nothing. Raises ``RecordRefused`` or
+    ``EstablishmentValidationError``; a mailbox that cannot be read raises its
+    transport error (nothing was decided)."""
+    sender = require_address(request.get("sender"), "sender")
+    recorded_by = require_address(request.get("recorded_by"), "recorded_by")
+    reason = normalize_outcome_reason(request.get("reason"))
+    if reason is None:
+        raise RecordRefused("reason is required: say why SMD records this rule on the client's instruction")
+    subject_raw = request.get("subject")
+    if not isinstance(subject_raw, dict):
+        raise RecordRefused("subject must be {output_class, property, doc_kinds[, person, attorney, set_types]}")
+    subject = firm_subject(subject_raw)
+    email, own = read or _evidence(broker, sender, str(request.get("message_id") or "").strip())
+    pieces = pieces_of(own, request.get("text"))
+    p = {
+        "sender": sender,
+        "recorded_by": recorded_by,
+        "reason": reason,
+        "subject": subject,
+        "text": normalize_rule_text(" ".join(pieces)),
+        "own_part": pieces[-1],
+        "refers_to": " ".join(pieces[:-1]),
+        "replaces": rule_record_replace.replace_ids(request.get("replaces")),
+        "email": email,
+    }
+    p["replacing"] = _replacing(broker, p)
+    p["digest"] = _digest(p)
+    return p
+
+
+def _replacing(broker: BrokerContext, p: dict[str, Any]) -> list[dict[str, Any]]:
+    """The rules this record replaces (``rule_record_replace``), read without settling anything."""
+    return rule_record_replace.replacing(
+        _store(broker).pending, p, SCOPE, lambda row: _install_state(broker, row, settle=False)
+    )
+
+
+def _peek(broker: BrokerContext, run_id: str) -> str:
+    """A waiting result's status, read without consuming it (the dry run)."""
+    try:
+        result = json.loads((_store(broker).results_dir / f"{run_id}.json").read_text("utf-8"))
+    except (OSError, ValueError):
+        return ""
+    return str(result.get("status") or "") if isinstance(result, dict) else ""
+
+
+def _install_state(broker: BrokerContext, row: dict[str, Any], *, settle: bool) -> str:
+    """``installed``, ``pending`` or ``failed`` for a committed row. With
+    ``settle`` a waiting result is read for good (the live record); without it
+    nothing is written (the dry run)."""
+    pending = _store(broker).pending
+    run_id = str(row.get("consumed_run_id") or "")
+    if row.get("installed_at") is None and run_id:
+        if settle and _settle(broker, row["proposal_id"], run_id):
+            return "failed"
+        if not settle and (status := _peek(broker, run_id)):
+            return "installed" if status == "installed" else "failed"
+    if (pending.get(row["proposal_id"]) or row).get("installed_at") is not None:
+        return "installed"
+    conn = pending._connect()
+    try:
+        done = conn.execute("SELECT done_at FROM own_rule_install_watch WHERE run_id=?", (run_id,)).fetchone()
+    except sqlite3.OperationalError:
+        done = None
+    finally:
+        conn.close()
+    if done is None or done[0] is None:
+        return "pending"
+    # A settled watch on a row never stamped installed: the store decides
+    # (2026-12-02). A rule it carries is installed (stamped on the live record),
+    # one it cannot vouch for now is pending, and only an absent rule failed.
+    verdict = rule_owed_close.judge(broker, pending, row["proposal_id"], write=settle)
+    return {rule_owed_close.INSTALLED: "installed", rule_owed_close.RETRY: "pending"}.get(verdict, "failed")
+
+
+def _replaced_ids(p: dict[str, Any]) -> frozenset[str]:
+    return frozenset(r["proposal_id"] for r in p["replacing"])
+
+
+def _existing(broker: BrokerContext, p: dict[str, Any], *, settle: bool = True) -> dict[str, Any] | None:
+    """The INSTALLED rule this would duplicate, or None. The same words
+    committed under another subject, or committed and not installed, refuse.
+    A rule this record replaces is no duplicate (2026-12-02), and one sentence
+    may be a rule for documents and another for the Operator's emails."""
+    pending = broker.establishment.pending if broker.establishment else None
+    if pending is None:
+        raise RecordRefused("this broker has no rule store configured; nothing was recorded")
+    words: dict[str, Any] = {
+        "instructed_by": p["sender"],
+        "scope": SCOPE,
+        "text": p["text"],
+        "exclude": _replaced_ids(p),
+    }
+    done = pending.find_committed_duplicate(**words, subject=p["subject"])
+    if not p.get("held"):  # one read a second time was compared by its meaning, so the same words may reach further
+        done = done or pending.find_committed_duplicate(**words)
+    if done is None or rule_said.of_emails(done["subject"]) != rule_said.of_emails(p["subject"]):
+        return None
+    if _canon(done["subject"]) != _canon(p["subject"]):
+        raise RecordRefused(
+            f"these words are already committed as rule {done['proposal_id']} for {json.dumps(done['subject'])}; "
+            "nothing was recorded"
+        )
+    state = _install_state(broker, done, settle=settle)
+    run = done.get("consumed_run_id")
+    if state == "pending":
+        raise RecordRefused(
+            f"rule {done['proposal_id']} with these words was committed on run {run} and is not yet "
+            "installed; probe it before recording again. Nothing was recorded"
+        )
+    if state == "failed":
+        raise RecordRefused(
+            f"rule {done['proposal_id']} with these words failed to install on run {run} (owed to SMD in "
+            "the triage list); fix the cause. Nothing was recorded"
+        )
+    return pending.get(done["proposal_id"]) or done
+
+
+def _in_flight(broker: BrokerContext, key: str) -> set[str]:
+    """Rules of this property committed and not yet installed, whose install
+    has not been settled: they will be adjustments too."""
+    pending = _store(broker).pending
+    conn = own_rule_verbs._connect(pending)
+    try:
+        ids = conn.execute(
+            "SELECT p.proposal_id FROM pending_rules p LEFT JOIN own_rule_install_watch w "
+            "ON w.run_id = p.consumed_run_id WHERE p.scope=? AND p.consumed_at IS NOT NULL "
+            "AND p.installed_at IS NULL AND p.declined_at IS NULL AND w.done_at IS NULL",
+            (SCOPE,),
+        ).fetchall()
+    finally:
+        conn.close()
+    out = set()
+    for (proposal_id,) in ids:
+        subject = (pending.get(str(proposal_id)) or {}).get("subject") or {}
+        if f"{subject.get('output_class')}.{subject.get('property')}" == key:
+            out.add(str(proposal_id))
+    return out
+
+
+def _learned_there(key: str) -> list[dict[str, Any]]:
+    """The learned items installed under this property, oldest first."""
+    rules, _why = rule_store_read.wording_rules(rule_store_read.spec_dir())
+    prop, learned = key.partition(".")[2], rule_said.wording_rules_store.learned
+    there = [r for r in rules or [] if learned(r) and r.get("property") == prop]
+    return sorted(there, key=lambda r: str(r.get("at") or ""))
+
+
+def _room(p: dict[str, Any], key: str, over: int) -> list[str]:
+    """The learned items that leave a property ``over`` its limit. A stated rule is never refused, or ended, for
+    something learned: the oldest of those leave, as the root intake drops one for each rule it installs there
+    (``shared.wording_rules``), and something learned finds no room there, nor past its share. The row of one that
+    left is stamped from the intake's own result (``rule_held.ended_for_room``)."""
+    there = [str(r["rule_id"]) for r in _learned_there(key) if r["rule_id"] not in _replaced_ids(p)]
+    if p.get("how") == LEARNED and (over > 0 or len(there) >= LEARNED_MAX):
+        raise NotTheirRule(f"{key} has no room for one more thing learned")
+    return there[: max(over, 0)]
+
+
+def _adjustments(broker: BrokerContext, p: dict[str, Any], *, folds: bool) -> dict[str, Any]:
+    """The property's adjustments after this record, against the applier's
+    limit (``store_limits.MAX_ADJUSTMENTS``): one over it refuses the
+    whole spec document, so every rule on the seat would stop applying. Raises
+    ``RecordRefused`` before anything is written. ``ends``: the learned items
+    that make room (:func:`_room`). Counts only, net of the rules this one
+    replaces; ``slots_left`` is what the installed property has room
+    for after it."""
+    cap = MAX_ADJUSTMENTS
+    installed = rule_store_read.read_store()
+    key = f"{p['subject']['output_class']}.{p['subject']['property']}"
+    have = installed.props.get(key, frozenset())
+    if not installed.usable or have is None:
+        raise RecordRefused(
+            f"the installed rules of {key} cannot be counted now ({installed.why}); try again. Nothing was recorded"
+        )
+    after = len((set(have) | _in_flight(broker, key)) - _replaced_ids(p)) + (0 if folds else 1)
+    ends = [] if folds else _room(p, key, after - cap)
+    after -= len(ends)
+    if after > cap:
+        raise RecordRefused(
+            f"{key} would carry {after} standing rules with this one, over the applier's limit of {cap} "
+            "(one over it stops every rule on this seat applying); nothing was recorded"
+        )
+    return {"property": key, "after": after, "cap": cap, "slots_left": cap - after, "installed": installed.counts(),
+            **({"ends": ends} if ends else {})}  # fmt: skip
+
+
+def _proposal_for(broker: BrokerContext, p: dict[str, Any], source_ref: str) -> str:
+    """The id of the row to commit."""
+    proposed = _store(broker).propose(
+        {
+            "subject": p["subject"],
+            "text": p["text"],
+            "instructed_by": p["sender"],
+            "source_ref": source_ref,
+        },
+        replacing=_replaced_ids(p),
+        held=str(p.get("held") or ""),
+    )
+    if proposed.get("already_recorded"):
+        raise RecordRefused(f"rule {proposed['proposal_id']} changed while recording; nothing was recorded")
+    return str(proposed["proposal_id"])
+
+
+def _record(
+    broker: BrokerContext, p: dict[str, Any], *, automatic: bool = False, stated_in_revision: bool = False
+) -> dict[str, Any]:
+    """Propose, commit and watch, under the establishment lock. The one install path.
+    ``automatic``: recorded by the seat as stated (``rule_record_stated``), not by a person.
+    ``stated_in_revision``: said by the person themselves, not recorded by SMD: the audit row and the installed rule
+    carry the mark (``preference_marker``). ``p``'s ``held``: the row that already holds it (``rule_held``)."""
+    store = _store(broker)
+    email = p["email"]
+    source_ref = email["internet_message_id"][:200] or email["graph_message_id"][:200] or str(p.get("held") or "")
+    with broker._establish_lock:
+        store.sweep()
+        replacing = [r["proposal_id"] for r in _replacing(broker, p)]
+        if replacing != [r["proposal_id"] for r in p["replacing"]]:
+            raise RecordRefused("the rules this one replaces changed since the dry run; run the dry run again")
+        done = _existing(broker, p)
+        if done is not None:
+            # Stated again in a later email: that email's own item closes too
+            # (review 2026-12-02); the first email's closed when it installed.
+            closed = rule_owed_close.close_restated(broker.audit_db_path, done["proposal_id"], source_ref)
+            return {
+                "owed_closed": closed,
+                "ok": True,
+                "accepted": True,
+                "already_recorded": True,
+                "proposal_id": done["proposal_id"],
+                "run_id": done.get("consumed_run_id"),
+                "installed_at": done.get("installed_at"),
+            }
+        _adjustments(broker, p, folds=False)
+        proposal_id = _proposal_for(broker, p, source_ref)
+        # Noted before the submit: a crash between them cannot leave a replaced rule
+        # unstamped, and nothing is stamped until the new rule is seen installed.
+        rule_record_replace.note_replaces(store.pending, proposal_id, replacing)
+        submitted = store.commit_rule(
+            {"proposal_id": proposal_id, "instructed_by": p["recorded_by"], "source_ref": source_ref},
+            extra={
+                "stated_at": stated_at(email["received_at"]),
+                "replaces": replacing,
+                "refers_to": p["refers_to"],
+                **({"applied_as": preference_marker.APPLIED_AS} if stated_in_revision else {}),
+                **{k: p[k] for k in ("how", "proof", "evidence") if p.get(k)},
+            },
+        )
+        run_id = submitted["run_id"]
+        own_rule_verbs.install_watch(broker, {"proposal_id": proposal_id, "run_id": run_id})
+        _ledger(broker).append(
+            {
+                "action_type": RULE_RECORDED_BY_SMD_ACTION_TYPE,
+                "actor": preference_marker.MARK if stated_in_revision else "smd",
+                # Nobody at SMD recorded a signer's own sentence: the seat did, as the Operator's own rows say.
+                "actor_role": "agent" if stated_in_revision else "captain",
+                "metadata": json.dumps(
+                    {
+                        "proposal_id": proposal_id,
+                        "run_id": run_id,
+                        "recorded_by": p["recorded_by"],
+                        "instructed_by": p["sender"],
+                        "source_message_id": email["graph_message_id"],
+                        "source_internet_message_id": email["internet_message_id"],
+                        "text_sha256": hashlib.sha256(p["text"].encode("utf-8")).hexdigest(),
+                        "has_reason": True,
+                        **({"automatic": True} if automatic else {}),
+                        **({"how": LEARNED} if p.get("how") == LEARNED else {}),
+                        **({"stated_in_revision": True} if stated_in_revision else {}),
+                        "has_refers_to": bool(p["refers_to"]),
+                        "replaces": replacing,
+                        **p["subject"],
+                    },
+                    sort_keys=True,
+                    separators=(",", ":"),
+                ),
+            }
+        )
+    return {
+        "ok": True,
+        "accepted": True,
+        "already_recorded": False,
+        "proposal_id": proposal_id,
+        "run_id": run_id,
+        "digest": p["digest"],
+    }
+
+
+def _refusal(reason: str) -> dict[str, Any]:
+    return {"ok": True, "accepted": False, "reason": reason}
+
+
+def record_verb(
+    broker: BrokerContext, _action: str, request: dict[str, Any], _pid: int, _uid: int | None
+) -> dict[str, Any]:
+    """Dry run (``dry_run: true``): every check, the digest, nothing written.
+    Live: the same checks fresh, and ``confirm`` must equal the fresh digest."""
+    if broker.ledger is None or broker.establishment is None:
+        raise ValueError("rule_record_by_smd needs the audit ledger and the establishment spool")
+    dry_run = request.get("dry_run", False)
+    if not isinstance(dry_run, bool):
+        return _refusal("dry_run must be a boolean")
+    try:
+        p = preview(broker, request)
+        if dry_run:
+            done = _existing(broker, p, settle=False)
+            adjustments = _adjustments(broker, p, folds=done is not None)
+            return {
+                "adjustments": adjustments,
+                "ok": True,
+                "accepted": True,
+                "dry_run": True,
+                "already_recorded": done is not None,
+                "existing_proposal_id": done["proposal_id"] if done else None,
+                "replaces": p["replacing"],
+                **{k: p[k] for k in ("sender", "recorded_by", "reason", "subject", "text", "email", "digest")},
+            }
+        if str(request.get("confirm") or "").strip() != p["digest"]:
+            return _refusal(
+                "confirm does not match a fresh dry run of this rule (the words, the email or the subject "
+                "changed since); run the dry run again and read it"
+            )
+        return _record(broker, p)
+    except (RecordRefused, EstablishmentValidationError) as exc:
+        return _refusal(str(exc))
+
+
+def _settle(broker: BrokerContext, proposal_id: str, run_id: str) -> str | None:
+    """Read this run's result now if the intake has written it: the install
+    check's read (``own_rule_verbs._verdict``), done once, its watch settled
+    and a failure owed to SMD. ``None`` when there is no result yet."""
+    store = _store(broker)
+    if not (store.results_dir / f"{run_id}.json").is_file():
+        return None
+    why = own_rule_verbs._verdict(store, run_id, 0.0)
+    if why == "wait":
+        return None
+    age = _age(store, run_id)
+    verdict = rule_owed_close.judge(broker, store.pending, proposal_id, age=age) if why else rule_owed_close.INSTALLED
+    if verdict == rule_owed_close.RETRY:
+        return None  # the store cannot vouch for it now; the install check reads it again
+    conn = own_rule_verbs._connect(store.pending)
+    try:
+        with conn:
+            conn.execute(
+                "UPDATE own_rule_install_watch SET done_at=? WHERE run_id=? AND done_at IS NULL",
+                (time.time(), run_id),
+            )
+    finally:
+        conn.close()
+    if not why:
+        rule_owed_close.on_installed(broker, proposal_id)
+    if verdict == rule_owed_close.INSTALLED:
+        return ""
+    why = rule_owed_close.owed_why(verdict, why, age or 0.0)
+    if not rule_owed_close.owe_failed(broker, proposal_id, why):
+        own_rule_verbs.logger.error("rule_record: an install failure of %s could not be recorded", proposal_id)
+    return why
+
+
+def _age(store: Any, run_id: str) -> float | None:
+    """Seconds since the run's rule was committed, from its install watch."""
+    conn = own_rule_verbs._connect(store.pending)
+    try:
+        row = conn.execute("SELECT committed_at FROM own_rule_install_watch WHERE run_id=?", (run_id,)).fetchone()
+    finally:
+        conn.close()
+    return time.time() - float(row[0]) if row else None
+
+
+def probe_verb(
+    broker: BrokerContext, _action: str, request: dict[str, Any], _pid: int, _uid: int | None
+) -> dict[str, Any]:
+    """Where one rule stands. Reads its install result when one is waiting; a
+    rule the store carries is installed, and what SMD owed for it is closed,
+    also for a row the table no longer keeps. ``owed_closed``: every item
+    closed for this rule's install."""
+    store = _store(broker)
+    if store is None or store.pending is None:
+        raise ValueError("rule_record_probe needs the establishment spool and its rule store")
+    proposal_id = _require_proposal_id(request.get("proposal_id"))
+    with broker._establish_lock:
+        row = store.pending.get(proposal_id)
+        if row is None:
+            present = rule_store_read.read_store().presence(proposal_id) == rule_store_read.PRESENT
+            if present:
+                rule_owed_close.on_installed(broker, proposal_id)
+            closed = rule_owed_close.closed_for(broker.audit_db_path, proposal_id)
+            return {"ok": True, "found": False, "proposal_id": proposal_id, "in_store": present, "owed_closed": closed}
+        failed = None
+        run_id = row.get("consumed_run_id")
+        if run_id and row.get("installed_at") is None:
+            failed = _settle(broker, proposal_id, str(run_id))
+            if failed is None:
+                rule_owed_close.judge(broker, store.pending, proposal_id)
+            row = store.pending.get(proposal_id) or row
+        if row.get("installed_at") is not None:
+            rule_owed_close.on_installed(broker, proposal_id)
+        closed = rule_owed_close.closed_for(broker.audit_db_path, proposal_id)
+    return {
+        "owed_closed": closed,
+        "ok": True,
+        "found": True,
+        "proposal_id": proposal_id,
+        "scope": row["scope"],
+        "subject": row["subject"],
+        "text": row["text"],
+        "instructed_by": row["instructed_by"],
+        "consumed_at": row.get("consumed_at"),
+        "run_id": row.get("consumed_run_id"),
+        "installed_at": row.get("installed_at"),
+        "install_failed": failed or None,
+    }
+
+
+__all__ = [
+    "RULE_RECORDED_BY_SMD_ACTION_TYPE",
+    "RecordRefused",
+    "preview",
+    "probe_verb",
+    "record_verb",
+]

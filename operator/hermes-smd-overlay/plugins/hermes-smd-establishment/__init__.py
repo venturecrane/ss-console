@@ -2542,7 +2542,7 @@ def _normalize_address(value: Any) -> str:
 def _person_pref_pointer(sender_id: Any) -> str | None:
     """Render the per-person preference POINTER for an attributed sender.
 
-    The per-turn half of the spec-stamp mechanism (shared/spec_stamp.py): the
+    The per-turn half of the spec-stamp mechanism (core/knowledge_base/spec_stamp.py): the
     SKILL.md stamp is one file shared by every sender, so a pointer that must
     follow the ATTRIBUTED sender is delivered here, at ``pre_llm_call``, from
     the root-owned preferences manifest. Pointer, never prose — the file is
@@ -2550,8 +2550,9 @@ def _person_pref_pointer(sender_id: Any) -> str | None:
     Best-effort by contract: a fault yields no pointer, never a failed turn.
     """
     try:
+        from core.knowledge_base.spec_manifest import spec_dir
+
         from shared.person_prefs import entry_for_sender, load_person_entries
-        from shared.spec_manifest import spec_dir
 
         base = spec_dir()
         if base is None or not load_person_entries(base):

@@ -124,7 +124,7 @@ The Decision above says each property is "authored by the customer **or fails cl
 the persona's own authored judgment**." The runtime implemented only the first half of
 that sentence for one state, and the second half never arrived.
 
-`shared/spec_gate.py` treated a class that declares `voice_spec: expected` with **no spec
+`core/knowledge_base/spec_gate.py` treated a class that declares `voice_spec: expected` with **no spec
 installed** as a hard refusal, on the stated reasoning that "refusing is the entire point
 of the declaration." On `pilot-smokeball` the `staff` class was declared during a proving
 window (#2094) and the spec never followed. From 2026-08-04 to 08-09 every autonomous

@@ -149,7 +149,7 @@ def _handle(args: dict[str, Any], **kwargs: Any) -> str:
     # `shared/` rather than beside its first caller. A second implementation
     # here would be a second authority over one decision, and the two would
     # disagree the first time either changed.
-    from shared.spec_gate import check_spec_gate
+    from core.knowledge_base.spec_gate import check_spec_gate
 
     block = check_spec_gate(
         tool_name=_TOOL_NAME,

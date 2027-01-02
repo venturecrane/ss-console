@@ -25,7 +25,8 @@ from types import ModuleType
 
 import pytest
 
-from workspace_broker import person_orphans, person_purge
+from core.knowledge_base import person_purge
+from workspace_broker import person_orphans
 from core.gatekeeper import enrollment_store as se
 from core.gatekeeper.enrollment_cli import main as cli_main
 
@@ -120,7 +121,8 @@ def _leave_traces(seat: dict, person: str, mark: str) -> None:
     key = audit_contract.sender_key(person)
     assert daily.decide(key, 5, path=data / "smd" / "sender_daily.db").admit
     d1 = _overlay("shared/d1_client.py", "_purge_d1")
-    schemas = _overlay("plugins/hermes-smd-peer-memory/schemas.py", "_purge_peer_schemas")
+    from core.knowledge_base import notes_schemas as schemas
+
     client = d1.D1Client("SMD_D1_AGENT_STATE_BINDING", "guide-test", db_path=str(data / "agent-state.db"))
     for ddl in schemas.PEER_MEMORY_DDLS:
         client.execute(ddl)

@@ -18,7 +18,8 @@ from operator_connector_sdk.library import roster as attorney_roster
 from test_rule_retire_by_smd import _install, seat  # noqa: F401 - pytest finds the imported fixture by name
 from test_staff_rules import ADMIN, ATTORNEY, PARALEGAL, SECOND, desk, roster  # noqa: F401 - fixtures too, found by name
 
-from workspace_broker import broker_socket, knowledge_for, rule_store_read, seat_layout
+from core.knowledge_base import knowledge_base as knowledge_for, rule_store_read
+from workspace_broker import broker_socket, seat_layout
 
 store = knowledge_for.store
 AVERY, BLAKE, K = "Avery Quill", "Blake Orr", "stock_list"

@@ -15,10 +15,11 @@ import os
 
 import pytest
 from core.gatekeeper.inbound import SESSION_TAINT
+from core.knowledge_base import notes
 
 from shared import record_store, space, space_taint
 from shared.d1_client import D1Client
-from tests.conftest import load_plugin
+from tests.conftest import fresh, load_plugin
 from tests.couples_fixtures import (
     A_EMAIL,
     A_TG,
@@ -159,7 +160,7 @@ def mem(monkeypatch, tmp_path):
     write_seat(monkeypatch, tmp_path)
     SESSION_TAINT._tainted.clear()
     SESSION_TAINT.mark("s", "unknown_external")
-    m = load_plugin("hermes-smd-peer-memory")
+    m = fresh(notes)
     client = D1Client(
         binding_name="UNUSED", customer_slug="captain-mark", db_path=str(tmp_path / "m.db")
     )

@@ -15,9 +15,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import test_reply_binding as rb
 import test_rule_record_by_smd as smd
-from workspace_broker import preference_marker, rule_record_verbs, smd_owed
+from core.knowledge_base import preference_marker, rule_record_verbs
+from workspace_broker import smd_owed
 from workspace_broker.msgraph_ops import MsGraphRefused
-from workspace_broker.rule_record_verbs import RULE_RECORDED_BY_SMD_ACTION_TYPE
+from core.knowledge_base.rule_record_verbs import RULE_RECORDED_BY_SMD_ACTION_TYPE
 
 RULE = smd.RULE
 SUBJECT = {"output_class": "work_product", "property": "voice", "doc_kinds": ["discovery_set"]}

@@ -18,7 +18,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from test_rule_proposals import _broker, _confirm, _propose, _submission
 
-from workspace_broker import msgraph_lookup, rule_reach_said, smd_owed
+from core.knowledge_base import rule_reach_said
+from workspace_broker import msgraph_lookup, smd_owed
 from workspace_broker.establishment import EstablishmentValidationError
 
 KINDS = ["mediation_brief", "memo"]
