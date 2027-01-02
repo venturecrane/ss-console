@@ -13,7 +13,7 @@ import {
 
 /**
  * A rule the seat kept from a person's own words (2026-12-22,
- * operator/workspace_broker/rule_record_stated.py). Its two rows reach the feed
+ * operator/core/knowledge_base/rule_record_stated.py). Its two rows reach the feed
  * with the actor preference_marker.py writes; the firm sees ONE truthful line,
  * never "SMD recorded" (nobody at SMD did) and never "Applied a rule" as a
  * second line for the same act.
@@ -34,7 +34,7 @@ function row(action: string, actor: string): AuditEntry {
 
 describe('a rule kept from an attorney revision request', () => {
   it('the actor is the one the broker writes', () => {
-    // operator/workspace_broker/preference_marker.py MARK
+    // operator/core/knowledge_base/preference_marker.py MARK
     expect(STATED_IN_REVISION_ACTOR).toBe('stated-in-revision')
   })
 

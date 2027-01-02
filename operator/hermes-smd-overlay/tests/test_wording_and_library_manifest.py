@@ -14,9 +14,9 @@ from pathlib import Path
 
 from core.caretaker import firm_library as lib
 from core.caretaker.firm_forms import apply as apply_specs
+from core.knowledge_base import wording_rules_store
 
 from shared import library_ledger as L
-from shared import wording_rules_store
 from tests.library_fixtures import FakeVault, docx, p, sha
 
 SLUG = "example-firm"

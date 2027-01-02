@@ -11,7 +11,7 @@ bound to nothing the firm got. Three halves, all code:
   carries a recorded reach into ``classes/work_product/wording.json``
   (:func:`compile_adjustments`), committed by the root-computed manifest exactly
   as ``layout.json`` is; the runner reads it through its twin of
-  :mod:`shared.wording_rules_store`.
+  :mod:`core.knowledge_base.wording_rules_store`.
 
 A RULE WITH NO RECORDED REACH IS NOT READ BY A WORK_KIND. Rules confirmed before the
 reach was recorded say nothing a task could select on except their words, and
@@ -32,7 +32,9 @@ from datetime import datetime, timezone
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from shared import layout_reach, layout_rules, logic_in_code, seat_config, wording_rules_store
+from core.knowledge_base import wording_rules_store
+
+from shared import layout_reach, layout_rules, logic_in_code, seat_config
 
 #: The output class whose rules a kind reads for wording.
 RULE_CLASS = wording_rules_store.RULE_CLASS
@@ -54,7 +56,7 @@ def reach_fields(
     """``({doc_kinds, person, attorney, reader, subject, matter, ...}, errors)``, each only when present.
 
     ``doc_kinds`` is a non-empty list of distinct well-formed kinds
-    (:data:`shared.wording_rules_store.KIND_SLUG`), known to this release or not; ``person`` is whose work it
+    (:data:`core.knowledge_base.wording_rules_store.KIND_SLUG`), known to this release or not; ``person`` is whose work it
     is for, ``attorney`` the same one as first kept; ``reader`` is one of ``readers``, the seat's list (none: :data:`READERS`), or with None any
     well-formed name (what is stored already: its reader leaves out what the seat does not list). A person
     or a reader with no kinds is refused: which documents, whose and for whom is
@@ -263,7 +265,7 @@ def _set_types(raw: Any, kinds: Any, said: Any, where: str) -> tuple[list[str], 
     """``(set_types in the registry's order, "")`` or ``([], why refused)``.
 
     The served set types a discovery-response rule is limited to (2026-12-02),
-    from the closed :data:`shared.wording_rules_store.SET_TYPES`. Only on a rule
+    from the closed :data:`core.knowledge_base.wording_rules_store.SET_TYPES`. Only on a rule
     whose kinds include one whose units carry a set type: on a memo rule the
     limit would bind nothing, and a limit that binds nothing reads as one that
     holds. Absent, the rule covers every set, as before."""

@@ -12,9 +12,10 @@ from __future__ import annotations
 import json
 
 import pytest
+from core.knowledge_base import spec_gate
+from core.knowledge_base.spec_gate import TEMPLATED_BODY_ARG
 
-from shared import output_checklist, provenance, send_dispatch, spec_gate
-from shared.spec_gate import TEMPLATED_BODY_ARG
+from shared import output_checklist, provenance, send_dispatch
 from tests.conftest import load_wall
 
 _STAFF = "scott@smd.services"

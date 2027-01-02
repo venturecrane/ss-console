@@ -278,7 +278,7 @@ def expected_tool_report(config: dict[str, Any]) -> dict[str, dict[str, bool]]:
     """``{tool: {"expected": True, "offered": bool}}`` over the warn tier.
 
     BOTH SIDES OF THE COMPARISON SHIP, for the reason
-    ``shared.spec_control_check`` states: an all-clear that also fires when the
+    ``core.knowledge_base.spec_control_check`` states: an all-clear that also fires when the
     expectation was deleted is the same defect class the alert exists to catch.
     A consumer reading a RECOVERED transition must be able to say WHICH way it
     recovered — the tool came back, or we stopped expecting it.

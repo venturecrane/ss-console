@@ -70,11 +70,18 @@ def written_types(source: str) -> set[str]:
 
 
 def _core_named(source: str) -> set[Path]:
-    """The files of ``core`` a module names, as ``core.<component>.<module>`` or ``from core.<component> import``."""
-    found = re.findall(r"\bcore\.(\w+)\.(\w+)", source)
-    for component, names in re.findall(r"^\s*from core\.(\w+) import (\([^)]*\)|.*)$", source, re.MULTILINE):
-        found += [(component, name) for name in re.findall(r"\w+", names)]
-    return {path for component, name in found if (path := CORE / component / f"{name}.py").is_file()}
+    """The files of ``core`` a module loads: by an import, anywhere in it, or by the name a moved module's pointer
+    hands to ``import_module``. A name in a docstring or a comment loads nothing."""
+    names: set[str] = set()
+    for node in ast.walk(ast.parse(source)):
+        if isinstance(node, ast.Import):
+            names |= {alias.name for alias in node.names}
+        elif isinstance(node, ast.ImportFrom) and node.module:
+            names |= {node.module} | {f"{node.module}.{alias.name}" for alias in node.names}
+        elif isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "import_module":
+            names |= {arg.value for arg in node.args if isinstance(arg, ast.Constant) and isinstance(arg.value, str)}
+    paths = {OPERATOR.joinpath(*name.split(".")).with_suffix(".py") for name in names if name.startswith("core.")}
+    return {path for path in paths if path.is_file()}
 
 
 def broker_modules() -> list[Path]:

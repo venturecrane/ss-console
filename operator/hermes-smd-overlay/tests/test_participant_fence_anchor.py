@@ -375,12 +375,14 @@ def cron_seat(monkeypatch, tmp_path):
     job's name and the authored personas."""
     import json
 
-    from shared import cron_attribution, customer_config
+    from core.scheduler import running
+
+    from shared import customer_config
 
     store = tmp_path / "profiles" / "brokery-agent" / "cron"
     store.mkdir(parents=True)
     monkeypatch.setenv("HERMES_HOME", str(tmp_path))
-    cron_attribution._CACHE.clear()
+    running._CACHE.clear()
     state = {"personas": [_roster_persona()]}
     monkeypatch.setattr(
         customer_config.CustomerConfig,
@@ -392,13 +394,13 @@ def cron_seat(monkeypatch, tmp_path):
         (store / "jobs.json").write_text(
             json.dumps({"jobs": [{"id": "abc123def456", "name": name, "skills": []}]})
         )
-        cron_attribution._CACHE.clear()
+        running._CACHE.clear()
         if personas is not None:
             state["personas"] = personas
 
     seat()
     yield seat
-    cron_attribution._CACHE.clear()
+    running._CACHE.clear()
 
 
 def test_a_scheduled_turn_of_an_opted_in_skill_rides_its_work_kind(cron_seat) -> None:

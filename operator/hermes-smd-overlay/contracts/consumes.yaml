@@ -303,7 +303,7 @@ vars:
     stage: agent
     requirement: optional
     consumed_by: [audit, bootstrap-cli, webhook-router]
-    note: Hermes home dir; defaults to /opt/data. Also read by the boot-helper CLI, and by the skipped-cron session sweep (shared/cron_session_sweep.py) to find the seat's profile stores.
+    note: Hermes home dir; defaults to /opt/data. Also read by the boot-helper CLI, and by the skipped-cron session sweep (operator/core/scheduler/skipped_sessions.py) to find the seat's profile stores.
   HERMES_ACTIVE_PROFILE:
     discovery: static
     stage: agent
@@ -528,7 +528,7 @@ vars:
     consumed_by: [webhook-gate]
     note: "test/dev override for the gate-owned request-card state; defaults to /opt/data/smd-gate/request_cards.db (shared/request_cards.py). Card keys (sha256 of the vendor message id + kind) and attempt/done times only; no text."
   SMD_SPEC_DIR:
-    # indirect: shared/spec_manifest.py reads it through the module constant
+    # indirect: core/knowledge_base/spec_manifest.py reads it through the module constant
     # SPEC_DIR_ENV (exported so translate.py and the trust plugin name the same
     # thing once), so the AST scan cannot tie the read to a literal.
     discovery: indirect

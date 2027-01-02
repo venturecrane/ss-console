@@ -42,7 +42,7 @@ ledger holding one as unusable, so none goes in before every seat reads it.
 
 HOW IT IS REACHED (design 2026-11-06, piece 3b). A firm administrator chooses one
 of the documents a "set up our ..." task listed; the broker checks the choice in
-code (``workspace_broker/library_setup_choose.py``); the drafting kind's task
+code (``core/knowledge_base/library_setup_choose.py``); the drafting kind's task
 makes and files the library file; the broker spools a run in the shape of
 :data:`SUBMISSION_FIELDS` (``library_setup_accept_submit``, root only), and
 ``EstablishIntake._process`` dispatches the ``library_accept`` scope here
@@ -53,7 +53,7 @@ SMD's stocking of an example (not behind that switch, only the examples switch)
 reaches the same dispatch from the firm's ops
 workspace: the root seat command ``tasks.library_stock_seat`` hands the pair to
 the root-only broker verb ``library_stock_submit``
-(``workspace_broker/library_stock_verbs.py``), which spools contract ``example``
+(``core/knowledge_base/library_stock_verbs.py``), which spools contract ``example``
 only. It may name ``source_matter_id``; no ledger entry carries it yet (an
 older image refuses a ledger holding a key it does not know).
 
@@ -74,6 +74,7 @@ from typing import Any
 
 from core.caretaker import firm_library as lib
 from core.caretaker.firm_forms import SpecApplyError
+from core.knowledge_base.store_limits import EXAMPLE_KINDS, EXAMPLE_SET_TYPES, OPEN_EXAMPLE_KIND
 
 from establish_intake import blank_form
 from establish_intake.intake import (
@@ -120,15 +121,6 @@ KIND_VARIANTS: dict[str, tuple[str, ...]] = {
 }
 #: Every kind to its variants, the shape ``library_ledger.slot_problems`` reads.
 REGISTRY: dict[str, tuple[str, ...]] = {k: KIND_VARIANTS.get(k, ()) for k in DOCUMENT_CLASSES}
-#: The key of an example's kind the registry does not name (2026-12-22): a kind
-#: the firm's own papers showed, named by the reader that read them (the keeper's
-#: reader pass, or the lead's ``examples-keep``). The firm's papers decide which
-#: kinds exist, never a list typed here: any such key is a slot an example may go
-#: in. Lowercase letters, digits and underscores, so it is one path segment; never
-#: a registry kind (those take the slots listed below, a kind with variants one of
-#: its variants). Read by the broker (workspace_broker/library_stock_verbs.py) as
-#: a constant, so it stays a plain string.
-OPEN_EXAMPLE_KIND = r"[a-z][a-z0-9_]{1,47}"
 
 
 def open_example_kind(kind: str) -> bool:
@@ -172,52 +164,6 @@ def _registry_twin(kind: str) -> str:
     return ""
 
 
-#: The set types an example of each discovery kind may name: the sets the
-#: drafting task writes (``tasks/drafting/set_items.WORDS``) and, for a response,
-#: the sets it answers (``tasks/drafting/set_types.SET_TYPES``). Pinned to both by
-#: ``runners/tasks/tests/test_drafting_library_examples.py``.
-EXAMPLE_SET_TYPES: dict[str, tuple[str, ...]] = {
-    "discovery_set": (
-        "special_interrogatories",
-        "requests_for_admission",
-        "requests_for_production",
-    ),
-    "discovery_response": (
-        "special_interrogatories",
-        "requests_for_production",
-        "form_interrogatories",
-        "requests_for_admission",
-    ),
-}
-#: The kinds an example may be accepted for: every slot of the registry
-#: (``contracts/document-kinds.yaml``; ``tasks/library_setup/stock.EXAMPLE_KINDS``,
-#: both pinned to it by ``tests/document-kinds-registry.test.ts``), a kind with
-#: variants one slot per variant. Every kind since 2026-12-22: the firm's ops
-#: workspace's lead lays out any kind's slot, its finished papers included, so an
-#: example of any kind is read (until then a complaint had no slot to go in).
-EXAMPLE_KINDS = (
-    "discovery_set",
-    "discovery_response",
-    # a demand's example is its variant's own (``tasks/demand/library_pick.pick_example``)
-    "demand_letter.pre_suit",
-    "demand_letter.litigation",
-    "mediation_brief",
-    "memo",
-    "depo_outline",
-    "letter",
-    "settlement_statement",
-    "separate_statement",
-    "motion_package",
-    "minors_compromise",
-    "trial_binder",
-    "production_list",
-    "medical_chronology",
-    "pleadings_chart",
-    "osc_response",
-    "complaint",
-    "cross_complaint",
-    "answer",
-)
 #: A demand prototype's tag, the only words its body may hold (``demand/house.py``).
 PROTO_TAG = re.compile(r"\APROTO:\w+\Z")
 #: Why a prototypes file with no declared tag is refused.

@@ -17,7 +17,7 @@ a superset, its ``set_types`` none or a superset, its ``attorney`` and
 written. A retired rule already gone is a retry: nothing changes, and it says so.
 
 WHAT PROVES A DUPLICATE (review r28), checked here on the vault's own copy as
-the broker checks it (``workspace_broker/rule_retire_match.py``): the two
+the broker checks it (``core/knowledge_base/rule_retire_match.py``): the two
 rules' words are the same once spacing and case are folded. A rule that only
 seems to point back at another is never retired: no word list can tell a
 pointer from a new instruction, so that rule is for the firm to state again.
@@ -53,7 +53,7 @@ from typing import Any
 from shared import seat_layout
 from shared.wording_rules import fold_text
 
-#: The broker's spool scope for a retire run (``workspace_broker/rule_retire_verbs.py``).
+#: The broker's spool scope for a retire run (``core/knowledge_base/rule_retire_verbs.py``).
 SCOPE = "firm_retire"
 #: The fields of ``retire`` on the submission.
 FIELDS = ("id", "duplicate_of", "retired_by", "at")

@@ -1,4 +1,4 @@
-"""Tests for shared/scheduler_check.py (ss work-liveness fix).
+"""Tests for core/scheduler/health.py (ss work-liveness fix).
 
 The load-bearing cases are named for the incidents they close:
 
@@ -18,7 +18,7 @@ from __future__ import annotations
 import json
 from datetime import datetime, timedelta, timezone
 
-from shared.scheduler_check import BOOT_SUPPRESS_SECONDS, SchedulerCheck, check
+from core.scheduler.health import BOOT_SUPPRESS_SECONDS, SchedulerCheck, check
 
 NOW = datetime(2026, 7, 24, 20, 0, 0, tzinfo=timezone.utc)
 

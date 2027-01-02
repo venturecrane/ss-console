@@ -1,4 +1,4 @@
-"""The heartbeat's read of the seat-spec verdict (shared.spec_check).
+"""The heartbeat's read of the seat-spec verdict (core.knowledge_base.spec_check).
 
 Silence must never read as health: a stale or missing state file on a Machine
 past its first half hour ships verdict ``stale``, an unreadable one
@@ -11,8 +11,7 @@ import json
 from pathlib import Path
 
 from core.caretaker import heartbeat as hb
-
-from shared.spec_check import STALE_SECONDS, read_spec
+from core.knowledge_base.spec_check import STALE_SECONDS, read_spec
 
 NOW = 1_800_000_000.0
 

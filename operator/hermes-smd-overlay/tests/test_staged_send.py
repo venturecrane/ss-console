@@ -20,8 +20,9 @@ import json
 from datetime import datetime, timezone
 
 import pytest
+from core.scheduler import running
 
-from shared import cron_attribution, prerendered_dispatch, send_anchor, send_dispatch, staged_send
+from shared import prerendered_dispatch, send_anchor, send_dispatch, staged_send
 from shared.send_dispatch import DispatchResult
 from tests.conftest import load_wall
 from tests.pdf_samples import make_pdf
@@ -208,12 +209,12 @@ class _Sender:
 
 
 def _routine(monkeypatch):
-    identity = cron_attribution.RoutineIdentity(
+    identity = running.RoutineIdentity(
         job_id="j-staged", job_name=f"op-managed:{PERSONA}:{SKILL}", persona=PERSONA, skill=SKILL
     )
-    monkeypatch.setattr(cron_attribution, "resolve_routine", lambda sid, **k: identity)
+    monkeypatch.setattr(running, "resolve_routine", lambda sid, **k: identity)
     monkeypatch.setattr(
-        cron_attribution, "parse_cron_session_started_at", lambda sid: datetime.now(timezone.utc)
+        running, "parse_cron_session_started_at", lambda sid: datetime.now(timezone.utc)
     )
     monkeypatch.setattr(send_anchor, "routine_lane", lambda skill: send_anchor.LANE_ESCALATION)
     monkeypatch.setattr(send_anchor, "routine_turn_lane", lambda sid=None: f"skill:{SKILL}")

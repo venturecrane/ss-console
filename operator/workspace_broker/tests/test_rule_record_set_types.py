@@ -22,7 +22,8 @@ import test_reply_binding as rb
 import test_rule_record_by_smd as rr
 from test_rule_owed_close import _filler, _store, specs  # noqa: F401 - specs is a pytest fixture used by name
 
-from workspace_broker import rule_record, rule_reach, rule_record_verbs, rule_store_read
+from core.knowledge_base.store_limits import MAX_ADJUSTMENTS
+from core.knowledge_base import rule_record, rule_reach, rule_record_verbs
 from workspace_broker.establishment import EstablishmentValidationError
 
 RULE = "Never restate the request in full before answering it."
@@ -271,7 +272,7 @@ def test_the_cli_carries_set_types_pieces_and_replaces(tmp_path: Path, specs: Pa
     args += ["--doc-kinds", "discovery_response", "--set-types", PROD, "--replaces", "0badc0de"]
     args += ["--by", rr.SMD, "--reason", rr.REASON, "--dry-run"]
     assert rule_record.main(args) == 0
-    cap = rule_store_read.adjustment_cap()
+    cap = MAX_ADJUSTMENTS
     captured = capsys.readouterr()
     reply = json.loads(captured.out)
     assert reply["subject"]["set_types"] == [PROD] and reply["text"] == f"{BEFORE} {BARE}"
@@ -301,7 +302,7 @@ def test_an_unreadable_received_time_falls_back_to_now(tmp_path: Path) -> None:
 def test_a_full_property_takes_a_restatement_and_refuses_a_new_rule(tmp_path: Path, specs: Path) -> None:
     broker, _ = _seat(tmp_path, f"{RULE} {rr.STOCK}", f"For the form interrogatories only: {RULE}")
     old = _installed_rule(broker)
-    cap = rule_store_read.adjustment_cap()
+    cap = MAX_ADJUSTMENTS
     _store(specs, [*_filler(cap - 1), old["proposal_id"]])
     dry = rr._dry(broker, subject=FORM_ONLY)
     assert dry["accepted"] is True and dry["adjustments"]["after"] == cap and dry["adjustments"]["slots_left"] == 0

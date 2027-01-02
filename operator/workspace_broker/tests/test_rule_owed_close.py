@@ -22,8 +22,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import test_reply_binding as rb
 import test_rule_record_by_smd as rr
-from workspace_broker import own_rule_verbs, preference_marker, rule_store_read, smd_owed
-from workspace_broker.rule_record_verbs import RULE_RECORDED_BY_SMD_ACTION_TYPE
+from core.knowledge_base.store_limits import MAX_ADJUSTMENTS
+from core.knowledge_base import preference_marker, rule_store_read
+from workspace_broker import own_rule_verbs, smd_owed
+from core.knowledge_base.rule_record_verbs import RULE_RECORDED_BY_SMD_ACTION_TYPE
 
 RULES = (
     "Number every request in bold before its response begins.",
@@ -247,7 +249,7 @@ def _filler(n: int) -> list[str]:
 
 
 def test_one_under_the_ceiling_records(tmp_path: Path, specs: Path) -> None:
-    cap = rule_store_read.adjustment_cap()
+    cap = MAX_ADJUSTMENTS
     _store(specs, _filler(cap - 1))
     broker, _ = _seat(tmp_path, rr.RULE)
     dry = rr._dry(broker)
@@ -256,7 +258,7 @@ def test_one_under_the_ceiling_records(tmp_path: Path, specs: Path) -> None:
 
 
 def test_at_the_ceiling_nothing_is_written(tmp_path: Path, specs: Path) -> None:
-    cap = rule_store_read.adjustment_cap()
+    cap = MAX_ADJUSTMENTS
     _store(specs, _filler(cap))
     broker, _ = _seat(tmp_path, rr.RULE)
     dry = rr._dry(broker)
@@ -270,7 +272,7 @@ def test_a_duplicate_that_folds_does_not_count(tmp_path: Path, specs: Path) -> N
     broker, _ = _seat(tmp_path, rr.RULE)
     first = rr._record(broker)
     rr._installed(broker, first)
-    cap = rule_store_read.adjustment_cap()
+    cap = MAX_ADJUSTMENTS
     _store(specs, [*_filler(cap - 1), first["proposal_id"]])
     dry = rr._dry(broker)
     assert dry["accepted"] is True and dry["already_recorded"] is True and dry["adjustments"]["after"] == cap
@@ -279,7 +281,7 @@ def test_a_duplicate_that_folds_does_not_count(tmp_path: Path, specs: Path) -> N
 
 def test_the_ceiling_is_the_appliers_own_and_its_lines_are_read() -> None:
     applier = pytest.importorskip("core.caretaker.firm_forms")
-    assert rule_store_read.adjustment_cap() == applier.MAX_ADJUSTMENTS
+    assert MAX_ADJUSTMENTS == applier.MAX_ADJUSTMENTS
     body = applier.render_spec("Body.", [{"id": "1a2b3c4d", "instructed_by": "a@x.example", "at": "t", "text": "w"}])
     assert rule_store_read._RULE_LINE.findall(body) == ["1a2b3c4d"]
 
@@ -416,7 +418,7 @@ def test_3_an_unrelated_body_mid_rewrite_does_not_hold_the_answer_back(
 def test_3_a_store_that_never_vouches_is_owed_after_the_deadline(
     tmp_path: Path, specs: Path, monkeypatch: pytest.MonkeyPatch, caplog
 ) -> None:
-    from workspace_broker import rule_owed_close
+    from core.knowledge_base import rule_owed_close
 
     assert rule_owed_close.RETRY_GIVE_UP_S == 2 * own_rule_verbs.INSTALL_GIVE_UP_S
     broker, _ = _seat(tmp_path, rr.RULE)

@@ -531,7 +531,7 @@ class EstablishIntake:
             # A firm's accepted library file (establish_intake/library_accept.py):
             # no corpus and no compiler gates, so, like firm_adjust, the uid
             # check is the sender check; the admin and the exact choice were
-            # checked broker-side (workspace_broker/library_setup_choose.py).
+            # checked broker-side (core/knowledge_base/library_setup_choose.py).
             if problems:
                 return self._result(run_id, phase, STATUS_REJECTED, reasons=problems)
             return self._install_library(run_id, phase, run_dir)

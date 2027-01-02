@@ -8,7 +8,8 @@ from __future__ import annotations
 from collections.abc import Sequence
 from zoneinfo import ZoneInfo
 
-from shared import wording_rules, wording_rules_store
+from core.knowledge_base import wording_rules_store
+from shared import wording_rules
 
 #: How a line is written, by number: a store installed under another one is
 #: written again on the next poll. 2: each rule shows what it covers.

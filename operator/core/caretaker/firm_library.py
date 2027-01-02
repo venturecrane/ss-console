@@ -208,7 +208,7 @@ def _write_manifest(spec_dir: Path, manifest: dict[str, Any] | None, slug: str, 
     doc.setdefault("schema_version", SCHEMA_VERSION)
     doc.setdefault("customer", slug)
     # A manifest without ``specs`` reads as UNREADABLE to every spec reader
-    # (``shared/spec_manifest.py`` ``manifest_state``); a library-only seat
+    # (``core/knowledge_base/spec_manifest.py`` ``manifest_state``); a library-only seat
     # must read as "no spec installed", which is what an empty map says.
     if not isinstance(doc.get("specs"), dict):
         doc["specs"] = {}

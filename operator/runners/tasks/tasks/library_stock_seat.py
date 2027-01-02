@@ -8,7 +8,7 @@ WHY. A root command the firm's ops workspace sends runs from an empty environmen
 tool ``establish_intake/library_stock.py``. This speaks to the broker's socket
 instead (``daemon.SOCKET_ENV``, as ``handed_seat`` does): the broker checks the
 example and spools it for the intake's root writer
-(``workspace_broker/library_stock_verbs.py``), which runs every check a firm's
+(``core/knowledge_base/library_stock_verbs.py``), which runs every check a firm's
 own acceptance gets and writes the vault.
 
 * ``submit``: reads the pair ``tasks/library_setup/stock.write`` left in DIR

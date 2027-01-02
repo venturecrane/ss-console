@@ -15,7 +15,8 @@ from test_knowledge_kept_examples import AVERY, BLAKE, BLAKES, CAPTION, DRAFT, O
 from test_rule_retire_by_smd import _install, seat  # noqa: F401 - pytest finds the imported fixture by name
 from test_staff_rules import ATTORNEY, FIRM, PARALEGAL, roster  # noqa: F401 - the autouse roster too
 
-from workspace_broker import handed_return, rule_kept
+from core.knowledge_base import rule_kept
+from workspace_broker import handed_return
 
 HEADING = "Head the facts section of a complaint 'What happened'."
 LINES = ["CHANGED, body 2: Statement of Facts  NOW: What happened"]

@@ -15,9 +15,11 @@ import sys
 from pathlib import Path
 
 import pytest
+from core.knowledge_base import notes_schemas
 
 from shared import person_notes, rule_reading, rules_by_hand
 from shared.customer_config import CustomerConfig
+from tests.conftest import load_plugin
 from tests.test_preference_taken_back import (  # noqa: F401 - the fixtures
     ROBIN,
     SAM,
@@ -279,7 +281,7 @@ def test_code_that_read_the_instruction_itself_keeps_it_the_same_way(seat, reade
     monkeypatch.setattr(person_notes, "KEEP", None)
     monkeypatch.delenv("SMD_CUSTOMER_SLUG", raising=False)
     client_, slug = seat.mod._D1, seat.mod._CUSTOMER_SLUG
-    seat.mod.register(Ctx())
+    load_plugin("hermes-smd-peer-memory").register(Ctx())
     seat.mod.bind_runtime(customer_slug=slug, client=client_)
     seat.email(ROBIN, "Please avoid:\n- bold type")
     given = {"preference": "No bold type", "quote": ["Please avoid:", "- bold type"]}
@@ -313,7 +315,7 @@ def notes(tmp_path):
 
 
 def _table(notes, seat, people):  # noqa: F811
-    ddl = seat.mod.schemas.PEER_PREFERENCES_DDL
+    ddl = notes_schemas.PEER_PREFERENCES_DDL
     with sqlite3.connect(notes.db) as conn:
         conn.execute(ddl)
         for n, (who, words, quote, source) in enumerate(people):

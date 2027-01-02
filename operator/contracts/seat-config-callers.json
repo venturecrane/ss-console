@@ -69,6 +69,136 @@
       ]
      }
     },
+    "operator/core/knowledge_base/corrections.py::_broker_request": {
+     "behaviour": {
+      "empty-reply/ascii": "raise JSONDecodeError connects=1",
+      "fault-after-send/ascii": "raise JSONDecodeError connects=1",
+      "no-socket/ascii": "raise FileNotFoundError connects=1",
+      "non-json/ascii": "raise JSONDecodeError connects=1",
+      "not-ok/ascii": "return value:dict 7a6b2b49e18f1b62 connects=1",
+      "ok/ascii": "return value:dict 5fba6d5555d91301 connects=1",
+      "ok/non-ascii": "return value:dict 5fba6d5555d91301 connects=1",
+      "refused/ascii": "raise ConnectionRefusedError connects=1"
+     },
+     "calls": [
+      "broker_socket.request(socket_path, payload, timeout=_TIMEOUT_SECONDS)"
+     ],
+     "kind": "function",
+     "modes": [
+      "raises-ConnectionRefusedError-on-refused",
+      "raises-FileNotFoundError-on-no-socket",
+      "raises-JSONDecodeError-on-empty-reply",
+      "raises-JSONDecodeError-on-fault-after-send",
+      "raises-JSONDecodeError-on-non-json",
+      "returns-value-on-not-ok",
+      "wire-utf8"
+     ],
+     "status": "executable",
+     "tree": "core",
+     "wire": {
+      "empty-reply/ascii": [
+       {
+        "bytes": "{\"verb\": \"ping\", \"n\": 1}\n",
+        "len": 25
+       }
+      ],
+      "fault-after-send/ascii": [
+       {
+        "bytes": "{\"verb\": \"ping\", \"n\": 1}\n",
+        "len": 25
+       }
+      ],
+      "non-json/ascii": [
+       {
+        "bytes": "{\"verb\": \"ping\", \"n\": 1}\n",
+        "len": 25
+       }
+      ],
+      "not-ok/ascii": [
+       {
+        "bytes": "{\"verb\": \"ping\", \"n\": 1}\n",
+        "len": 25
+       }
+      ],
+      "ok/ascii": [
+       {
+        "bytes": "{\"verb\": \"ping\", \"n\": 1}\n",
+        "len": 25
+       }
+      ],
+      "ok/non-ascii": [
+       {
+        "bytes": "{\"verb\": \"note\", \"text\": \"café naïve 日本 ±\"}\n",
+        "len": 51
+       }
+      ]
+     }
+    },
+    "operator/core/knowledge_base/knowledge_base.py::_broker": {
+     "behaviour": {
+      "empty-reply/ascii": "raise JSONDecodeError connects=1",
+      "fault-after-send/ascii": "raise JSONDecodeError connects=1",
+      "no-socket/ascii": "raise FileNotFoundError connects=1",
+      "non-json/ascii": "raise JSONDecodeError connects=1",
+      "not-ok/ascii": "return value:dict 7a6b2b49e18f1b62 connects=1",
+      "ok/ascii": "return value:dict 5fba6d5555d91301 connects=1",
+      "ok/non-ascii": "return value:dict 5fba6d5555d91301 connects=1",
+      "refused/ascii": "raise ConnectionRefusedError connects=1"
+     },
+     "calls": [
+      "broker_socket.send_frame(seat_layout.BROKER_SOCKET, frame, timeout=30.0)"
+     ],
+     "kind": "function",
+     "modes": [
+      "raises-ConnectionRefusedError-on-refused",
+      "raises-FileNotFoundError-on-no-socket",
+      "raises-JSONDecodeError-on-empty-reply",
+      "raises-JSONDecodeError-on-fault-after-send",
+      "raises-JSONDecodeError-on-non-json",
+      "returns-value-on-not-ok",
+      "wire-other"
+     ],
+     "status": "executable",
+     "tree": "core",
+     "wire": {
+      "empty-reply/ascii": [
+       {
+        "bytes": "{\"work\": \"memo\", \"action\": \"knowledge_for\"}\n",
+        "len": 44
+       }
+      ],
+      "fault-after-send/ascii": [
+       {
+        "bytes": "{\"work\": \"memo\", \"action\": \"knowledge_for\"}\n",
+        "len": 44
+       }
+      ],
+      "non-json/ascii": [
+       {
+        "bytes": "{\"work\": \"memo\", \"action\": \"knowledge_for\"}\n",
+        "len": 44
+       }
+      ],
+      "not-ok/ascii": [
+       {
+        "bytes": "{\"work\": \"memo\", \"action\": \"knowledge_for\"}\n",
+        "len": 44
+       }
+      ],
+      "ok/ascii": [
+       {
+        "bytes": "{\"work\": \"memo\", \"action\": \"knowledge_for\"}\n",
+        "len": 44
+       }
+      ],
+      "ok/non-ascii": [
+       {
+        "bytes": "{\"work\": \"memo\", \"action\": \"knowledge_for\"}\n",
+        "len": 44
+       }
+      ]
+     }
+    },
     "operator/core/recorder/client.py::BrokerAuditClient._send": {
      "behaviour": {
       "empty-reply/ascii": "raise AuditWriteError connects=1",
@@ -196,71 +326,6 @@
        {
         "bytes": "{\"text\":\"café naïve 日本 ±\",\"verb\":\"note\"}\n",
         "len": 48
-       }
-      ]
-     }
-    },
-    "operator/hermes-smd-overlay/plugins/hermes-smd-corrections/__init__.py::_broker_request": {
-     "behaviour": {
-      "empty-reply/ascii": "raise JSONDecodeError connects=1",
-      "fault-after-send/ascii": "raise JSONDecodeError connects=1",
-      "no-socket/ascii": "raise FileNotFoundError connects=1",
-      "non-json/ascii": "raise JSONDecodeError connects=1",
-      "not-ok/ascii": "return value:dict 7a6b2b49e18f1b62 connects=1",
-      "ok/ascii": "return value:dict 5fba6d5555d91301 connects=1",
-      "ok/non-ascii": "return value:dict 5fba6d5555d91301 connects=1",
-      "refused/ascii": "raise ConnectionRefusedError connects=1"
-     },
-     "calls": [
-      "broker_socket.request(socket_path, payload, timeout=_TIMEOUT_SECONDS)"
-     ],
-     "kind": "function",
-     "modes": [
-      "raises-ConnectionRefusedError-on-refused",
-      "raises-FileNotFoundError-on-no-socket",
-      "raises-JSONDecodeError-on-empty-reply",
-      "raises-JSONDecodeError-on-fault-after-send",
-      "raises-JSONDecodeError-on-non-json",
-      "returns-value-on-not-ok",
-      "wire-utf8"
-     ],
-     "status": "executable",
-     "tree": "overlay",
-     "wire": {
-      "empty-reply/ascii": [
-       {
-        "bytes": "{\"verb\": \"ping\", \"n\": 1}\n",
-        "len": 25
-       }
-      ],
-      "fault-after-send/ascii": [
-       {
-        "bytes": "{\"verb\": \"ping\", \"n\": 1}\n",
-        "len": 25
-       }
-      ],
-      "non-json/ascii": [
-       {
-        "bytes": "{\"verb\": \"ping\", \"n\": 1}\n",
-        "len": 25
-       }
-      ],
-      "not-ok/ascii": [
-       {
-        "bytes": "{\"verb\": \"ping\", \"n\": 1}\n",
-        "len": 25
-       }
-      ],
-      "ok/ascii": [
-       {
-        "bytes": "{\"verb\": \"ping\", \"n\": 1}\n",
-        "len": 25
-       }
-      ],
-      "ok/non-ascii": [
-       {
-        "bytes": "{\"verb\": \"note\", \"text\": \"café naïve 日本 ±\"}\n",
-        "len": 51
        }
       ]
      }
@@ -1432,71 +1497,6 @@
        {
         "bytes": "{\"verb\": \"note\", \"text\": \"café naïve 日本 ±\"}\n",
         "len": 51
-       }
-      ]
-     }
-    },
-    "operator/workspace_broker/knowledge_for.py::_broker": {
-     "behaviour": {
-      "empty-reply/ascii": "raise JSONDecodeError connects=1",
-      "fault-after-send/ascii": "raise JSONDecodeError connects=1",
-      "no-socket/ascii": "raise FileNotFoundError connects=1",
-      "non-json/ascii": "raise JSONDecodeError connects=1",
-      "not-ok/ascii": "return value:dict 7a6b2b49e18f1b62 connects=1",
-      "ok/ascii": "return value:dict 5fba6d5555d91301 connects=1",
-      "ok/non-ascii": "return value:dict 5fba6d5555d91301 connects=1",
-      "refused/ascii": "raise ConnectionRefusedError connects=1"
-     },
-     "calls": [
-      "broker_socket.send_frame(seat_layout.BROKER_SOCKET, frame, timeout=30.0)"
-     ],
-     "kind": "function",
-     "modes": [
-      "raises-ConnectionRefusedError-on-refused",
-      "raises-FileNotFoundError-on-no-socket",
-      "raises-JSONDecodeError-on-empty-reply",
-      "raises-JSONDecodeError-on-fault-after-send",
-      "raises-JSONDecodeError-on-non-json",
-      "returns-value-on-not-ok",
-      "wire-other"
-     ],
-     "status": "executable",
-     "tree": "broker",
-     "wire": {
-      "empty-reply/ascii": [
-       {
-        "bytes": "{\"work\": \"memo\", \"action\": \"knowledge_for\"}\n",
-        "len": 44
-       }
-      ],
-      "fault-after-send/ascii": [
-       {
-        "bytes": "{\"work\": \"memo\", \"action\": \"knowledge_for\"}\n",
-        "len": 44
-       }
-      ],
-      "non-json/ascii": [
-       {
-        "bytes": "{\"work\": \"memo\", \"action\": \"knowledge_for\"}\n",
-        "len": 44
-       }
-      ],
-      "not-ok/ascii": [
-       {
-        "bytes": "{\"work\": \"memo\", \"action\": \"knowledge_for\"}\n",
-        "len": 44
-       }
-      ],
-      "ok/ascii": [
-       {
-        "bytes": "{\"work\": \"memo\", \"action\": \"knowledge_for\"}\n",
-        "len": 44
-       }
-      ],
-      "ok/non-ascii": [
-       {
-        "bytes": "{\"work\": \"memo\", \"action\": \"knowledge_for\"}\n",
-        "len": 44
        }
       ]
      }
@@ -5061,6 +5061,144 @@
      "status": "executable",
      "tree": "core"
     },
+    "operator/core/knowledge_base/library_setup_verbs.py::skill_enabled": {
+     "behaviour": {
+      "block-malformed": "raise AttributeError reads=1",
+      "block-malformed-deep": "return false fcbcf165908dd18a reads=1",
+      "block-missing": "return false fcbcf165908dd18a reads=1",
+      "empty": "return false fcbcf165908dd18a reads=1",
+      "good": "return value:bool b5bea41b6c623f7c reads=1",
+      "missing": "return false fcbcf165908dd18a reads=1",
+      "not-mapping": "raise AttributeError reads=1",
+      "real-0e29268fcb": "return value:bool reads=1",
+      "real-5c81ccbc83": "return false reads=1",
+      "real-7380b64d88": "return value:bool reads=1",
+      "real-87c9d88a05": "return false reads=1",
+      "real-9302036937": "return false reads=1",
+      "real-931453a391": "return false reads=1",
+      "real-b02aa60269": "return false reads=1",
+      "real-c388304bc1": "return false reads=1",
+      "real-c3de4c838e": "return false reads=1",
+      "real-d91ae216e0": "return false reads=1",
+      "undecodable": "return false fcbcf165908dd18a reads=1",
+      "unreadable": "return false fcbcf165908dd18a reads=1",
+      "yaml-syntax-error": "return false fcbcf165908dd18a reads=1"
+     },
+     "calls": [
+      "seat_config.parse(fh)"
+     ],
+     "kind": "function",
+     "modes": [
+      "raises-AttributeError-on-block-malformed",
+      "raises-AttributeError-on-not-mapping",
+      "returns-false-on-block-malformed-deep",
+      "returns-false-on-block-missing",
+      "returns-false-on-empty",
+      "returns-false-on-missing",
+      "returns-false-on-undecodable",
+      "returns-false-on-unreadable",
+      "returns-false-on-yaml-syntax-error"
+     ],
+     "observed_keys": [
+      "personas",
+      "personas.[]",
+      "personas.[].skills",
+      "personas.[].skills.[]",
+      "personas.[].skills.[].enabled",
+      "personas.[].skills.[].name"
+     ],
+     "status": "executable",
+     "tree": "core"
+    },
+    "operator/core/knowledge_base/rule_reach_said.py::_settings": {
+     "behaviour": {
+      "block-malformed": "not-applicable: no customer.yaml key observed read",
+      "block-malformed-deep": "not-applicable: no customer.yaml key observed read",
+      "block-missing": "not-applicable: no customer.yaml key observed read",
+      "empty": "return empty:dict fd0eecc3dff2f4d8 reads=1",
+      "good": "return value:dict c33514bb360fd77d reads=1",
+      "missing": "raise RecordRefused reads=1",
+      "not-mapping": "return empty:dict fd0eecc3dff2f4d8 reads=1",
+      "real-0e29268fcb": "return value:dict reads=1",
+      "real-5c81ccbc83": "return value:dict reads=1",
+      "real-7380b64d88": "return value:dict reads=1",
+      "real-87c9d88a05": "return value:dict reads=1",
+      "real-9302036937": "return value:dict reads=1",
+      "real-931453a391": "return value:dict reads=1",
+      "real-b02aa60269": "return value:dict reads=1",
+      "real-c388304bc1": "return value:dict reads=1",
+      "real-c3de4c838e": "return value:dict reads=1",
+      "real-d91ae216e0": "return value:dict reads=1",
+      "undecodable": "raise RecordRefused reads=1",
+      "unreadable": "raise RecordRefused reads=1",
+      "yaml-syntax-error": "raise RecordRefused reads=1"
+     },
+     "calls": [
+      "seat_config.load(Path(broker.customer_path), encoding=\"utf-8\", on_missing=\"raise\")"
+     ],
+     "kind": "function",
+     "modes": [
+      "raises-RecordRefused-on-missing",
+      "raises-RecordRefused-on-undecodable",
+      "raises-RecordRefused-on-unreadable",
+      "raises-RecordRefused-on-yaml-syntax-error",
+      "returns-empty-on-empty",
+      "returns-empty-on-not-mapping"
+     ],
+     "observed_keys": [],
+     "status": "executable",
+     "tree": "core"
+    },
+    "operator/core/scheduler/health.py::_authored_cron_count": {
+     "behaviour": {
+      "block-malformed": "return value:int 5feceb66ffc86f38 reads=1",
+      "block-malformed-deep": "return value:int 5feceb66ffc86f38 reads=1",
+      "block-missing": "return value:int 5feceb66ffc86f38 reads=1",
+      "empty": "return value:int 5feceb66ffc86f38 reads=1",
+      "good": "return value:int d4735e3a265e16ee reads=1",
+      "missing": "return none 74234e98afe7498f reads=1",
+      "not-mapping": "raise AttributeError reads=1",
+      "real-0e29268fcb": "return value:int reads=1",
+      "real-5c81ccbc83": "return value:int reads=1",
+      "real-7380b64d88": "return value:int reads=1",
+      "real-87c9d88a05": "return value:int reads=1",
+      "real-9302036937": "return value:int reads=1",
+      "real-931453a391": "return value:int reads=1",
+      "real-b02aa60269": "return value:int reads=1",
+      "real-c388304bc1": "return value:int reads=1",
+      "real-c3de4c838e": "return value:int reads=1",
+      "real-d91ae216e0": "return value:int reads=1",
+      "undecodable": "return none 74234e98afe7498f reads=1",
+      "unreadable": "return none 74234e98afe7498f reads=1",
+      "yaml-syntax-error": "return none 74234e98afe7498f reads=1"
+     },
+     "calls": [
+      "seat_config.parse(settings)"
+     ],
+     "kind": "function",
+     "modes": [
+      "fails-open-on-block-malformed",
+      "fails-open-on-block-malformed-deep",
+      "fails-open-on-empty",
+      "raises-AttributeError-on-not-mapping",
+      "returns-none-on-missing",
+      "returns-none-on-undecodable",
+      "returns-none-on-unreadable",
+      "returns-none-on-yaml-syntax-error",
+      "returns-value-on-block-malformed",
+      "returns-value-on-block-malformed-deep",
+      "returns-value-on-block-missing",
+      "returns-value-on-empty",
+      "treats-malformed-as-absent"
+     ],
+     "observed_keys": [
+      "personas",
+      "personas.[]",
+      "personas.[].cron"
+     ],
+     "status": "executable",
+     "tree": "core"
+    },
     "operator/hermes-smd-overlay/bootstrap/translate.py::translate_customer_yaml": {
      "behaviour": {
       "block-malformed": "raise TypeError reads=1",
@@ -5936,56 +6074,6 @@
      "observed_keys": [
       "logic_in_code",
       "logic_in_code.printed_source_check"
-     ],
-     "status": "executable",
-     "tree": "overlay"
-    },
-    "operator/hermes-smd-overlay/shared/scheduler_check.py::_authored_cron_count": {
-     "behaviour": {
-      "block-malformed": "return value:int 5feceb66ffc86f38 reads=1",
-      "block-malformed-deep": "return value:int 5feceb66ffc86f38 reads=1",
-      "block-missing": "return value:int 5feceb66ffc86f38 reads=1",
-      "empty": "return value:int 5feceb66ffc86f38 reads=1",
-      "good": "return value:int d4735e3a265e16ee reads=1",
-      "missing": "return none 74234e98afe7498f reads=1",
-      "not-mapping": "raise AttributeError reads=1",
-      "real-0e29268fcb": "return value:int reads=1",
-      "real-5c81ccbc83": "return value:int reads=1",
-      "real-7380b64d88": "return value:int reads=1",
-      "real-87c9d88a05": "return value:int reads=1",
-      "real-9302036937": "return value:int reads=1",
-      "real-931453a391": "return value:int reads=1",
-      "real-b02aa60269": "return value:int reads=1",
-      "real-c388304bc1": "return value:int reads=1",
-      "real-c3de4c838e": "return value:int reads=1",
-      "real-d91ae216e0": "return value:int reads=1",
-      "undecodable": "return none 74234e98afe7498f reads=1",
-      "unreadable": "return none 74234e98afe7498f reads=1",
-      "yaml-syntax-error": "return none 74234e98afe7498f reads=1"
-     },
-     "calls": [
-      "seat_config.parse(fh)"
-     ],
-     "kind": "function",
-     "modes": [
-      "fails-open-on-block-malformed",
-      "fails-open-on-block-malformed-deep",
-      "fails-open-on-empty",
-      "raises-AttributeError-on-not-mapping",
-      "returns-none-on-missing",
-      "returns-none-on-undecodable",
-      "returns-none-on-unreadable",
-      "returns-none-on-yaml-syntax-error",
-      "returns-value-on-block-malformed",
-      "returns-value-on-block-malformed-deep",
-      "returns-value-on-block-missing",
-      "returns-value-on-empty",
-      "treats-malformed-as-absent"
-     ],
-     "observed_keys": [
-      "personas",
-      "personas.[]",
-      "personas.[].cron"
      ],
      "status": "executable",
      "tree": "overlay"
@@ -7526,55 +7614,6 @@
      "status": "executable",
      "tree": "broker"
     },
-    "operator/workspace_broker/library_setup_verbs.py::skill_enabled": {
-     "behaviour": {
-      "block-malformed": "raise AttributeError reads=1",
-      "block-malformed-deep": "return false fcbcf165908dd18a reads=1",
-      "block-missing": "return false fcbcf165908dd18a reads=1",
-      "empty": "return false fcbcf165908dd18a reads=1",
-      "good": "return value:bool b5bea41b6c623f7c reads=1",
-      "missing": "return false fcbcf165908dd18a reads=1",
-      "not-mapping": "raise AttributeError reads=1",
-      "real-0e29268fcb": "return value:bool reads=1",
-      "real-5c81ccbc83": "return false reads=1",
-      "real-7380b64d88": "return value:bool reads=1",
-      "real-87c9d88a05": "return false reads=1",
-      "real-9302036937": "return false reads=1",
-      "real-931453a391": "return false reads=1",
-      "real-b02aa60269": "return false reads=1",
-      "real-c388304bc1": "return false reads=1",
-      "real-c3de4c838e": "return false reads=1",
-      "real-d91ae216e0": "return false reads=1",
-      "undecodable": "return false fcbcf165908dd18a reads=1",
-      "unreadable": "return false fcbcf165908dd18a reads=1",
-      "yaml-syntax-error": "return false fcbcf165908dd18a reads=1"
-     },
-     "calls": [
-      "seat_config.parse(fh)"
-     ],
-     "kind": "function",
-     "modes": [
-      "raises-AttributeError-on-block-malformed",
-      "raises-AttributeError-on-not-mapping",
-      "returns-false-on-block-malformed-deep",
-      "returns-false-on-block-missing",
-      "returns-false-on-empty",
-      "returns-false-on-missing",
-      "returns-false-on-undecodable",
-      "returns-false-on-unreadable",
-      "returns-false-on-yaml-syntax-error"
-     ],
-     "observed_keys": [
-      "personas",
-      "personas.[]",
-      "personas.[].skills",
-      "personas.[].skills.[]",
-      "personas.[].skills.[].enabled",
-      "personas.[].skills.[].name"
-     ],
-     "status": "executable",
-     "tree": "broker"
-    },
     "operator/workspace_broker/litigation_intake.py::_load": {
      "behaviour": {
       "block-malformed": "not-applicable: no customer.yaml key observed read",
@@ -8100,45 +8139,6 @@
       "raises-IsADirectoryError-on-unreadable",
       "raises-ParserError-on-yaml-syntax-error",
       "raises-UnicodeDecodeError-on-undecodable",
-      "returns-empty-on-empty",
-      "returns-empty-on-not-mapping"
-     ],
-     "observed_keys": [],
-     "status": "executable",
-     "tree": "broker"
-    },
-    "operator/workspace_broker/rule_reach_said.py::_settings": {
-     "behaviour": {
-      "block-malformed": "not-applicable: no customer.yaml key observed read",
-      "block-malformed-deep": "not-applicable: no customer.yaml key observed read",
-      "block-missing": "not-applicable: no customer.yaml key observed read",
-      "empty": "return empty:dict fd0eecc3dff2f4d8 reads=1",
-      "good": "return value:dict c33514bb360fd77d reads=1",
-      "missing": "raise RecordRefused reads=1",
-      "not-mapping": "return empty:dict fd0eecc3dff2f4d8 reads=1",
-      "real-0e29268fcb": "return value:dict reads=1",
-      "real-5c81ccbc83": "return value:dict reads=1",
-      "real-7380b64d88": "return value:dict reads=1",
-      "real-87c9d88a05": "return value:dict reads=1",
-      "real-9302036937": "return value:dict reads=1",
-      "real-931453a391": "return value:dict reads=1",
-      "real-b02aa60269": "return value:dict reads=1",
-      "real-c388304bc1": "return value:dict reads=1",
-      "real-c3de4c838e": "return value:dict reads=1",
-      "real-d91ae216e0": "return value:dict reads=1",
-      "undecodable": "raise RecordRefused reads=1",
-      "unreadable": "raise RecordRefused reads=1",
-      "yaml-syntax-error": "raise RecordRefused reads=1"
-     },
-     "calls": [
-      "seat_config.load(Path(broker.customer_path), encoding=\"utf-8\", on_missing=\"raise\")"
-     ],
-     "kind": "function",
-     "modes": [
-      "raises-RecordRefused-on-missing",
-      "raises-RecordRefused-on-undecodable",
-      "raises-RecordRefused-on-unreadable",
-      "raises-RecordRefused-on-yaml-syntax-error",
       "returns-empty-on-empty",
       "returns-empty-on-not-mapping"
      ],

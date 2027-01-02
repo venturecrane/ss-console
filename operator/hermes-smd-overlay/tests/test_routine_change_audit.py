@@ -2,10 +2,10 @@
 
 Three seams, tested where each one lives:
 
-  1. ``cron_materialize`` reports the DELTA — routines that crossed the
+  1. ``core.scheduler.start`` reports the DELTA — routines that crossed the
      scheduled line — and never the reconcile, which recreates every managed
      job on every boot.
-  2. ``routine_change_spool`` carries the report from bootstrap (which cannot
+  2. ``core.scheduler.changes`` carries the report from bootstrap (which cannot
      write the ledger) to the gateway (which can), exactly once.
   3. The audit plugin turns each drained event into a ROUTINE_ENABLED /
      ROUTINE_DISABLED row with an actor.
@@ -18,9 +18,8 @@ from pathlib import Path
 
 import pytest
 from core.recorder.routine_changes import drain_to_record
-
-from bootstrap.cron_materialize import RoutineChange, materialize_cron
-from shared.routine_change_spool import append_routine_change, drain_routine_changes, spool_path
+from core.scheduler.changes import RoutineChange, keep, path, take
+from core.scheduler.start import start
 
 ROOT = Path(__file__).parent.parent
 
@@ -62,11 +61,10 @@ def _entry(skill: str, schedule: str = "0 7 * * *") -> dict:
 
 def _run(customer: dict, store: _Store) -> list[RoutineChange]:
     seen: list[RoutineChange] = []
-    materialize_cron(
+    start(
         customer,
         lambda _slug: store,
-        reconcile_slugs=["crane"],
-        on_routine_change=seen.append,
+        on_change=seen.append,
     )
     return seen
 
@@ -84,7 +82,7 @@ def test_dropped_routine_reports_disabled() -> None:
 
 
 def test_an_unchanged_routine_reports_nothing_across_a_reboot() -> None:
-    """THE property that makes the row worth reading. materialize_cron removes
+    """THE property that makes the row worth reading. start removes
     and recreates every managed job on every boot; a row per created job would
     claim a change nobody made, every restart, burying the one that mattered."""
     customer = _customer([_entry("inbox-triage")])
@@ -99,12 +97,11 @@ def test_containment_reports_every_scheduled_routine_as_disabled() -> None:
     disable, and hiding it would recreate the exact confusion #2498 closes."""
     store = _Store(["op-managed:crane:inbox-triage"])
     seen: list[RoutineChange] = []
-    materialize_cron(
+    start(
         _customer([_entry("inbox-triage")]),
         lambda _slug: store,
-        reconcile_slugs=["crane"],
-        containment=True,
-        on_routine_change=seen.append,
+        switched_off=True,
+        on_change=seen.append,
     )
     assert [(c.skill, c.enabled) for c in seen] == [("inbox-triage", False)]
 
@@ -117,11 +114,10 @@ def test_a_raising_callback_does_not_stop_materialization() -> None:
     def boom(_change: RoutineChange) -> None:
         raise RuntimeError("ledger on fire")
 
-    registered = materialize_cron(
+    registered = start(
         _customer([_entry("inbox-triage")]),
         lambda _slug: store,
-        reconcile_slugs=["crane"],
-        on_routine_change=boom,
+        on_change=boom,
     )
     assert registered == ["op-managed:crane:inbox-triage"]
     assert [j["name"] for j in store.jobs] == ["op-managed:crane:inbox-triage"]
@@ -129,9 +125,9 @@ def test_a_raising_callback_does_not_stop_materialization() -> None:
 
 def test_no_callback_is_the_pre_2498_behavior() -> None:
     store = _Store()
-    assert materialize_cron(
-        _customer([_entry("inbox-triage")]), lambda _slug: store, reconcile_slugs=["crane"]
-    ) == ["op-managed:crane:inbox-triage"]
+    assert start(_customer([_entry("inbox-triage")]), lambda _slug: store) == [
+        "op-managed:crane:inbox-triage"
+    ]
 
 
 # ---------------------------------------------------------------------------
@@ -146,13 +142,9 @@ def home(tmp_path, monkeypatch):
 
 
 def test_spool_round_trips_in_order(home) -> None:
-    append_routine_change(
-        persona_slug="crane", skill="medical-records-chaser", enabled=True, schedule="9 8 * * 2"
-    )
-    append_routine_change(
-        persona_slug="crane", skill="lien-ledger-tracker", enabled=False, schedule=None
-    )
-    events = drain_routine_changes()
+    keep(RoutineChange("crane", "medical-records-chaser", True, "9 8 * * 2"))
+    keep(RoutineChange("crane", "lien-ledger-tracker", False, None))
+    events = take()
     assert [(e["skill"], e["enabled"], e["schedule"]) for e in events] == [
         ("medical-records-chaser", True, "9 8 * * 2"),
         ("lien-ledger-tracker", False, None),
@@ -163,51 +155,45 @@ def test_draining_twice_yields_nothing_the_second_time(home) -> None:
     """A row emitted twice is a lie about how many times the firm changed its
     mind. The spool is renamed aside before it is parsed, so a second
     registration in the same boot finds nothing."""
-    append_routine_change(
-        persona_slug="crane", skill="inbox-triage", enabled=True, schedule="@daily"
-    )
-    assert len(drain_routine_changes()) == 1
-    assert drain_routine_changes() == []
-    assert not spool_path().exists()
+    keep(RoutineChange("crane", "inbox-triage", True, "@daily"))
+    assert len(take()) == 1
+    assert take() == []
+    assert not path().exists()
 
 
 def test_an_empty_spool_is_the_ordinary_case(home) -> None:
-    assert drain_routine_changes() == []
+    assert take() == []
 
 
 def test_junk_lines_are_discarded_not_replayed(home) -> None:
-    spool_path().parent.mkdir(parents=True, exist_ok=True)
-    spool_path().write_text(
+    path().parent.mkdir(parents=True, exist_ok=True)
+    path().write_text(
         'not json\n{"schema":"wrong/9"}\n'
         '{"schema":"smd.routine_change/1","skill":"inbox-triage","enabled":true,'
         '"persona_slug":"crane","schedule":"@daily"}\n',
         encoding="utf-8",
     )
-    events = drain_routine_changes()
+    events = take()
     assert [e["skill"] for e in events] == ["inbox-triage"]
-    assert not spool_path().exists()
+    assert not path().exists()
 
 
-def test_the_bootstrap_spooler_pins_the_volume_home_not_the_persona_home(tmp_path) -> None:
-    """``_real_cron_store_for`` sets the process-global HERMES_HOME to each
-    PERSONA PROFILE home while it reconciles. A spooler that read the env would
-    drop events under ``<volume>/profiles/<slug>/.smd`` while the plugin drains
-    ``<volume>/.smd`` — written nowhere, and nothing would say so."""
-    from bootstrap.translate import _routine_change_spooler
+def test_the_boot_keeps_changes_on_the_volume_not_in_a_profile(tmp_path, monkeypatch) -> None:
+    """Opening a profile's store points HERMES_HOME at that profile. A change written by the
+    environment would land in ``<volume>/profiles/<slug>/.smd`` while the gateway takes
+    ``<volume>/.smd``: written where nothing reads, and nothing would say so."""
+    from bootstrap.translate import _start_routines
 
-    volume = tmp_path / "volume"
-    volume.mkdir()
-    spooler = _routine_change_spooler(volume)
-    # Simulate the per-persona mutation the real store factory performs.
-    import os
+    monkeypatch.setenv("HERMES_HOME", "before")
 
-    os.environ["HERMES_HOME"] = str(volume / "profiles" / "crane")
-    try:
-        spooler(RoutineChange("crane", "inbox-triage", True, "@daily"))
-    finally:
-        os.environ.pop("HERMES_HOME", None)
-    assert (volume / ".smd" / "routine_changes.jsonl").is_file()
-    assert not (volume / "profiles" / "crane" / ".smd").exists()
+    def store_for(slug: str) -> _Store:
+        os.environ["HERMES_HOME"] = str(tmp_path / "profiles" / slug)
+        return _Store()
+
+    _start_routines(_customer([_entry("inbox-triage")]), tmp_path, tmp_path / "profiles", store_for)
+    assert os.environ["HERMES_HOME"] == "before"
+    assert [e["skill"] for e in take(str(tmp_path))] == ["inbox-triage"]
+    assert not (tmp_path / "profiles" / "crane" / ".smd").exists()
 
 
 # ---------------------------------------------------------------------------
@@ -228,12 +214,8 @@ class _RecordingWriter:
 
 
 def test_drained_changes_become_rows_with_an_actor(home) -> None:
-    append_routine_change(
-        persona_slug="crane", skill="medical-records-chaser", enabled=True, schedule="9 8 * * 2"
-    )
-    append_routine_change(
-        persona_slug="crane", skill="lien-ledger-tracker", enabled=False, schedule=None
-    )
+    keep(RoutineChange("crane", "medical-records-chaser", True, "9 8 * * 2"))
+    keep(RoutineChange("crane", "lien-ledger-tracker", False, None))
     writer = _RecordingWriter()
     drain_to_record(writer)
 
@@ -251,15 +233,15 @@ def test_drained_changes_become_rows_with_an_actor(home) -> None:
 
 
 def test_a_failed_row_does_not_stop_the_next_one_or_registration(home) -> None:
-    append_routine_change(persona_slug="crane", skill="a", enabled=True, schedule="@daily")
-    append_routine_change(persona_slug="crane", skill="b", enabled=False, schedule=None)
+    keep(RoutineChange("crane", "a", True, "@daily"))
+    keep(RoutineChange("crane", "b", False, None))
     writer = _RecordingWriter(fail=True)
     drain_to_record(writer)  # must not raise
     assert [e.skill_name for e in writer.events] == ["a", "b"]
 
 
 def test_no_writer_means_no_attempt(home) -> None:
-    append_routine_change(persona_slug="crane", skill="a", enabled=True, schedule="@daily")
+    keep(RoutineChange("crane", "a", True, "@daily"))
     drain_to_record(None)  # must not raise
 
 
@@ -267,9 +249,7 @@ def test_the_gateway_in_a_profile_home_drains_the_volume_spool(tmp_path, monkeyp
     """bootstrap spools under /opt/data; `hermes -p <profile>` runs the gateway
     with HERMES_HOME=/opt/data/profiles/<profile>. Reading its own home found
     nothing, so every routine change went unrecorded (2026-10-20)."""
-    append_routine_change(
-        persona_slug="crane", skill="a", enabled=True, schedule="@daily", hermes_home=str(tmp_path)
-    )
+    keep(RoutineChange("crane", "a", True, "@daily"), str(tmp_path))
     profile = tmp_path / "profiles" / "crane"
     profile.mkdir(parents=True)
     monkeypatch.setenv("HERMES_HOME", str(profile))
@@ -283,7 +263,7 @@ def test_the_gateway_in_a_profile_home_drains_the_volume_spool(tmp_path, monkeyp
 def test_a_process_that_is_not_the_gateway_leaves_the_spool_alone(home, monkeypatch) -> None:
     """A one-shot that loads the plugin must not consume the spool: the broker
     would refuse every row and the changes would be gone."""
-    append_routine_change(persona_slug="crane", skill="a", enabled=True, schedule="@daily")
+    keep(RoutineChange("crane", "a", True, "@daily"))
     monkeypatch.setenv("SMD_AUDIT_BROKER_SOCKET", "/run/x.sock")
     monkeypatch.setenv("SMD_GATEWAY_PID", str(os.getpid() + 1))
     writer = _RecordingWriter()
@@ -298,8 +278,8 @@ def test_undated_backlog_is_kept_off_the_ledger_and_on_the_volume(home) -> None:
     """The broker stamps ts at arrival, and ROUTINE_* rows reach the client's
     activity feed. Lines spooled before spooled_at existed would show months of
     old changes as happening today, so they are set aside, not written."""
-    append_routine_change(persona_slug="crane", skill="new", enabled=True, schedule="@daily")
-    with open(spool_path(), "a", encoding="utf-8") as fh:
+    keep(RoutineChange("crane", "new", True, "@daily"))
+    with open(path(), "a", encoding="utf-8") as fh:
         fh.write(
             '{"schema":"smd.routine_change/1","persona_slug":"crane","skill":"old",'
             '"enabled":false,"schedule":null}\n'

@@ -24,8 +24,9 @@ import test_rule_record_by_smd as smd
 from test_rule_retire_by_smd import _install, seat  # noqa: F401 - pytest finds the imported fixture by name
 from test_staff_rules import ATTORNEY, PARALEGAL, SECOND, Desk, _reply, roster  # noqa: F401 - the autouse roster too
 
-from workspace_broker import handed_return, handed_settle, rule_undo, smd_owed
-from workspace_broker.rule_said import CORRECT_ME, wording_rules_store
+from core.knowledge_base import rule_undo
+from workspace_broker import handed_return, handed_settle, smd_owed
+from core.knowledge_base.rule_said import CORRECT_ME, wording_rules_store
 
 AVERY, BLAKE = "Avery Quill", "Blake Orr"
 CAPTION = "Put each party on its own line in the caption of a complaint."

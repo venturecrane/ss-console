@@ -52,7 +52,7 @@ layout). Each subcommand is one broker verb of
 * ``answer-file``: one file attached to such a message, base64 (``firm_answer_file``); with a byte offset, the
   piece of a larger file from there.
 * ``rule``: what a person at the firm stated, or what a correction of a document we delivered taught, kept by the
-  broker's one route (``rule_record_stated``, ``workspace_broker/rule_record_stated.py``): :data:`RULE_KEYS`, and
+  broker's one route (``rule_record_stated``, ``core/knowledge_base/rule_record_stated.py``): :data:`RULE_KEYS`, and
   nothing else of what is given. The answer says ``accepted`` with the id it is ``held`` under, or why not.
 * ``prefer``: the same route for a workspace one release behind, ``{"owed_id", "quote", "kind", "signer", "about"}``
   (:func:`_as_a_rule`): a sentence the requester wrote in the request's thread, as a rule they stated.

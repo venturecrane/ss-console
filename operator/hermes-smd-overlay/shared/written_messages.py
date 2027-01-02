@@ -11,7 +11,7 @@ job, no slot.
 WHY A THREAD AND NOT A CRON JOB. A job that ran every minute would keep the
 fleet's busy gate permanently busy (``operator/bin/lib/fleet/busy.py``). The
 ticker is one daemon thread in the gateway process (:func:`start_ticker`), the
-same posture as ``shared.cron_session_sweep``: started only where the
+same posture as ``core.scheduler.skipped_sessions``: started only where the
 environment says this process IS the gateway, at most once.
 
 EACH MINUTE. :func:`tick` reads the settings, and for every written-message

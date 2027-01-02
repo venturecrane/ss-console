@@ -88,6 +88,7 @@ from pathlib import Path
 from typing import Any
 
 from core.gatekeeper import inbound
+from core.knowledge_base import spec_gate
 from core.recorder.client import audit_client_from_env
 from core.recorder.contract import (
     agent_event_params,
@@ -118,7 +119,6 @@ from shared import (
     send_policy,
     silence,
     space,
-    spec_gate,
     thread_recent,
     tool_gate,
     whole_email,

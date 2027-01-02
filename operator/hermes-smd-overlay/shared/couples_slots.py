@@ -1,7 +1,7 @@
 """The fixed slot jobs that run a couple's conversation-set routines (ss-console #3264).
 
 On a couples seat (``seat.role: couples`` with ``people:`` authored) the boot
-materializer (``bootstrap/cron_materialize.py``) registers ONE job per
+materializer (``core/scheduler/routines.py``) registers ONE job per
 (schedulable skill, space): ``op-managed:<persona>:<skill>@<space>``, every
 quarter hour, gated by a pre-run script. The routines themselves (which days,
 what time, paused or not) are conversation-set state in
@@ -19,7 +19,7 @@ Why fixed slots rather than one cron job per routine:
   ``HERMES_HOME`` at a profile and reloading Hermes' ``cron.jobs`` under a live
   scheduler. Writing the settings document is enough: the next tick reads it.
 * **Delivery stays structural.** The slot's name carries its space, the space
-  resolver and the email delivery read it from there (``shared.cron_space``),
+  resolver and the email delivery read it from there (``core.scheduler.delivery``),
   exactly as for an authored routine. Nothing the couple says names an address.
 
 Persons' routines run in ``person:<id>`` slots, the couple's shared ones in the

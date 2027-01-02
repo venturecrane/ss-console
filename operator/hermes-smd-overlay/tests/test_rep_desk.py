@@ -892,7 +892,7 @@ def _purge_cli():
     if root not in sys.path:
         sys.path.append(root)
     from core.gatekeeper import enrollment_cli as sender_enrollment_cli
-    from workspace_broker import person_purge
+    from core.knowledge_base import person_purge
 
     return person_purge, sender_enrollment_cli
 

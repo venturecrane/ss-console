@@ -640,7 +640,7 @@ def test_the_dispatcher_marks_its_payload_templated(monkeypatch):
     """The key is on the PAYLOAD rather than a module flag, because a sweeper
     thread and a live turn can both be in flight and a flag would let one turn's
     posture leak into another's."""
-    from shared.spec_gate import TEMPLATED_BODY_ARG
+    from core.knowledge_base.spec_gate import TEMPLATED_BODY_ARG
 
     trust = load_wall()
     seen: dict = {}

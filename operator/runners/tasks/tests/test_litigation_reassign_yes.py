@@ -17,7 +17,8 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 
-from workspace_broker import act_staff_move, litigation_asks, pending_rule_store
+from core.knowledge_base import pending_rule_store
+from workspace_broker import act_staff_move, litigation_asks
 from workspace_broker.establishment import EstablishmentStore, EstablishmentValidationError
 from workspace_broker.msgraph_ops import MsGraphOps
 from workspace_broker.tests import test_litigation_verbs as lv

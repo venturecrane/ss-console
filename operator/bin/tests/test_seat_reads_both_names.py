@@ -45,6 +45,7 @@ from tasks.drafting.forms import saved  # noqa: E402 - the path is set just abov
 from tasks.litigation import finalload, workspace_task  # noqa: E402 - the path is set just above
 from tasks.medchron import allowance  # noqa: E402 - the path is set just above
 from tasks.negotiation import enter_record  # noqa: E402 - the path is set just above
+from core.knowledge_base import rule_reach_said  # noqa: E402 - the path is set just above
 from workspace_broker import (  # noqa: E402 - the path is set just above
     answered_since,
     bound_replies,
@@ -60,7 +61,6 @@ from workspace_broker import (  # noqa: E402 - the path is set just above
     medchron_take,
     note_filed,
     note_hand_filing,
-    rule_reach_said,
     owed_rows,
     smd_owed,
     task_intake,

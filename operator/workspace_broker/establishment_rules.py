@@ -30,8 +30,8 @@ from .establishment_validation import (
     readback_for,
     require_address,
 )
-from . import rule_held
-from .rule_reach import firm_subject
+from core.knowledge_base import rule_held
+from core.knowledge_base.rule_reach import firm_subject
 
 
 #: The scope of a rule row: one sentence about how the firm's documents are written.

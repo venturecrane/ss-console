@@ -13,10 +13,11 @@ import json
 
 import pytest
 from core.gatekeeper.inbound import SESSION_INBOUND_ORIGIN, SESSION_TAINT, InboundOrigin
+from core.knowledge_base import notes
 
 from shared import rule_reading, space
 from shared.d1_client import D1Client
-from tests.conftest import load_plugin
+from tests.conftest import fresh, load_plugin
 from tests.couples_fixtures import (
     A_EMAIL,
     A_TG,
@@ -42,7 +43,7 @@ def mod(monkeypatch, tmp_path):
     clear_turn(monkeypatch)
     write_seat(monkeypatch, tmp_path)
     SESSION_TAINT._tainted.clear()
-    m = load_plugin("hermes-smd-peer-memory")
+    m = fresh(notes)
     client = D1Client(
         binding_name="UNUSED", customer_slug="captain-mark", db_path=str(tmp_path / "s.db")
     )
@@ -183,12 +184,12 @@ def test_unreadable_people_block_is_fail_closed_at_register(monkeypatch, tmp_pat
     doc = couples_yaml()
     doc["people"][0]["telegram_id"] = "not-a-number"
     write_seat(monkeypatch, tmp_path, doc)
-    m = load_plugin("hermes-smd-peer-memory")
+    m = fresh(notes)
     monkeypatch.delenv("SMD_CUSTOMER_SLUG", raising=False)
     from tests.conftest import FakePluginContext
 
     ctx = FakePluginContext()
-    m.register(ctx)
+    load_plugin("hermes-smd-peer-memory").register(ctx)
     assert m._SPACE_MODE is True
     assert "remember" in ctx.tools
     telegram_dm(monkeypatch, A_TG)
@@ -275,22 +276,22 @@ def test_remember_is_registered_only_on_a_space_mode_seat(monkeypatch, tmp_path)
 
     monkeypatch.delenv("SMD_CUSTOMER_SLUG", raising=False)
     write_seat(monkeypatch, tmp_path)
-    m = load_plugin("hermes-smd-peer-memory")
+    m = fresh(notes)
     ctx = FakePluginContext()
-    m.register(ctx)
+    load_plugin("hermes-smd-peer-memory").register(ctx)
     assert "remember" in ctx.tools and m._SPACE_MODE is True
 
     write_seat(monkeypatch, tmp_path, {"customer_id": "scott"})
-    m2 = load_plugin("hermes-smd-peer-memory")
+    m2 = fresh(notes)
     ctx2 = FakePluginContext()
-    m2.register(ctx2)
+    load_plugin("hermes-smd-peer-memory").register(ctx2)
     assert "remember" not in ctx2.tools and m2._SPACE_MODE is False
 
 
 def test_ensure_schema_migrates_a_table_created_before_spaces(tmp_path):
     """The table's migration: an old table gains space + kind; old rows read
     '' / 'preference'; a second run is a no-op."""
-    m = load_plugin("hermes-smd-peer-memory")
+    m = fresh(notes)
     c = D1Client(binding_name="UNUSED", customer_slug="testco", db_path=str(tmp_path / "old.db"))
     c.execute(
         "CREATE TABLE peer_preferences (id TEXT PRIMARY KEY, customer_slug TEXT NOT NULL, "

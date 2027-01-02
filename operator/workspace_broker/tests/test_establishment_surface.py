@@ -48,7 +48,7 @@ OWN_MODULES = {
     "workspace_broker.establishment",
     "workspace_broker.establishment_constants",
     "workspace_broker.establishment_validation",
-    "workspace_broker.pending_rule_store",
+    "core.knowledge_base.pending_rule_store",
     "workspace_broker.establishment_store",
     "workspace_broker.establishment_lifecycle",
     "workspace_broker.establishment_rules",

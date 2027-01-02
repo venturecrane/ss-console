@@ -652,8 +652,7 @@ def verified_person(session_id: Any, *, config: Any = None) -> str | None:
     (a cron session id) has none. The same rule as the partitioned store's own
     handlers."""
     from core.gatekeeper.inbound import SESSION_INBOUND_ORIGIN
-
-    from shared.cron_attribution import parse_cron_session
+    from core.scheduler.running import parse_cron_session
 
     sid = session_id if isinstance(session_id, str) else ""
     if not sid or parse_cron_session(sid):

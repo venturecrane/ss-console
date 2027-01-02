@@ -51,7 +51,7 @@
 #     skill_name:           <slug>  # COLUMN, not metadata. The routine that
 #                                   # authored the body, resolved by the overlay
 #                                   # from the CRON SESSION ID at emission
-#                                   # (cron_attribution.resolve_routine) in
+#                                   # (core.scheduler.running) in
 #                                   # shared/prerendered_dispatch.py and carried
 #                                   # on audit_extra; the broker moves it to the
 #                                   # column (server.py _append_send_row). A

@@ -26,8 +26,9 @@ from typing import Any
 
 import pytest
 import yaml
+from core.scheduler import delivery
 
-from shared import calendar_store, cron_space, provenance, send_dispatch, space, space_delivery
+from shared import calendar_store, provenance, send_dispatch, space, space_delivery
 from tests import couples_fixtures as cf
 from tests.conftest import load_plugin, load_wall
 from tests.test_calendar_tools import _couples
@@ -146,7 +147,7 @@ def test_the_self_described_dates_end_with_the_send(real_gate, monkeypatch) -> N
 def routine(real_gate, monkeypatch):
     _, wire = real_gate
     run = SimpleNamespace(recipients=(cf.A_EMAIL,), skill="couples-checkin", space_key="person:p1")
-    monkeypatch.setattr(cron_space, "email_run", lambda *a, **k: run)
+    monkeypatch.setattr(delivery, "email_run", lambda *a, **k: run)
     space_delivery._reset_for_tests()
     yield wire
     space_delivery._reset_for_tests()

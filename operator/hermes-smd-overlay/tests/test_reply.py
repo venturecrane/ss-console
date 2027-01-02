@@ -1962,7 +1962,7 @@ def test_an_external_reply_meets_ids_and_stamps_only(relay_mod, monkeypatch) -> 
 @pytest.fixture
 def checklist_rows(monkeypatch):
     """The report-only SPEC_GATE_TRIGGERED writer, wired to a fake."""
-    from shared import spec_gate
+    from core.knowledge_base import spec_gate
 
     calls: list = []
 

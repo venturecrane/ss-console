@@ -65,6 +65,7 @@ from core.gatekeeper.inbound import (
 # The wall's steps live in evaluate_steps, but its names stay bound here too:
 # tests read them as enforce.<name>, and the decision corpus resolves every name
 # the wall calls in this module's globals (tests/decisions/tables.py, WALL).
+from core.knowledge_base import spec_gate  # noqa: F401 - tests and the decision corpus read this name here
 from shared import (  # noqa: F401 - tests and the decision corpus read these names here
     act_broker,
     content_floor,
@@ -73,7 +74,6 @@ from shared import (  # noqa: F401 - tests and the decision corpus read these na
     search_egress,
     seat_config,
     send_anchor,
-    spec_gate,
     turn_principal,
 )
 from shared.action_classes import (

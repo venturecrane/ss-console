@@ -13,11 +13,11 @@ email is the confirmation. The rule goes in through the same path a confirmed
 (`scope.inbound_allow_from`) writes in an email about the client's documents or what is saved with them, or about how the Operator writes its own
 emails to everyone there, is recorded by the seat itself in that
 turn, from their own words, through these same checks and this same install path
-(`workspace_broker/rule_record_stated.py`, the agent's `rule_record_stated` verb;
+(`core/knowledge_base/rule_record_stated.py`, the agent's `rule_record_stated` verb;
 its audit row is `RULE_RECORDED_BY_SMD` with `automatic: true`, recorded by
 `operator:stated-in-revision`). The Operator Agent reads what they
 mean and declares it: which kinds of document, and whose. Code checks only that it
-is allowed (`workspace_broker/rule_reach_said.py`): each kind is one the rules are kept
+is allowed (`core/knowledge_base/rule_reach_said.py`): each kind is one the rules are kept
 for, and with none declared the rule is for the one kind of all the work in the thread. A kind not on that list (a
 complaint) is recorded under one fixed value, `named_in_the_rule`: the rule's own words must name its documents, and
 the agents that make and check a document read it for every request and judge. A rule about the
@@ -35,11 +35,11 @@ exception or an earlier sentence is missing the agent is told once which lines t
 person is told so in one sentence that quotes them and says what it covers, so a
 wrong reading is seen and taken back, on the seat's reply or, when the
 email also asked for work, on the one reply that work gets
-(`workspace_broker/rule_said.py`). A task already running for the request reads the
+(`core/knowledge_base/rule_said.py`). A task already running for the request reads the
 rule before it drafts (`runners/tasks/tasks/firm_wording.refresh`).
 
 They take it back the same way, in any words and any email
-(`workspace_broker/rule_undo.py`): their own rules, or anyone's for an
+(`core/knowledge_base/rule_undo.py`): their own rules, or anyone's for an
 administrator. The person is told once it is gone.
 
 SMD gets the rest, and the person is promised nothing. When the words
@@ -138,8 +138,8 @@ refused, 3 is the broker unreachable. Only root can run it: the agent and the
 gateway are refused by the broker. Graph seats only (the email is read from the
 mailbox).
 
-Code: `operator/workspace_broker/rule_record_verbs.py` (the two verbs) and
-`operator/workspace_broker/rule_record.py` (the command). Tests:
+Code: `operator/core/knowledge_base/rule_record_verbs.py` (the two verbs) and
+`operator/core/knowledge_base/rule_record.py` (the command). Tests:
 `operator/workspace_broker/tests/test_rule_record_by_smd.py` and
 `tests/activity-language.test.ts`.
 
@@ -218,9 +218,9 @@ the two are one rule, and never put the firm's rule text in it. The firm's
 activity feed does not show the row: the rule the firm stated stays, so
 nothing the firm sees changed.
 
-Code: `operator/workspace_broker/rule_retire_verbs.py`,
-`operator/workspace_broker/rule_retire_match.py`,
-`operator/workspace_broker/rule_retire.py` and
+Code: `operator/core/knowledge_base/rule_retire_verbs.py`,
+`operator/core/knowledge_base/rule_retire_match.py`,
+`operator/core/knowledge_base/rule_retire.py` and
 `operator/hermes-smd-overlay/establish_intake/retire.py`. Tests:
 `operator/workspace_broker/tests/test_rule_retire_by_smd.py` (end to end on the
 real intake and applier),

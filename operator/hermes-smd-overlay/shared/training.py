@@ -781,9 +781,9 @@ def turn_person(session_id: Any) -> TurnPerson | None:
     the seat's roster now, with their own words. None otherwise (see module
     docstring, WHO)."""
     from core.gatekeeper.inbound import SESSION_INBOUND_ORIGIN
+    from core.scheduler.running import parse_cron_session
 
     from shared import record_store
-    from shared.cron_attribution import parse_cron_session
 
     sid = session_id if isinstance(session_id, str) else ""
     if not sid or parse_cron_session(sid):

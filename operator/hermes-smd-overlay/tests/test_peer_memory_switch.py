@@ -57,8 +57,7 @@ def _tables(db: Path) -> set[str]:
 def test_switched_off_registers_nothing(tmp_path, monkeypatch) -> None:
     state = _seat(tmp_path, monkeypatch, {"peer_memory_enabled": False})
     ctx = FakePluginContext()
-    plugin = load_plugin("hermes-smd-peer-memory")
-    plugin.register(ctx)
+    load_plugin("hermes-smd-peer-memory").register(ctx)
     assert ctx.tools == {}
     assert ctx.registered == {}
     assert "peer_preferences" not in _tables(state)
@@ -68,8 +67,7 @@ def test_switched_off_registers_nothing(tmp_path, monkeypatch) -> None:
 def test_absent_or_on_registers_what_it_always_did(tmp_path, monkeypatch, memory) -> None:
     state = _seat(tmp_path, monkeypatch, memory)
     ctx = FakePluginContext()
-    plugin = load_plugin("hermes-smd-peer-memory")
-    plugin.register(ctx)
+    load_plugin("hermes-smd-peer-memory").register(ctx)
     assert "record_peer_preference" in ctx.tools
     assert set(ctx.registered) == HOOKS
     assert "peer_preferences" in _tables(state)

@@ -1929,7 +1929,7 @@ def build_payload(
     # as a synthetic failed id, because silence is the defect this closes.
     if selftest is not None:
         payload["selftest"] = selftest
-    # The seat-spec verifier's verdict (shared/spec_check.py, ss-console Wave 2
+    # The seat-spec verifier's verdict (core/knowledge_base/spec_check.py, ss-console Wave 2
     # W4, shadow mode). Same None rule as selftest: absent until there is
     # something to say; a dead verifier ships verdict `stale`, never silence.
     if spec is not None:
@@ -2028,7 +2028,7 @@ class HeartbeatEmitter:
         self._ping_fn = ping_fn
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
-        # Work-liveness self-check (shared.scheduler_check). Injectable for
+        # Work-liveness self-check (core.scheduler.health). Injectable for
         # tests; None = the real check with uptime-based boot suppression.
         self._scheduler_check_fn = scheduler_check_fn or _default_scheduler_check
         self._sched_debounce = max(1, scheduler_check_debounce)
@@ -2040,7 +2040,7 @@ class HeartbeatEmitter:
         self._conn_debounce = max(1, connector_check_debounce)
         self._conn_fail_count = 0
         self._conn_last_good = None
-        # Authored-spec control self-check (shared.spec_control_check, #2234).
+        # Authored-spec control self-check (core.knowledge_base.spec_control_check, #2234).
         # Same injectable + debounce shape again: three checks behaving alike is
         # the point — an operator should not have to learn each one's moods.
         self._spec_control_check_fn = spec_control_check_fn or _default_spec_control_check
@@ -2076,7 +2076,7 @@ class HeartbeatEmitter:
         # Injectable for tests; no debounce: the file is rewritten by rename, so
         # there is no torn read to smooth over.
         self._selftest_check_fn = selftest_check_fn or _default_selftest_check
-        # The root spec verifier's state file (shared.spec_check), same shape.
+        # The root spec verifier's state file (core.knowledge_base.spec_check), same shape.
         self._spec_check_fn = spec_check_fn or _default_spec_check
 
     def start(self) -> bool:
@@ -2163,7 +2163,7 @@ class HeartbeatEmitter:
         omitted field on a crashed checker would recreate the exact
         "monitoring green while broken" class this exists to close. Returns
         None only before the first-ever success (console holds on absence)."""
-        from shared.scheduler_check import SchedulerCheck
+        from core.scheduler.health import SchedulerCheck
 
         try:
             result = self._scheduler_check_fn()
@@ -2257,7 +2257,7 @@ class HeartbeatEmitter:
         rather than the class going dark. Returns None only before the
         first-ever success (console holds on absence).
         """
-        from shared.spec_control_check import SpecControlCheck
+        from core.knowledge_base.spec_control_check import SpecControlCheck
 
         try:
             result = self._spec_control_check_fn()
@@ -2310,7 +2310,7 @@ class HeartbeatEmitter:
             return self._spec_check_fn()
         except Exception as exc:  # noqa: BLE001 -- the check must never kill the beat
             logger.warning("heartbeat: spec read failed: %s", exc)
-            from shared.spec_check import unreadable_result
+            from core.knowledge_base.spec_check import unreadable_result
 
             return unreadable_result(time.time())
 
@@ -2466,15 +2466,12 @@ def _read_cron_containment() -> bool | None:
     contained, None omitted when the volume cannot be read — a read error must
     never report a false 'not contained'.
 
-    That guarantee lives in ``containment_state``, not in the except clause
-    below: ``containment_active`` swallows OSError by design for bootstrap, so
-    calling it here made this wrapper's None path unreachable for the very
-    failure it claimed to cover (ss-console#2291). The except stays only for
-    the lazy import, which can genuinely fail."""
+    That guarantee lives in ``off_switch.state`` (ss-console#2291), not in the
+    except clause below, which stays only for the lazy import."""
     try:
-        from shared.cron_containment import containment_state
+        from core.scheduler import off_switch
 
-        return containment_state()
+        return off_switch.state()
     except Exception as exc:  # noqa: BLE001 — the check must never kill the beat
         logger.debug("heartbeat: cron-containment read failed: %s", exc)
         return None
@@ -2484,7 +2481,7 @@ def _default_scheduler_check():
     """The real work-liveness check, with uptime-based boot suppression.
     Lazy import keeps heartbeat importable even if the check module is
     somehow absent (the emitter's debounce then reports the failure)."""
-    from shared.scheduler_check import check
+    from core.scheduler.health import check
 
     return check(uptime_seconds=read_uptime_seconds())
 
@@ -2502,7 +2499,7 @@ def _default_spec_control_check():
     """The real authored-spec control check (ss-console #2234). Lazy import for
     the same reason as the other two: a missing module surfaces through the
     emitter's debounce as spec_control_ok=0, reported not omitted."""
-    from shared.spec_control_check import check
+    from core.knowledge_base.spec_control_check import check
 
     return check()
 
@@ -2517,8 +2514,8 @@ def _default_webhook_surface_check():
 
 
 def _default_spec_check():
-    """The real seat-spec state read (shared.spec_check)."""
-    from shared.spec_check import read_spec
+    """The real seat-spec state read (core.knowledge_base.spec_check)."""
+    from core.knowledge_base.spec_check import read_spec
 
     return read_spec()
 

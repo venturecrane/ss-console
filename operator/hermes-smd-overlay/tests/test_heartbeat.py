@@ -17,10 +17,10 @@ from pathlib import Path
 
 import pytest
 from core.caretaker import heartbeat as hb
+from core.knowledge_base.spec_control_check import SpecControlCheck
+from core.scheduler.health import SchedulerCheck
 
 from shared.connector_check import ConnectorCheck
-from shared.scheduler_check import SchedulerCheck
-from shared.spec_control_check import SpecControlCheck
 
 _KEY = "shared-fleet-key"
 _SLUG = "ashton-price"

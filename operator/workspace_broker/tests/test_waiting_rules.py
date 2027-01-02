@@ -12,7 +12,8 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from workspace_broker import rule_owed_close, smd_owed
+from core.knowledge_base import rule_owed_close
+from workspace_broker import smd_owed
 from workspace_broker.establishment import RULE_LAPSED_ACTION_TYPE
 from workspace_broker.tests.broker_kit import COLLEAGUE, SUBJECT, _broker, _call, _metadata, _rows, _rule, _set
 

@@ -4,7 +4,7 @@ A Routine's output is made by a program, so an instruction a person gave ("short
 of it. Where a model writes the email that goes with the work, the kind of work puts :func:`for_email`'s answer in what
 that turn is given. Nothing here reads a meaning, and nothing kept, or nothing readable, is "": the email goes as before.
 
-WHICH rules reach a piece of work is the Knowledge Base's to say (``workspace_broker/knowledge_for.py``), asked by its
+WHICH rules reach a piece of work is the Knowledge Base's to say (``core/knowledge_base/knowledge_base.py``), asked by its
 one command and as the agent user, whose notes root does not open. What it gives for OTHER kinds of work is left out.
 """
 

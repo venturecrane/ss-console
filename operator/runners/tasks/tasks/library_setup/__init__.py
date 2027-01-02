@@ -6,7 +6,7 @@ documents of that kind across its matters and names the best candidates by file.
 
 THIS PIECE (3a) READS AND COUNTS. It never writes to a library, a ledger or a
 vault, and it never sends anything itself: what the firm reads is rendered by the
-broker from the task's row (``workspace_broker/library_setup_wording.py``), and
+broker from the task's row (``core/knowledge_base/library_setup_wording.py``), and
 only when the seat's ``logic_in_code.library_setup`` switch is on. The yes that
 makes the library file is piece 3b.
 

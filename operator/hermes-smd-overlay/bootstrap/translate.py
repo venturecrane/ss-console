@@ -71,12 +71,12 @@ except ImportError as exc:  # pragma: no cover - import-time guard
         "PyYAML is required by bootstrap.translate; install with `pip install pyyaml`"
     ) from exc
 
-from bootstrap.cron_materialize import (
-    CronMaterializeError,
-    CronStore,
-    RoutineChange,
-    materialize_cron,
-)
+from core.scheduler import changes as routine_changes
+from core.scheduler import off_switch
+from core.scheduler.routines import RoutineError, profile_of
+from core.scheduler.start import CronStore
+from core.scheduler.start import start as start_routines
+
 from bootstrap.mcp_registry import MCP_CONNECTOR_REGISTRY
 from bootstrap.permission_words import permission_section
 from bootstrap.role_persona import RolePersonaError, load_role_persona
@@ -84,8 +84,6 @@ from bootstrap.seat_timezone import timezone_block as _timezone_block
 from bootstrap.upstream_pins import pin_upstream_defaults
 from bootstrap.validate import validate_customer_yaml
 from shared import output_checklist_rules, seat_config
-from shared.cron_containment import containment_active, containment_reason, sentinel_path
-from shared.routine_change_spool import append_routine_change
 from shared.secrets import get_secret
 from shared.webhook_read_surface import webhook_platform_toolsets
 
@@ -335,7 +333,7 @@ def _drop_unrunnable(
     Everything else stays fail-closed: a malformed entry, an unsupported wake
     policy, a cron on a skill without ``initiation.scheduled`` are authoring
     errors the validator should have refused, not skew, and
-    :mod:`bootstrap.cron_materialize` still raises on them.
+    ``core.scheduler.routines`` still raises on them.
 
     Returns new persona dicts (the inputs are not mutated) and the findings.
     """
@@ -2252,7 +2250,7 @@ def _yaml_bytes(data: dict[str, Any]) -> bytes:
     ).encode()
 
 
-# The pointer stamp moved to shared/spec_stamp.py so the trust plugin can
+# The pointer stamp moved to core/knowledge_base/spec_stamp.py so the trust plugin can
 # refresh it on a RUNNING Machine. It lived here, and this module runs once at
 # boot — so a client's FIRST authored spec did not reach the model until a
 # reboot: the root poller installed it and wrote the manifest, but nothing
@@ -2261,9 +2259,10 @@ def _yaml_bytes(data: dict[str, Any]) -> bytes:
 # and the root applier writing here would recreate the 2026-07-16 root-owned
 # cron store), so it lives in shared/ where both callers reach it.
 # Aliased under the private names this module's call sites already use; the
-# stamp's own tests address shared.spec_stamp directly.
+# stamp's own tests address core.knowledge_base.spec_stamp directly.
+from core.knowledge_base.spec_stamp import render_pointer_block as _spec_pointer_block  # noqa: E402
+
 from shared.skill_pages import install_skill as _install_skill  # noqa: E402
-from shared.spec_stamp import render_pointer_block as _spec_pointer_block  # noqa: E402
 
 
 def _install_persona_skills(
@@ -2524,106 +2523,57 @@ def translate_customer_yaml(
     # its persona (ss-console#2009). See _reconcile_profile_homes.
     _reconcile_profile_homes(profiles_root, set(written_slugs))
 
-    # ADR 0047 — reconcile personas[].cron[] into Hermes-native cron jobs.
-    # Converge EVERY authored persona's cron store to exactly its authored set
-    # (including the empty set): a persona that dropped ALL its cron must have its
-    # orphaned managed job removed, not left to keep firing across reboots. So we
-    # reconcile the full persona-slug set, not only personas that currently author
-    # cron. The real Hermes ``cron.jobs`` import happens lazily inside the store
-    # factory (per persona), so CI — which injects ``cron_store_for`` — never
-    # imports Hermes regardless of this set. Fail-closed: a bad/unsupported entry
-    # or an unreadable store raises TranslateError and aborts bootstrap.
-    reconcile_slugs: list[str] = []
-    for persona in personas:
-        pslug = str(persona.get("slug") or persona.get("name") or "").strip()
-        if pslug:
-            reconcile_slugs.append(pslug)
-    reconcile_slugs = sorted(set(reconcile_slugs))
-    # Reconcile the real cron store only when there IS a store to reach: a test
-    # injected one, or Hermes' ``cron`` package is importable (always true on a
-    # Machine, false in CI/unit envs without Hermes — where there are no real
-    # stores to reconcile anyway, so skipping is correct, not a silent drop).
-    if reconcile_slugs and (cron_store_for is not None or _hermes_cron_importable()):
-        store_for = (
-            cron_store_for if cron_store_for is not None else _real_cron_store_for(profiles_root)
-        )
-        # ``_real_cron_store_for`` mutates the process-global ``HERMES_HOME`` (and
-        # reloads ``cron.jobs``) per persona; snapshot/restore it so reconciling
-        # the broadened set cannot leak the last-visited persona home into the
-        # rest of bootstrap.
-        # ss-console#2276: the durable containment lever. While the sentinel
-        # file exists on the volume, this boot converges every persona's cron
-        # store to ZERO managed jobs (removing any that exist) instead of the
-        # authored set — so an incident containment survives reboots. Loud by
-        # construction: WARNING here, and the heartbeat carries
-        # cron_containment=1 every tick (shared/heartbeat.py).
-        _containment = containment_active(hermes_home)
-        if _containment:
-            _reason = containment_reason(hermes_home)
-            logger.warning(
-                "translate: CRON CONTAINMENT ACTIVE — sentinel %s present%s; "
-                "materializing ZERO managed cron jobs for %d persona(s) and "
-                "removing any existing managed jobs. Remove the sentinel and "
-                "reboot to restore the authored schedule.",
-                sentinel_path(hermes_home),
-                f" (reason: {_reason})" if _reason else "",
-                len(reconcile_slugs),
-            )
-        _prev_hermes_home = os.environ.get("HERMES_HOME")
-        try:
-            registered = materialize_cron(
-                customer,
-                store_for,
-                _real_script_stager(profiles_root),
-                reconcile_slugs=reconcile_slugs,
-                containment=_containment,
-                on_routine_change=_routine_change_spooler(hermes_home),
-                stage_slot_gate=_real_slot_gate_stager(profiles_root, customer),
-            )
-        except CronMaterializeError as exc:
-            raise TranslateError(str(exc)) from exc
-        finally:
-            if _prev_hermes_home is None:
-                os.environ.pop("HERMES_HOME", None)
-            else:
-                os.environ["HERMES_HOME"] = _prev_hermes_home
-        logger.info(
-            "translate: reconciled cron for %d persona(s); %d job(s) registered: %s",
-            len(reconcile_slugs),
-            len(registered),
-            ", ".join(registered) or "(none)",
-        )
-
+    _start_routines(customer, hermes_home, profiles_root, cron_store_for)
     return written_slugs
 
 
-def _routine_change_spooler(hermes_home: Path | str) -> Callable[[RoutineChange], None]:
-    """Spool routine enable/disable events for the gateway to turn into rows.
+def _start_routines(
+    customer: dict[str, Any],
+    hermes_home: Path | str,
+    profiles_root: Path,
+    cron_store_for: Callable[[str], CronStore] | None,
+) -> None:
+    """Put the settings' routines on Hermes' clock (``core.scheduler.start``), or take them all off when SMD's switch
+    is thrown. A fault stops the boot.
 
-    ss-console #2498. Bootstrap cannot write the ledger itself — the broker
-    holds the only RW handle and gates the generic append on the gateway PID —
-    so the event is spooled to the volume and the audit plugin drains it at
-    registration. See :mod:`shared.routine_change_spool`.
-
-    ``hermes_home`` is bound HERE, not read from the environment inside the
-    callback, and that is load-bearing: ``_real_cron_store_for`` sets the
-    process-global ``HERMES_HOME`` to each PERSONA PROFILE home while
-    reconciling that persona's store. A callback reading the env would drop the
-    spool at ``<volume>/profiles/<slug>/.smd/`` while the plugin drains
-    ``<volume>/.smd/`` — the row would be written nowhere and nothing would say
-    so. Same class as the original ADR 0047 bug this module exists to fix.
-    """
-
-    def spool(change: RoutineChange) -> None:
-        append_routine_change(
-            persona_slug=change.persona_slug,
-            skill=change.skill,
-            enabled=change.enabled,
-            schedule=change.schedule,
-            hermes_home=str(hermes_home),
+    Where Hermes is not installed (CI) there is no clock and nothing to do."""
+    profiles = {profile_of(persona) for persona in customer.get("personas") or []} - {""}
+    if not profiles or (cron_store_for is None and not _hermes_cron_importable()):
+        return
+    home = str(hermes_home)
+    switched_off = off_switch.state(home) is True
+    if switched_off:
+        logger.warning(
+            "translate: CRON CONTAINMENT ACTIVE: %s is there (reason: %s), so every routine is off. "
+            "Remove it and restart to put them back.",
+            off_switch.path(home),
+            off_switch.reason(home) or "none given",
         )
-
-    return spool
+    # Opening a profile's store points HERMES_HOME at that profile, so it is put back afterwards, and the volume is
+    # named outright wherever something is written to it.
+    previous = os.environ.get("HERMES_HOME")
+    try:
+        started = start_routines(
+            customer,
+            cron_store_for or _real_cron_store_for(profiles_root),
+            _real_script_stager(profiles_root),
+            stage_gate=_real_slot_gate_stager(profiles_root, customer),
+            switched_off=switched_off,
+            on_change=lambda change: routine_changes.keep(change, home),
+        )
+    except RoutineError as exc:
+        raise TranslateError(str(exc)) from exc
+    finally:
+        if previous is None:
+            os.environ.pop("HERMES_HOME", None)
+        else:
+            os.environ["HERMES_HOME"] = previous
+    logger.info(
+        "translate: %d routine(s) on the clock for %d profile(s): %s",
+        len(started),
+        len(profiles),
+        ", ".join(started) or "(none)",
+    )
 
 
 def _hermes_cron_importable() -> bool:
@@ -2716,10 +2666,12 @@ def _real_slot_gate_stager(
     ``<profile>/scripts/.smd-couples/`` (inside the directory Hermes' scheduler
     allows, outside the ``scripts/<skill>/`` tree the boot refresh owns). The
     stub carries the slot's skill, space, and the authored person ids and names."""
-    from shared import couples_slots, cron_space
+    from core.scheduler.delivery import space_config
+
+    from shared import couples_slots
 
     def stage(persona_slug: str, skill: str, space_key: str) -> str:
-        cfg = cron_space.space_config(customer)
+        cfg = space_config(customer)
         people = [p.id for p in cfg.people] if cfg is not None else []
         names = {p.id: p.name for p in cfg.people} if cfg is not None else {}
         return couples_slots.stage_gate(

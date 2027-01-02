@@ -23,7 +23,9 @@ import json
 import stat
 from datetime import datetime, timedelta, timezone
 
-from shared import cron_attribution, pre_run_handoff
+from core.scheduler import running
+
+from shared import pre_run_handoff
 
 _SKILL = "deadline-miss-escalator"
 _STARTED = datetime(2026, 8, 22, 14, 0, 0, tzinfo=timezone.utc)
@@ -306,19 +308,19 @@ def test_the_file_records_matter_ids_even_though_the_projection_omits_them(tmp_p
 
 
 def test_the_session_start_comes_out_of_the_cron_session_id():
-    assert cron_attribution.parse_cron_session_started_at(
-        "cron_a726fd5efd24_20260822_070000"
-    ) == datetime(2026, 8, 22, 7, 0, 0)
+    assert running.parse_cron_session_started_at("cron_a726fd5efd24_20260822_070000") == datetime(
+        2026, 8, 22, 7, 0, 0
+    )
 
 
 def test_a_non_cron_session_id_has_no_start():
-    assert cron_attribution.parse_cron_session_started_at("telegram-3391") is None
-    assert cron_attribution.parse_cron_session_started_at("") is None
-    assert cron_attribution.parse_cron_session_started_at(None) is None
+    assert running.parse_cron_session_started_at("telegram-3391") is None
+    assert running.parse_cron_session_started_at("") is None
+    assert running.parse_cron_session_started_at(None) is None
 
 
 def test_an_impossible_stamp_has_no_start():
-    assert cron_attribution.parse_cron_session_started_at("cron_x_20260231_120000") is None
+    assert running.parse_cron_session_started_at("cron_x_20260231_120000") is None
 
 
 def test_write_on_an_unusable_home_returns_none_rather_than_raising(tmp_path):

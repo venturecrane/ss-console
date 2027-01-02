@@ -10,7 +10,7 @@
     "operator/core/enforcer/outbound.py": 1008,
     "operator/core/enforcer/wall.py": 727,
     "operator/customers/pilot-smokeball/seed/seed_data.py": 590,
-    "operator/hermes-smd-overlay/bootstrap/translate.py": 1378,
+    "operator/hermes-smd-overlay/bootstrap/translate.py": 1362,
     "operator/hermes-smd-overlay/bootstrap/validate.py": 1185,
     "operator/hermes-smd-overlay/establish_intake/intake.py": 1039,
     "operator/hermes-smd-overlay/plugins/hermes-smd-establishment/__init__.py": 2146,

@@ -5,8 +5,9 @@ from __future__ import annotations
 import json
 
 import pytest
+from core.knowledge_base import wording_rules_store
 
-from shared import reply_reader, rule_reading, stated_rules, wording_rules_store
+from shared import reply_reader, rule_reading, stated_rules
 from tests.reply_reader import rule_run
 
 OWN = "Hi,\n\nThings I do not want in demand letters\n- Bold headings\n"

@@ -1,7 +1,7 @@
 """Connector-health self-check — read the call-outcome ledger for the beat.
 
 ss#1990 (connector-outage alerting), the connector analogue of
-:mod:`shared.scheduler_check`. Runs INSIDE the gate's heartbeat emitter
+``core.scheduler.health``. Runs INSIDE the gate's heartbeat emitter
 each tick: reads the tmpfs ledger the agent-side connector-health plugin
 maintains (:mod:`shared.connector_ledger`) and shapes it into the per-server
 map the heartbeat ships to the console.

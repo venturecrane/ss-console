@@ -40,7 +40,9 @@ from __future__ import annotations
 import hashlib
 from typing import Any
 
-from shared import layout_rules, logic_in_code, wording_rules_store
+from core.knowledge_base import wording_rules_store
+
+from shared import layout_rules, logic_in_code
 
 #: The manifest's record of whether layout.json was compiled with recorded kinds.
 MANIFEST_KEY = "layout_reach"

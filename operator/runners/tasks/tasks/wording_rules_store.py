@@ -13,7 +13,7 @@ install letter reads it here to say whether the rule is in effect.
 
 THE FILE EXISTS TWICE, byte for byte, because the seat runs the overlay and the
 task runner in different venvs and neither imports the other:
-``operator/hermes-smd-overlay/shared/wording_rules_store.py`` and
+``operator/core/knowledge_base/wording_rules_store.py`` and
 ``operator/runners/tasks/tasks/wording_rules_store.py``.
 ``tests/test_wording_rules_store_parity.py`` (both sides) fails if they differ.
 
@@ -285,9 +285,7 @@ def _later_problems(rid: str, rule: dict[str, Any]) -> list[str]:
             return [f"rule {rid} has a malformed {key}"]
     for key, item in (("proof", str), ("evidence", dict)):
         kept = rule.get(key)
-        if kept is not None and (
-            not isinstance(kept, list) or any(not isinstance(k, item) for k in kept)
-        ):
+        if kept is not None and (not isinstance(kept, list) or any(not isinstance(k, item) for k in kept)):
             return [f"rule {rid} has a malformed {key} list"]
     return []
 

@@ -212,7 +212,7 @@ def _partition_person(session_id: Any) -> str:
     (authored, or enrolled on a guide seat), read fresh, so a removal takes
     effect on the next call of a turn already running.
     """
-    from shared.cron_attribution import parse_cron_session
+    from core.scheduler.running import parse_cron_session
 
     sid = session_id if isinstance(session_id, str) else ""
     if not sid or parse_cron_session(sid):

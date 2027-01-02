@@ -487,7 +487,7 @@ export function parseSelftest(value: unknown): string | null {
   return json.length > SELFTEST_MAX_CHARS ? null : json
 }
 
-// The seat-spec verifier's verdict (overlay shared/spec_check.py, migration
+// The seat-spec verifier's verdict (core/knowledge_base/spec_check.py, migration
 // 0139; ss-console Wave 2 W4). Validated whole, like the self-test's: the
 // spec_unverified pager acts on it, so a field of the wrong shape NULLs the
 // object (NULL holds) rather than storing half a verdict. The verdict word is a

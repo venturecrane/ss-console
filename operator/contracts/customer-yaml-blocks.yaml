@@ -489,10 +489,10 @@ top_level:
     owner: core # read by the broker, which keeps a rule for one of them
     materializer: >-
       no translate step by design: the broker reads the list off the seat's
-      customer.yaml when it keeps a rule (workspace_broker/rule_reach_said.py
+      customer.yaml when it keeps a rule (core/knowledge_base/rule_reach_said.py
       reader), and the spec applier writes it beside the installed rules as
       `readers` (core/caretaker/firm_forms.py), where every reader of the rules
-      takes it from (shared/wording_rules_store.py read). Validated on-box by
+      takes it from (core/knowledge_base/wording_rules_store.py read). Validated on-box by
       bootstrap/document_readers.py and in the console by
       src/lib/operator/customer-yaml/sections-document-readers.ts.
     note: >-
@@ -670,5 +670,5 @@ persona:
     materializer: translate _write_persona_bundles (skill-bundles/<slug>.yaml; ADR 0021 Stream D)
   cron:
     status: implemented
-    materializer: translate -> cron_materialize.materialize_cron (Hermes-native cron; ADR 0047)
+    materializer: translate -> core.scheduler.start.start (Hermes-native cron; ADR 0047)
     note: closed the silent-drop in Phase B Cut C1 — the original reason this registry exists.

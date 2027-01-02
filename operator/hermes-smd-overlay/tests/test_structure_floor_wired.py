@@ -12,8 +12,8 @@ So this file drives the real ``evaluate_tool_call`` and asserts the floor ran.
 from __future__ import annotations
 
 import pytest
+from core.knowledge_base import spec_gate
 
-from shared import spec_gate
 from tests.conftest import load_wall
 
 trust = load_wall()
@@ -67,7 +67,7 @@ def seat(tmp_path, monkeypatch):
     monkeypatch.setattr(enforce, "_resolve_vertical_floors", lambda: {})
     monkeypatch.setenv("SMD_CUSTOMER_SLUG", "testco")
     monkeypatch.setenv("HERMES_ACTIVE_PROFILE", "operator")
-    # The routine this session belongs to. Read from cron_attribution in
+    # The routine this session belongs to. Read from core.scheduler.running in
     # production; stubbed here so the test does not need a cron store on disk.
     monkeypatch.setattr(spec_gate, "_routine_skill", lambda _sid: "deadline-miss-escalator")
 

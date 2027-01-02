@@ -36,9 +36,9 @@ from test_staff_rules import (  # noqa: F401 - pytest finds the imported fixture
     roster,
 )
 
-from workspace_broker import knowledge_for, rule_reach, rule_said, rule_undo
+from core.knowledge_base import knowledge_base as knowledge_for, rule_reach, rule_said, rule_undo
 from workspace_broker.establishment_validation import EstablishmentValidationError
-from workspace_broker.rule_said import wording_rules_store as store
+from core.knowledge_base.rule_said import wording_rules_store as store
 
 ABOUT, EMAILS = store.ABOUT_EMAILS, store.OPERATOR_EMAILS
 TOPICS = "As a rule for the office, when you email us, start each new topic in a new paragraph."

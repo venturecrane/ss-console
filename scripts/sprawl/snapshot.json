@@ -165,12 +165,12 @@
       {
         "lines": 40,
         "a": {
-          "name": "operator/hermes-smd-overlay/plugins/hermes-smd-trust/outbound_send.py",
+          "name": "operator/core/enforcer/outbound_send.py",
           "start": 326,
           "end": 365
         },
         "b": {
-          "name": "operator/hermes-smd-overlay/plugins/hermes-smd-trust/outbound_send.py",
+          "name": "operator/core/enforcer/outbound_send.py",
           "start": 201,
           "end": 248
         }
@@ -316,7 +316,7 @@
         "operator/bin/lib/boot_harness/cli.py",
         "operator/bin/lib/boot_harness/collect.py",
         "operator/hermes-smd-overlay/bootstrap/cli.py",
-        "operator/hermes-smd-overlay/bootstrap/cron_materialize.py",
+        "operator/core/scheduler/changes.py",
         "operator/hermes-smd-overlay/bootstrap/state_db_open.py"
       ]
     },
@@ -431,7 +431,7 @@
         "operator/connectors/smokeball/smokeball_connector/library.py",
         "operator/contracts/customer-yaml-blocks.yaml",
         "operator/hermes-smd-overlay/plugins/hermes-smd-reply/__init__.py",
-        "operator/hermes-smd-overlay/plugins/hermes-smd-trust/enforce.py"
+        "operator/core/enforcer/enforce.py"
       ]
     },
     {
@@ -877,7 +877,7 @@
         "operator/bin/lib/boot_harness/audit.py",
         "operator/bin/lib/boot_harness/collect.py",
         "operator/hermes-smd-overlay/shared/audit_client.py",
-        "operator/hermes-smd-overlay/shared/cron_session_sweep.py",
+        "operator/core/scheduler/skipped_sessions.py",
         "operator/hermes-smd-overlay/shared/gateway_identity.py"
       ]
     },
@@ -987,7 +987,7 @@
         "operator/connectors/_sdk/operator_connector_sdk/library/ledger.py",
         "operator/hermes-smd-overlay/shared/layout_reach.py",
         "operator/hermes-smd-overlay/shared/library_ledger.py",
-        "operator/hermes-smd-overlay/shared/wording_rules_store.py"
+        "operator/core/knowledge_base/wording_rules_store.py"
       ]
     },
     {
@@ -1191,7 +1191,7 @@
         "operator/hermes-smd-overlay/plugins/hermes-smd-audit/__init__.py",
         "operator/hermes-smd-overlay/plugins/hermes-smd-peer-memory/__init__.py",
         "operator/hermes-smd-overlay/plugins/hermes-smd-peer-memory/plugin.yaml",
-        "operator/hermes-smd-overlay/plugins/hermes-smd-peer-memory/schemas.py"
+        "operator/core/knowledge_base/notes_schemas.py"
       ]
     },
     {
@@ -1210,7 +1210,7 @@
         "operator/bin/lib/fleet/status.py",
         "operator/contracts/runtime-controls.yaml",
         "operator/hermes-smd-overlay/plugins/hermes-smd-initiation/seat_facts.py",
-        "operator/hermes-smd-overlay/plugins/hermes-smd-trust/outbound.py"
+        "operator/core/enforcer/outbound.py"
       ]
     },
     {
@@ -1554,7 +1554,7 @@
       "sample": [
         "operator/hermes-smd-overlay/plugins/hermes-smd-audit/__init__.py",
         "operator/hermes-smd-overlay/plugins/hermes-smd-peer-memory/__init__.py",
-        "operator/hermes-smd-overlay/plugins/hermes-smd-trust/enforce.py",
+        "operator/core/enforcer/enforce.py",
         "operator/hermes-smd-overlay/shared/gateway_loop_check.py",
         "operator/templates/bootstrap.sh"
       ]

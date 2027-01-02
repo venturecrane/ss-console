@@ -17,8 +17,9 @@ from pathlib import Path
 import pytest
 from core.gatekeeper import inbound
 from core.gatekeeper.inbound import SESSION_TAINT, TRUST_CLASS_UNKNOWN_EXTERNAL
+from core.knowledge_base import spec_gate
 
-from shared import send_dispatch, spec_gate
+from shared import send_dispatch
 from shared.casework_acts import CASEWORK_ACTS
 from tests.conftest import load_wall
 

@@ -2,8 +2,8 @@
 
 The broker queues this task only for a choice it checked in code (the verified
 sender is the Named Administrator who asked, the reply names exactly one of the
-listed documents, the list is the newest; ``workspace_broker/library_setup_
-choose.py``). This task, the tasks uid's child, then:
+listed documents, the list is the newest;
+``core/knowledge_base/library_setup_choose.py``). This task, the tasks uid's child, then:
 
 1. reads the seat's switch again (unreadable holds; off does nothing);
 2. downloads the chosen document and requires the bytes the hunt listed (a file

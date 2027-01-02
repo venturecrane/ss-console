@@ -13,11 +13,12 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from workspace_broker import fixed_wording, library_setup_wording as W, reply_binding
+from core.knowledge_base import library_setup_wording as W
+from workspace_broker import fixed_wording, reply_binding
 from core.recorder.ledger import LedgerWriter
 from workspace_broker.drafting_ledger import DraftingLedger
 from workspace_broker.drafting_verbs import DraftingVerbs
-from workspace_broker.library_setup_ledger import DraftingOrSetup, SetupLedger
+from core.knowledge_base.library_setup_ledger import DraftingOrSetup, SetupLedger
 from workspace_broker.server import Broker
 
 GATEWAY_PID = 4242

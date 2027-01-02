@@ -482,7 +482,7 @@ def test_the_state_lives_beside_the_settings(seat):
 
 
 def test_the_ticker_starts_only_in_the_gateway_and_once(seat, monkeypatch):
-    """Critic fix 5: the cron_session_sweep guard, not is_gateway()."""
+    """Critic fix 5: the skipped_sessions guard, not is_gateway()."""
     wm._reset_for_tests()
     stop = threading.Event()
     stop.set()

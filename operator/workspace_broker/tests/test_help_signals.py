@@ -143,7 +143,7 @@ def test_every_task_work_kind_that_can_hold_or_fail_is_read():
 
 def test_a_failed_library_setup_task_is_counted(tmp_path):
     """The table built by its ledger's own CREATE statement."""
-    from workspace_broker import library_setup_ledger
+    from core.knowledge_base import library_setup_ledger
 
     path = tmp_path / "audit.db"
     conn = sqlite3.connect(path)

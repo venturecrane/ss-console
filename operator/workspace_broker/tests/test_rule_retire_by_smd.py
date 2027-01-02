@@ -24,8 +24,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import test_reply_binding as rb
 import test_rule_record_by_smd as rr
 
-from workspace_broker import rule_retire, rule_retire_match, rule_retire_verbs, rule_store_read
-from workspace_broker.rule_retire_verbs import RULE_RETIRED_BY_SMD_ACTION_TYPE
+from core.knowledge_base import rule_retire, rule_retire_match, rule_retire_verbs, rule_store_read
+from core.knowledge_base.rule_retire_verbs import RULE_RETIRED_BY_SMD_ACTION_TYPE
 
 SMD = "captain@smd.example"
 REASON = "It only points back at the rule it repeats."
@@ -456,7 +456,7 @@ def test_the_live_retire_checks_again_under_the_lock(seat, monkeypatch: pytest.M
     same rule spooled in that gap refuses this one, and nothing is spooled."""
     from contextlib import contextmanager
 
-    from workspace_broker import rule_retire_verbs
+    from core.knowledge_base import rule_retire_verbs
 
     broker, intake, _ = seat
     _install(intake, SURVIVOR)

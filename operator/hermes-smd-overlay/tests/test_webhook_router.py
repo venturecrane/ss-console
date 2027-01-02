@@ -795,6 +795,6 @@ def test_register_starts_both_gateway_threads_and_survives_a_failure(
 
     threads = mod.gateway_threads
     monkeypatch.setattr(threads.lost_turns, "start_thread", failing("lost"))
-    monkeypatch.setattr(threads.cron_session_sweep, "start_sweeper_thread", failing("sweep"))
+    monkeypatch.setattr(threads.skipped_sessions, "start_sweeper_thread", failing("sweep"))
     mod.register(fake_ctx)
     assert started == ["lost", "sweep"]

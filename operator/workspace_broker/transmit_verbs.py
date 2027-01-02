@@ -118,7 +118,7 @@ _AUDIT_ONLY_KEYS = frozenset({"sender_key", "audit_row_token", "html_body_sha256
 #:                          ``degraded`` in the verifier, never BODY_DIVERGED.
 #: ``skill_name``           the routine that authored the body, resolved by the
 #:                          overlay from the CRON SESSION ID at emission
-#:                          (cron_attribution.resolve_routine), a scheduler
+#:                          (core.scheduler.running), a scheduler
 #:                          fact, not an agent assertion. Goes to its COLUMN,
 #:                          not into metadata (``append_send_row`` moves it),
 #:                          because the console's wake<->confirm join
@@ -503,7 +503,8 @@ def msgraph(broker: BrokerContext, action: str, request: dict[str, Any], _pid: i
         return sent
 
     # Imported here, as hand_reply is above: the module reads the overlay's classifier (promise_owed.py).
-    from . import handed, promise_owed, rule_said
+    from core.knowledge_base import rule_said
+    from . import handed, promise_owed
 
     # The owed row is written last before the vendor call, after the bound-reply check, so a refused reply owes nothing.
     promised = promise_owed.guarded(broker, action, request, ops.reply)

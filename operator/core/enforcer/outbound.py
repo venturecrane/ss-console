@@ -35,6 +35,7 @@ import threading
 from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
+from core.knowledge_base import spec_gate
 from core.recorder.contract import CANONICAL_TOOL_CALL_KEY, agent_event_params
 from core.recorder.status import NoAuditWarner
 from core.recorder.table import INSERT_SQL as _INSERT_SQL
@@ -51,7 +52,6 @@ from shared import (
     report_render,
     send_anchor,
     send_dispatch,
-    spec_gate,
 )
 from shared.action_classes import TOOL_ACTION_CLASS_MAP, ActionClass
 from shared.outbound_gate import GateDecision, evaluate, untraced_refusal

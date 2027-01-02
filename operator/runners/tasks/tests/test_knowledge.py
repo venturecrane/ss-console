@@ -1,6 +1,6 @@
 """What was kept of how a person wants their email reaches the turn that writes it, and changes nothing else.
 
-The Knowledge Base's own choosing (``workspace_broker.knowledge_for``) answers here, over invented rules and notes; the
+The Knowledge Base's own choosing (``core.knowledge_base.knowledge_base``) answers here, over invented rules and notes; the
 kind of work is the real one. Every person, sentence and number is invented."""
 
 from __future__ import annotations
@@ -17,7 +17,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 
-from workspace_broker import knowledge_for
+from core.knowledge_base import knowledge_base as knowledge_for
 
 from tasks import knowledge, seat_layout
 from tasks.wording_rules_store import LEARNED_HEADING
@@ -156,7 +156,7 @@ def _ran(monkeypatch, answer: Any) -> list[tuple[list[str], dict[str, Any]]]:
 @pytest.mark.parametrize(
     "answer",
     [
-        (1, "", "No module named workspace_broker.knowledge_for"),
+        (1, "", "No module named core.knowledge_base.knowledge_base"),
         (0, '@@SEAT@@{"ok": false, "error": "unknown_verb"}', ""),
         (0, "@@SEAT@@not json", ""),
         (0, '@@SEAT@@{"ok": true}', ""),

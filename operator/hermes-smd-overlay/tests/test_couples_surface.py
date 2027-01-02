@@ -19,8 +19,9 @@ import sys
 from pathlib import Path
 
 import pytest
+from core.knowledge_base import spec_manifest
 
-from shared import couples_surface, spec_manifest, webhook_read_surface
+from shared import couples_surface, webhook_read_surface
 from tests.conftest import load_plugin
 from tests.test_space_translate import PEOPLE, VALID_YAML, _config
 

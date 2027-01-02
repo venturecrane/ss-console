@@ -15,9 +15,9 @@ import json
 
 import pytest
 from core.caretaker.firm_forms import SCHEMA_VERSION, apply
+from core.knowledge_base import wording_rules_store
 
 from establish_intake.intake import EstablishIntake
-from shared import wording_rules_store
 
 RULE = "5e1f00aa"
 ADMIN = "admin@firm.example"

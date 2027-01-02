@@ -16,13 +16,14 @@ import threading
 import pytest
 from core.gatekeeper import inbound
 from core.gatekeeper.inbound import SESSION_TAINT
+from core.knowledge_base import notes, notes_schemas
 
 from shared import provenance, rule_reading
 from shared.d1_client import D1Client, NamespaceAssertionError
 from tests.couples_fixtures import A_TG, telegram_dm, telegram_group, write_seat
 from tests.email_turn import email_arrived, turn_of
 
-from .conftest import load_plugin
+from .conftest import fresh
 
 ROBIN = "robin@example.test"
 SAM = "sam@example.test"
@@ -95,7 +96,7 @@ def client(tmp_path):
 
 @pytest.fixture
 def seat(client):
-    mod = load_plugin("hermes-smd-peer-memory")
+    mod = fresh(notes)
     mod.store.ensure_schema(client)
     mod.bind_runtime(customer_slug="testco", client=client)
     return Seat(mod, client)
@@ -148,7 +149,7 @@ def test_a_preference_taken_back_ends_with_nothing_in_its_place(seat):
     assert seat.active() == []
     assert out["ok"] and "preference" not in out
     [row] = seat.rows()
-    assert row["superseded_by"] == seat.mod.schemas.TAKEN_BACK and row["ended_in"] == "s2"
+    assert row["superseded_by"] == notes_schemas.TAKEN_BACK and row["ended_in"] == "s2"
     assert "Priya" not in seat.email(ROBIN, "Hi")
 
 
@@ -473,7 +474,7 @@ def test_an_old_database_without_the_new_columns(tmp_path):
     conn.execute(put, ("b" * 32, ROBIN, "Older", "a" * 32))
     conn.commit()
     conn.close()
-    mod = load_plugin("hermes-smd-peer-memory")
+    mod = fresh(notes)
     client = D1Client(binding_name="X", customer_slug="testco", db_path=str(db))
     mod.store.ensure_schema(client)
     mod.bind_runtime(customer_slug="testco", client=client)
@@ -489,7 +490,7 @@ def test_an_old_database_without_the_new_columns(tmp_path):
 
 def test_a_shared_seat_ends_only_what_was_said_in_this_space(client, tmp_path, monkeypatch):
     write_seat(monkeypatch, tmp_path)
-    mod = load_plugin("hermes-smd-peer-memory")
+    mod = fresh(notes)
     mod.store.ensure_schema(client)
     mod.bind_runtime(customer_slug="testco", client=client)
     mod._SPACE_MODE = True

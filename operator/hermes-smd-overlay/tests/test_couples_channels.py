@@ -19,10 +19,12 @@ import json
 import logging
 
 import pytest
+from core.scheduler import running
+from core.scheduler.routines import RoutineError
+from core.scheduler.start import start
 
 from bootstrap import translate as _wh
-from bootstrap.cron_materialize import CronMaterializeError, materialize_cron
-from shared import cron_attribution, space
+from shared import space
 
 P1, P2, GROUP = "1111111111", "2222222222", "-1001234567890"
 
@@ -232,7 +234,7 @@ def _with_cron(cust: dict, entries: list[dict]) -> dict:
 
 def _run(cust: dict) -> dict[str, dict]:
     store = _Store()
-    materialize_cron(cust, lambda _slug: store)
+    start(cust, lambda _slug: store)
     return {j["name"]: j for j in store.jobs}
 
 
@@ -303,13 +305,13 @@ def test_space_mode_routine_without_a_valid_space_is_refused(space):
     entry = dict(CHECKIN)
     if space is not None:
         entry["space"] = space
-    with pytest.raises(CronMaterializeError, match="space"):
+    with pytest.raises(RoutineError, match="space"):
         _run(_with_cron(_couple(), [entry]))
 
 
 def test_same_routine_twice_in_one_space_is_refused():
     entries = [{**CHECKIN, "space": "person:p1"}, {**CHECKIN, "space": "person:p1"}]
-    with pytest.raises(CronMaterializeError, match="same managed name"):
+    with pytest.raises(RoutineError, match="same managed name"):
         _run(_with_cron(_couple(), entries))
 
 
@@ -323,12 +325,10 @@ def test_seat_without_people_ignores_space_and_sets_no_deliver():
 def test_removed_spaced_routine_reports_the_bare_skill():
     cust = _with_cron(_couple(), [{**CHECKIN, "space": "person:p1"}])
     store = _Store()
-    materialize_cron(cust, lambda _s: store)
+    start(cust, lambda _s: store)
     cust["personas"][0]["cron"] = []
     seen = []
-    materialize_cron(
-        cust, lambda _s: store, reconcile_slugs=["couple"], on_routine_change=seen.append
-    )
+    start(cust, lambda _s: store, on_change=seen.append)
     assert [(c.skill, c.enabled) for c in seen] == [("couples-checkin", False)]
 
 
@@ -337,10 +337,10 @@ def test_removed_spaced_routine_reports_the_bare_skill():
 
 @pytest.fixture(autouse=True)
 def _clear_caches():
-    cron_attribution._CACHE.clear()
+    running._CACHE.clear()
     space._reset_cache_for_tests()
     yield
-    cron_attribution._CACHE.clear()
+    running._CACHE.clear()
     space._reset_cache_for_tests()
 
 
@@ -377,5 +377,5 @@ def test_attribution_keeps_the_skill_bare_for_a_spaced_name(tmp_path):
     d.mkdir(parents=True)
     jobs = [{"id": "aaa111", "name": "op-managed:couple:couples-checkin@person:p1"}]
     (d / "jobs.json").write_text(json.dumps({"jobs": jobs}), encoding="utf-8")
-    got = cron_attribution.resolve_routine("cron_aaa111_20261019_150000", hermes_home=str(tmp_path))
+    got = running.resolve_routine("cron_aaa111_20261019_150000", hermes_home=str(tmp_path))
     assert (got.persona, got.skill) == ("couple", "couples-checkin")

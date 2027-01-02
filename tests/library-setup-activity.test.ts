@@ -7,11 +7,11 @@ import type { AuditEntry } from '../src/lib/portal/operator/audit'
 
 /**
  * The portal activity lines of a "set up our ..." task are the words of
- * operator/workspace_broker/library_setup_wording.py ACTIVITY, the one file
+ * operator/core/knowledge_base/library_setup_wording.py ACTIVITY, the one file
  * every firm-facing sentence of that piece lives in and the Captain reads before
  * any seat is switched on. This fails when the two disagree, in either direction.
  */
-const WORDING = resolve(__dirname, '..', 'operator/workspace_broker/library_setup_wording.py')
+const WORDING = resolve(__dirname, '..', 'operator/core/knowledge_base/library_setup_wording.py')
 
 function activity(): Record<string, string> {
   const source = readFileSync(WORDING, 'utf8')

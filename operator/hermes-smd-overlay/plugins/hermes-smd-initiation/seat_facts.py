@@ -510,7 +510,7 @@ def _voice_section(cfg: Any, spec_manifest: Any) -> dict[str, Any]:
 
     ``installed`` requires BOTH a manifest entry for the class's ``voice``
     property AND that the file on disk still hashes to what root recorded — the
-    same pairing ``shared.spec_control_check`` makes. A file that no longer
+    same pairing ``core.knowledge_base.spec_control_check`` makes. A file that no longer
     matches root's record is reported ``not_installed``: the seat cannot claim it
     learned a voice it cannot verify, and the safe direction is to under-claim.
     """

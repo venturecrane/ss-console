@@ -10,12 +10,13 @@ import json
 
 import pytest
 from core.gatekeeper.inbound import SESSION_TAINT
+from core.knowledge_base import notes
 
 from shared import rule_reading
 from shared.d1_client import D1Client
 from tests.email_turn import email_arrived, turn_of
 
-from .conftest import load_plugin
+from .conftest import fresh, load_plugin
 
 
 @pytest.fixture(autouse=True)
@@ -28,7 +29,7 @@ def _read_as_right(monkeypatch):
 @pytest.fixture
 def mod():
     """Fresh plugin module per test (clean module globals: _D1, stash)."""
-    return load_plugin("hermes-smd-peer-memory")
+    return fresh(notes)
 
 
 @pytest.fixture
@@ -484,7 +485,7 @@ def test_register_active_wires_hooks_and_tool(mod, tmp_path, monkeypatch):
     monkeypatch.setenv("SMD_CUSTOMER_SLUG", "testco")
     monkeypatch.setenv("SMD_D1_AGENT_STATE_BINDING", str(tmp_path / "state.db"))
     ctx = _RecordingCtx()
-    mod.register(ctx)
+    load_plugin("hermes-smd-peer-memory").register(ctx)
     assert set(ctx.hooks) == {"pre_llm_call", "on_session_end"}
     assert "record_peer_preference" in ctx.tools
     assert mod._D1 is not None  # ACTIVE
@@ -493,7 +494,7 @@ def test_register_active_wires_hooks_and_tool(mod, tmp_path, monkeypatch):
 def test_register_inactive_without_slug_still_registers(mod, monkeypatch):
     monkeypatch.delenv("SMD_CUSTOMER_SLUG", raising=False)
     ctx = _RecordingCtx()
-    mod.register(ctx)  # must not raise
+    load_plugin("hermes-smd-peer-memory").register(ctx)  # must not raise
     assert "record_peer_preference" in ctx.tools
     assert mod._D1 is None  # INACTIVE
 

@@ -28,8 +28,7 @@ import types
 from pathlib import Path
 
 import pytest
-
-from shared import cron_session_sweep as sweep
+from core.scheduler import skipped_sessions as sweep
 
 from .guard_needs import HERMES_PROVIDE, require
 
