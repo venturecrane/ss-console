@@ -114,12 +114,12 @@ words:
 
   - word: Persona
     say: The Operator, its name, its Style, its Handbook or its Permissions, whichever is meant
-    count: 4994
+    count: 4889
     anywhere: [persona]
 
   - word: Entitlement
     say: Permissions
-    count: 740
+    count: 738
     anywhere: [entitlement]
 
   - word: Exposure
@@ -132,7 +132,7 @@ words:
 
   - word: Ceiling
     say: Permissions, a permission's level, or its limit
-    count: 1217
+    count: 1216
     names: [ceiling]
     told_apart: >-
       In a name it is a permission's level or limit. A limit on size, money, time, memory or tries is the ordinary use:
@@ -227,7 +227,7 @@ words:
 
   - word: Channel
     say: Communication channel
-    count: 644
+    count: 643
     names: [channel]
     told_apart: >-
       Counted alone, and in a name that does not say which channel (channel_kind, has_channel). A named one is
@@ -236,7 +236,7 @@ words:
 
   - word: Job
     say: Task
-    count: 4462
+    count: 4459
     names: [job]
     told_apart: >-
       In a name it is one piece of work. The runtime's scheduled jobs, a CI job, the signing queue's outbox jobs and
