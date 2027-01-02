@@ -327,7 +327,8 @@ def test_a_seat_built_without_its_init_still_answers_a_failed_call_with_its_erro
 
     seat.op_boom = boom  # type: ignore[attr-defined]
     pauses = iter([0.0, None])
-    monkeypatch.setattr(C, "again", lambda *_a: next(pauses))
+    monkeypatch.setattr(C, "READS", C.READS | {"boom"})  # a read, so its failure asks the wait below
+    monkeypatch.setattr(C.Restart, "pause", lambda *_a: next(pauses))
     out = seat("boom", {})
     assert out["ok"] is False and out["error"] and len(tries) == 2
     seat.stopping = lambda: True  # a stopping caller: the retry is not made
