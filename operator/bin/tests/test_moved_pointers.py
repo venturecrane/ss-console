@@ -19,7 +19,9 @@ with at most a docstring above it. Imported, the old name IS the home module, so
   the old name would not reach the home.
 - A package's ``__init__.py`` is never one: Python would load each submodule again under the old name. An old
   folder's ``__init__`` re-imports names, and each is the home's own object.
-- No home works out a path by counting folders up from ``__file__``: from a new folder it would look elsewhere.
+- No home works out a path by climbing two or more folders up from ``__file__``, however it is written: from a new
+  folder it would look elsewhere.
+- The image's check of the Core package (``operator/templates/Dockerfile``) names every moved module of the overlay.
 - pyright does not follow the alias, so a pointer in a folder it checks has a ``.pyi`` beside it, in one form too:
   the home's public names, and ``Any`` for the private ones. ``bin/pyright-ratchet.py`` is what asks for it.
 
@@ -33,6 +35,7 @@ import ast
 import json
 import os
 import re
+import shlex
 import subprocess
 import sys
 from dataclasses import dataclass
@@ -43,7 +46,7 @@ import pytest
 OPERATOR = Path(__file__).resolve().parents[2]
 #: Where an importable name of this tree can start, longest first: the folder a file's dotted name is counted from.
 ROOTS = ("hermes-smd-overlay", "runners/tasks", "connectors/smokeball", "connectors/_sdk", "connectors/_contract", ".")
-SKIPPED = {".venv", "__pycache__", "node_modules", ".rendered", "tests", "tests_e2e"}
+SKIPPED = {".venv", "build", "__pycache__", "node_modules", ".rendered", "tests", "tests_e2e"}
 #: The one file that gave another module's names before any module moved, and is not a moved module's old place.
 GAVE_NAMES_BEFORE = {"runners/tasks/tasks/drafting/revise/xmlproof.py"}
 
@@ -202,9 +205,81 @@ def _home_faults(home: str, operator: Path) -> list[str]:
         isinstance(n, ast.Subscript) and isinstance(n.value, ast.Attribute) and n.value.attr == "parents"
         for n in ast.walk(tree)
     )
-    if reads_file and counts_up:
-        faults.append(f"its home {home} counts folders up from __file__ (parents[...])")
+    if reads_file and (counts_up or _climbs_from_file(tree)):
+        faults.append(f"its home {home} counts folders up from __file__")
     return faults
+
+
+def _climbs_from_file(tree: ast.Module) -> bool:
+    """Whether any path built from ``__file__`` climbs two or more levels: ``.parent.parent``, ``dirname(dirname())``,
+    ``".."`` joined on, in one expression or through names the module gives its steps. A name is read the same
+    wherever it is used, so one name for two things can be flagged and none is missed."""
+    levels: dict[str, int] = {"__file__": 0}
+
+    def ups(node: ast.expr) -> int:
+        return sum(
+            n.value.split("/").count("..")
+            for n in ast.walk(node)
+            if isinstance(n, ast.Constant) and isinstance(n.value, str)
+        )
+
+    def climbed(node: ast.AST) -> int | None:
+        """How far above ``__file__`` this is, or None where it is not built from it."""
+        if isinstance(node, ast.Name):
+            return levels.get(node.id)
+        if isinstance(node, ast.Attribute):
+            base = climbed(node.value)
+            return None if base is None else base + {"parent": 1, "parents": 2}.get(node.attr, 0)
+        if isinstance(node, ast.Call):
+            given = [*node.args, *(k.value for k in node.keywords)]
+            found = [n for n in map(climbed, [node.func, *given]) if n is not None]
+            if not found:
+                return None
+            by_name = ast.unparse(node.func).rsplit(".", 1)[-1] == "dirname"
+            return max(found) + by_name + sum(ups(g) for g in given if climbed(g) is None)
+        if isinstance(node, ast.BinOp):
+            sides = [(side, climbed(side)) for side in (node.left, node.right)]
+            found = [n for _, n in sides if n is not None]
+            return max(found) + sum(ups(side) for side, n in sides if n is None) if found else None
+        found = [n for n in map(climbed, ast.iter_child_nodes(node)) if n is not None]
+        return max(found) if found else None
+
+    steps = [
+        (name.id, node.value)
+        for node in ast.walk(tree)
+        if isinstance(node, (ast.Assign, ast.AnnAssign, ast.NamedExpr)) and node.value is not None
+        for target in (node.targets if isinstance(node, ast.Assign) else [node.target])
+        for name in ast.walk(target)
+        if isinstance(name, ast.Name) and isinstance(name.ctx, ast.Store)
+    ]
+    moving = True
+    while moving:
+        moving = False
+        for name, value in steps:
+            far = climbed(value)
+            if far is not None and min(far, 2) > levels.get(name, -1):
+                levels[name], moving = min(far, 2), True
+    return any((climbed(n) or 0) >= 2 for n in ast.walk(tree) if isinstance(n, ast.expr))
+
+
+def image_check_faults(dockerfile: str, operator: Path, pointers: list[Pointer]) -> list[str]:
+    """Each moved module of the overlay that the image's check of the Core package does not name with its home, and
+    each it names that is not one. Only the image can show that a home loads in Hermes' own python."""
+    text = re.sub(r"\\\n", "", "\n".join(ln for ln in dockerfile.splitlines() if not ln.lstrip().startswith("#")))
+    checks = [ln for ln in text.splitlines() if ln.startswith("RUN ") and "moved = {" in ln]
+    if len(checks) != 1:
+        return [f"the image has {len(checks)} checks of moved modules, not one"]
+    program = ast.parse(shlex.split(checks[0])[-1])
+    named = next(
+        ast.literal_eval(n.value)
+        for n in program.body
+        if isinstance(n, ast.Assign) and ast.unparse(n.targets[0]) == "moved"
+    )
+    moved = {p.old: p.home for p in pointers if p.path.is_relative_to(operator / "hermes-smd-overlay")}
+    return [f"{old}: the image's check does not name it and {home}" for old, home in moved.items() - named.items()] + [
+        f"{old}: the image's check names it, and it is no pointer to {home}"
+        for old, home in named.items() - moved.items()
+    ]
 
 
 def old_package_names(operator: Path, pointers: list[Pointer]) -> list[tuple[str, str, str, str]]:
@@ -347,6 +422,20 @@ def test_every_old_program_ends_as_its_home_does(tree: tuple[list[Pointer], list
     assert not faults, "\n".join(faults)
 
 
+def test_the_image_checks_every_moved_module_of_the_overlay(tree: tuple[list[Pointer], list[str]]) -> None:
+    """MUTATION: leave a moved module out of ``moved`` in the Dockerfile, or leave one there whose pointer is gone."""
+    dockerfile = (OPERATOR / "templates" / "Dockerfile").read_text(encoding="utf-8")
+    pointers, _ = tree
+    assert not (faults := image_check_faults(dockerfile, OPERATOR, pointers)), "\n".join(faults)
+    planted = Pointer(OPERATOR / "hermes-smd-overlay/shared/planted.py", "shared.planted", "core.recorder.planted")
+    assert image_check_faults(dockerfile, OPERATOR, [*pointers, planted]) == [
+        "shared.planted: the image's check does not name it and core.recorder.planted"
+    ]
+    gone = [p for p in pointers if p.old != "shared.audit_status"]
+    assert len(image_check_faults(dockerfile, OPERATOR, gone)) == 1
+    assert image_check_faults("FROM x\n", OPERATOR, pointers) == ["the image has 0 checks of moved modules, not one"]
+
+
 # -- the test itself: a small tree with each fault planted ----------------------------------------------------------
 
 
@@ -430,3 +519,26 @@ def test_a_planted_fault_is_seen(small: Path, rel: str, text: str, said: str) ->
     (small / rel).write_text(text, encoding="utf-8")
     faults = _all_faults(small)
     assert any(said in f for f in faults), faults
+
+
+@pytest.mark.parametrize(
+    ("climb", "seen"),
+    [
+        ("ROOT = Path(__file__).resolve().parent.parent", True),
+        ("ROOT = Path(__file__).parents[2]", True),
+        ("HERE = Path(__file__).parent\nROOT = HERE.parent", True),
+        ("def root():\n    here = Path(__file__).resolve()\n    up = here.parent\n    return up.parent / 'x'", True),
+        ("ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))", True),
+        ("ROOT = os.path.join(os.path.dirname(__file__), '..', 'contracts')", True),
+        ("ROOT = Path(__file__).parent / '../contracts'", True),
+        ("ROOT = Path(__file__).parent.joinpath('..')", True),
+        ("ROOT = next(p for p in Path(__file__).parents if (p / 'x').exists())", True),
+        ("HERE = Path(__file__).resolve().parent\nDATA = HERE / 'table.json'", False),
+        ("HERE = os.path.dirname(os.path.abspath(__file__))", False),
+        ("HERE = Path(__file__).parent\nOTHER = Path('/opt/data/x').parent.parent", False),
+    ],
+)
+def test_a_climb_from_the_file_is_seen_however_it_is_written(small: Path, climb: str, seen: bool) -> None:
+    (small / "core/recorder/book.py").write_text(f"import os\nfrom pathlib import Path\n{climb}\n{PROGRAM}", "utf-8")
+    _, faults = pointers_and_faults(small)
+    assert ["counts folders up" in f for f in faults] == ([True] if seen else []), faults

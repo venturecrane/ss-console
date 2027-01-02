@@ -668,11 +668,16 @@ RUN /opt/hermes/.venv/bin/python3 -c \
 from shared.outbound_gate import evaluate; \
 print('overlay policy core import OK (outbound_gate.evaluate resolved)')"
 
-# And the same for the Core package: it is ours, from this venv, and an old name is the module at its new home.
+# And the same for the Core package: it is ours, from this venv, and each old name of the overlay is the module at
+# its new home. `moved` names every one (bin/tests/test_moved_pointers.py holds it to the pointers in the tree). A
+# plugin's file is loaded by its folder and has no importable old name here, so only its home is loaded.
 RUN /opt/hermes/.venv/bin/python3 -c \
-      "import core, core.recorder.status as home, shared.audit_status as old; \
+      "import importlib, core; \
+moved = {'shared.audit_status': 'core.recorder.status'}; \
 assert core.__file__.startswith('/opt/hermes/.venv/'), core.__file__; \
-assert old is home, 'shared.audit_status is not core.recorder.status'; \
+load = importlib.import_module; \
+wrong = [old for old, home in moved.items() if load(home) is not load(home if old.startswith('plugins.') else old)]; \
+assert not wrong, wrong; \
 print('core package import OK (' + core.__file__ + ')')"
 
 # ---------- Layer in SMD's Operator bits ----------

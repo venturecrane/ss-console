@@ -4,7 +4,8 @@ The Broker runs in a venv of its own from ``/opt/workspace-broker``, which the i
 package, the Core package, and single files of the overlay and of the connector SDK. In the repo every one of those
 packages is whole and on the path, so an import of a file the image does not carry passes every other test and stops
 the Broker at boot, or at the one act that reaches it. This reads the image's own COPY lines for what is there, and
-walks every import reachable from ``workspace_broker.server`` (inside functions too).
+walks every import reachable from ``workspace_broker.server`` (inside functions too, and one made by a call that
+names its module in the text: ``import_module("x")``, ``__import__("x")``).
 
 An import under ``if TYPE_CHECKING:`` never runs. One tried under ``except ImportError`` may be absent when the
 handler's own imports are there. ``UNCALLED`` is the one import that is reachable by file and not by call.
@@ -93,6 +94,21 @@ def _catches_import_error(node: ast.Try) -> bool:
 Import = tuple[str, str, list["Import"]]
 
 
+def _imported_by_call(node: ast.Call, package: str) -> str:
+    """The module a call imports by a name written out in it, or "". A moved module's pointer names its home this way."""
+    if ast.unparse(node.func).rsplit(".", 1)[-1] not in {"import_module", "__import__"}:
+        return ""
+    given = [*node.args[:1], *(k.value for k in node.keywords if k.arg == "name")]
+    if not given or not isinstance(given[0], ast.Constant) or not isinstance(given[0].value, str):
+        return ""
+    name = given[0].value
+    below = name.lstrip(".")
+    if below == name:
+        return name
+    level = len(name) - len(below)
+    return ".".join([*package.split(".")[: len(package.split(".")) - level + 1], below])
+
+
 def _imports(nodes: list[ast.stmt] | list[ast.AST], package: str) -> Iterator[Import]:
     for node in nodes:
         if isinstance(node, ast.Import):
@@ -108,10 +124,8 @@ def _imports(nodes: list[ast.stmt] | list[ast.AST], package: str) -> Iterator[Im
             yield from ((m, n, [*alts, *instead]) for m, n, alts in _imports(node.body, package))
             yield from _imports([*node.orelse, *node.finalbody], package)
         else:
-            if isinstance(node, ast.Call) and ast.unparse(node.func) == "importlib.import_module":
-                # A moved module's pointer names its home this way.
-                if node.args and isinstance(node.args[0], ast.Constant):
-                    yield (str(node.args[0].value), "", [])
+            if isinstance(node, ast.Call) and (called := _imported_by_call(node, package)):
+                yield (called, "", [])
             yield from _imports(list(ast.iter_child_nodes(node)), package)
 
 
@@ -249,6 +263,10 @@ def test_what_is_waived_is_never_called(tree: dict[str, str]) -> None:
         ("import sentry_sdk", "sentry_sdk"),
         ("try:\n    from shared import inbound\nexcept ImportError:\n    from tasks import inbound", "shared.inbound"),
         ("import importlib\nimportlib.import_module('shared.inbound')", "shared.inbound"),
+        ("from importlib import import_module\nimport_module('shared.inbound')", "shared.inbound"),
+        ("def act():\n    return __import__('shared.inbound', fromlist=['x'])", "shared.inbound"),
+        ("import importlib\nimportlib.import_module(name='shared.inbound')", "shared.inbound"),
+        ("import importlib\nimportlib.import_module('.gone', __package__)", "workspace_broker.gone"),
     ],
 )
 def test_a_planted_import_is_seen(tree: dict[str, str], planted: str, said: str) -> None:
@@ -264,6 +282,8 @@ def test_a_planted_import_is_seen(tree: dict[str, str], planted: str, said: str)
         "try:\n    from shared import inbound\nexcept ImportError:\n    from shared import reply_text",
         "from google.oauth2 import service_account",
         "from shared import sender_auth",
+        "import importlib\nimportlib.import_module('.verbs', __package__)",
+        "__import__('shared.sender_auth')",
     ],
 )
 def test_an_import_that_is_there_or_never_runs_is_not_a_fault(tree: dict[str, str], fine: str) -> None:

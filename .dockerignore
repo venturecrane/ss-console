@@ -50,3 +50,5 @@ operator/hermes-smd-overlay/.ruff_cache
 operator/hermes-smd-overlay/CUSTOMER_DB
 operator/hermes-smd-overlay/*.db
 operator/hermes-smd-overlay/.worktrees
+# The same for the Core package, which goes into the image twice.
+operator/core/.venv
