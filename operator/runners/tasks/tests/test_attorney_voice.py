@@ -136,7 +136,7 @@ def _workspace_examples(seat: SimpleNamespace) -> list[dict[str, Any]]:
 
 
 def test_the_proof_names_each_attorneys_voice_by_counts_and_ids_only(seat) -> None:
-    from document_deliverables.support import voice_inputs
+    from document_deliverables.library.by_hand import voice_inputs
 
     def stores(kind: str) -> dict[str, Any]:
         return {
@@ -168,7 +168,7 @@ def test_the_workspaces_seat_op_lays_out_the_voice_from_the_seats_stores(seat, m
     import subprocess
 
     from operator_connector_sdk.library import roster as roster_mod
-    from document_deliverables.support import voice_inputs
+    from document_deliverables.library.by_hand import voice_inputs
     from document_deliverables.seat.calls import seat_calls
 
     real = seat_calls.RealSeat("hermes-example", OPERATOR.parent, log=lambda _line: None)

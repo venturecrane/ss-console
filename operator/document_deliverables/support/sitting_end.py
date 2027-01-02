@@ -79,3 +79,29 @@ def deferred_ending(conn: Any, task_id: int, now_marker: str, first_marker: str 
     if d.get("code") == "usage_limit" and now_marker == first_marker:
         return f"waiting_usage:{now_marker}"
     return f"continue:{now_marker}"
+
+
+#: The worker's error code for a run whose output held a credential (worker_cli): the task is held for SMD.
+CREDENTIAL_IN_OUTPUT = "credential_in_output"
+
+
+def ending(conn: Any, task_id: int, first_marker: str | None = None) -> str:
+    row = store.task(conn, task_id)
+    state = str(row["state"])
+    if state == "finished":
+        return "finished"
+    deferred = deferred_ending(conn, task_id, marker(conn, task_id), first_marker)
+    if deferred is not None:
+        return deferred
+    wait = conn.execute("SELECT code FROM waits WHERE job_id = ? AND state = 'open'", (task_id,)).fetchone()
+    helped = conn.execute(
+        "SELECT stop_code, tried FROM help_requests WHERE job_id = ? AND state = 'open'", (task_id,)
+    ).fetchone()
+    if wait is not None:
+        return f"needs_firm:{wait[0]}"
+    if helped is not None and CREDENTIAL_IN_OUTPUT in str(helped[1] or ""):
+        # A run's output held a credential: nothing of it came back. Named, so the held claim's mail says so.
+        return f"help_{CREDENTIAL_IN_OUTPUT}"
+    if helped is not None:
+        return f"help_{helped[0]}"
+    return f"{state}_{row['reason_code'] or 'none'}"

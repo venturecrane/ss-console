@@ -20,7 +20,8 @@ import pytest
 from document_deliverables.runs.ports.worker import WorkerReply, WorkTask
 from document_deliverables.runs.standins.clock import SystemClock
 from document_deliverables.runs.standins.kit import standin_ports
-from document_deliverables.support import direct_model, negotiation_sitting, sitting_work_kinds, worker_cli
+from document_deliverables.support import direct_model, negotiation_sitting, sitting_work_kinds
+from document_deliverables.worker import worker_cli
 
 # The seat's deciding code reads the connector's layout of a Negotiation Details tab (pure modules).
 _CONNECTOR = str(Path(__file__).resolve().parents[3] / "connectors" / "smokeball")
@@ -274,7 +275,9 @@ def test_the_ending_line_says_how_many_papers_the_seat_could_not_read(
     count: int,
 ) -> None:
     """The whole driver as the workspace starts it; a seat on an earlier release gives no count."""
-    from document_deliverables.support import memory_ceiling, seat_task, worker_cli
+    from document_deliverables.support import memory_ceiling
+    from document_deliverables.coordinator import seat_task
+    from document_deliverables.worker import worker_cli
     from document_deliverables.seat.calls import seat_calls
 
     seat = Seat({**PLAN, **plan})

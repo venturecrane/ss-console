@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from document_deliverables import reply, save
+from document_deliverables.delivery import reply, save
 from document_deliverables.tests.plumbing.fake_seat import AFTER, BEFORE, ROW, FakeSeat
 
 RECORD = {"owed_id": ROW, "form": "answer", "files": [], "answer": [], "message": "Four."}

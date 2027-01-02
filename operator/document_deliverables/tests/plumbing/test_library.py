@@ -12,7 +12,9 @@ import pytest
 
 from tasks.wording_rules_store import KINDS, NAMED_IN_RULE, OPERATOR_EMAILS
 
-from document_deliverables.plumbing import Row, library
+from document_deliverables.library import reading
+from document_deliverables.plumbing import Row
+from document_deliverables.seat import reads
 from document_deliverables.tests.plumbing.fake_seat import LAYOUT, MATTER, REQUESTER, ROW, SIGNER, WORDING, FakeSeat
 
 KIND = "widget_note"
@@ -24,7 +26,7 @@ PEOPLE = {SIGNER: REQUESTER, OTHER: "blair@firm.example", THIRD: "casey@firm.exa
 def seat() -> FakeSeat:
     s = FakeSeat()
     people = [{"name": n, "emails": [e]} for n, e in PEOPLE.items()]
-    s.firm_files = {library.ROSTER: json.dumps({"schema_version": 1, "attorneys": people})}
+    s.firm_files = {reads.ROSTER: json.dumps({"schema_version": 1, "attorneys": people})}
     s.library = []
     return s
 
@@ -45,7 +47,7 @@ def lay(seat: FakeSeat, tmp: Path, kind: str = KIND, who: str = "", sender: str 
     text = f"From: {sender or 'clerk@firm.example'}\nReceived: today\n\n{more.pop('body', 'Please do it.')}"
     (home / "inputs/request/request.txt").write_text(text)
     row = Row(ROW, "m-1", "2026-01-01T00:00:00Z", more.pop("matter", MATTER), more.pop("raw", {}))
-    ok, lines = library.lay(seat, home, row, kind, who, settings=more.pop("settings", {}))  # type: ignore[arg-type]
+    ok, lines = reading.lay(kind, who, row, seat=seat, home=home, settings=more.pop("settings", {}))  # type: ignore[arg-type]
     return ok, "\n".join(lines)
 
 
@@ -55,7 +57,7 @@ def held(tmp: Path, sub: str, kind: str = KIND) -> dict[str, str]:
 
 
 def standard(name: Any = THIRD) -> dict[str, Any]:
-    return {library.SETTING: name}
+    return {reading.SETTING: name}
 
 
 # -- the falling order ------------------------------------------------------------------------------------------------
@@ -183,7 +185,7 @@ def test_a_name_that_fits_nobody_lays_nothing_and_names_the_people(seat: FakeSea
     paper(seat, "firm words")
     lay(seat, tmp_path)
     people = [{"name": n} for n in (*PEOPLE, "Drew Sample")]
-    seat.firm_files[library.ROSTER] = json.dumps({"attorneys": people})
+    seat.firm_files[reads.ROSTER] = json.dumps({"attorneys": people})
     assert not lay(seat, tmp_path, who="Sample")[0]  # two of them: neither is guessed
     ok, said = lay(seat, tmp_path, who="Robin")
     assert not ok and all(n in said for n in PEOPLE) and not (tmp_path / ROW / "library" / KIND).exists()
@@ -192,9 +194,9 @@ def test_a_name_that_fits_nobody_lays_nothing_and_names_the_people(seat: FakeSea
 def test_nobody_is_guessed_when_the_people_do_not_settle_it(seat: FakeSeat, tmp_path: Path) -> None:
     seat.responsible = "Robin Nowhere"
     assert "CHOSEN FOR nobody: everybody's papers responsible_person_not_on_the_roster" in lay(seat, tmp_path)[1]
-    seat.firm_files[library.ROSTER] = "{broken"
+    seat.firm_files[reads.ROSTER] = "{broken"
     assert "CHOSEN FOR nobody: everybody's papers roster_unreadable" in lay(seat, tmp_path)[1]
-    del seat.firm_files[library.ROSTER]  # none installed: the matter's person is taken as named
+    del seat.firm_files[reads.ROSTER]  # none installed: the matter's person is taken as named
     assert "CHOSEN FOR Robin Nowhere: the matter's" in lay(seat, tmp_path)[1]
     assert "CHOSEN FOR Robin Nowhere: named with --for" in lay(seat, tmp_path, who="Nowhere")[1]
 
@@ -238,7 +240,7 @@ def test_the_rules_are_one_list_by_id_the_firms_then_the_persons(seat: FakeSeat,
         "- [rule b] (layout, stated 2026-03-04):\n  1. First part.\n  2. Second part.",
         "- [rule e] (layout, stated on no date): Every paper.",
     ]
-    want += [f"- [rule a] (wording, {SIGNER}'s own, stated 2026-02-03): Own rule.", library.OTHER_KINDS]
+    want += [f"- [rule a] (wording, {SIGNER}'s own, stated 2026-02-03): Own rule.", reading.OTHER_KINDS]
     want += ["- [rule d] (wording, stated on no date; recorded for gadget_list): Elsewhere rule."]
     assert (
         text.partition("If two disagree, a person's own wins, else the later listed.\n")[2] == "\n".join(want) + "\n"
@@ -271,10 +273,10 @@ def test_a_layout_rule_is_for_the_kinds_it_was_recorded_for(seat: FakeSeat, tmp_
     of = {"rule_id": "a", "text": "Number the pages, please.", "doc_kinds": ["memo", KIND]}
     rules(seat, of, layout=({"rule_id": "a", "doc_classes": classes, "prose": [{"text": "Number the pages."}]},))
     lay(seat, tmp_path)
-    here, _, elsewhere = held(tmp_path, ".")["rules.txt"].partition(library.OTHER_KINDS)
+    here, _, elsewhere = held(tmp_path, ".")["rules.txt"].partition(reading.OTHER_KINDS)
     assert here.count("(layout, ") == 1 and not elsewhere
     lay(seat, tmp_path, kind="gadget list")
-    here, _, elsewhere = held(tmp_path, ".", "gadget_list")["rules.txt"].partition(library.OTHER_KINDS)
+    here, _, elsewhere = held(tmp_path, ".", "gadget_list")["rules.txt"].partition(reading.OTHER_KINDS)
     assert "NO RULES recorded for gadget list" in here and elsewhere.count("(layout, ") == 1
 
 
@@ -283,7 +285,7 @@ def test_a_rule_for_every_document_is_for_a_kind_no_list_names(seat: FakeSeat, t
     every, most = list(KINDS), list(KINDS[1:])
     rules(seat, {"text": "Every rule.", "doc_kinds": every}, {"text": "Most rule.", "doc_kinds": most})
     lay(seat, tmp_path)
-    here, _, elsewhere = held(tmp_path, ".")["rules.txt"].partition(library.OTHER_KINDS)
+    here, _, elsewhere = held(tmp_path, ".")["rules.txt"].partition(reading.OTHER_KINDS)
     assert "Every rule." in here and "Most rule." not in here and "Most rule." in elsewhere
 
 
@@ -292,7 +294,7 @@ def test_a_rule_for_our_emails_is_never_a_documents(seat: FakeSeat, tmp_path: Pa
     rules(seat, {"text": "Email rule.", "doc_kinds": [OPERATOR_EMAILS]}, {"text": "Paper rule."})
     lay(seat, tmp_path)
     text = held(tmp_path, ".")["rules.txt"]
-    assert "Paper rule." in text and "Email rule." not in text and library.OTHER_KINDS not in text
+    assert "Paper rule." in text and "Email rule." not in text and reading.OTHER_KINDS not in text
 
 
 def test_the_rules_are_listed_in_the_order_they_were_stated(seat: FakeSeat, tmp_path: Path) -> None:
@@ -340,7 +342,7 @@ def test_rules_that_cannot_be_read_are_never_called_none(seat: FakeSeat, tmp_pat
 def test_a_rule_that_names_its_documents_itself_is_in_scope(seat: FakeSeat, tmp_path: Path) -> None:
     rules(seat, {"rule_id": "a1", "text": "Every widget note is dated.", "doc_kinds": [NAMED_IN_RULE]})
     lay(seat, tmp_path)
-    here = held(tmp_path, ".")["rules.txt"].partition(library.OTHER_KINDS)[0]
+    here = held(tmp_path, ".")["rules.txt"].partition(reading.OTHER_KINDS)[0]
     assert "Every widget note is dated." in here
 
 
@@ -353,6 +355,14 @@ def test_what_was_learned_on_one_kind_is_not_shown_for_another(seat: FakeSeat, t
     )
     lay(seat, tmp_path, kind="gadget list")
     assert "A lesson." not in held(tmp_path, ".", "gadget_list")["rules.txt"]
+
+
+def test_rules_that_cannot_be_written_leave_no_record_of_them(seat: FakeSeat, tmp_path: Path) -> None:
+    """The Checker holds a request to the rule ids in choice.json: none may be there that the agent was not shown."""
+    rules(seat, {"rule_id": "r1", "text": "Half a character: \ud83d"})
+    with pytest.raises(UnicodeEncodeError):
+        lay(seat, tmp_path)
+    assert not list(tmp_path.rglob(reading.CHOICE))
 
 
 def test_no_rules_is_said_as_none(seat: FakeSeat, tmp_path: Path) -> None:
@@ -449,8 +459,8 @@ def test_a_rule_for_one_matter_is_laid_on_that_matter_alone(seat: FakeSeat, tmp_
 def test_the_notes_are_labelled_as_smds(seat: FakeSeat, tmp_path: Path) -> None:
     seat.notes = {"all": "For all.\n", KIND: "For this.", "gadget_list": "Not this."}
     said = lay(seat, tmp_path)[1]
-    assert held(tmp_path, ".")["smd-notes.txt"] == f"{library.SMD_NOTES}\n\nFor all.\n\nFor this.\n"
-    assert library.SMD_NOTES in said and "LEFT OUT" not in said
+    assert held(tmp_path, ".")["smd-notes.txt"] == f"{reading.SMD_NOTES}\n\nFor all.\n\nFor this.\n"
+    assert reading.SMD_NOTES in said and "LEFT OUT" not in said
 
 
 @pytest.mark.parametrize("unread", [None, "x" * 100_000])
@@ -524,7 +534,7 @@ def test_the_record_holds_no_words_and_no_path_leaves_the_folder(seat: FakeSeat,
     record = held(tmp_path, ".")["choice.json"]
     assert not [w for w in ("own words", "Short", "Firm rule") if w in record]
     assert json.loads(record)["person"] == REQUESTER and record.count("@") == 1  # whose work it is, for the delivery
-    assert json.loads(record)["examples"][0]["tier"] == library.pick.ATTORNEY_ANY_SET
+    assert json.loads(record)["examples"][0]["tier"] == reading.pick.ATTORNEY_ANY_SET
     for kind in ("../../outside", "..", ".", "/"):
         (tmp_path / ROW / "kept.txt").write_text("kept")
         lay(seat, tmp_path, kind=kind)

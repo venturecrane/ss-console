@@ -14,9 +14,10 @@ from typing import Any
 
 import pytest
 
-from document_deliverables.support import hand_closed, prepare_reads, row_recipe, row_tools, seat_task
+from document_deliverables.coordinator import seat_task
 from document_deliverables.seat.calls import seat_chron_task, seat_home
-from document_deliverables.support import side_run, worker_cli
+from document_deliverables.support import hand_closed, prepare_reads, row_recipe, row_tools, side_run
+from document_deliverables.worker import worker_cli
 from document_deliverables.support.tests import chron_fakes
 from document_deliverables.support.tests.test_row_recipe import ChronSeat, _begun, _capped, _popen, _route, _sleeper
 from document_deliverables.support.tests.test_row_tools import ROW, _home

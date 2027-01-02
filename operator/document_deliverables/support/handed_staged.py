@@ -33,7 +33,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from document_deliverables.support import library_lead
+from document_deliverables.library.by_hand import library_lead
 from document_deliverables.support.dry_sitting import FINISH, READ_OPS, DrySeat
 from document_deliverables.seat.calls.seat_calls import SeatCall
 from document_deliverables.seat.calls.seat_handed import HANDED_READS

@@ -159,7 +159,7 @@ TAKER_SMD = "smd"
 DEADLINE = timedelta(hours=3)
 #: A TASK REQUEST's row (reason :data:`REQUEST`): the whole task is done on the workspace, so its row needs room
 #: for the longest kind's own wall there (each kind's ``[limits] wall_s``, else the general wall,
-#: ``document_deliverables/support/seat_task.py`` ``WALL_S``, 7 hours, which no kind overrides today), plus the claim and
+#: ``document_deliverables/coordinator/seat_task.py`` ``WALL_S``, 7 hours, which no kind overrides today), plus the claim and
 #: the stage. The workspace stops its worker at the kind's wall or this deadline, whichever comes first
 #: (bin/ops-supervisor). Bug review of PR #4664: with
 #: :data:`DEADLINE` a chronology or demand was swept could-not mid-run and could never be filed.

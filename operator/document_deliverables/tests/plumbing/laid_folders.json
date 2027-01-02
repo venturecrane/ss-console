@@ -1,0 +1,2288 @@
+{
+  "empty library/no kind": {
+    "asked": ["[\"library\", {\"kind\": \"\"}]"],
+    "files": {},
+    "ok": true,
+    "said": ["THE LIBRARY HOLDS no papers yet"]
+  },
+  "empty library/widget_note": {
+    "asked": [
+      "[\"library\", {\"kind\": \"widget_note\"}]",
+      "[\"firm_files\", {\"names\": [\"attorneys/attorneys.json\"]}]",
+      "[\"responsible_attorney\", {\"matter_id\": \"matter-1\"}]",
+      "[\"knowledge_for\", {\"person\": \"Avery Quill\", \"work\": \"operator_emails\"}]",
+      "[\"knowledge_for\", {\"person\": \"Avery Quill\", \"subject\": \"26-0101\", \"work\": \"widget_note\"}]",
+      "[\"firm_files\", {\"names\": [\"specs/preferences-manifest.json\"]}]",
+      "[\"firm_files\", {\"names\": [\"specs/people/p.json\"]}]",
+      "[\"working_notes\", {\"names\": [\"all\", \"widget_note\"]}]"
+    ],
+    "files": {
+      "widget_note/choice.json": "e6bb2eb392e17e0b",
+      "widget_note/examples/voice.txt": "b9e658f90f76a613",
+      "widget_note/rules.txt": "32aa129fe14956aa",
+      "widget_note/smd-notes.txt": "b16097a8f2641d0e"
+    },
+    "ok": true,
+    "said": [
+      "CHOSEN FOR Avery Quill: the matter's responsible person",
+      "IF SOMEBODY ELSE SIGNS IT, ask again with --for and the name: Blair Example, Casey Sample, Drew Newhire",
+      "HOME/library/widget_note/rules.txt",
+      "HOME/library/widget_note/smd-notes.txt",
+      "SMD's working notes, not the firm's words: the request, the rules file and the firm's examples win over them, and they are never quoted or mentioned to the firm.",
+      "NO FINISHED PAPER of widget note by Avery Quill or the firm",
+      "NO FORM of widget note by Avery Quill or the firm",
+      "VOICE HOME/library/widget_note/examples/voice.txt: write in it, and check the work against it",
+      "## THE VOICE (chosen by code: the firm's own finished documents, and the attorney's own; follow their wording and voice, never their facts)\n\nAvery Quill recorded these preferences for their own work, in their words; they refine the firm's voice:\n> Short sentences, please.",
+      "THE LIBRARY HOLDS no papers yet"
+    ]
+  },
+  "ending/attorney_not_reached": {
+    "asked": [
+      "[\"library\", {\"kind\": \"widget_note\"}]",
+      "[\"firm_files\", {\"names\": [\"attorneys/attorneys.json\"]}]",
+      "[\"responsible_attorney\", {\"matter_id\": \"matter-1\"}]"
+    ],
+    "files": {},
+    "ok": false,
+    "said": ["THE MATTER'S RESPONSIBLE PERSON COULD NOT BE READ (seat_unreachable): ask again"]
+  },
+  "ending/attorney_refused": {
+    "asked": [
+      "[\"library\", {\"kind\": \"widget_note\"}]",
+      "[\"firm_files\", {\"names\": [\"attorneys/attorneys.json\"]}]",
+      "[\"responsible_attorney\", {\"matter_id\": \"matter-1\"}]",
+      "[\"knowledge_for\", {\"person\": \"\", \"subject\": \"26-0101\", \"work\": \"widget_note\"}]",
+      "[\"working_notes\", {\"names\": [\"all\", \"widget_note\"]}]"
+    ],
+    "files": {
+      "widget_note/base/base - firm - 1.docx": "41322f3528aa40ba",
+      "widget_note/choice.json": "6e3eb7f9638eb6e5",
+      "widget_note/examples/example - any set - avery quill - 2.docx": "fca64e44f6d41b30",
+      "widget_note/examples/example - any set - avery quill - 3.docx": "44e6b1c78c193ae4",
+      "widget_note/examples/example - any set - firm - 1.docx": "5a2860428c3e3cdc",
+      "widget_note/examples/voice.txt": "90a3a3a7238fdd01",
+      "widget_note/examples/voice/any set - firm - 1.docx": "5a2860428c3e3cdc",
+      "widget_note/rules.txt": "16167f81d40c51f5",
+      "widget_note/smd-notes.txt": "b16097a8f2641d0e"
+    },
+    "ok": true,
+    "said": [
+      "CHOSEN FOR nobody: everybody's papers responsible_person_not_read",
+      "IF SOMEBODY ELSE SIGNS IT, ask again with --for and the name: Avery Quill, Blair Example, Casey Sample, Drew Newhire",
+      "HOME/library/widget_note/rules.txt",
+      "HOME/library/widget_note/smd-notes.txt",
+      "SMD's working notes, not the firm's words: the request, the rules file and the firm's examples win over them, and they are never quoted or mentioned to the firm.",
+      "HOME/library/widget_note/examples/example - any set - firm - 1.docx",
+      "HOME/library/widget_note/examples/example - any set - avery quill - 2.docx",
+      "HOME/library/widget_note/examples/example - any set - avery quill - 3.docx",
+      "BLANK FORM, only where there is no finished paper: HOME/library/widget_note/base/base - firm - 1.docx",
+      "VOICE HOME/library/widget_note/examples/voice.txt: write in it, and check the work against it",
+      "## THE VOICE (chosen by code: the firm's own finished documents, and the attorney's own; follow their wording and voice, never their facts)\n\nWrite it in the firm's voice as the firm's own finished documents show it (examples/voice/any set - firm - 1.docx)."
+    ]
+  },
+  "ending/library_refused": {
+    "asked": ["[\"library\", {\"kind\": \"widget_note\"}]"],
+    "files": {},
+    "ok": false,
+    "said": ["THE LIBRARY COULD NOT BE READ (library_unreadable): it is not known to be empty"]
+  },
+  "ending/not_reached": {
+    "asked": ["[\"library\", {\"kind\": \"widget_note\"}]"],
+    "files": {},
+    "ok": false,
+    "said": ["THE LIBRARY COULD NOT BE READ (timeout_expired): ask again"]
+  },
+  "ending/notes_not_reached": {
+    "asked": [
+      "[\"library\", {\"kind\": \"widget_note\"}]",
+      "[\"firm_files\", {\"names\": [\"attorneys/attorneys.json\"]}]",
+      "[\"responsible_attorney\", {\"matter_id\": \"matter-1\"}]",
+      "[\"knowledge_for\", {\"person\": \"Avery Quill\", \"work\": \"operator_emails\"}]",
+      "[\"knowledge_for\", {\"person\": \"Avery Quill\", \"subject\": \"26-0101\", \"work\": \"widget_note\"}]",
+      "[\"firm_files\", {\"names\": [\"specs/preferences-manifest.json\"]}]",
+      "[\"firm_files\", {\"names\": [\"specs/people/p.json\"]}]",
+      "[\"working_notes\", {\"names\": [\"all\", \"widget_note\"]}]"
+    ],
+    "files": {
+      "widget_note/base/base - firm - 1.docx": "41322f3528aa40ba",
+      "widget_note/choice.json": "2e8977d3ea6d7941",
+      "widget_note/examples/example - any set - avery quill - 1.docx": "fca64e44f6d41b30",
+      "widget_note/examples/example - any set - avery quill - 2.docx": "44e6b1c78c193ae4",
+      "widget_note/examples/voice.txt": "235c53e06caff812",
+      "widget_note/examples/voice/any set - avery quill - 2.docx": "fca64e44f6d41b30",
+      "widget_note/examples/voice/any set - avery quill - 3.docx": "44e6b1c78c193ae4",
+      "widget_note/examples/voice/any set - firm - 1.docx": "5a2860428c3e3cdc",
+      "widget_note/rules.txt": "32aa129fe14956aa"
+    },
+    "ok": true,
+    "said": [
+      "CHOSEN FOR Avery Quill: the matter's responsible person",
+      "IF SOMEBODY ELSE SIGNS IT, ask again with --for and the name: Blair Example, Casey Sample, Drew Newhire",
+      "HOME/library/widget_note/rules.txt",
+      "SMD NOTES LEFT OUT: all.txt is timeout_expired",
+      "HOME/library/widget_note/examples/example - any set - avery quill - 1.docx",
+      "HOME/library/widget_note/examples/example - any set - avery quill - 2.docx",
+      "BLANK FORM, only where there is no finished paper: HOME/library/widget_note/base/base - firm - 1.docx",
+      "VOICE HOME/library/widget_note/examples/voice.txt: write in it, and check the work against it",
+      "## THE VOICE (chosen by code: the firm's own finished documents, and the attorney's own; follow their wording and voice, never their facts)\n\nThis document is Avery Quill's. Write it in the firm's voice as the firm's own finished documents show it (examples/voice/any set - firm - 1.docx), varied the way Avery Quill's own finished documents are (examples/voice/any set - avery quill - 2.docx; examples/voice/any set - avery quill - 3.docx). Where the two differ, follow Avery Quill's.\nAvery Quill recorded these preferences for their own work, in their words; they refine the firm's voice:\n> Short sentences, please."
+    ]
+  },
+  "ending/people_not_reached": {
+    "asked": [
+      "[\"library\", {\"kind\": \"widget_note\"}]",
+      "[\"firm_files\", {\"names\": [\"attorneys/attorneys.json\"]}]"
+    ],
+    "files": {},
+    "ok": false,
+    "said": ["THE FIRM'S PEOPLE COULD NOT BE READ (seat_unreachable): ask again"]
+  },
+  "ending/rules_refused": {
+    "asked": [
+      "[\"library\", {\"kind\": \"widget_note\"}]",
+      "[\"firm_files\", {\"names\": [\"attorneys/attorneys.json\"]}]",
+      "[\"responsible_attorney\", {\"matter_id\": \"matter-1\"}]",
+      "[\"knowledge_for\", {\"person\": \"Avery Quill\", \"work\": \"operator_emails\"}]",
+      "[\"knowledge_for\", {\"person\": \"Avery Quill\", \"subject\": \"26-0101\", \"work\": \"widget_note\"}]"
+    ],
+    "files": {},
+    "ok": false,
+    "said": ["THE RULES COULD NOT BE READ (bad_question): it is not known to be empty"]
+  },
+  "gadget/Avery Quill/none": {
+    "asked": [
+      "[\"library\", {\"kind\": \"gadget\"}]",
+      "[\"firm_files\", {\"names\": [\"attorneys/attorneys.json\"]}]",
+      "[\"knowledge_for\", {\"person\": \"Avery Quill\", \"work\": \"operator_emails\"}]",
+      "[\"knowledge_for\", {\"person\": \"Avery Quill\", \"subject\": \"26-0101\", \"work\": \"gadget\"}]",
+      "[\"firm_files\", {\"names\": [\"specs/preferences-manifest.json\"]}]",
+      "[\"firm_files\", {\"names\": [\"specs/people/p.json\"]}]",
+      "[\"working_notes\", {\"names\": [\"all\", \"gadget\"]}]"
+    ],
+    "files": {
+      "gadget/choice.json": "c78f4f60db8310bf",
+      "gadget/examples/voice.txt": "b9e658f90f76a613",
+      "gadget/others/base - casey sample - 1.docx": "08f86058cb6ef1fa",
+      "gadget/others/example - any set - blair example - 1.docx": "04c807e6d935f9dc",
+      "gadget/rules.txt": "6402633193dbd7ef",
+      "gadget/smd-notes.txt": "132d8e7c1d9f705c"
+    },
+    "ok": true,
+    "said": [
+      "CHOSEN FOR Avery Quill: named with --for",
+      "IF SOMEBODY ELSE SIGNS IT, ask again with --for and the name: Blair Example, Casey Sample, Drew Newhire",
+      "HOME/library/gadget/rules.txt",
+      "HOME/library/gadget/smd-notes.txt",
+      "SMD's working notes, not the firm's words: the request, the rules file and the firm's examples win over them, and they are never quoted or mentioned to the firm.",
+      "NO FINISHED PAPER of gadget by Avery Quill or the firm",
+      "ANOTHER PERSON'S, last resort, for content: HOME/library/gadget/others/example - any set - blair example - 1.docx",
+      "NO FORM of gadget by Avery Quill or the firm",
+      "ANOTHER PERSON'S, last resort, for content: HOME/library/gadget/others/base - casey sample - 1.docx",
+      "VOICE HOME/library/gadget/examples/voice.txt: write in it, and check the work against it",
+      "## THE VOICE (chosen by code: the firm's own finished documents, and the attorney's own; follow their wording and voice, never their facts)\n\nAvery Quill recorded these preferences for their own work, in their words; they refine the firm's voice:\n> Short sentences, please."
+    ]
+  },
+  "gadget/Avery Quill/standard": {
+    "asked": [
+      "[\"library\", {\"kind\": \"gadget\"}]",
+      "[\"firm_files\", {\"names\": [\"attorneys/attorneys.json\"]}]",
+      "[\"knowledge_for\", {\"person\": \"Avery Quill\", \"work\": \"operator_emails\"}]",
+      "[\"knowledge_for\", {\"person\": \"Avery Quill\", \"subject\": \"26-0101\", \"work\": \"gadget\"}]",
+      "[\"firm_files\", {\"names\": [\"specs/preferences-manifest.json\"]}]",
+      "[\"firm_files\", {\"names\": [\"specs/people/p.json\"]}]",
+      "[\"working_notes\", {\"names\": [\"all\", \"gadget\"]}]"
+    ],
+    "files": {
+      "gadget/base/base - firm standard - 1.docx": "08f86058cb6ef1fa",
+      "gadget/choice.json": "d74f7344e8bcd72e",
+      "gadget/examples/voice.txt": "b9e658f90f76a613",
+      "gadget/others/example - any set - blair example - 1.docx": "04c807e6d935f9dc",
+      "gadget/rules.txt": "6402633193dbd7ef",
+      "gadget/smd-notes.txt": "132d8e7c1d9f705c"
+    },
+    "ok": true,
+    "said": [
+      "CHOSEN FOR Avery Quill: named with --for",
+      "IF SOMEBODY ELSE SIGNS IT, ask again with --for and the name: Blair Example, Casey Sample, Drew Newhire",
+      "HOME/library/gadget/rules.txt",
+      "HOME/library/gadget/smd-notes.txt",
+      "SMD's working notes, not the firm's words: the request, the rules file and the firm's examples win over them, and they are never quoted or mentioned to the firm.",
+      "BLANK FORM, only where there is no finished paper: HOME/library/gadget/base/base - firm standard - 1.docx",
+      "FIRM STANDARD of gadget: from Casey Sample's paper; the caption, signature block and any personal details are Avery Quill's, not Casey Sample's",
+      "NO FINISHED PAPER of gadget by Avery Quill or the firm",
+      "ANOTHER PERSON'S, last resort, for content: HOME/library/gadget/others/example - any set - blair example - 1.docx",
+      "VOICE HOME/library/gadget/examples/voice.txt: write in it, and check the work against it",
+      "## THE VOICE (chosen by code: the firm's own finished documents, and the attorney's own; follow their wording and voice, never their facts)\n\nAvery Quill recorded these preferences for their own work, in their words; they refine the firm's voice:\n> Short sentences, please."
+    ]
+  },
+  "gadget/Blair Example/none": {
+    "asked": [
+      "[\"library\", {\"kind\": \"gadget\"}]",
+      "[\"firm_files\", {\"names\": [\"attorneys/attorneys.json\"]}]",
+      "[\"knowledge_for\", {\"person\": \"Blair Example\", \"work\": \"operator_emails\"}]",
+      "[\"knowledge_for\", {\"person\": \"Blair Example\", \"subject\": \"26-0101\", \"work\": \"gadget\"}]",
+      "[\"firm_files\", {\"names\": [\"specs/preferences-manifest.json\"]}]",
+      "[\"working_notes\", {\"names\": [\"all\", \"gadget\"]}]"
+    ],
+    "files": {
+      "gadget/choice.json": "ee294c75af011117",
+      "gadget/examples/example - any set - blair example - 1.docx": "04c807e6d935f9dc",
+      "gadget/examples/voice.txt": "4759b6425c90a0d0",
+      "gadget/examples/voice/any set - blair example - 1.docx": "04c807e6d935f9dc",
+      "gadget/rules.txt": "eee53d83d4a122d9",
+      "gadget/smd-notes.txt": "132d8e7c1d9f705c"
+    },
+    "ok": true,
+    "said": [
+      "CHOSEN FOR Blair Example: named with --for",
+      "IF SOMEBODY ELSE SIGNS IT, ask again with --for and the name: Avery Quill, Casey Sample, Drew Newhire",
+      "HOME/library/gadget/rules.txt",
+      "HOME/library/gadget/smd-notes.txt",
+      "SMD's working notes, not the firm's words: the request, the rules file and the firm's examples win over them, and they are never quoted or mentioned to the firm.",
+      "HOME/library/gadget/examples/example - any set - blair example - 1.docx",
+      "VOICE HOME/library/gadget/examples/voice.txt: write in it, and check the work against it",
+      "## THE VOICE (chosen by code: the firm's own finished documents, and the attorney's own; follow their wording and voice, never their facts)\n\nThis document is Blair Example's. Write it in the firm's voice as the firm's own finished documents show it (none of this kind), varied the way Blair Example's own finished documents are (examples/voice/any set - blair example - 1.docx). Where the two differ, follow Blair Example's."
+    ]
+  },
+  "gadget/Blair Example/standard": {
+    "asked": [
+      "[\"library\", {\"kind\": \"gadget\"}]",
+      "[\"firm_files\", {\"names\": [\"attorneys/attorneys.json\"]}]",
+      "[\"knowledge_for\", {\"person\": \"Blair Example\", \"work\": \"operator_emails\"}]",
+      "[\"knowledge_for\", {\"person\": \"Blair Example\", \"subject\": \"26-0101\", \"work\": \"gadget\"}]",
+      "[\"firm_files\", {\"names\": [\"specs/preferences-manifest.json\"]}]",
+      "[\"working_notes\", {\"names\": [\"all\", \"gadget\"]}]"
+    ],
+    "files": {
+      "gadget/choice.json": "ee294c75af011117",
+      "gadget/examples/example - any set - blair example - 1.docx": "04c807e6d935f9dc",
+      "gadget/examples/voice.txt": "4759b6425c90a0d0",
+      "gadget/examples/voice/any set - blair example - 1.docx": "04c807e6d935f9dc",
+      "gadget/rules.txt": "eee53d83d4a122d9",
+      "gadget/smd-notes.txt": "132d8e7c1d9f705c"
+    },
+    "ok": true,
+    "said": [
+      "CHOSEN FOR Blair Example: named with --for",
+      "IF SOMEBODY ELSE SIGNS IT, ask again with --for and the name: Avery Quill, Casey Sample, Drew Newhire",
+      "HOME/library/gadget/rules.txt",
+      "HOME/library/gadget/smd-notes.txt",
+      "SMD's working notes, not the firm's words: the request, the rules file and the firm's examples win over them, and they are never quoted or mentioned to the firm.",
+      "HOME/library/gadget/examples/example - any set - blair example - 1.docx",
+      "VOICE HOME/library/gadget/examples/voice.txt: write in it, and check the work against it",
+      "## THE VOICE (chosen by code: the firm's own finished documents, and the attorney's own; follow their wording and voice, never their facts)\n\nThis document is Blair Example's. Write it in the firm's voice as the firm's own finished documents show it (none of this kind), varied the way Blair Example's own finished documents are (examples/voice/any set - blair example - 1.docx). Where the two differ, follow Blair Example's."
+    ]
+  },
+  "gadget/Casey Sample/none": {
+    "asked": [
+      "[\"library\", {\"kind\": \"gadget\"}]",
+      "[\"firm_files\", {\"names\": [\"attorneys/attorneys.json\"]}]",
+      "[\"knowledge_for\", {\"person\": \"Casey Sample\", \"work\": \"operator_emails\"}]",
+      "[\"knowledge_for\", {\"person\": \"Casey Sample\", \"subject\": \"26-0101\", \"work\": \"gadget\"}]",
+      "[\"firm_files\", {\"names\": [\"specs/preferences-manifest.json\"]}]",
+      "[\"working_notes\", {\"names\": [\"all\", \"gadget\"]}]"
+    ],
+    "files": {
+      "gadget/base/base - casey sample - 1.docx": "08f86058cb6ef1fa",
+      "gadget/choice.json": "fa70f0240992eb88",
+      "gadget/others/example - any set - blair example - 1.docx": "04c807e6d935f9dc",
+      "gadget/rules.txt": "b5e9c5d00c5f02b6",
+      "gadget/smd-notes.txt": "132d8e7c1d9f705c"
+    },
+    "ok": true,
+    "said": [
+      "CHOSEN FOR Casey Sample: named with --for",
+      "IF SOMEBODY ELSE SIGNS IT, ask again with --for and the name: Avery Quill, Blair Example, Drew Newhire",
+      "HOME/library/gadget/rules.txt",
+      "HOME/library/gadget/smd-notes.txt",
+      "SMD's working notes, not the firm's words: the request, the rules file and the firm's examples win over them, and they are never quoted or mentioned to the firm.",
+      "BLANK FORM, only where there is no finished paper: HOME/library/gadget/base/base - casey sample - 1.docx",
+      "NO FINISHED PAPER of gadget by Casey Sample or the firm",
+      "ANOTHER PERSON'S, last resort, for content: HOME/library/gadget/others/example - any set - blair example - 1.docx",
+      "VOICE: nothing to take it from; write as the papers here do"
+    ]
+  },
+  "gadget/Casey Sample/standard": {
+    "asked": [
+      "[\"library\", {\"kind\": \"gadget\"}]",
+      "[\"firm_files\", {\"names\": [\"attorneys/attorneys.json\"]}]",
+      "[\"knowledge_for\", {\"person\": \"Casey Sample\", \"work\": \"operator_emails\"}]",
+      "[\"knowledge_for\", {\"person\": \"Casey Sample\", \"subject\": \"26-0101\", \"work\": \"gadget\"}]",
+      "[\"firm_files\", {\"names\": [\"specs/preferences-manifest.json\"]}]",
+      "[\"working_notes\", {\"names\": [\"all\", \"gadget\"]}]"
+    ],
+    "files": {
+      "gadget/base/base - casey sample - 1.docx": "08f86058cb6ef1fa",
+      "gadget/choice.json": "fa70f0240992eb88",
+      "gadget/others/example - any set - blair example - 1.docx": "04c807e6d935f9dc",
+      "gadget/rules.txt": "b5e9c5d00c5f02b6",
+      "gadget/smd-notes.txt": "132d8e7c1d9f705c"
+    },
+    "ok": true,
+    "said": [
+      "CHOSEN FOR Casey Sample: named with --for",
+      "IF SOMEBODY ELSE SIGNS IT, ask again with --for and the name: Avery Quill, Blair Example, Drew Newhire",
+      "HOME/library/gadget/rules.txt",
+      "HOME/library/gadget/smd-notes.txt",
+      "SMD's working notes, not the firm's words: the request, the rules file and the firm's examples win over them, and they are never quoted or mentioned to the firm.",
+      "BLANK FORM, only where there is no finished paper: HOME/library/gadget/base/base - casey sample - 1.docx",
+      "NO FINISHED PAPER of gadget by Casey Sample or the firm",
+      "ANOTHER PERSON'S, last resort, for content: HOME/library/gadget/others/example - any set - blair example - 1.docx",
+      "VOICE: nothing to take it from; write as the papers here do"
+    ]
+  },
+  "gadget/Drew Newhire/none": {
+    "asked": [
+      "[\"library\", {\"kind\": \"gadget\"}]",
+      "[\"firm_files\", {\"names\": [\"attorneys/attorneys.json\"]}]",
+      "[\"knowledge_for\", {\"person\": \"Drew Newhire\", \"subject\": \"26-0101\", \"work\": \"gadget\"}]",
+      "[\"working_notes\", {\"names\": [\"all\", \"gadget\"]}]"
+    ],
+    "files": {
+      "gadget/choice.json": "e217c8c0e7215039",
+      "gadget/others/base - casey sample - 1.docx": "08f86058cb6ef1fa",
+      "gadget/others/example - any set - blair example - 1.docx": "04c807e6d935f9dc",
+      "gadget/rules.txt": "b5e9c5d00c5f02b6",
+      "gadget/smd-notes.txt": "132d8e7c1d9f705c"
+    },
+    "ok": true,
+    "said": [
+      "CHOSEN FOR Drew Newhire: named with --for",
+      "IF SOMEBODY ELSE SIGNS IT, ask again with --for and the name: Avery Quill, Blair Example, Casey Sample",
+      "HOME/library/gadget/rules.txt",
+      "HOME/library/gadget/smd-notes.txt",
+      "SMD's working notes, not the firm's words: the request, the rules file and the firm's examples win over them, and they are never quoted or mentioned to the firm.",
+      "NO FINISHED PAPER of gadget by Drew Newhire or the firm",
+      "ANOTHER PERSON'S, last resort, for content: HOME/library/gadget/others/example - any set - blair example - 1.docx",
+      "NO FORM of gadget by Drew Newhire or the firm",
+      "ANOTHER PERSON'S, last resort, for content: HOME/library/gadget/others/base - casey sample - 1.docx",
+      "VOICE: nothing to take it from; write as the papers here do"
+    ]
+  },
+  "gadget/Drew Newhire/standard": {
+    "asked": [
+      "[\"library\", {\"kind\": \"gadget\"}]",
+      "[\"firm_files\", {\"names\": [\"attorneys/attorneys.json\"]}]",
+      "[\"knowledge_for\", {\"person\": \"Drew Newhire\", \"subject\": \"26-0101\", \"work\": \"gadget\"}]",
+      "[\"working_notes\", {\"names\": [\"all\", \"gadget\"]}]"
+    ],
+    "files": {
+      "gadget/base/base - firm standard - 1.docx": "08f86058cb6ef1fa",
+      "gadget/choice.json": "4854804d2bb9674a",
+      "gadget/others/example - any set - blair example - 1.docx": "04c807e6d935f9dc",
+      "gadget/rules.txt": "b5e9c5d00c5f02b6",
+      "gadget/smd-notes.txt": "132d8e7c1d9f705c"
+    },
+    "ok": true,
+    "said": [
+      "CHOSEN FOR Drew Newhire: named with --for",
+      "IF SOMEBODY ELSE SIGNS IT, ask again with --for and the name: Avery Quill, Blair Example, Casey Sample",
+      "HOME/library/gadget/rules.txt",
+      "HOME/library/gadget/smd-notes.txt",
+      "SMD's working notes, not the firm's words: the request, the rules file and the firm's examples win over them, and they are never quoted or mentioned to the firm.",
+      "BLANK FORM, only where there is no finished paper: HOME/library/gadget/base/base - firm standard - 1.docx",
+      "FIRM STANDARD of gadget: from Casey Sample's paper; the caption, signature block and any personal details are Drew Newhire's, not Casey Sample's",
+      "NO FINISHED PAPER of gadget by Drew Newhire or the firm",
+      "ANOTHER PERSON'S, last resort, for content: HOME/library/gadget/others/example - any set - blair example - 1.docx",
+      "VOICE: nothing to take it from; write as the papers here do"
+    ]
+  },
+  "gadget/nobody": {
+    "asked": [
+      "[\"library\", {\"kind\": \"gadget\"}]",
+      "[\"firm_files\", {\"names\": [\"attorneys/attorneys.json\"]}]",
+      "[\"knowledge_for\", {\"person\": \"clerk@firm.example\", \"subject\": \"26-0101\", \"work\": \"gadget\"}]",
+      "[\"working_notes\", {\"names\": [\"all\", \"gadget\"]}]"
+    ],
+    "files": {
+      "gadget/base/base - casey sample - 1.docx": "08f86058cb6ef1fa",
+      "gadget/choice.json": "85895f5cc63b4ec3",
+      "gadget/examples/example - any set - blair example - 1.docx": "04c807e6d935f9dc",
+      "gadget/rules.txt": "b5e9c5d00c5f02b6",
+      "gadget/smd-notes.txt": "132d8e7c1d9f705c"
+    },
+    "ok": true,
+    "said": [
+      "CHOSEN FOR nobody: everybody's papers",
+      "IF SOMEBODY ELSE SIGNS IT, ask again with --for and the name: Avery Quill, Blair Example, Casey Sample, Drew Newhire",
+      "HOME/library/gadget/rules.txt",
+      "HOME/library/gadget/smd-notes.txt",
+      "SMD's working notes, not the firm's words: the request, the rules file and the firm's examples win over them, and they are never quoted or mentioned to the firm.",
+      "HOME/library/gadget/examples/example - any set - blair example - 1.docx",
+      "BLANK FORM, only where there is no finished paper: HOME/library/gadget/base/base - casey sample - 1.docx",
+      "FIRM STANDARD of gadget: from Casey Sample's paper",
+      "VOICE: nothing to take it from; write as the papers here do"
+    ]
+  },
+  "gadget/not named/none": {
+    "asked": [
+      "[\"library\", {\"kind\": \"gadget\"}]",
+      "[\"firm_files\", {\"names\": [\"attorneys/attorneys.json\"]}]",
+      "[\"responsible_attorney\", {\"matter_id\": \"matter-1\"}]",
+      "[\"knowledge_for\", {\"person\": \"Avery Quill\", \"work\": \"operator_emails\"}]",
+      "[\"knowledge_for\", {\"person\": \"Avery Quill\", \"subject\": \"26-0101\", \"work\": \"gadget\"}]",
+      "[\"firm_files\", {\"names\": [\"specs/preferences-manifest.json\"]}]",
+      "[\"firm_files\", {\"names\": [\"specs/people/p.json\"]}]",
+      "[\"working_notes\", {\"names\": [\"all\", \"gadget\"]}]"
+    ],
+    "files": {
+      "gadget/choice.json": "c8e15f8ae7372145",
+      "gadget/examples/voice.txt": "b9e658f90f76a613",
+      "gadget/others/base - casey sample - 1.docx": "08f86058cb6ef1fa",
+      "gadget/others/example - any set - blair example - 1.docx": "04c807e6d935f9dc",
+      "gadget/rules.txt": "6402633193dbd7ef",
+      "gadget/smd-notes.txt": "132d8e7c1d9f705c"
+    },
+    "ok": true,
+    "said": [
+      "CHOSEN FOR Avery Quill: the matter's responsible person",
+      "IF SOMEBODY ELSE SIGNS IT, ask again with --for and the name: Blair Example, Casey Sample, Drew Newhire",
+      "HOME/library/gadget/rules.txt",
+      "HOME/library/gadget/smd-notes.txt",
+      "SMD's working notes, not the firm's words: the request, the rules file and the firm's examples win over them, and they are never quoted or mentioned to the firm.",
+      "NO FINISHED PAPER of gadget by Avery Quill or the firm",
+      "ANOTHER PERSON'S, last resort, for content: HOME/library/gadget/others/example - any set - blair example - 1.docx",
+      "NO FORM of gadget by Avery Quill or the firm",
+      "ANOTHER PERSON'S, last resort, for content: HOME/library/gadget/others/base - casey sample - 1.docx",
+      "VOICE HOME/library/gadget/examples/voice.txt: write in it, and check the work against it",
+      "## THE VOICE (chosen by code: the firm's own finished documents, and the attorney's own; follow their wording and voice, never their facts)\n\nAvery Quill recorded these preferences for their own work, in their words; they refine the firm's voice:\n> Short sentences, please."
+    ]
+  },
+  "gadget/not named/standard": {
+    "asked": [
+      "[\"library\", {\"kind\": \"gadget\"}]",
+      "[\"firm_files\", {\"names\": [\"attorneys/attorneys.json\"]}]",
+      "[\"responsible_attorney\", {\"matter_id\": \"matter-1\"}]",
+      "[\"knowledge_for\", {\"person\": \"Avery Quill\", \"work\": \"operator_emails\"}]",
+      "[\"knowledge_for\", {\"person\": \"Avery Quill\", \"subject\": \"26-0101\", \"work\": \"gadget\"}]",
+      "[\"firm_files\", {\"names\": [\"specs/preferences-manifest.json\"]}]",
+      "[\"firm_files\", {\"names\": [\"specs/people/p.json\"]}]",
+      "[\"working_notes\", {\"names\": [\"all\", \"gadget\"]}]"
+    ],
+    "files": {
+      "gadget/base/base - firm standard - 1.docx": "08f86058cb6ef1fa",
+      "gadget/choice.json": "02415ad47e36389b",
+      "gadget/examples/voice.txt": "b9e658f90f76a613",
+      "gadget/others/example - any set - blair example - 1.docx": "04c807e6d935f9dc",
+      "gadget/rules.txt": "6402633193dbd7ef",
+      "gadget/smd-notes.txt": "132d8e7c1d9f705c"
+    },
+    "ok": true,
+    "said": [
+      "CHOSEN FOR Avery Quill: the matter's responsible person",
+      "IF SOMEBODY ELSE SIGNS IT, ask again with --for and the name: Blair Example, Casey Sample, Drew Newhire",
+      "HOME/library/gadget/rules.txt",
+      "HOME/library/gadget/smd-notes.txt",
+      "SMD's working notes, not the firm's words: the request, the rules file and the firm's examples win over them, and they are never quoted or mentioned to the firm.",
+      "BLANK FORM, only where there is no finished paper: HOME/library/gadget/base/base - firm standard - 1.docx",
+      "FIRM STANDARD of gadget: from Casey Sample's paper; the caption, signature block and any personal details are Avery Quill's, not Casey Sample's",
+      "NO FINISHED PAPER of gadget by Avery Quill or the firm",
+      "ANOTHER PERSON'S, last resort, for content: HOME/library/gadget/others/example - any set - blair example - 1.docx",
+      "VOICE HOME/library/gadget/examples/voice.txt: write in it, and check the work against it",
+      "## THE VOICE (chosen by code: the firm's own finished documents, and the attorney's own; follow their wording and voice, never their facts)\n\nAvery Quill recorded these preferences for their own work, in their words; they refine the firm's voice:\n> Short sentences, please."
+    ]
+  },
+  "gadget/sender": {
+    "asked": [
+      "[\"library\", {\"kind\": \"gadget\"}]",
+      "[\"firm_files\", {\"names\": [\"attorneys/attorneys.json\"]}]",
+      "[\"knowledge_for\", {\"person\": \"Blair Example\", \"subject\": \"26-0101\", \"work\": \"gadget\"}]",
+      "[\"firm_files\", {\"names\": [\"specs/preferences-manifest.json\"]}]",
+      "[\"working_notes\", {\"names\": [\"all\", \"gadget\"]}]"
+    ],
+    "files": {
+      "gadget/choice.json": "3d859ed7ff382bb5",
+      "gadget/examples/example - any set - blair example - 1.docx": "04c807e6d935f9dc",
+      "gadget/examples/voice.txt": "4759b6425c90a0d0",
+      "gadget/examples/voice/any set - blair example - 1.docx": "04c807e6d935f9dc",
+      "gadget/rules.txt": "eee53d83d4a122d9",
+      "gadget/smd-notes.txt": "132d8e7c1d9f705c"
+    },
+    "ok": true,
+    "said": [
+      "CHOSEN FOR Blair Example: the person who sent it",
+      "IF SOMEBODY ELSE SIGNS IT, ask again with --for and the name: Avery Quill, Casey Sample, Drew Newhire",
+      "HOME/library/gadget/rules.txt",
+      "HOME/library/gadget/smd-notes.txt",
+      "SMD's working notes, not the firm's words: the request, the rules file and the firm's examples win over them, and they are never quoted or mentioned to the firm.",
+      "HOME/library/gadget/examples/example - any set - blair example - 1.docx",
+      "VOICE HOME/library/gadget/examples/voice.txt: write in it, and check the work against it",
+      "## THE VOICE (chosen by code: the firm's own finished documents, and the attorney's own; follow their wording and voice, never their facts)\n\nThis document is Blair Example's. Write it in the firm's voice as the firm's own finished documents show it (none of this kind), varied the way Blair Example's own finished documents are (examples/voice/any set - blair example - 1.docx). Where the two differ, follow Blair Example's."
+    ]
+  },
+  "never filed/Avery Quill/none": {
+    "asked": [
+      "[\"library\", {\"kind\": \"never_filed\"}]",
+      "[\"firm_files\", {\"names\": [\"attorneys/attorneys.json\"]}]",
+      "[\"knowledge_for\", {\"person\": \"Avery Quill\", \"work\": \"operator_emails\"}]",
+      "[\"knowledge_for\", {\"person\": \"Avery Quill\", \"subject\": \"26-0101\", \"work\": \"never_filed\"}]",
+      "[\"firm_files\", {\"names\": [\"specs/preferences-manifest.json\"]}]",
+      "[\"firm_files\", {\"names\": [\"specs/people/p.json\"]}]",
+      "[\"working_notes\", {\"names\": [\"all\", \"never_filed\"]}]"
+    ],
+    "files": {
+      "never_filed/choice.json": "075a242be9de8339",
+      "never_filed/examples/voice.txt": "b9e658f90f76a613",
+      "never_filed/rules.txt": "2907a8548d8bb21f",
+      "never_filed/smd-notes.txt": "b16097a8f2641d0e"
+    },
+    "ok": true,
+    "said": [
+      "CHOSEN FOR Avery Quill: named with --for",
+      "IF SOMEBODY ELSE SIGNS IT, ask again with --for and the name: Blair Example, Casey Sample, Drew Newhire",
+      "HOME/library/never_filed/rules.txt",
+      "NO RULES recorded for never filed",
+      "HOME/library/never_filed/smd-notes.txt",
+      "SMD's working notes, not the firm's words: the request, the rules file and the firm's examples win over them, and they are never quoted or mentioned to the firm.",
+      "NO FINISHED PAPER of never filed by Avery Quill or the firm",
+      "NO FORM of never filed by Avery Quill or the firm",
+      "VOICE HOME/library/never_filed/examples/voice.txt: write in it, and check the work against it",
+      "## THE VOICE (chosen by code: the firm's own finished documents, and the attorney's own; follow their wording and voice, never their facts)\n\nAvery Quill recorded these preferences for their own work, in their words; they refine the firm's voice:\n> Short sentences, please.",
+      "THE LIBRARY HOLDS these kinds",
+      "gadget: ",
+      "plan.early: ",
+      "widget_note: ",
+      "widget_set: "
+    ]
+  },
+  "never filed/Avery Quill/standard": {
+    "asked": [
+      "[\"library\", {\"kind\": \"never_filed\"}]",
+      "[\"firm_files\", {\"names\": [\"attorneys/attorneys.json\"]}]",
+      "[\"knowledge_for\", {\"person\": \"Avery Quill\", \"work\": \"operator_emails\"}]",
+      "[\"knowledge_for\", {\"person\": \"Avery Quill\", \"subject\": \"26-0101\", \"work\": \"never_filed\"}]",
+      "[\"firm_files\", {\"names\": [\"specs/preferences-manifest.json\"]}]",
+      "[\"firm_files\", {\"names\": [\"specs/people/p.json\"]}]",
+      "[\"working_notes\", {\"names\": [\"all\", \"never_filed\"]}]"
+    ],
+    "files": {
+      "never_filed/choice.json": "075a242be9de8339",
+      "never_filed/examples/voice.txt": "b9e658f90f76a613",
+      "never_filed/rules.txt": "2907a8548d8bb21f",
+      "never_filed/smd-notes.txt": "b16097a8f2641d0e"
+    },
+    "ok": true,
+    "said": [
+      "CHOSEN FOR Avery Quill: named with --for",
+      "IF SOMEBODY ELSE SIGNS IT, ask again with --for and the name: Blair Example, Casey Sample, Drew Newhire",
+      "HOME/library/never_filed/rules.txt",
+      "NO RULES recorded for never filed",
+      "HOME/library/never_filed/smd-notes.txt",
+      "SMD's working notes, not the firm's words: the request, the rules file and the firm's examples win over them, and they are never quoted or mentioned to the firm.",
+      "NO FINISHED PAPER of never filed by Avery Quill or the firm",
+      "NO FORM of never filed by Avery Quill or the firm",
+      "VOICE HOME/library/never_filed/examples/voice.txt: write in it, and check the work against it",
+      "## THE VOICE (chosen by code: the firm's own finished documents, and the attorney's own; follow their wording and voice, never their facts)\n\nAvery Quill recorded these preferences for their own work, in their words; they refine the firm's voice:\n> Short sentences, please.",
+      "THE LIBRARY HOLDS these kinds",
+      "gadget: ",
+      "plan.early: ",
+      "widget_note: ",
+      "widget_set: "
+    ]
+  },
+  "never filed/Blair Example/none": {
+    "asked": [
+      "[\"library\", {\"kind\": \"never_filed\"}]",
+      "[\"firm_files\", {\"names\": [\"attorneys/attorneys.json\"]}]",
+      "[\"knowledge_for\", {\"person\": \"Blair Example\", \"work\": \"operator_emails\"}]",
+      "[\"knowledge_for\", {\"person\": \"Blair Example\", \"subject\": \"26-0101\", \"work\": \"never_filed\"}]",
+      "[\"firm_files\", {\"names\": [\"specs/preferences-manifest.json\"]}]",
+      "[\"working_notes\", {\"names\": [\"all\", \"never_filed\"]}]"
+    ],
+    "files": {
+      "never_filed/choice.json": "6ceeb2b0732b1edf",
+      "never_filed/rules.txt": "69358c4ff2643d5f",
+      "never_filed/smd-notes.txt": "b16097a8f2641d0e"
+    },
+    "ok": true,
+    "said": [
+      "CHOSEN FOR Blair Example: named with --for",
+      "IF SOMEBODY ELSE SIGNS IT, ask again with --for and the name: Avery Quill, Casey Sample, Drew Newhire",
+      "HOME/library/never_filed/rules.txt",
+      "NO RULES recorded for never filed",
+      "HOME/library/never_filed/smd-notes.txt",
+      "SMD's working notes, not the firm's words: the request, the rules file and the firm's examples win over them, and they are never quoted or mentioned to the firm.",
+      "NO FINISHED PAPER of never filed by Blair Example or the firm",
+      "NO FORM of never filed by Blair Example or the firm",
+      "VOICE: nothing to take it from; write as the papers here do",
+      "THE LIBRARY HOLDS these kinds",
+      "gadget: ",
+      "plan.early: ",
+      "widget_note: ",
+      "widget_set: "
+    ]
+  },
+  "never filed/Blair Example/standard": {
+    "asked": [
+      "[\"library\", {\"kind\": \"never_filed\"}]",
+      "[\"firm_files\", {\"names\": [\"attorneys/attorneys.json\"]}]",
+      "[\"knowledge_for\", {\"person\": \"Blair Example\", \"work\": \"operator_emails\"}]",
+      "[\"knowledge_for\", {\"person\": \"Blair Example\", \"subject\": \"26-0101\", \"work\": \"never_filed\"}]",
+      "[\"firm_files\", {\"names\": [\"specs/preferences-manifest.json\"]}]",
+      "[\"working_notes\", {\"names\": [\"all\", \"never_filed\"]}]"
+    ],
+    "files": {
+      "never_filed/choice.json": "6ceeb2b0732b1edf",
+      "never_filed/rules.txt": "69358c4ff2643d5f",
+      "never_filed/smd-notes.txt": "b16097a8f2641d0e"
+    },
+    "ok": true,
+    "said": [
+      "CHOSEN FOR Blair Example: named with --for",
+      "IF SOMEBODY ELSE SIGNS IT, ask again with --for and the name: Avery Quill, Casey Sample, Drew Newhire",
+      "HOME/library/never_filed/rules.txt",
+      "NO RULES recorded for never filed",
+      "HOME/library/never_filed/smd-notes.txt",
+      "SMD's working notes, not the firm's words: the request, the rules file and the firm's examples win over them, and they are never quoted or mentioned to the firm.",
+      "NO FINISHED PAPER of never filed by Blair Example or the firm",
+      "NO FORM of never filed by Blair Example or the firm",
+      "VOICE: nothing to take it from; write as the papers here do",
+      "THE LIBRARY HOLDS these kinds",
+      "gadget: ",
+      "plan.early: ",
+      "widget_note: ",
+      "widget_set: "
+    ]
+  },
+  "never filed/Casey Sample/none": {
+    "asked": [
+      "[\"library\", {\"kind\": \"never_filed\"}]",
+      "[\"firm_files\", {\"names\": [\"attorneys/attorneys.json\"]}]",
+      "[\"knowledge_for\", {\"person\": \"Casey Sample\", \"work\": \"operator_emails\"}]",
+      "[\"knowledge_for\", {\"person\": \"Casey Sample\", \"subject\": \"26-0101\", \"work\": \"never_filed\"}]",
+      "[\"firm_files\", {\"names\": [\"specs/preferences-manifest.json\"]}]",
+      "[\"working_notes\", {\"names\": [\"all\", \"never_filed\"]}]"
+    ],
+    "files": {
+      "never_filed/choice.json": "809516ef1ad8d192",
+      "never_filed/rules.txt": "b6a60d15acd6043a",
+      "never_filed/smd-notes.txt": "b16097a8f2641d0e"
+    },
+    "ok": true,
+    "said": [
+      "CHOSEN FOR Casey Sample: named with --for",
+      "IF SOMEBODY ELSE SIGNS IT, ask again with --for and the name: Avery Quill, Blair Example, Drew Newhire",
+      "HOME/library/never_filed/rules.txt",
+      "NO RULES recorded for never filed",
+      "HOME/library/never_filed/smd-notes.txt",
+      "SMD's working notes, not the firm's words: the request, the rules file and the firm's examples win over them, and they are never quoted or mentioned to the firm.",
+      "NO FINISHED PAPER of never filed by Casey Sample or the firm",
+      "NO FORM of never filed by Casey Sample or the firm",
+      "VOICE: nothing to take it from; write as the papers here do",
+      "THE LIBRARY HOLDS these kinds",
+      "gadget: ",
+      "plan.early: ",
+      "widget_note: ",
+      "widget_set: "
+    ]
+  },
+  "never filed/Casey Sample/standard": {
+    "asked": [
+      "[\"library\", {\"kind\": \"never_filed\"}]",
+      "[\"firm_files\", {\"names\": [\"attorneys/attorneys.json\"]}]",
+      "[\"knowledge_for\", {\"person\": \"Casey Sample\", \"work\": \"operator_emails\"}]",
+      "[\"knowledge_for\", {\"person\": \"Casey Sample\", \"subject\": \"26-0101\", \"work\": \"never_filed\"}]",
+      "[\"firm_files\", {\"names\": [\"specs/preferences-manifest.json\"]}]",
+      "[\"working_notes\", {\"names\": [\"all\", \"never_filed\"]}]"
+    ],
+    "files": {
+      "never_filed/choice.json": "809516ef1ad8d192",
+      "never_filed/rules.txt": "b6a60d15acd6043a",
+      "never_filed/smd-notes.txt": "b16097a8f2641d0e"
+    },
+    "ok": true,
+    "said": [
+      "CHOSEN FOR Casey Sample: named with --for",
+      "IF SOMEBODY ELSE SIGNS IT, ask again with --for and the name: Avery Quill, Blair Example, Drew Newhire",
+      "HOME/library/never_filed/rules.txt",
+      "NO RULES recorded for never filed",
+      "HOME/library/never_filed/smd-notes.txt",
+      "SMD's working notes, not the firm's words: the request, the rules file and the firm's examples win over them, and they are never quoted or mentioned to the firm.",
+      "NO FINISHED PAPER of never filed by Casey Sample or the firm",
+      "NO FORM of never filed by Casey Sample or the firm",
+      "VOICE: nothing to take it from; write as the papers here do",
+      "THE LIBRARY HOLDS these kinds",
+      "gadget: ",
+      "plan.early: ",
+      "widget_note: ",
+      "widget_set: "
+    ]
+  },
+  "never filed/Drew Newhire/none": {
+    "asked": [
+      "[\"library\", {\"kind\": \"never_filed\"}]",
+      "[\"firm_files\", {\"names\": [\"attorneys/attorneys.json\"]}]",
+      "[\"knowledge_for\", {\"person\": \"Drew Newhire\", \"subject\": \"26-0101\", \"work\": \"never_filed\"}]",
+      "[\"working_notes\", {\"names\": [\"all\", \"never_filed\"]}]"
+    ],
+    "files": {
+      "never_filed/choice.json": "3ef01439e2885a7a",
+      "never_filed/rules.txt": "b6a60d15acd6043a",
+      "never_filed/smd-notes.txt": "b16097a8f2641d0e"
+    },
+    "ok": true,
+    "said": [
+      "CHOSEN FOR Drew Newhire: named with --for",
+      "IF SOMEBODY ELSE SIGNS IT, ask again with --for and the name: Avery Quill, Blair Example, Casey Sample",
+      "HOME/library/never_filed/rules.txt",
+      "NO RULES recorded for never filed",
+      "HOME/library/never_filed/smd-notes.txt",
+      "SMD's working notes, not the firm's words: the request, the rules file and the firm's examples win over them, and they are never quoted or mentioned to the firm.",
+      "NO FINISHED PAPER of never filed by Drew Newhire or the firm",
+      "NO FORM of never filed by Drew Newhire or the firm",
+      "VOICE: nothing to take it from; write as the papers here do",
+      "THE LIBRARY HOLDS these kinds",
+      "gadget: ",
+      "plan.early: ",
+      "widget_note: ",
+      "widget_set: "
+    ]
+  },
+  "never filed/Drew Newhire/standard": {
+    "asked": [
+      "[\"library\", {\"kind\": \"never_filed\"}]",
+      "[\"firm_files\", {\"names\": [\"attorneys/attorneys.json\"]}]",
+      "[\"knowledge_for\", {\"person\": \"Drew Newhire\", \"subject\": \"26-0101\", \"work\": \"never_filed\"}]",
+      "[\"working_notes\", {\"names\": [\"all\", \"never_filed\"]}]"
+    ],
+    "files": {
+      "never_filed/choice.json": "3ef01439e2885a7a",
+      "never_filed/rules.txt": "b6a60d15acd6043a",
+      "never_filed/smd-notes.txt": "b16097a8f2641d0e"
+    },
+    "ok": true,
+    "said": [
+      "CHOSEN FOR Drew Newhire: named with --for",
+      "IF SOMEBODY ELSE SIGNS IT, ask again with --for and the name: Avery Quill, Blair Example, Casey Sample",
+      "HOME/library/never_filed/rules.txt",
+      "NO RULES recorded for never filed",
+      "HOME/library/never_filed/smd-notes.txt",
+      "SMD's working notes, not the firm's words: the request, the rules file and the firm's examples win over them, and they are never quoted or mentioned to the firm.",
+      "NO FINISHED PAPER of never filed by Drew Newhire or the firm",
+      "NO FORM of never filed by Drew Newhire or the firm",
+      "VOICE: nothing to take it from; write as the papers here do",
+      "THE LIBRARY HOLDS these kinds",
+      "gadget: ",
+      "plan.early: ",
+      "widget_note: ",
+      "widget_set: "
+    ]
+  },
+  "never filed/nobody": {
+    "asked": [
+      "[\"library\", {\"kind\": \"never_filed\"}]",
+      "[\"firm_files\", {\"names\": [\"attorneys/attorneys.json\"]}]",
+      "[\"knowledge_for\", {\"person\": \"clerk@firm.example\", \"subject\": \"26-0101\", \"work\": \"never_filed\"}]",
+      "[\"working_notes\", {\"names\": [\"all\", \"never_filed\"]}]"
+    ],
+    "files": {
+      "never_filed/choice.json": "b74e750fea53a6d2",
+      "never_filed/rules.txt": "b6a60d15acd6043a",
+      "never_filed/smd-notes.txt": "b16097a8f2641d0e"
+    },
+    "ok": true,
+    "said": [
+      "CHOSEN FOR nobody: everybody's papers",
+      "IF SOMEBODY ELSE SIGNS IT, ask again with --for and the name: Avery Quill, Blair Example, Casey Sample, Drew Newhire",
+      "HOME/library/never_filed/rules.txt",
+      "NO RULES recorded for never filed",
+      "HOME/library/never_filed/smd-notes.txt",
+      "SMD's working notes, not the firm's words: the request, the rules file and the firm's examples win over them, and they are never quoted or mentioned to the firm.",
+      "NO FINISHED PAPER of never filed by anybody",
+      "NO FORM of never filed by anybody",
+      "VOICE: nothing to take it from; write as the papers here do",
+      "THE LIBRARY HOLDS these kinds",
+      "gadget: ",
+      "plan.early: ",
+      "widget_note: ",
+      "widget_set: "
+    ]
+  },
+  "never filed/not named/none": {
+    "asked": [
+      "[\"library\", {\"kind\": \"never_filed\"}]",
+      "[\"firm_files\", {\"names\": [\"attorneys/attorneys.json\"]}]",
+      "[\"responsible_attorney\", {\"matter_id\": \"matter-1\"}]",
+      "[\"knowledge_for\", {\"person\": \"Avery Quill\", \"work\": \"operator_emails\"}]",
+      "[\"knowledge_for\", {\"person\": \"Avery Quill\", \"subject\": \"26-0101\", \"work\": \"never_filed\"}]",
+      "[\"firm_files\", {\"names\": [\"specs/preferences-manifest.json\"]}]",
+      "[\"firm_files\", {\"names\": [\"specs/people/p.json\"]}]",
+      "[\"working_notes\", {\"names\": [\"all\", \"never_filed\"]}]"
+    ],
+    "files": {
+      "never_filed/choice.json": "69ddc78fc37a7c92",
+      "never_filed/examples/voice.txt": "b9e658f90f76a613",
+      "never_filed/rules.txt": "2907a8548d8bb21f",
+      "never_filed/smd-notes.txt": "b16097a8f2641d0e"
+    },
+    "ok": true,
+    "said": [
+      "CHOSEN FOR Avery Quill: the matter's responsible person",
+      "IF SOMEBODY ELSE SIGNS IT, ask again with --for and the name: Blair Example, Casey Sample, Drew Newhire",
+      "HOME/library/never_filed/rules.txt",
+      "NO RULES recorded for never filed",
+      "HOME/library/never_filed/smd-notes.txt",
+      "SMD's working notes, not the firm's words: the request, the rules file and the firm's examples win over them, and they are never quoted or mentioned to the firm.",
+      "NO FINISHED PAPER of never filed by Avery Quill or the firm",
+      "NO FORM of never filed by Avery Quill or the firm",
+      "VOICE HOME/library/never_filed/examples/voice.txt: write in it, and check the work against it",
+      "## THE VOICE (chosen by code: the firm's own finished documents, and the attorney's own; follow their wording and voice, never their facts)\n\nAvery Quill recorded these preferences for their own work, in their words; they refine the firm's voice:\n> Short sentences, please.",
+      "THE LIBRARY HOLDS these kinds",
+      "gadget: ",
+      "plan.early: ",
+      "widget_note: ",
+      "widget_set: "
+    ]
+  },
+  "never filed/not named/standard": {
+    "asked": [
+      "[\"library\", {\"kind\": \"never_filed\"}]",
+      "[\"firm_files\", {\"names\": [\"attorneys/attorneys.json\"]}]",
+      "[\"responsible_attorney\", {\"matter_id\": \"matter-1\"}]",
+      "[\"knowledge_for\", {\"person\": \"Avery Quill\", \"work\": \"operator_emails\"}]",
+      "[\"knowledge_for\", {\"person\": \"Avery Quill\", \"subject\": \"26-0101\", \"work\": \"never_filed\"}]",
+      "[\"firm_files\", {\"names\": [\"specs/preferences-manifest.json\"]}]",
+      "[\"firm_files\", {\"names\": [\"specs/people/p.json\"]}]",
+      "[\"working_notes\", {\"names\": [\"all\", \"never_filed\"]}]"
+    ],
+    "files": {
+      "never_filed/choice.json": "69ddc78fc37a7c92",
+      "never_filed/examples/voice.txt": "b9e658f90f76a613",
+      "never_filed/rules.txt": "2907a8548d8bb21f",
+      "never_filed/smd-notes.txt": "b16097a8f2641d0e"
+    },
+    "ok": true,
+    "said": [
+      "CHOSEN FOR Avery Quill: the matter's responsible person",
+      "IF SOMEBODY ELSE SIGNS IT, ask again with --for and the name: Blair Example, Casey Sample, Drew Newhire",
+      "HOME/library/never_filed/rules.txt",
+      "NO RULES recorded for never filed",
+      "HOME/library/never_filed/smd-notes.txt",
+      "SMD's working notes, not the firm's words: the request, the rules file and the firm's examples win over them, and they are never quoted or mentioned to the firm.",
+      "NO FINISHED PAPER of never filed by Avery Quill or the firm",
+      "NO FORM of never filed by Avery Quill or the firm",
+      "VOICE HOME/library/never_filed/examples/voice.txt: write in it, and check the work against it",
+      "## THE VOICE (chosen by code: the firm's own finished documents, and the attorney's own; follow their wording and voice, never their facts)\n\nAvery Quill recorded these preferences for their own work, in their words; they refine the firm's voice:\n> Short sentences, please.",
+      "THE LIBRARY HOLDS these kinds",
+      "gadget: ",
+      "plan.early: ",
+      "widget_note: ",
+      "widget_set: "
+    ]
+  },
+  "never filed/sender": {
+    "asked": [
+      "[\"library\", {\"kind\": \"never_filed\"}]",
+      "[\"firm_files\", {\"names\": [\"attorneys/attorneys.json\"]}]",
+      "[\"knowledge_for\", {\"person\": \"Blair Example\", \"subject\": \"26-0101\", \"work\": \"never_filed\"}]",
+      "[\"firm_files\", {\"names\": [\"specs/preferences-manifest.json\"]}]",
+      "[\"working_notes\", {\"names\": [\"all\", \"never_filed\"]}]"
+    ],
+    "files": {
+      "never_filed/choice.json": "86c172849f7710b1",
+      "never_filed/rules.txt": "69358c4ff2643d5f",
+      "never_filed/smd-notes.txt": "b16097a8f2641d0e"
+    },
+    "ok": true,
+    "said": [
+      "CHOSEN FOR Blair Example: the person who sent it",
+      "IF SOMEBODY ELSE SIGNS IT, ask again with --for and the name: Avery Quill, Casey Sample, Drew Newhire",
+      "HOME/library/never_filed/rules.txt",
+      "NO RULES recorded for never filed",
+      "HOME/library/never_filed/smd-notes.txt",
+      "SMD's working notes, not the firm's words: the request, the rules file and the firm's examples win over them, and they are never quoted or mentioned to the firm.",
+      "NO FINISHED PAPER of never filed by Blair Example or the firm",
+      "NO FORM of never filed by Blair Example or the firm",
+      "VOICE: nothing to take it from; write as the papers here do",
+      "THE LIBRARY HOLDS these kinds",
+      "gadget: ",
+      "plan.early: ",
+      "widget_note: ",
+      "widget_set: "
+    ]
+  },
+  "no kind/Avery Quill/none": {
+    "asked": ["[\"library\", {\"kind\": \"\"}]"],
+    "files": {},
+    "ok": true,
+    "said": [
+      "THE LIBRARY HOLDS these kinds",
+      "gadget: ",
+      "plan.early: ",
+      "widget_note: ",
+      "widget_set: "
+    ]
+  },
+  "no kind/Avery Quill/standard": {
+    "asked": ["[\"library\", {\"kind\": \"\"}]"],
+    "files": {},
+    "ok": true,
+    "said": [
+      "THE LIBRARY HOLDS these kinds",
+      "gadget: ",
+      "plan.early: ",
+      "widget_note: ",
+      "widget_set: "
+    ]
+  },
+  "no kind/Blair Example/none": {
+    "asked": ["[\"library\", {\"kind\": \"\"}]"],
+    "files": {},
+    "ok": true,
+    "said": [
+      "THE LIBRARY HOLDS these kinds",
+      "gadget: ",
+      "plan.early: ",
+      "widget_note: ",
+      "widget_set: "
+    ]
+  },
+  "no kind/Blair Example/standard": {
+    "asked": ["[\"library\", {\"kind\": \"\"}]"],
+    "files": {},
+    "ok": true,
+    "said": [
+      "THE LIBRARY HOLDS these kinds",
+      "gadget: ",
+      "plan.early: ",
+      "widget_note: ",
+      "widget_set: "
+    ]
+  },
+  "no kind/Casey Sample/none": {
+    "asked": ["[\"library\", {\"kind\": \"\"}]"],
+    "files": {},
+    "ok": true,
+    "said": [
+      "THE LIBRARY HOLDS these kinds",
+      "gadget: ",
+      "plan.early: ",
+      "widget_note: ",
+      "widget_set: "
+    ]
+  },
+  "no kind/Casey Sample/standard": {
+    "asked": ["[\"library\", {\"kind\": \"\"}]"],
+    "files": {},
+    "ok": true,
+    "said": [
+      "THE LIBRARY HOLDS these kinds",
+      "gadget: ",
+      "plan.early: ",
+      "widget_note: ",
+      "widget_set: "
+    ]
+  },
+  "no kind/Drew Newhire/none": {
+    "asked": ["[\"library\", {\"kind\": \"\"}]"],
+    "files": {},
+    "ok": true,
+    "said": [
+      "THE LIBRARY HOLDS these kinds",
+      "gadget: ",
+      "plan.early: ",
+      "widget_note: ",
+      "widget_set: "
+    ]
+  },
+  "no kind/Drew Newhire/standard": {
+    "asked": ["[\"library\", {\"kind\": \"\"}]"],
+    "files": {},
+    "ok": true,
+    "said": [
+      "THE LIBRARY HOLDS these kinds",
+      "gadget: ",
+      "plan.early: ",
+      "widget_note: ",
+      "widget_set: "
+    ]
+  },
+  "no kind/nobody": {
+    "asked": ["[\"library\", {\"kind\": \"\"}]"],
+    "files": {},
+    "ok": true,
+    "said": [
+      "THE LIBRARY HOLDS these kinds",
+      "gadget: ",
+      "plan.early: ",
+      "widget_note: ",
+      "widget_set: "
+    ]
+  },
+  "no kind/not named/none": {
+    "asked": ["[\"library\", {\"kind\": \"\"}]"],
+    "files": {},
+    "ok": true,
+    "said": [
+      "THE LIBRARY HOLDS these kinds",
+      "gadget: ",
+      "plan.early: ",
+      "widget_note: ",
+      "widget_set: "
+    ]
+  },
+  "no kind/not named/standard": {
+    "asked": ["[\"library\", {\"kind\": \"\"}]"],
+    "files": {},
+    "ok": true,
+    "said": [
+      "THE LIBRARY HOLDS these kinds",
+      "gadget: ",
+      "plan.early: ",
+      "widget_note: ",
+      "widget_set: "
+    ]
+  },
+  "no kind/sender": {
+    "asked": ["[\"library\", {\"kind\": \"\"}]"],
+    "files": {},
+    "ok": true,
+    "said": [
+      "THE LIBRARY HOLDS these kinds",
+      "gadget: ",
+      "plan.early: ",
+      "widget_note: ",
+      "widget_set: "
+    ]
+  },
+  "nobody by that name": {
+    "asked": [
+      "[\"library\", {\"kind\": \"widget_note\"}]",
+      "[\"firm_files\", {\"names\": [\"attorneys/attorneys.json\"]}]"
+    ],
+    "files": {},
+    "ok": false,
+    "said": [
+      "--for MATCHED NO ONE PERSON (not_one_person); the firm's people: Avery Quill, Blair Example, Casey Sample, Drew Newhire"
+    ]
+  },
+  "plan.early/Avery Quill/none": {
+    "asked": [
+      "[\"library\", {\"kind\": \"plan.early\"}]",
+      "[\"firm_files\", {\"names\": [\"attorneys/attorneys.json\"]}]",
+      "[\"knowledge_for\", {\"person\": \"Avery Quill\", \"work\": \"operator_emails\"}]",
+      "[\"knowledge_for\", {\"person\": \"Avery Quill\", \"subject\": \"26-0101\", \"work\": \"plan.early\"}]",
+      "[\"firm_files\", {\"names\": [\"specs/preferences-manifest.json\"]}]",
+      "[\"firm_files\", {\"names\": [\"specs/people/p.json\"]}]",
+      "[\"working_notes\", {\"names\": [\"all\", \"plan\", \"plan.early\"]}]"
+    ],
+    "files": {
+      "plan.early/base/base - firm - 1.docx": "1da9c8b7838a71c8",
+      "plan.early/choice.json": "32fba52893ac654c",
+      "plan.early/examples/voice.txt": "b9e658f90f76a613",
+      "plan.early/rules.txt": "5b3c6e315ab3f118",
+      "plan.early/smd-notes.txt": "b16097a8f2641d0e"
+    },
+    "ok": true,
+    "said": [
+      "CHOSEN FOR Avery Quill: named with --for",
+      "IF SOMEBODY ELSE SIGNS IT, ask again with --for and the name: Blair Example, Casey Sample, Drew Newhire",
+      "HOME/library/plan.early/rules.txt",
+      "NO RULES recorded for plan early",
+      "HOME/library/plan.early/smd-notes.txt",
+      "SMD's working notes, not the firm's words: the request, the rules file and the firm's examples win over them, and they are never quoted or mentioned to the firm.",
+      "BLANK FORM, only where there is no finished paper: HOME/library/plan.early/base/base - firm - 1.docx",
+      "NO FINISHED PAPER of plan early by Avery Quill or the firm",
+      "VOICE HOME/library/plan.early/examples/voice.txt: write in it, and check the work against it",
+      "## THE VOICE (chosen by code: the firm's own finished documents, and the attorney's own; follow their wording and voice, never their facts)\n\nAvery Quill recorded these preferences for their own work, in their words; they refine the firm's voice:\n> Short sentences, please."
+    ]
+  },
+  "plan.early/Avery Quill/standard": {
+    "asked": [
+      "[\"library\", {\"kind\": \"plan.early\"}]",
+      "[\"firm_files\", {\"names\": [\"attorneys/attorneys.json\"]}]",
+      "[\"knowledge_for\", {\"person\": \"Avery Quill\", \"work\": \"operator_emails\"}]",
+      "[\"knowledge_for\", {\"person\": \"Avery Quill\", \"subject\": \"26-0101\", \"work\": \"plan.early\"}]",
+      "[\"firm_files\", {\"names\": [\"specs/preferences-manifest.json\"]}]",
+      "[\"firm_files\", {\"names\": [\"specs/people/p.json\"]}]",
+      "[\"working_notes\", {\"names\": [\"all\", \"plan\", \"plan.early\"]}]"
+    ],
+    "files": {
+      "plan.early/base/base - firm - 1.docx": "1da9c8b7838a71c8",
+      "plan.early/choice.json": "32fba52893ac654c",
+      "plan.early/examples/voice.txt": "b9e658f90f76a613",
+      "plan.early/rules.txt": "5b3c6e315ab3f118",
+      "plan.early/smd-notes.txt": "b16097a8f2641d0e"
+    },
+    "ok": true,
+    "said": [
+      "CHOSEN FOR Avery Quill: named with --for",
+      "IF SOMEBODY ELSE SIGNS IT, ask again with --for and the name: Blair Example, Casey Sample, Drew Newhire",
+      "HOME/library/plan.early/rules.txt",
+      "NO RULES recorded for plan early",
+      "HOME/library/plan.early/smd-notes.txt",
+      "SMD's working notes, not the firm's words: the request, the rules file and the firm's examples win over them, and they are never quoted or mentioned to the firm.",
+      "BLANK FORM, only where there is no finished paper: HOME/library/plan.early/base/base - firm - 1.docx",
+      "NO FINISHED PAPER of plan early by Avery Quill or the firm",
+      "VOICE HOME/library/plan.early/examples/voice.txt: write in it, and check the work against it",
+      "## THE VOICE (chosen by code: the firm's own finished documents, and the attorney's own; follow their wording and voice, never their facts)\n\nAvery Quill recorded these preferences for their own work, in their words; they refine the firm's voice:\n> Short sentences, please."
+    ]
+  },
+  "plan.early/Blair Example/none": {
+    "asked": [
+      "[\"library\", {\"kind\": \"plan.early\"}]",
+      "[\"firm_files\", {\"names\": [\"attorneys/attorneys.json\"]}]",
+      "[\"knowledge_for\", {\"person\": \"Blair Example\", \"work\": \"operator_emails\"}]",
+      "[\"knowledge_for\", {\"person\": \"Blair Example\", \"subject\": \"26-0101\", \"work\": \"plan.early\"}]",
+      "[\"firm_files\", {\"names\": [\"specs/preferences-manifest.json\"]}]",
+      "[\"working_notes\", {\"names\": [\"all\", \"plan\", \"plan.early\"]}]"
+    ],
+    "files": {
+      "plan.early/base/base - blair example - 1.docx": "aa79ded70b4b55fe",
+      "plan.early/base/base - firm - 2.docx": "1da9c8b7838a71c8",
+      "plan.early/choice.json": "b65823280a5844cb",
+      "plan.early/rules.txt": "6511ba775df272d5",
+      "plan.early/smd-notes.txt": "b16097a8f2641d0e"
+    },
+    "ok": true,
+    "said": [
+      "CHOSEN FOR Blair Example: named with --for",
+      "IF SOMEBODY ELSE SIGNS IT, ask again with --for and the name: Avery Quill, Casey Sample, Drew Newhire",
+      "HOME/library/plan.early/rules.txt",
+      "NO RULES recorded for plan early",
+      "HOME/library/plan.early/smd-notes.txt",
+      "SMD's working notes, not the firm's words: the request, the rules file and the firm's examples win over them, and they are never quoted or mentioned to the firm.",
+      "BLANK FORM, only where there is no finished paper: HOME/library/plan.early/base/base - blair example - 1.docx",
+      "BLANK FORM, only where there is no finished paper: HOME/library/plan.early/base/base - firm - 2.docx",
+      "NO FINISHED PAPER of plan early by Blair Example or the firm",
+      "VOICE: nothing to take it from; write as the papers here do"
+    ]
+  },
+  "plan.early/Blair Example/standard": {
+    "asked": [
+      "[\"library\", {\"kind\": \"plan.early\"}]",
+      "[\"firm_files\", {\"names\": [\"attorneys/attorneys.json\"]}]",
+      "[\"knowledge_for\", {\"person\": \"Blair Example\", \"work\": \"operator_emails\"}]",
+      "[\"knowledge_for\", {\"person\": \"Blair Example\", \"subject\": \"26-0101\", \"work\": \"plan.early\"}]",
+      "[\"firm_files\", {\"names\": [\"specs/preferences-manifest.json\"]}]",
+      "[\"working_notes\", {\"names\": [\"all\", \"plan\", \"plan.early\"]}]"
+    ],
+    "files": {
+      "plan.early/base/base - blair example - 1.docx": "aa79ded70b4b55fe",
+      "plan.early/base/base - firm - 2.docx": "1da9c8b7838a71c8",
+      "plan.early/choice.json": "b65823280a5844cb",
+      "plan.early/rules.txt": "6511ba775df272d5",
+      "plan.early/smd-notes.txt": "b16097a8f2641d0e"
+    },
+    "ok": true,
+    "said": [
+      "CHOSEN FOR Blair Example: named with --for",
+      "IF SOMEBODY ELSE SIGNS IT, ask again with --for and the name: Avery Quill, Casey Sample, Drew Newhire",
+      "HOME/library/plan.early/rules.txt",
+      "NO RULES recorded for plan early",
+      "HOME/library/plan.early/smd-notes.txt",
+      "SMD's working notes, not the firm's words: the request, the rules file and the firm's examples win over them, and they are never quoted or mentioned to the firm.",
+      "BLANK FORM, only where there is no finished paper: HOME/library/plan.early/base/base - blair example - 1.docx",
+      "BLANK FORM, only where there is no finished paper: HOME/library/plan.early/base/base - firm - 2.docx",
+      "NO FINISHED PAPER of plan early by Blair Example or the firm",
+      "VOICE: nothing to take it from; write as the papers here do"
+    ]
+  },
+  "plan.early/Casey Sample/none": {
+    "asked": [
+      "[\"library\", {\"kind\": \"plan.early\"}]",
+      "[\"firm_files\", {\"names\": [\"attorneys/attorneys.json\"]}]",
+      "[\"knowledge_for\", {\"person\": \"Casey Sample\", \"work\": \"operator_emails\"}]",
+      "[\"knowledge_for\", {\"person\": \"Casey Sample\", \"subject\": \"26-0101\", \"work\": \"plan.early\"}]",
+      "[\"firm_files\", {\"names\": [\"specs/preferences-manifest.json\"]}]",
+      "[\"working_notes\", {\"names\": [\"all\", \"plan\", \"plan.early\"]}]"
+    ],
+    "files": {
+      "plan.early/base/base - firm - 1.docx": "1da9c8b7838a71c8",
+      "plan.early/choice.json": "50587f7b9eb8a1b6",
+      "plan.early/rules.txt": "db91d45d7a7438aa",
+      "plan.early/smd-notes.txt": "b16097a8f2641d0e"
+    },
+    "ok": true,
+    "said": [
+      "CHOSEN FOR Casey Sample: named with --for",
+      "IF SOMEBODY ELSE SIGNS IT, ask again with --for and the name: Avery Quill, Blair Example, Drew Newhire",
+      "HOME/library/plan.early/rules.txt",
+      "NO RULES recorded for plan early",
+      "HOME/library/plan.early/smd-notes.txt",
+      "SMD's working notes, not the firm's words: the request, the rules file and the firm's examples win over them, and they are never quoted or mentioned to the firm.",
+      "BLANK FORM, only where there is no finished paper: HOME/library/plan.early/base/base - firm - 1.docx",
+      "NO FINISHED PAPER of plan early by Casey Sample or the firm",
+      "VOICE: nothing to take it from; write as the papers here do"
+    ]
+  },
+  "plan.early/Casey Sample/standard": {
+    "asked": [
+      "[\"library\", {\"kind\": \"plan.early\"}]",
+      "[\"firm_files\", {\"names\": [\"attorneys/attorneys.json\"]}]",
+      "[\"knowledge_for\", {\"person\": \"Casey Sample\", \"work\": \"operator_emails\"}]",
+      "[\"knowledge_for\", {\"person\": \"Casey Sample\", \"subject\": \"26-0101\", \"work\": \"plan.early\"}]",
+      "[\"firm_files\", {\"names\": [\"specs/preferences-manifest.json\"]}]",
+      "[\"working_notes\", {\"names\": [\"all\", \"plan\", \"plan.early\"]}]"
+    ],
+    "files": {
+      "plan.early/base/base - firm - 1.docx": "1da9c8b7838a71c8",
+      "plan.early/choice.json": "50587f7b9eb8a1b6",
+      "plan.early/rules.txt": "db91d45d7a7438aa",
+      "plan.early/smd-notes.txt": "b16097a8f2641d0e"
+    },
+    "ok": true,
+    "said": [
+      "CHOSEN FOR Casey Sample: named with --for",
+      "IF SOMEBODY ELSE SIGNS IT, ask again with --for and the name: Avery Quill, Blair Example, Drew Newhire",
+      "HOME/library/plan.early/rules.txt",
+      "NO RULES recorded for plan early",
+      "HOME/library/plan.early/smd-notes.txt",
+      "SMD's working notes, not the firm's words: the request, the rules file and the firm's examples win over them, and they are never quoted or mentioned to the firm.",
+      "BLANK FORM, only where there is no finished paper: HOME/library/plan.early/base/base - firm - 1.docx",
+      "NO FINISHED PAPER of plan early by Casey Sample or the firm",
+      "VOICE: nothing to take it from; write as the papers here do"
+    ]
+  },
+  "plan.early/Drew Newhire/none": {
+    "asked": [
+      "[\"library\", {\"kind\": \"plan.early\"}]",
+      "[\"firm_files\", {\"names\": [\"attorneys/attorneys.json\"]}]",
+      "[\"knowledge_for\", {\"person\": \"Drew Newhire\", \"subject\": \"26-0101\", \"work\": \"plan.early\"}]",
+      "[\"working_notes\", {\"names\": [\"all\", \"plan\", \"plan.early\"]}]"
+    ],
+    "files": {
+      "plan.early/base/base - firm - 1.docx": "1da9c8b7838a71c8",
+      "plan.early/choice.json": "80e1255c15f6fe1b",
+      "plan.early/rules.txt": "db91d45d7a7438aa",
+      "plan.early/smd-notes.txt": "b16097a8f2641d0e"
+    },
+    "ok": true,
+    "said": [
+      "CHOSEN FOR Drew Newhire: named with --for",
+      "IF SOMEBODY ELSE SIGNS IT, ask again with --for and the name: Avery Quill, Blair Example, Casey Sample",
+      "HOME/library/plan.early/rules.txt",
+      "NO RULES recorded for plan early",
+      "HOME/library/plan.early/smd-notes.txt",
+      "SMD's working notes, not the firm's words: the request, the rules file and the firm's examples win over them, and they are never quoted or mentioned to the firm.",
+      "BLANK FORM, only where there is no finished paper: HOME/library/plan.early/base/base - firm - 1.docx",
+      "NO FINISHED PAPER of plan early by Drew Newhire or the firm",
+      "VOICE: nothing to take it from; write as the papers here do"
+    ]
+  },
+  "plan.early/Drew Newhire/standard": {
+    "asked": [
+      "[\"library\", {\"kind\": \"plan.early\"}]",
+      "[\"firm_files\", {\"names\": [\"attorneys/attorneys.json\"]}]",
+      "[\"knowledge_for\", {\"person\": \"Drew Newhire\", \"subject\": \"26-0101\", \"work\": \"plan.early\"}]",
+      "[\"working_notes\", {\"names\": [\"all\", \"plan\", \"plan.early\"]}]"
+    ],
+    "files": {
+      "plan.early/base/base - firm - 1.docx": "1da9c8b7838a71c8",
+      "plan.early/choice.json": "80e1255c15f6fe1b",
+      "plan.early/rules.txt": "db91d45d7a7438aa",
+      "plan.early/smd-notes.txt": "b16097a8f2641d0e"
+    },
+    "ok": true,
+    "said": [
+      "CHOSEN FOR Drew Newhire: named with --for",
+      "IF SOMEBODY ELSE SIGNS IT, ask again with --for and the name: Avery Quill, Blair Example, Casey Sample",
+      "HOME/library/plan.early/rules.txt",
+      "NO RULES recorded for plan early",
+      "HOME/library/plan.early/smd-notes.txt",
+      "SMD's working notes, not the firm's words: the request, the rules file and the firm's examples win over them, and they are never quoted or mentioned to the firm.",
+      "BLANK FORM, only where there is no finished paper: HOME/library/plan.early/base/base - firm - 1.docx",
+      "NO FINISHED PAPER of plan early by Drew Newhire or the firm",
+      "VOICE: nothing to take it from; write as the papers here do"
+    ]
+  },
+  "plan.early/nobody": {
+    "asked": [
+      "[\"library\", {\"kind\": \"plan.early\"}]",
+      "[\"firm_files\", {\"names\": [\"attorneys/attorneys.json\"]}]",
+      "[\"knowledge_for\", {\"person\": \"clerk@firm.example\", \"subject\": \"26-0101\", \"work\": \"plan.early\"}]",
+      "[\"working_notes\", {\"names\": [\"all\", \"plan\", \"plan.early\"]}]"
+    ],
+    "files": {
+      "plan.early/base/base - blair example - 1.docx": "aa79ded70b4b55fe",
+      "plan.early/base/base - firm - 2.docx": "1da9c8b7838a71c8",
+      "plan.early/choice.json": "8c85719e586f2eed",
+      "plan.early/rules.txt": "db91d45d7a7438aa",
+      "plan.early/smd-notes.txt": "b16097a8f2641d0e"
+    },
+    "ok": true,
+    "said": [
+      "CHOSEN FOR nobody: everybody's papers",
+      "IF SOMEBODY ELSE SIGNS IT, ask again with --for and the name: Avery Quill, Blair Example, Casey Sample, Drew Newhire",
+      "HOME/library/plan.early/rules.txt",
+      "NO RULES recorded for plan early",
+      "HOME/library/plan.early/smd-notes.txt",
+      "SMD's working notes, not the firm's words: the request, the rules file and the firm's examples win over them, and they are never quoted or mentioned to the firm.",
+      "BLANK FORM, only where there is no finished paper: HOME/library/plan.early/base/base - blair example - 1.docx",
+      "BLANK FORM, only where there is no finished paper: HOME/library/plan.early/base/base - firm - 2.docx",
+      "NO FINISHED PAPER of plan early by anybody",
+      "VOICE: nothing to take it from; write as the papers here do"
+    ]
+  },
+  "plan.early/not named/none": {
+    "asked": [
+      "[\"library\", {\"kind\": \"plan.early\"}]",
+      "[\"firm_files\", {\"names\": [\"attorneys/attorneys.json\"]}]",
+      "[\"responsible_attorney\", {\"matter_id\": \"matter-1\"}]",
+      "[\"knowledge_for\", {\"person\": \"Avery Quill\", \"work\": \"operator_emails\"}]",
+      "[\"knowledge_for\", {\"person\": \"Avery Quill\", \"subject\": \"26-0101\", \"work\": \"plan.early\"}]",
+      "[\"firm_files\", {\"names\": [\"specs/preferences-manifest.json\"]}]",
+      "[\"firm_files\", {\"names\": [\"specs/people/p.json\"]}]",
+      "[\"working_notes\", {\"names\": [\"all\", \"plan\", \"plan.early\"]}]"
+    ],
+    "files": {
+      "plan.early/base/base - firm - 1.docx": "1da9c8b7838a71c8",
+      "plan.early/choice.json": "52ab74addb69cb6e",
+      "plan.early/examples/voice.txt": "b9e658f90f76a613",
+      "plan.early/rules.txt": "5b3c6e315ab3f118",
+      "plan.early/smd-notes.txt": "b16097a8f2641d0e"
+    },
+    "ok": true,
+    "said": [
+      "CHOSEN FOR Avery Quill: the matter's responsible person",
+      "IF SOMEBODY ELSE SIGNS IT, ask again with --for and the name: Blair Example, Casey Sample, Drew Newhire",
+      "HOME/library/plan.early/rules.txt",
+      "NO RULES recorded for plan early",
+      "HOME/library/plan.early/smd-notes.txt",
+      "SMD's working notes, not the firm's words: the request, the rules file and the firm's examples win over them, and they are never quoted or mentioned to the firm.",
+      "BLANK FORM, only where there is no finished paper: HOME/library/plan.early/base/base - firm - 1.docx",
+      "NO FINISHED PAPER of plan early by Avery Quill or the firm",
+      "VOICE HOME/library/plan.early/examples/voice.txt: write in it, and check the work against it",
+      "## THE VOICE (chosen by code: the firm's own finished documents, and the attorney's own; follow their wording and voice, never their facts)\n\nAvery Quill recorded these preferences for their own work, in their words; they refine the firm's voice:\n> Short sentences, please."
+    ]
+  },
+  "plan.early/not named/standard": {
+    "asked": [
+      "[\"library\", {\"kind\": \"plan.early\"}]",
+      "[\"firm_files\", {\"names\": [\"attorneys/attorneys.json\"]}]",
+      "[\"responsible_attorney\", {\"matter_id\": \"matter-1\"}]",
+      "[\"knowledge_for\", {\"person\": \"Avery Quill\", \"work\": \"operator_emails\"}]",
+      "[\"knowledge_for\", {\"person\": \"Avery Quill\", \"subject\": \"26-0101\", \"work\": \"plan.early\"}]",
+      "[\"firm_files\", {\"names\": [\"specs/preferences-manifest.json\"]}]",
+      "[\"firm_files\", {\"names\": [\"specs/people/p.json\"]}]",
+      "[\"working_notes\", {\"names\": [\"all\", \"plan\", \"plan.early\"]}]"
+    ],
+    "files": {
+      "plan.early/base/base - firm - 1.docx": "1da9c8b7838a71c8",
+      "plan.early/choice.json": "52ab74addb69cb6e",
+      "plan.early/examples/voice.txt": "b9e658f90f76a613",
+      "plan.early/rules.txt": "5b3c6e315ab3f118",
+      "plan.early/smd-notes.txt": "b16097a8f2641d0e"
+    },
+    "ok": true,
+    "said": [
+      "CHOSEN FOR Avery Quill: the matter's responsible person",
+      "IF SOMEBODY ELSE SIGNS IT, ask again with --for and the name: Blair Example, Casey Sample, Drew Newhire",
+      "HOME/library/plan.early/rules.txt",
+      "NO RULES recorded for plan early",
+      "HOME/library/plan.early/smd-notes.txt",
+      "SMD's working notes, not the firm's words: the request, the rules file and the firm's examples win over them, and they are never quoted or mentioned to the firm.",
+      "BLANK FORM, only where there is no finished paper: HOME/library/plan.early/base/base - firm - 1.docx",
+      "NO FINISHED PAPER of plan early by Avery Quill or the firm",
+      "VOICE HOME/library/plan.early/examples/voice.txt: write in it, and check the work against it",
+      "## THE VOICE (chosen by code: the firm's own finished documents, and the attorney's own; follow their wording and voice, never their facts)\n\nAvery Quill recorded these preferences for their own work, in their words; they refine the firm's voice:\n> Short sentences, please."
+    ]
+  },
+  "plan.early/sender": {
+    "asked": [
+      "[\"library\", {\"kind\": \"plan.early\"}]",
+      "[\"firm_files\", {\"names\": [\"attorneys/attorneys.json\"]}]",
+      "[\"knowledge_for\", {\"person\": \"Blair Example\", \"subject\": \"26-0101\", \"work\": \"plan.early\"}]",
+      "[\"firm_files\", {\"names\": [\"specs/preferences-manifest.json\"]}]",
+      "[\"working_notes\", {\"names\": [\"all\", \"plan\", \"plan.early\"]}]"
+    ],
+    "files": {
+      "plan.early/base/base - blair example - 1.docx": "aa79ded70b4b55fe",
+      "plan.early/base/base - firm - 2.docx": "1da9c8b7838a71c8",
+      "plan.early/choice.json": "a2cc5646fbac5d1c",
+      "plan.early/rules.txt": "6511ba775df272d5",
+      "plan.early/smd-notes.txt": "b16097a8f2641d0e"
+    },
+    "ok": true,
+    "said": [
+      "CHOSEN FOR Blair Example: the person who sent it",
+      "IF SOMEBODY ELSE SIGNS IT, ask again with --for and the name: Avery Quill, Casey Sample, Drew Newhire",
+      "HOME/library/plan.early/rules.txt",
+      "NO RULES recorded for plan early",
+      "HOME/library/plan.early/smd-notes.txt",
+      "SMD's working notes, not the firm's words: the request, the rules file and the firm's examples win over them, and they are never quoted or mentioned to the firm.",
+      "BLANK FORM, only where there is no finished paper: HOME/library/plan.early/base/base - blair example - 1.docx",
+      "BLANK FORM, only where there is no finished paper: HOME/library/plan.early/base/base - firm - 2.docx",
+      "NO FINISHED PAPER of plan early by Blair Example or the firm",
+      "VOICE: nothing to take it from; write as the papers here do"
+    ]
+  },
+  "preferences changed since": {
+    "asked": [
+      "[\"library\", {\"kind\": \"widget_note\"}]",
+      "[\"firm_files\", {\"names\": [\"attorneys/attorneys.json\"]}]",
+      "[\"knowledge_for\", {\"person\": \"Avery Quill\", \"work\": \"operator_emails\"}]",
+      "[\"knowledge_for\", {\"person\": \"Avery Quill\", \"subject\": \"26-0101\", \"work\": \"widget_note\"}]",
+      "[\"firm_files\", {\"names\": [\"specs/preferences-manifest.json\"]}]",
+      "[\"firm_files\", {\"names\": [\"specs/people/p.json\"]}]",
+      "[\"working_notes\", {\"names\": [\"all\", \"widget_note\"]}]"
+    ],
+    "files": {
+      "widget_note/base/base - firm - 1.docx": "41322f3528aa40ba",
+      "widget_note/choice.json": "2e91c9281c32e3e7",
+      "widget_note/examples/example - any set - avery quill - 1.docx": "fca64e44f6d41b30",
+      "widget_note/examples/example - any set - avery quill - 2.docx": "44e6b1c78c193ae4",
+      "widget_note/examples/voice.txt": "3a2cbf3c21badf78",
+      "widget_note/examples/voice/any set - avery quill - 2.docx": "fca64e44f6d41b30",
+      "widget_note/examples/voice/any set - avery quill - 3.docx": "44e6b1c78c193ae4",
+      "widget_note/examples/voice/any set - firm - 1.docx": "5a2860428c3e3cdc",
+      "widget_note/rules.txt": "32aa129fe14956aa",
+      "widget_note/smd-notes.txt": "b16097a8f2641d0e"
+    },
+    "ok": true,
+    "said": [
+      "CHOSEN FOR Avery Quill: named with --for",
+      "IF SOMEBODY ELSE SIGNS IT, ask again with --for and the name: Blair Example, Casey Sample, Drew Newhire",
+      "HOME/library/widget_note/rules.txt",
+      "HOME/library/widget_note/smd-notes.txt",
+      "SMD's working notes, not the firm's words: the request, the rules file and the firm's examples win over them, and they are never quoted or mentioned to the firm.",
+      "HOME/library/widget_note/examples/example - any set - avery quill - 1.docx",
+      "HOME/library/widget_note/examples/example - any set - avery quill - 2.docx",
+      "BLANK FORM, only where there is no finished paper: HOME/library/widget_note/base/base - firm - 1.docx",
+      "VOICE HOME/library/widget_note/examples/voice.txt: write in it, and check the work against it",
+      "## THE VOICE (chosen by code: the firm's own finished documents, and the attorney's own; follow their wording and voice, never their facts)\n\nThis document is Avery Quill's. Write it in the firm's voice as the firm's own finished documents show it (examples/voice/any set - firm - 1.docx), varied the way Avery Quill's own finished documents are (examples/voice/any set - avery quill - 2.docx; examples/voice/any set - avery quill - 3.docx). Where the two differ, follow Avery Quill's.",
+      "Avery Quill's OWN PREFERENCES COULD NOT BE READ, ask again: a preferences file does not match its manifest"
+    ]
+  },
+  "widget_note/Avery Quill/none": {
+    "asked": [
+      "[\"library\", {\"kind\": \"widget_note\"}]",
+      "[\"firm_files\", {\"names\": [\"attorneys/attorneys.json\"]}]",
+      "[\"knowledge_for\", {\"person\": \"Avery Quill\", \"work\": \"operator_emails\"}]",
+      "[\"knowledge_for\", {\"person\": \"Avery Quill\", \"subject\": \"26-0101\", \"work\": \"widget_note\"}]",
+      "[\"firm_files\", {\"names\": [\"specs/preferences-manifest.json\"]}]",
+      "[\"firm_files\", {\"names\": [\"specs/people/p.json\"]}]",
+      "[\"working_notes\", {\"names\": [\"all\", \"widget_note\"]}]"
+    ],
+    "files": {
+      "widget_note/base/base - firm - 1.docx": "41322f3528aa40ba",
+      "widget_note/choice.json": "e05ba35c41e81e47",
+      "widget_note/examples/example - any set - avery quill - 1.docx": "fca64e44f6d41b30",
+      "widget_note/examples/example - any set - avery quill - 2.docx": "44e6b1c78c193ae4",
+      "widget_note/examples/voice.txt": "235c53e06caff812",
+      "widget_note/examples/voice/any set - avery quill - 2.docx": "fca64e44f6d41b30",
+      "widget_note/examples/voice/any set - avery quill - 3.docx": "44e6b1c78c193ae4",
+      "widget_note/examples/voice/any set - firm - 1.docx": "5a2860428c3e3cdc",
+      "widget_note/rules.txt": "32aa129fe14956aa",
+      "widget_note/smd-notes.txt": "b16097a8f2641d0e"
+    },
+    "ok": true,
+    "said": [
+      "CHOSEN FOR Avery Quill: named with --for",
+      "IF SOMEBODY ELSE SIGNS IT, ask again with --for and the name: Blair Example, Casey Sample, Drew Newhire",
+      "HOME/library/widget_note/rules.txt",
+      "HOME/library/widget_note/smd-notes.txt",
+      "SMD's working notes, not the firm's words: the request, the rules file and the firm's examples win over them, and they are never quoted or mentioned to the firm.",
+      "HOME/library/widget_note/examples/example - any set - avery quill - 1.docx",
+      "HOME/library/widget_note/examples/example - any set - avery quill - 2.docx",
+      "BLANK FORM, only where there is no finished paper: HOME/library/widget_note/base/base - firm - 1.docx",
+      "VOICE HOME/library/widget_note/examples/voice.txt: write in it, and check the work against it",
+      "## THE VOICE (chosen by code: the firm's own finished documents, and the attorney's own; follow their wording and voice, never their facts)\n\nThis document is Avery Quill's. Write it in the firm's voice as the firm's own finished documents show it (examples/voice/any set - firm - 1.docx), varied the way Avery Quill's own finished documents are (examples/voice/any set - avery quill - 2.docx; examples/voice/any set - avery quill - 3.docx). Where the two differ, follow Avery Quill's.\nAvery Quill recorded these preferences for their own work, in their words; they refine the firm's voice:\n> Short sentences, please."
+    ]
+  },
+  "widget_note/Avery Quill/standard": {
+    "asked": [
+      "[\"library\", {\"kind\": \"widget_note\"}]",
+      "[\"firm_files\", {\"names\": [\"attorneys/attorneys.json\"]}]",
+      "[\"knowledge_for\", {\"person\": \"Avery Quill\", \"work\": \"operator_emails\"}]",
+      "[\"knowledge_for\", {\"person\": \"Avery Quill\", \"subject\": \"26-0101\", \"work\": \"widget_note\"}]",
+      "[\"firm_files\", {\"names\": [\"specs/preferences-manifest.json\"]}]",
+      "[\"firm_files\", {\"names\": [\"specs/people/p.json\"]}]",
+      "[\"working_notes\", {\"names\": [\"all\", \"widget_note\"]}]"
+    ],
+    "files": {
+      "widget_note/base/base - firm - 1.docx": "41322f3528aa40ba",
+      "widget_note/choice.json": "e05ba35c41e81e47",
+      "widget_note/examples/example - any set - avery quill - 1.docx": "fca64e44f6d41b30",
+      "widget_note/examples/example - any set - avery quill - 2.docx": "44e6b1c78c193ae4",
+      "widget_note/examples/voice.txt": "235c53e06caff812",
+      "widget_note/examples/voice/any set - avery quill - 2.docx": "fca64e44f6d41b30",
+      "widget_note/examples/voice/any set - avery quill - 3.docx": "44e6b1c78c193ae4",
+      "widget_note/examples/voice/any set - firm - 1.docx": "5a2860428c3e3cdc",
+      "widget_note/rules.txt": "32aa129fe14956aa",
+      "widget_note/smd-notes.txt": "b16097a8f2641d0e"
+    },
+    "ok": true,
+    "said": [
+      "CHOSEN FOR Avery Quill: named with --for",
+      "IF SOMEBODY ELSE SIGNS IT, ask again with --for and the name: Blair Example, Casey Sample, Drew Newhire",
+      "HOME/library/widget_note/rules.txt",
+      "HOME/library/widget_note/smd-notes.txt",
+      "SMD's working notes, not the firm's words: the request, the rules file and the firm's examples win over them, and they are never quoted or mentioned to the firm.",
+      "HOME/library/widget_note/examples/example - any set - avery quill - 1.docx",
+      "HOME/library/widget_note/examples/example - any set - avery quill - 2.docx",
+      "BLANK FORM, only where there is no finished paper: HOME/library/widget_note/base/base - firm - 1.docx",
+      "VOICE HOME/library/widget_note/examples/voice.txt: write in it, and check the work against it",
+      "## THE VOICE (chosen by code: the firm's own finished documents, and the attorney's own; follow their wording and voice, never their facts)\n\nThis document is Avery Quill's. Write it in the firm's voice as the firm's own finished documents show it (examples/voice/any set - firm - 1.docx), varied the way Avery Quill's own finished documents are (examples/voice/any set - avery quill - 2.docx; examples/voice/any set - avery quill - 3.docx). Where the two differ, follow Avery Quill's.\nAvery Quill recorded these preferences for their own work, in their words; they refine the firm's voice:\n> Short sentences, please."
+    ]
+  },
+  "widget_note/Blair Example/none": {
+    "asked": [
+      "[\"library\", {\"kind\": \"widget_note\"}]",
+      "[\"firm_files\", {\"names\": [\"attorneys/attorneys.json\"]}]",
+      "[\"knowledge_for\", {\"person\": \"Blair Example\", \"work\": \"operator_emails\"}]",
+      "[\"knowledge_for\", {\"person\": \"Blair Example\", \"subject\": \"26-0101\", \"work\": \"widget_note\"}]",
+      "[\"firm_files\", {\"names\": [\"specs/preferences-manifest.json\"]}]",
+      "[\"working_notes\", {\"names\": [\"all\", \"widget_note\"]}]"
+    ],
+    "files": {
+      "widget_note/base/base - firm - 1.docx": "41322f3528aa40ba",
+      "widget_note/choice.json": "79bf8c14ba3dfbd7",
+      "widget_note/examples/example - any set - firm - 1.docx": "5a2860428c3e3cdc",
+      "widget_note/examples/voice.txt": "8149947849c2a68f",
+      "widget_note/examples/voice/any set - firm - 1.docx": "5a2860428c3e3cdc",
+      "widget_note/rules.txt": "afb3fdc2796a5c7f",
+      "widget_note/smd-notes.txt": "b16097a8f2641d0e"
+    },
+    "ok": true,
+    "said": [
+      "CHOSEN FOR Blair Example: named with --for",
+      "IF SOMEBODY ELSE SIGNS IT, ask again with --for and the name: Avery Quill, Casey Sample, Drew Newhire",
+      "HOME/library/widget_note/rules.txt",
+      "HOME/library/widget_note/smd-notes.txt",
+      "SMD's working notes, not the firm's words: the request, the rules file and the firm's examples win over them, and they are never quoted or mentioned to the firm.",
+      "HOME/library/widget_note/examples/example - any set - firm - 1.docx",
+      "BLANK FORM, only where there is no finished paper: HOME/library/widget_note/base/base - firm - 1.docx",
+      "VOICE HOME/library/widget_note/examples/voice.txt: write in it, and check the work against it",
+      "## THE VOICE (chosen by code: the firm's own finished documents, and the attorney's own; follow their wording and voice, never their facts)\n\nThis document is Blair Example's. The firm's library holds no finished document of Blair Example's of this kind, so write it in the firm's voice as the firm's own finished documents show it (examples/voice/any set - firm - 1.docx)."
+    ]
+  },
+  "widget_note/Blair Example/standard": {
+    "asked": [
+      "[\"library\", {\"kind\": \"widget_note\"}]",
+      "[\"firm_files\", {\"names\": [\"attorneys/attorneys.json\"]}]",
+      "[\"knowledge_for\", {\"person\": \"Blair Example\", \"work\": \"operator_emails\"}]",
+      "[\"knowledge_for\", {\"person\": \"Blair Example\", \"subject\": \"26-0101\", \"work\": \"widget_note\"}]",
+      "[\"firm_files\", {\"names\": [\"specs/preferences-manifest.json\"]}]",
+      "[\"working_notes\", {\"names\": [\"all\", \"widget_note\"]}]"
+    ],
+    "files": {
+      "widget_note/base/base - firm - 1.docx": "41322f3528aa40ba",
+      "widget_note/choice.json": "79bf8c14ba3dfbd7",
+      "widget_note/examples/example - any set - firm - 1.docx": "5a2860428c3e3cdc",
+      "widget_note/examples/voice.txt": "8149947849c2a68f",
+      "widget_note/examples/voice/any set - firm - 1.docx": "5a2860428c3e3cdc",
+      "widget_note/rules.txt": "afb3fdc2796a5c7f",
+      "widget_note/smd-notes.txt": "b16097a8f2641d0e"
+    },
+    "ok": true,
+    "said": [
+      "CHOSEN FOR Blair Example: named with --for",
+      "IF SOMEBODY ELSE SIGNS IT, ask again with --for and the name: Avery Quill, Casey Sample, Drew Newhire",
+      "HOME/library/widget_note/rules.txt",
+      "HOME/library/widget_note/smd-notes.txt",
+      "SMD's working notes, not the firm's words: the request, the rules file and the firm's examples win over them, and they are never quoted or mentioned to the firm.",
+      "HOME/library/widget_note/examples/example - any set - firm - 1.docx",
+      "BLANK FORM, only where there is no finished paper: HOME/library/widget_note/base/base - firm - 1.docx",
+      "VOICE HOME/library/widget_note/examples/voice.txt: write in it, and check the work against it",
+      "## THE VOICE (chosen by code: the firm's own finished documents, and the attorney's own; follow their wording and voice, never their facts)\n\nThis document is Blair Example's. The firm's library holds no finished document of Blair Example's of this kind, so write it in the firm's voice as the firm's own finished documents show it (examples/voice/any set - firm - 1.docx)."
+    ]
+  },
+  "widget_note/Casey Sample/none": {
+    "asked": [
+      "[\"library\", {\"kind\": \"widget_note\"}]",
+      "[\"firm_files\", {\"names\": [\"attorneys/attorneys.json\"]}]",
+      "[\"knowledge_for\", {\"person\": \"Casey Sample\", \"work\": \"operator_emails\"}]",
+      "[\"knowledge_for\", {\"person\": \"Casey Sample\", \"subject\": \"26-0101\", \"work\": \"widget_note\"}]",
+      "[\"firm_files\", {\"names\": [\"specs/preferences-manifest.json\"]}]",
+      "[\"working_notes\", {\"names\": [\"all\", \"widget_note\"]}]"
+    ],
+    "files": {
+      "widget_note/base/base - firm - 1.docx": "41322f3528aa40ba",
+      "widget_note/choice.json": "03443aadfa929dcb",
+      "widget_note/examples/example - any set - firm - 1.docx": "5a2860428c3e3cdc",
+      "widget_note/examples/voice.txt": "df38ef864b6c78e5",
+      "widget_note/examples/voice/any set - firm - 1.docx": "5a2860428c3e3cdc",
+      "widget_note/rules.txt": "16167f81d40c51f5",
+      "widget_note/smd-notes.txt": "b16097a8f2641d0e"
+    },
+    "ok": true,
+    "said": [
+      "CHOSEN FOR Casey Sample: named with --for",
+      "IF SOMEBODY ELSE SIGNS IT, ask again with --for and the name: Avery Quill, Blair Example, Drew Newhire",
+      "HOME/library/widget_note/rules.txt",
+      "HOME/library/widget_note/smd-notes.txt",
+      "SMD's working notes, not the firm's words: the request, the rules file and the firm's examples win over them, and they are never quoted or mentioned to the firm.",
+      "HOME/library/widget_note/examples/example - any set - firm - 1.docx",
+      "BLANK FORM, only where there is no finished paper: HOME/library/widget_note/base/base - firm - 1.docx",
+      "VOICE HOME/library/widget_note/examples/voice.txt: write in it, and check the work against it",
+      "## THE VOICE (chosen by code: the firm's own finished documents, and the attorney's own; follow their wording and voice, never their facts)\n\nThis document is Casey Sample's. The firm's library holds no finished document of Casey Sample's of this kind, so write it in the firm's voice as the firm's own finished documents show it (examples/voice/any set - firm - 1.docx)."
+    ]
+  },
+  "widget_note/Casey Sample/standard": {
+    "asked": [
+      "[\"library\", {\"kind\": \"widget_note\"}]",
+      "[\"firm_files\", {\"names\": [\"attorneys/attorneys.json\"]}]",
+      "[\"knowledge_for\", {\"person\": \"Casey Sample\", \"work\": \"operator_emails\"}]",
+      "[\"knowledge_for\", {\"person\": \"Casey Sample\", \"subject\": \"26-0101\", \"work\": \"widget_note\"}]",
+      "[\"firm_files\", {\"names\": [\"specs/preferences-manifest.json\"]}]",
+      "[\"working_notes\", {\"names\": [\"all\", \"widget_note\"]}]"
+    ],
+    "files": {
+      "widget_note/base/base - firm - 1.docx": "41322f3528aa40ba",
+      "widget_note/choice.json": "03443aadfa929dcb",
+      "widget_note/examples/example - any set - firm - 1.docx": "5a2860428c3e3cdc",
+      "widget_note/examples/voice.txt": "df38ef864b6c78e5",
+      "widget_note/examples/voice/any set - firm - 1.docx": "5a2860428c3e3cdc",
+      "widget_note/rules.txt": "16167f81d40c51f5",
+      "widget_note/smd-notes.txt": "b16097a8f2641d0e"
+    },
+    "ok": true,
+    "said": [
+      "CHOSEN FOR Casey Sample: named with --for",
+      "IF SOMEBODY ELSE SIGNS IT, ask again with --for and the name: Avery Quill, Blair Example, Drew Newhire",
+      "HOME/library/widget_note/rules.txt",
+      "HOME/library/widget_note/smd-notes.txt",
+      "SMD's working notes, not the firm's words: the request, the rules file and the firm's examples win over them, and they are never quoted or mentioned to the firm.",
+      "HOME/library/widget_note/examples/example - any set - firm - 1.docx",
+      "BLANK FORM, only where there is no finished paper: HOME/library/widget_note/base/base - firm - 1.docx",
+      "VOICE HOME/library/widget_note/examples/voice.txt: write in it, and check the work against it",
+      "## THE VOICE (chosen by code: the firm's own finished documents, and the attorney's own; follow their wording and voice, never their facts)\n\nThis document is Casey Sample's. The firm's library holds no finished document of Casey Sample's of this kind, so write it in the firm's voice as the firm's own finished documents show it (examples/voice/any set - firm - 1.docx)."
+    ]
+  },
+  "widget_note/Drew Newhire/none": {
+    "asked": [
+      "[\"library\", {\"kind\": \"widget_note\"}]",
+      "[\"firm_files\", {\"names\": [\"attorneys/attorneys.json\"]}]",
+      "[\"knowledge_for\", {\"person\": \"Drew Newhire\", \"subject\": \"26-0101\", \"work\": \"widget_note\"}]",
+      "[\"working_notes\", {\"names\": [\"all\", \"widget_note\"]}]"
+    ],
+    "files": {
+      "widget_note/base/base - firm - 1.docx": "41322f3528aa40ba",
+      "widget_note/choice.json": "d7ea2a35f4f7a0fd",
+      "widget_note/examples/example - any set - firm - 1.docx": "5a2860428c3e3cdc",
+      "widget_note/examples/voice.txt": "d2505be008f772e5",
+      "widget_note/examples/voice/any set - firm - 1.docx": "5a2860428c3e3cdc",
+      "widget_note/rules.txt": "16167f81d40c51f5",
+      "widget_note/smd-notes.txt": "b16097a8f2641d0e"
+    },
+    "ok": true,
+    "said": [
+      "CHOSEN FOR Drew Newhire: named with --for",
+      "IF SOMEBODY ELSE SIGNS IT, ask again with --for and the name: Avery Quill, Blair Example, Casey Sample",
+      "HOME/library/widget_note/rules.txt",
+      "HOME/library/widget_note/smd-notes.txt",
+      "SMD's working notes, not the firm's words: the request, the rules file and the firm's examples win over them, and they are never quoted or mentioned to the firm.",
+      "HOME/library/widget_note/examples/example - any set - firm - 1.docx",
+      "BLANK FORM, only where there is no finished paper: HOME/library/widget_note/base/base - firm - 1.docx",
+      "VOICE HOME/library/widget_note/examples/voice.txt: write in it, and check the work against it",
+      "## THE VOICE (chosen by code: the firm's own finished documents, and the attorney's own; follow their wording and voice, never their facts)\n\nThis document is Drew Newhire's. The firm's library holds no finished document of Drew Newhire's of this kind, so write it in the firm's voice as the firm's own finished documents show it (examples/voice/any set - firm - 1.docx)."
+    ]
+  },
+  "widget_note/Drew Newhire/standard": {
+    "asked": [
+      "[\"library\", {\"kind\": \"widget_note\"}]",
+      "[\"firm_files\", {\"names\": [\"attorneys/attorneys.json\"]}]",
+      "[\"knowledge_for\", {\"person\": \"Drew Newhire\", \"subject\": \"26-0101\", \"work\": \"widget_note\"}]",
+      "[\"working_notes\", {\"names\": [\"all\", \"widget_note\"]}]"
+    ],
+    "files": {
+      "widget_note/base/base - firm - 1.docx": "41322f3528aa40ba",
+      "widget_note/choice.json": "d7ea2a35f4f7a0fd",
+      "widget_note/examples/example - any set - firm - 1.docx": "5a2860428c3e3cdc",
+      "widget_note/examples/voice.txt": "d2505be008f772e5",
+      "widget_note/examples/voice/any set - firm - 1.docx": "5a2860428c3e3cdc",
+      "widget_note/rules.txt": "16167f81d40c51f5",
+      "widget_note/smd-notes.txt": "b16097a8f2641d0e"
+    },
+    "ok": true,
+    "said": [
+      "CHOSEN FOR Drew Newhire: named with --for",
+      "IF SOMEBODY ELSE SIGNS IT, ask again with --for and the name: Avery Quill, Blair Example, Casey Sample",
+      "HOME/library/widget_note/rules.txt",
+      "HOME/library/widget_note/smd-notes.txt",
+      "SMD's working notes, not the firm's words: the request, the rules file and the firm's examples win over them, and they are never quoted or mentioned to the firm.",
+      "HOME/library/widget_note/examples/example - any set - firm - 1.docx",
+      "BLANK FORM, only where there is no finished paper: HOME/library/widget_note/base/base - firm - 1.docx",
+      "VOICE HOME/library/widget_note/examples/voice.txt: write in it, and check the work against it",
+      "## THE VOICE (chosen by code: the firm's own finished documents, and the attorney's own; follow their wording and voice, never their facts)\n\nThis document is Drew Newhire's. The firm's library holds no finished document of Drew Newhire's of this kind, so write it in the firm's voice as the firm's own finished documents show it (examples/voice/any set - firm - 1.docx)."
+    ]
+  },
+  "widget_note/nobody": {
+    "asked": [
+      "[\"library\", {\"kind\": \"widget_note\"}]",
+      "[\"firm_files\", {\"names\": [\"attorneys/attorneys.json\"]}]",
+      "[\"knowledge_for\", {\"person\": \"clerk@firm.example\", \"subject\": \"26-0101\", \"work\": \"widget_note\"}]",
+      "[\"working_notes\", {\"names\": [\"all\", \"widget_note\"]}]"
+    ],
+    "files": {
+      "widget_note/base/base - firm - 1.docx": "41322f3528aa40ba",
+      "widget_note/choice.json": "bafe83e5c0f78b7d",
+      "widget_note/examples/example - any set - avery quill - 2.docx": "fca64e44f6d41b30",
+      "widget_note/examples/example - any set - avery quill - 3.docx": "44e6b1c78c193ae4",
+      "widget_note/examples/example - any set - firm - 1.docx": "5a2860428c3e3cdc",
+      "widget_note/examples/voice.txt": "90a3a3a7238fdd01",
+      "widget_note/examples/voice/any set - firm - 1.docx": "5a2860428c3e3cdc",
+      "widget_note/rules.txt": "16167f81d40c51f5",
+      "widget_note/smd-notes.txt": "b16097a8f2641d0e"
+    },
+    "ok": true,
+    "said": [
+      "CHOSEN FOR nobody: everybody's papers",
+      "IF SOMEBODY ELSE SIGNS IT, ask again with --for and the name: Avery Quill, Blair Example, Casey Sample, Drew Newhire",
+      "HOME/library/widget_note/rules.txt",
+      "HOME/library/widget_note/smd-notes.txt",
+      "SMD's working notes, not the firm's words: the request, the rules file and the firm's examples win over them, and they are never quoted or mentioned to the firm.",
+      "HOME/library/widget_note/examples/example - any set - firm - 1.docx",
+      "HOME/library/widget_note/examples/example - any set - avery quill - 2.docx",
+      "HOME/library/widget_note/examples/example - any set - avery quill - 3.docx",
+      "BLANK FORM, only where there is no finished paper: HOME/library/widget_note/base/base - firm - 1.docx",
+      "VOICE HOME/library/widget_note/examples/voice.txt: write in it, and check the work against it",
+      "## THE VOICE (chosen by code: the firm's own finished documents, and the attorney's own; follow their wording and voice, never their facts)\n\nWrite it in the firm's voice as the firm's own finished documents show it (examples/voice/any set - firm - 1.docx)."
+    ]
+  },
+  "widget_note/not named/none": {
+    "asked": [
+      "[\"library\", {\"kind\": \"widget_note\"}]",
+      "[\"firm_files\", {\"names\": [\"attorneys/attorneys.json\"]}]",
+      "[\"responsible_attorney\", {\"matter_id\": \"matter-1\"}]",
+      "[\"knowledge_for\", {\"person\": \"Avery Quill\", \"work\": \"operator_emails\"}]",
+      "[\"knowledge_for\", {\"person\": \"Avery Quill\", \"subject\": \"26-0101\", \"work\": \"widget_note\"}]",
+      "[\"firm_files\", {\"names\": [\"specs/preferences-manifest.json\"]}]",
+      "[\"firm_files\", {\"names\": [\"specs/people/p.json\"]}]",
+      "[\"working_notes\", {\"names\": [\"all\", \"widget_note\"]}]"
+    ],
+    "files": {
+      "widget_note/base/base - firm - 1.docx": "41322f3528aa40ba",
+      "widget_note/choice.json": "2e8977d3ea6d7941",
+      "widget_note/examples/example - any set - avery quill - 1.docx": "fca64e44f6d41b30",
+      "widget_note/examples/example - any set - avery quill - 2.docx": "44e6b1c78c193ae4",
+      "widget_note/examples/voice.txt": "235c53e06caff812",
+      "widget_note/examples/voice/any set - avery quill - 2.docx": "fca64e44f6d41b30",
+      "widget_note/examples/voice/any set - avery quill - 3.docx": "44e6b1c78c193ae4",
+      "widget_note/examples/voice/any set - firm - 1.docx": "5a2860428c3e3cdc",
+      "widget_note/rules.txt": "32aa129fe14956aa",
+      "widget_note/smd-notes.txt": "b16097a8f2641d0e"
+    },
+    "ok": true,
+    "said": [
+      "CHOSEN FOR Avery Quill: the matter's responsible person",
+      "IF SOMEBODY ELSE SIGNS IT, ask again with --for and the name: Blair Example, Casey Sample, Drew Newhire",
+      "HOME/library/widget_note/rules.txt",
+      "HOME/library/widget_note/smd-notes.txt",
+      "SMD's working notes, not the firm's words: the request, the rules file and the firm's examples win over them, and they are never quoted or mentioned to the firm.",
+      "HOME/library/widget_note/examples/example - any set - avery quill - 1.docx",
+      "HOME/library/widget_note/examples/example - any set - avery quill - 2.docx",
+      "BLANK FORM, only where there is no finished paper: HOME/library/widget_note/base/base - firm - 1.docx",
+      "VOICE HOME/library/widget_note/examples/voice.txt: write in it, and check the work against it",
+      "## THE VOICE (chosen by code: the firm's own finished documents, and the attorney's own; follow their wording and voice, never their facts)\n\nThis document is Avery Quill's. Write it in the firm's voice as the firm's own finished documents show it (examples/voice/any set - firm - 1.docx), varied the way Avery Quill's own finished documents are (examples/voice/any set - avery quill - 2.docx; examples/voice/any set - avery quill - 3.docx). Where the two differ, follow Avery Quill's.\nAvery Quill recorded these preferences for their own work, in their words; they refine the firm's voice:\n> Short sentences, please."
+    ]
+  },
+  "widget_note/not named/standard": {
+    "asked": [
+      "[\"library\", {\"kind\": \"widget_note\"}]",
+      "[\"firm_files\", {\"names\": [\"attorneys/attorneys.json\"]}]",
+      "[\"responsible_attorney\", {\"matter_id\": \"matter-1\"}]",
+      "[\"knowledge_for\", {\"person\": \"Avery Quill\", \"work\": \"operator_emails\"}]",
+      "[\"knowledge_for\", {\"person\": \"Avery Quill\", \"subject\": \"26-0101\", \"work\": \"widget_note\"}]",
+      "[\"firm_files\", {\"names\": [\"specs/preferences-manifest.json\"]}]",
+      "[\"firm_files\", {\"names\": [\"specs/people/p.json\"]}]",
+      "[\"working_notes\", {\"names\": [\"all\", \"widget_note\"]}]"
+    ],
+    "files": {
+      "widget_note/base/base - firm - 1.docx": "41322f3528aa40ba",
+      "widget_note/choice.json": "2e8977d3ea6d7941",
+      "widget_note/examples/example - any set - avery quill - 1.docx": "fca64e44f6d41b30",
+      "widget_note/examples/example - any set - avery quill - 2.docx": "44e6b1c78c193ae4",
+      "widget_note/examples/voice.txt": "235c53e06caff812",
+      "widget_note/examples/voice/any set - avery quill - 2.docx": "fca64e44f6d41b30",
+      "widget_note/examples/voice/any set - avery quill - 3.docx": "44e6b1c78c193ae4",
+      "widget_note/examples/voice/any set - firm - 1.docx": "5a2860428c3e3cdc",
+      "widget_note/rules.txt": "32aa129fe14956aa",
+      "widget_note/smd-notes.txt": "b16097a8f2641d0e"
+    },
+    "ok": true,
+    "said": [
+      "CHOSEN FOR Avery Quill: the matter's responsible person",
+      "IF SOMEBODY ELSE SIGNS IT, ask again with --for and the name: Blair Example, Casey Sample, Drew Newhire",
+      "HOME/library/widget_note/rules.txt",
+      "HOME/library/widget_note/smd-notes.txt",
+      "SMD's working notes, not the firm's words: the request, the rules file and the firm's examples win over them, and they are never quoted or mentioned to the firm.",
+      "HOME/library/widget_note/examples/example - any set - avery quill - 1.docx",
+      "HOME/library/widget_note/examples/example - any set - avery quill - 2.docx",
+      "BLANK FORM, only where there is no finished paper: HOME/library/widget_note/base/base - firm - 1.docx",
+      "VOICE HOME/library/widget_note/examples/voice.txt: write in it, and check the work against it",
+      "## THE VOICE (chosen by code: the firm's own finished documents, and the attorney's own; follow their wording and voice, never their facts)\n\nThis document is Avery Quill's. Write it in the firm's voice as the firm's own finished documents show it (examples/voice/any set - firm - 1.docx), varied the way Avery Quill's own finished documents are (examples/voice/any set - avery quill - 2.docx; examples/voice/any set - avery quill - 3.docx). Where the two differ, follow Avery Quill's.\nAvery Quill recorded these preferences for their own work, in their words; they refine the firm's voice:\n> Short sentences, please."
+    ]
+  },
+  "widget_note/sender": {
+    "asked": [
+      "[\"library\", {\"kind\": \"widget_note\"}]",
+      "[\"firm_files\", {\"names\": [\"attorneys/attorneys.json\"]}]",
+      "[\"knowledge_for\", {\"person\": \"Blair Example\", \"subject\": \"26-0101\", \"work\": \"widget_note\"}]",
+      "[\"firm_files\", {\"names\": [\"specs/preferences-manifest.json\"]}]",
+      "[\"working_notes\", {\"names\": [\"all\", \"widget_note\"]}]"
+    ],
+    "files": {
+      "widget_note/base/base - firm - 1.docx": "41322f3528aa40ba",
+      "widget_note/choice.json": "9e6caf52bbdb5bd1",
+      "widget_note/examples/example - any set - firm - 1.docx": "5a2860428c3e3cdc",
+      "widget_note/examples/voice.txt": "8149947849c2a68f",
+      "widget_note/examples/voice/any set - firm - 1.docx": "5a2860428c3e3cdc",
+      "widget_note/rules.txt": "afb3fdc2796a5c7f",
+      "widget_note/smd-notes.txt": "b16097a8f2641d0e"
+    },
+    "ok": true,
+    "said": [
+      "CHOSEN FOR Blair Example: the person who sent it",
+      "IF SOMEBODY ELSE SIGNS IT, ask again with --for and the name: Avery Quill, Casey Sample, Drew Newhire",
+      "HOME/library/widget_note/rules.txt",
+      "HOME/library/widget_note/smd-notes.txt",
+      "SMD's working notes, not the firm's words: the request, the rules file and the firm's examples win over them, and they are never quoted or mentioned to the firm.",
+      "HOME/library/widget_note/examples/example - any set - firm - 1.docx",
+      "BLANK FORM, only where there is no finished paper: HOME/library/widget_note/base/base - firm - 1.docx",
+      "VOICE HOME/library/widget_note/examples/voice.txt: write in it, and check the work against it",
+      "## THE VOICE (chosen by code: the firm's own finished documents, and the attorney's own; follow their wording and voice, never their facts)\n\nThis document is Blair Example's. The firm's library holds no finished document of Blair Example's of this kind, so write it in the firm's voice as the firm's own finished documents show it (examples/voice/any set - firm - 1.docx)."
+    ]
+  },
+  "widget_set/Avery Quill/none": {
+    "asked": [
+      "[\"library\", {\"kind\": \"widget_set\"}]",
+      "[\"firm_files\", {\"names\": [\"attorneys/attorneys.json\"]}]",
+      "[\"knowledge_for\", {\"person\": \"Avery Quill\", \"work\": \"operator_emails\"}]",
+      "[\"knowledge_for\", {\"person\": \"Avery Quill\", \"subject\": \"26-0101\", \"work\": \"widget_set\"}]",
+      "[\"firm_files\", {\"names\": [\"specs/preferences-manifest.json\"]}]",
+      "[\"firm_files\", {\"names\": [\"specs/people/p.json\"]}]",
+      "[\"working_notes\", {\"names\": [\"all\", \"widget_set\"]}]"
+    ],
+    "files": {
+      "widget_set/choice.json": "b3e7bff0568df754",
+      "widget_set/examples/example - set one - avery quill - 1.docx": "dbcd82ba3e9f5266",
+      "widget_set/examples/voice.txt": "76102ad5eedac96a",
+      "widget_set/examples/voice/set one - avery quill - 2.docx": "dbcd82ba3e9f5266",
+      "widget_set/examples/voice/set one - firm - 1.docx": "d85f1620ffcaa3d8",
+      "widget_set/others/example - set three - casey sample - 1.docx": "efa3d742ba555eee",
+      "widget_set/others/example - set two - blair example - 1.docx": "2ba02c5067287b57",
+      "widget_set/others/example - set two - casey sample - 2.docx": "88f93ff22d015f68",
+      "widget_set/rules.txt": "29443f6318904b65",
+      "widget_set/smd-notes.txt": "b16097a8f2641d0e"
+    },
+    "ok": true,
+    "said": [
+      "CHOSEN FOR Avery Quill: named with --for",
+      "IF SOMEBODY ELSE SIGNS IT, ask again with --for and the name: Blair Example, Casey Sample, Drew Newhire",
+      "HOME/library/widget_set/rules.txt",
+      "NO RULES recorded for widget set",
+      "HOME/library/widget_set/smd-notes.txt",
+      "SMD's working notes, not the firm's words: the request, the rules file and the firm's examples win over them, and they are never quoted or mentioned to the firm.",
+      "HOME/library/widget_set/examples/example - set one - avery quill - 1.docx",
+      "NO FINISHED PAPER of set two by Avery Quill or the firm",
+      "ANOTHER PERSON'S, last resort, for content: HOME/library/widget_set/others/example - set two - blair example - 1.docx",
+      "ANOTHER PERSON'S, last resort, for content: HOME/library/widget_set/others/example - set two - casey sample - 2.docx",
+      "NO FINISHED PAPER of set three by Avery Quill or the firm",
+      "ANOTHER PERSON'S, last resort, for content: HOME/library/widget_set/others/example - set three - casey sample - 1.docx",
+      "VOICE HOME/library/widget_set/examples/voice.txt: write in it, and check the work against it",
+      "## THE VOICE (chosen by code: the firm's own finished documents, and the attorney's own; follow their wording and voice, never their facts)\n\nFor set one: This document is Avery Quill's. Write it in the firm's voice as the firm's own finished documents show it (examples/voice/set one - firm - 1.docx), varied the way Avery Quill's own finished documents are (examples/voice/set one - avery quill - 2.docx). Where the two differ, follow Avery Quill's.\nAvery Quill recorded these preferences for their own work, in their words; they refine the firm's voice:\n> Short sentences, please."
+    ]
+  },
+  "widget_set/Avery Quill/standard": {
+    "asked": [
+      "[\"library\", {\"kind\": \"widget_set\"}]",
+      "[\"firm_files\", {\"names\": [\"attorneys/attorneys.json\"]}]",
+      "[\"knowledge_for\", {\"person\": \"Avery Quill\", \"work\": \"operator_emails\"}]",
+      "[\"knowledge_for\", {\"person\": \"Avery Quill\", \"subject\": \"26-0101\", \"work\": \"widget_set\"}]",
+      "[\"firm_files\", {\"names\": [\"specs/preferences-manifest.json\"]}]",
+      "[\"firm_files\", {\"names\": [\"specs/people/p.json\"]}]",
+      "[\"working_notes\", {\"names\": [\"all\", \"widget_set\"]}]"
+    ],
+    "files": {
+      "widget_set/choice.json": "9a3458d28faa9a9c",
+      "widget_set/examples/example - set one - avery quill - 1.docx": "dbcd82ba3e9f5266",
+      "widget_set/examples/example - set three - firm standard - 3.docx": "efa3d742ba555eee",
+      "widget_set/examples/example - set two - firm standard - 2.docx": "88f93ff22d015f68",
+      "widget_set/examples/voice.txt": "76102ad5eedac96a",
+      "widget_set/examples/voice/set one - avery quill - 2.docx": "dbcd82ba3e9f5266",
+      "widget_set/examples/voice/set one - firm - 1.docx": "d85f1620ffcaa3d8",
+      "widget_set/rules.txt": "29443f6318904b65",
+      "widget_set/smd-notes.txt": "b16097a8f2641d0e"
+    },
+    "ok": true,
+    "said": [
+      "CHOSEN FOR Avery Quill: named with --for",
+      "IF SOMEBODY ELSE SIGNS IT, ask again with --for and the name: Blair Example, Casey Sample, Drew Newhire",
+      "HOME/library/widget_set/rules.txt",
+      "NO RULES recorded for widget set",
+      "HOME/library/widget_set/smd-notes.txt",
+      "SMD's working notes, not the firm's words: the request, the rules file and the firm's examples win over them, and they are never quoted or mentioned to the firm.",
+      "HOME/library/widget_set/examples/example - set one - avery quill - 1.docx",
+      "HOME/library/widget_set/examples/example - set two - firm standard - 2.docx",
+      "HOME/library/widget_set/examples/example - set three - firm standard - 3.docx",
+      "FIRM STANDARD of set two, set three: from Casey Sample's paper; the caption, signature block and any personal details are Avery Quill's, not Casey Sample's",
+      "VOICE HOME/library/widget_set/examples/voice.txt: write in it, and check the work against it",
+      "## THE VOICE (chosen by code: the firm's own finished documents, and the attorney's own; follow their wording and voice, never their facts)\n\nFor set one: This document is Avery Quill's. Write it in the firm's voice as the firm's own finished documents show it (examples/voice/set one - firm - 1.docx), varied the way Avery Quill's own finished documents are (examples/voice/set one - avery quill - 2.docx). Where the two differ, follow Avery Quill's.\nAvery Quill recorded these preferences for their own work, in their words; they refine the firm's voice:\n> Short sentences, please."
+    ]
+  },
+  "widget_set/Blair Example/none": {
+    "asked": [
+      "[\"library\", {\"kind\": \"widget_set\"}]",
+      "[\"firm_files\", {\"names\": [\"attorneys/attorneys.json\"]}]",
+      "[\"knowledge_for\", {\"person\": \"Blair Example\", \"work\": \"operator_emails\"}]",
+      "[\"knowledge_for\", {\"person\": \"Blair Example\", \"subject\": \"26-0101\", \"work\": \"widget_set\"}]",
+      "[\"firm_files\", {\"names\": [\"specs/preferences-manifest.json\"]}]",
+      "[\"working_notes\", {\"names\": [\"all\", \"widget_set\"]}]"
+    ],
+    "files": {
+      "widget_set/choice.json": "0dc9ec8bf093cad9",
+      "widget_set/examples/example - set one - firm - 3.docx": "d85f1620ffcaa3d8",
+      "widget_set/examples/example - set three - blair example - 2.docx": "efa3d742ba555eee",
+      "widget_set/examples/example - set two - blair example - 1.docx": "2ba02c5067287b57",
+      "widget_set/examples/voice.txt": "eeade9fa6251e105",
+      "widget_set/examples/voice/set one - firm - 1.docx": "d85f1620ffcaa3d8",
+      "widget_set/examples/voice/set three - blair example - 3.docx": "efa3d742ba555eee",
+      "widget_set/examples/voice/set two - blair example - 2.docx": "2ba02c5067287b57",
+      "widget_set/rules.txt": "3e9a3b86066de212",
+      "widget_set/smd-notes.txt": "b16097a8f2641d0e"
+    },
+    "ok": true,
+    "said": [
+      "CHOSEN FOR Blair Example: named with --for",
+      "IF SOMEBODY ELSE SIGNS IT, ask again with --for and the name: Avery Quill, Casey Sample, Drew Newhire",
+      "HOME/library/widget_set/rules.txt",
+      "HOME/library/widget_set/smd-notes.txt",
+      "SMD's working notes, not the firm's words: the request, the rules file and the firm's examples win over them, and they are never quoted or mentioned to the firm.",
+      "HOME/library/widget_set/examples/example - set two - blair example - 1.docx",
+      "HOME/library/widget_set/examples/example - set three - blair example - 2.docx",
+      "HOME/library/widget_set/examples/example - set one - firm - 3.docx",
+      "VOICE HOME/library/widget_set/examples/voice.txt: write in it, and check the work against it",
+      "## THE VOICE (chosen by code: the firm's own finished documents, and the attorney's own; follow their wording and voice, never their facts)\n\nFor set one: This document is Blair Example's. The firm's library holds no finished document of Blair Example's of this kind, so write it in the firm's voice as the firm's own finished documents show it (examples/voice/set one - firm - 1.docx).\nFor set two: This document is Blair Example's. Write it in the firm's voice as the firm's own finished documents show it (none of this kind), varied the way Blair Example's own finished documents are (examples/voice/set two - blair example - 2.docx). Where the two differ, follow Blair Example's.\nFor set three: This document is Blair Example's. Write it in the firm's voice as the firm's own finished documents show it (none of this kind), varied the way Blair Example's own finished documents are (examples/voice/set three - blair example - 3.docx). Where the two differ, follow Blair Example's."
+    ]
+  },
+  "widget_set/Blair Example/standard": {
+    "asked": [
+      "[\"library\", {\"kind\": \"widget_set\"}]",
+      "[\"firm_files\", {\"names\": [\"attorneys/attorneys.json\"]}]",
+      "[\"knowledge_for\", {\"person\": \"Blair Example\", \"work\": \"operator_emails\"}]",
+      "[\"knowledge_for\", {\"person\": \"Blair Example\", \"subject\": \"26-0101\", \"work\": \"widget_set\"}]",
+      "[\"firm_files\", {\"names\": [\"specs/preferences-manifest.json\"]}]",
+      "[\"working_notes\", {\"names\": [\"all\", \"widget_set\"]}]"
+    ],
+    "files": {
+      "widget_set/choice.json": "0dc9ec8bf093cad9",
+      "widget_set/examples/example - set one - firm - 3.docx": "d85f1620ffcaa3d8",
+      "widget_set/examples/example - set three - blair example - 2.docx": "efa3d742ba555eee",
+      "widget_set/examples/example - set two - blair example - 1.docx": "2ba02c5067287b57",
+      "widget_set/examples/voice.txt": "eeade9fa6251e105",
+      "widget_set/examples/voice/set one - firm - 1.docx": "d85f1620ffcaa3d8",
+      "widget_set/examples/voice/set three - blair example - 3.docx": "efa3d742ba555eee",
+      "widget_set/examples/voice/set two - blair example - 2.docx": "2ba02c5067287b57",
+      "widget_set/rules.txt": "3e9a3b86066de212",
+      "widget_set/smd-notes.txt": "b16097a8f2641d0e"
+    },
+    "ok": true,
+    "said": [
+      "CHOSEN FOR Blair Example: named with --for",
+      "IF SOMEBODY ELSE SIGNS IT, ask again with --for and the name: Avery Quill, Casey Sample, Drew Newhire",
+      "HOME/library/widget_set/rules.txt",
+      "HOME/library/widget_set/smd-notes.txt",
+      "SMD's working notes, not the firm's words: the request, the rules file and the firm's examples win over them, and they are never quoted or mentioned to the firm.",
+      "HOME/library/widget_set/examples/example - set two - blair example - 1.docx",
+      "HOME/library/widget_set/examples/example - set three - blair example - 2.docx",
+      "HOME/library/widget_set/examples/example - set one - firm - 3.docx",
+      "VOICE HOME/library/widget_set/examples/voice.txt: write in it, and check the work against it",
+      "## THE VOICE (chosen by code: the firm's own finished documents, and the attorney's own; follow their wording and voice, never their facts)\n\nFor set one: This document is Blair Example's. The firm's library holds no finished document of Blair Example's of this kind, so write it in the firm's voice as the firm's own finished documents show it (examples/voice/set one - firm - 1.docx).\nFor set two: This document is Blair Example's. Write it in the firm's voice as the firm's own finished documents show it (none of this kind), varied the way Blair Example's own finished documents are (examples/voice/set two - blair example - 2.docx). Where the two differ, follow Blair Example's.\nFor set three: This document is Blair Example's. Write it in the firm's voice as the firm's own finished documents show it (none of this kind), varied the way Blair Example's own finished documents are (examples/voice/set three - blair example - 3.docx). Where the two differ, follow Blair Example's."
+    ]
+  },
+  "widget_set/Casey Sample/none": {
+    "asked": [
+      "[\"library\", {\"kind\": \"widget_set\"}]",
+      "[\"firm_files\", {\"names\": [\"attorneys/attorneys.json\"]}]",
+      "[\"knowledge_for\", {\"person\": \"Casey Sample\", \"work\": \"operator_emails\"}]",
+      "[\"knowledge_for\", {\"person\": \"Casey Sample\", \"subject\": \"26-0101\", \"work\": \"widget_set\"}]",
+      "[\"firm_files\", {\"names\": [\"specs/preferences-manifest.json\"]}]",
+      "[\"working_notes\", {\"names\": [\"all\", \"widget_set\"]}]"
+    ],
+    "files": {
+      "widget_set/choice.json": "93927d2ea5cacb96",
+      "widget_set/examples/example - any set - casey sample - 4.docx": "27f5b7be60280f54",
+      "widget_set/examples/example - set one - firm - 3.docx": "d85f1620ffcaa3d8",
+      "widget_set/examples/example - set three - casey sample - 2.docx": "efa3d742ba555eee",
+      "widget_set/examples/example - set two - casey sample - 1.docx": "88f93ff22d015f68",
+      "widget_set/examples/voice.txt": "0879bc6386411344",
+      "widget_set/examples/voice/any set - casey sample - 4.docx": "27f5b7be60280f54",
+      "widget_set/examples/voice/set one - firm - 1.docx": "d85f1620ffcaa3d8",
+      "widget_set/examples/voice/set three - casey sample - 3.docx": "efa3d742ba555eee",
+      "widget_set/examples/voice/set two - casey sample - 2.docx": "88f93ff22d015f68",
+      "widget_set/rules.txt": "5bd0549d03b411d5",
+      "widget_set/smd-notes.txt": "b16097a8f2641d0e"
+    },
+    "ok": true,
+    "said": [
+      "CHOSEN FOR Casey Sample: named with --for",
+      "IF SOMEBODY ELSE SIGNS IT, ask again with --for and the name: Avery Quill, Blair Example, Drew Newhire",
+      "HOME/library/widget_set/rules.txt",
+      "NO RULES recorded for widget set",
+      "HOME/library/widget_set/smd-notes.txt",
+      "SMD's working notes, not the firm's words: the request, the rules file and the firm's examples win over them, and they are never quoted or mentioned to the firm.",
+      "HOME/library/widget_set/examples/example - set two - casey sample - 1.docx",
+      "HOME/library/widget_set/examples/example - set three - casey sample - 2.docx",
+      "HOME/library/widget_set/examples/example - set one - firm - 3.docx",
+      "HOME/library/widget_set/examples/example - any set - casey sample - 4.docx",
+      "VOICE HOME/library/widget_set/examples/voice.txt: write in it, and check the work against it",
+      "## THE VOICE (chosen by code: the firm's own finished documents, and the attorney's own; follow their wording and voice, never their facts)\n\nFor set one: This document is Casey Sample's. The firm's library holds no finished document of Casey Sample's of this kind, so write it in the firm's voice as the firm's own finished documents show it (examples/voice/set one - firm - 1.docx).\nFor set two: This document is Casey Sample's. Write it in the firm's voice as the firm's own finished documents show it (none of this kind), varied the way Casey Sample's own finished documents are (examples/voice/set two - casey sample - 2.docx). Where the two differ, follow Casey Sample's.\nFor set three: This document is Casey Sample's. Write it in the firm's voice as the firm's own finished documents show it (none of this kind), varied the way Casey Sample's own finished documents are (examples/voice/set three - casey sample - 3.docx). Where the two differ, follow Casey Sample's.\nFor this document: This document is Casey Sample's. Write it in the firm's voice as the firm's own finished documents show it (none of this kind), varied the way Casey Sample's own finished documents are (examples/voice/any set - casey sample - 4.docx). Where the two differ, follow Casey Sample's."
+    ]
+  },
+  "widget_set/Casey Sample/standard": {
+    "asked": [
+      "[\"library\", {\"kind\": \"widget_set\"}]",
+      "[\"firm_files\", {\"names\": [\"attorneys/attorneys.json\"]}]",
+      "[\"knowledge_for\", {\"person\": \"Casey Sample\", \"work\": \"operator_emails\"}]",
+      "[\"knowledge_for\", {\"person\": \"Casey Sample\", \"subject\": \"26-0101\", \"work\": \"widget_set\"}]",
+      "[\"firm_files\", {\"names\": [\"specs/preferences-manifest.json\"]}]",
+      "[\"working_notes\", {\"names\": [\"all\", \"widget_set\"]}]"
+    ],
+    "files": {
+      "widget_set/choice.json": "93927d2ea5cacb96",
+      "widget_set/examples/example - any set - casey sample - 4.docx": "27f5b7be60280f54",
+      "widget_set/examples/example - set one - firm - 3.docx": "d85f1620ffcaa3d8",
+      "widget_set/examples/example - set three - casey sample - 2.docx": "efa3d742ba555eee",
+      "widget_set/examples/example - set two - casey sample - 1.docx": "88f93ff22d015f68",
+      "widget_set/examples/voice.txt": "0879bc6386411344",
+      "widget_set/examples/voice/any set - casey sample - 4.docx": "27f5b7be60280f54",
+      "widget_set/examples/voice/set one - firm - 1.docx": "d85f1620ffcaa3d8",
+      "widget_set/examples/voice/set three - casey sample - 3.docx": "efa3d742ba555eee",
+      "widget_set/examples/voice/set two - casey sample - 2.docx": "88f93ff22d015f68",
+      "widget_set/rules.txt": "5bd0549d03b411d5",
+      "widget_set/smd-notes.txt": "b16097a8f2641d0e"
+    },
+    "ok": true,
+    "said": [
+      "CHOSEN FOR Casey Sample: named with --for",
+      "IF SOMEBODY ELSE SIGNS IT, ask again with --for and the name: Avery Quill, Blair Example, Drew Newhire",
+      "HOME/library/widget_set/rules.txt",
+      "NO RULES recorded for widget set",
+      "HOME/library/widget_set/smd-notes.txt",
+      "SMD's working notes, not the firm's words: the request, the rules file and the firm's examples win over them, and they are never quoted or mentioned to the firm.",
+      "HOME/library/widget_set/examples/example - set two - casey sample - 1.docx",
+      "HOME/library/widget_set/examples/example - set three - casey sample - 2.docx",
+      "HOME/library/widget_set/examples/example - set one - firm - 3.docx",
+      "HOME/library/widget_set/examples/example - any set - casey sample - 4.docx",
+      "VOICE HOME/library/widget_set/examples/voice.txt: write in it, and check the work against it",
+      "## THE VOICE (chosen by code: the firm's own finished documents, and the attorney's own; follow their wording and voice, never their facts)\n\nFor set one: This document is Casey Sample's. The firm's library holds no finished document of Casey Sample's of this kind, so write it in the firm's voice as the firm's own finished documents show it (examples/voice/set one - firm - 1.docx).\nFor set two: This document is Casey Sample's. Write it in the firm's voice as the firm's own finished documents show it (none of this kind), varied the way Casey Sample's own finished documents are (examples/voice/set two - casey sample - 2.docx). Where the two differ, follow Casey Sample's.\nFor set three: This document is Casey Sample's. Write it in the firm's voice as the firm's own finished documents show it (none of this kind), varied the way Casey Sample's own finished documents are (examples/voice/set three - casey sample - 3.docx). Where the two differ, follow Casey Sample's.\nFor this document: This document is Casey Sample's. Write it in the firm's voice as the firm's own finished documents show it (none of this kind), varied the way Casey Sample's own finished documents are (examples/voice/any set - casey sample - 4.docx). Where the two differ, follow Casey Sample's."
+    ]
+  },
+  "widget_set/Drew Newhire/none": {
+    "asked": [
+      "[\"library\", {\"kind\": \"widget_set\"}]",
+      "[\"firm_files\", {\"names\": [\"attorneys/attorneys.json\"]}]",
+      "[\"knowledge_for\", {\"person\": \"Drew Newhire\", \"subject\": \"26-0101\", \"work\": \"widget_set\"}]",
+      "[\"working_notes\", {\"names\": [\"all\", \"widget_set\"]}]"
+    ],
+    "files": {
+      "widget_set/choice.json": "cf222731db12e1ea",
+      "widget_set/examples/example - set one - firm - 1.docx": "d85f1620ffcaa3d8",
+      "widget_set/examples/voice.txt": "f7e41c35c342b834",
+      "widget_set/examples/voice/set one - firm - 1.docx": "d85f1620ffcaa3d8",
+      "widget_set/others/example - any set - casey sample - 1.docx": "27f5b7be60280f54",
+      "widget_set/others/example - set three - casey sample - 1.docx": "efa3d742ba555eee",
+      "widget_set/others/example - set two - blair example - 1.docx": "2ba02c5067287b57",
+      "widget_set/others/example - set two - casey sample - 2.docx": "88f93ff22d015f68",
+      "widget_set/rules.txt": "5bd0549d03b411d5",
+      "widget_set/smd-notes.txt": "b16097a8f2641d0e"
+    },
+    "ok": true,
+    "said": [
+      "CHOSEN FOR Drew Newhire: named with --for",
+      "IF SOMEBODY ELSE SIGNS IT, ask again with --for and the name: Avery Quill, Blair Example, Casey Sample",
+      "HOME/library/widget_set/rules.txt",
+      "NO RULES recorded for widget set",
+      "HOME/library/widget_set/smd-notes.txt",
+      "SMD's working notes, not the firm's words: the request, the rules file and the firm's examples win over them, and they are never quoted or mentioned to the firm.",
+      "HOME/library/widget_set/examples/example - set one - firm - 1.docx",
+      "NO FINISHED PAPER of set two by Drew Newhire or the firm",
+      "ANOTHER PERSON'S, last resort, for content: HOME/library/widget_set/others/example - set two - blair example - 1.docx",
+      "ANOTHER PERSON'S, last resort, for content: HOME/library/widget_set/others/example - set two - casey sample - 2.docx",
+      "NO FINISHED PAPER of set three by Drew Newhire or the firm",
+      "ANOTHER PERSON'S, last resort, for content: HOME/library/widget_set/others/example - set three - casey sample - 1.docx",
+      "NO FINISHED PAPER of widget set by Drew Newhire or the firm",
+      "ANOTHER PERSON'S, last resort, for content: HOME/library/widget_set/others/example - any set - casey sample - 1.docx",
+      "VOICE HOME/library/widget_set/examples/voice.txt: write in it, and check the work against it",
+      "## THE VOICE (chosen by code: the firm's own finished documents, and the attorney's own; follow their wording and voice, never their facts)\n\nFor set one: This document is Drew Newhire's. The firm's library holds no finished document of Drew Newhire's of this kind, so write it in the firm's voice as the firm's own finished documents show it (examples/voice/set one - firm - 1.docx)."
+    ]
+  },
+  "widget_set/Drew Newhire/standard": {
+    "asked": [
+      "[\"library\", {\"kind\": \"widget_set\"}]",
+      "[\"firm_files\", {\"names\": [\"attorneys/attorneys.json\"]}]",
+      "[\"knowledge_for\", {\"person\": \"Drew Newhire\", \"subject\": \"26-0101\", \"work\": \"widget_set\"}]",
+      "[\"working_notes\", {\"names\": [\"all\", \"widget_set\"]}]"
+    ],
+    "files": {
+      "widget_set/choice.json": "e69186bdd2b72cff",
+      "widget_set/examples/example - any set - firm standard - 4.docx": "27f5b7be60280f54",
+      "widget_set/examples/example - set one - firm - 1.docx": "d85f1620ffcaa3d8",
+      "widget_set/examples/example - set three - firm standard - 3.docx": "efa3d742ba555eee",
+      "widget_set/examples/example - set two - firm standard - 2.docx": "88f93ff22d015f68",
+      "widget_set/examples/voice.txt": "f7e41c35c342b834",
+      "widget_set/examples/voice/set one - firm - 1.docx": "d85f1620ffcaa3d8",
+      "widget_set/rules.txt": "5bd0549d03b411d5",
+      "widget_set/smd-notes.txt": "b16097a8f2641d0e"
+    },
+    "ok": true,
+    "said": [
+      "CHOSEN FOR Drew Newhire: named with --for",
+      "IF SOMEBODY ELSE SIGNS IT, ask again with --for and the name: Avery Quill, Blair Example, Casey Sample",
+      "HOME/library/widget_set/rules.txt",
+      "NO RULES recorded for widget set",
+      "HOME/library/widget_set/smd-notes.txt",
+      "SMD's working notes, not the firm's words: the request, the rules file and the firm's examples win over them, and they are never quoted or mentioned to the firm.",
+      "HOME/library/widget_set/examples/example - set one - firm - 1.docx",
+      "HOME/library/widget_set/examples/example - set two - firm standard - 2.docx",
+      "HOME/library/widget_set/examples/example - set three - firm standard - 3.docx",
+      "HOME/library/widget_set/examples/example - any set - firm standard - 4.docx",
+      "FIRM STANDARD of set two, set three, widget set: from Casey Sample's paper; the caption, signature block and any personal details are Drew Newhire's, not Casey Sample's",
+      "VOICE HOME/library/widget_set/examples/voice.txt: write in it, and check the work against it",
+      "## THE VOICE (chosen by code: the firm's own finished documents, and the attorney's own; follow their wording and voice, never their facts)\n\nFor set one: This document is Drew Newhire's. The firm's library holds no finished document of Drew Newhire's of this kind, so write it in the firm's voice as the firm's own finished documents show it (examples/voice/set one - firm - 1.docx)."
+    ]
+  },
+  "widget_set/nobody": {
+    "asked": [
+      "[\"library\", {\"kind\": \"widget_set\"}]",
+      "[\"firm_files\", {\"names\": [\"attorneys/attorneys.json\"]}]",
+      "[\"knowledge_for\", {\"person\": \"clerk@firm.example\", \"subject\": \"26-0101\", \"work\": \"widget_set\"}]",
+      "[\"working_notes\", {\"names\": [\"all\", \"widget_set\"]}]"
+    ],
+    "files": {
+      "widget_set/choice.json": "169986f113b4b711",
+      "widget_set/examples/example - any set - casey sample - 6.docx": "27f5b7be60280f54",
+      "widget_set/examples/example - set one - avery quill - 2.docx": "dbcd82ba3e9f5266",
+      "widget_set/examples/example - set one - firm - 1.docx": "d85f1620ffcaa3d8",
+      "widget_set/examples/example - set three - casey sample - 5.docx": "efa3d742ba555eee",
+      "widget_set/examples/example - set two - blair example - 3.docx": "2ba02c5067287b57",
+      "widget_set/examples/example - set two - casey sample - 4.docx": "88f93ff22d015f68",
+      "widget_set/examples/voice.txt": "34e8166af9a8db8f",
+      "widget_set/examples/voice/set one - firm - 1.docx": "d85f1620ffcaa3d8",
+      "widget_set/rules.txt": "5bd0549d03b411d5",
+      "widget_set/smd-notes.txt": "b16097a8f2641d0e"
+    },
+    "ok": true,
+    "said": [
+      "CHOSEN FOR nobody: everybody's papers",
+      "IF SOMEBODY ELSE SIGNS IT, ask again with --for and the name: Avery Quill, Blair Example, Casey Sample, Drew Newhire",
+      "HOME/library/widget_set/rules.txt",
+      "NO RULES recorded for widget set",
+      "HOME/library/widget_set/smd-notes.txt",
+      "SMD's working notes, not the firm's words: the request, the rules file and the firm's examples win over them, and they are never quoted or mentioned to the firm.",
+      "HOME/library/widget_set/examples/example - set one - firm - 1.docx",
+      "HOME/library/widget_set/examples/example - set one - avery quill - 2.docx",
+      "HOME/library/widget_set/examples/example - set two - blair example - 3.docx",
+      "HOME/library/widget_set/examples/example - set two - casey sample - 4.docx",
+      "HOME/library/widget_set/examples/example - set three - casey sample - 5.docx",
+      "HOME/library/widget_set/examples/example - any set - casey sample - 6.docx",
+      "FIRM STANDARD of set two, set three, widget set: from Casey Sample's paper",
+      "VOICE HOME/library/widget_set/examples/voice.txt: write in it, and check the work against it",
+      "## THE VOICE (chosen by code: the firm's own finished documents, and the attorney's own; follow their wording and voice, never their facts)\n\nFor set one: Write it in the firm's voice as the firm's own finished documents show it (examples/voice/set one - firm - 1.docx)."
+    ]
+  },
+  "widget_set/not named/none": {
+    "asked": [
+      "[\"library\", {\"kind\": \"widget_set\"}]",
+      "[\"firm_files\", {\"names\": [\"attorneys/attorneys.json\"]}]",
+      "[\"responsible_attorney\", {\"matter_id\": \"matter-1\"}]",
+      "[\"knowledge_for\", {\"person\": \"Avery Quill\", \"work\": \"operator_emails\"}]",
+      "[\"knowledge_for\", {\"person\": \"Avery Quill\", \"subject\": \"26-0101\", \"work\": \"widget_set\"}]",
+      "[\"firm_files\", {\"names\": [\"specs/preferences-manifest.json\"]}]",
+      "[\"firm_files\", {\"names\": [\"specs/people/p.json\"]}]",
+      "[\"working_notes\", {\"names\": [\"all\", \"widget_set\"]}]"
+    ],
+    "files": {
+      "widget_set/choice.json": "088808097e48d155",
+      "widget_set/examples/example - set one - avery quill - 1.docx": "dbcd82ba3e9f5266",
+      "widget_set/examples/voice.txt": "76102ad5eedac96a",
+      "widget_set/examples/voice/set one - avery quill - 2.docx": "dbcd82ba3e9f5266",
+      "widget_set/examples/voice/set one - firm - 1.docx": "d85f1620ffcaa3d8",
+      "widget_set/others/example - set three - casey sample - 1.docx": "efa3d742ba555eee",
+      "widget_set/others/example - set two - blair example - 1.docx": "2ba02c5067287b57",
+      "widget_set/others/example - set two - casey sample - 2.docx": "88f93ff22d015f68",
+      "widget_set/rules.txt": "29443f6318904b65",
+      "widget_set/smd-notes.txt": "b16097a8f2641d0e"
+    },
+    "ok": true,
+    "said": [
+      "CHOSEN FOR Avery Quill: the matter's responsible person",
+      "IF SOMEBODY ELSE SIGNS IT, ask again with --for and the name: Blair Example, Casey Sample, Drew Newhire",
+      "HOME/library/widget_set/rules.txt",
+      "NO RULES recorded for widget set",
+      "HOME/library/widget_set/smd-notes.txt",
+      "SMD's working notes, not the firm's words: the request, the rules file and the firm's examples win over them, and they are never quoted or mentioned to the firm.",
+      "HOME/library/widget_set/examples/example - set one - avery quill - 1.docx",
+      "NO FINISHED PAPER of set two by Avery Quill or the firm",
+      "ANOTHER PERSON'S, last resort, for content: HOME/library/widget_set/others/example - set two - blair example - 1.docx",
+      "ANOTHER PERSON'S, last resort, for content: HOME/library/widget_set/others/example - set two - casey sample - 2.docx",
+      "NO FINISHED PAPER of set three by Avery Quill or the firm",
+      "ANOTHER PERSON'S, last resort, for content: HOME/library/widget_set/others/example - set three - casey sample - 1.docx",
+      "VOICE HOME/library/widget_set/examples/voice.txt: write in it, and check the work against it",
+      "## THE VOICE (chosen by code: the firm's own finished documents, and the attorney's own; follow their wording and voice, never their facts)\n\nFor set one: This document is Avery Quill's. Write it in the firm's voice as the firm's own finished documents show it (examples/voice/set one - firm - 1.docx), varied the way Avery Quill's own finished documents are (examples/voice/set one - avery quill - 2.docx). Where the two differ, follow Avery Quill's.\nAvery Quill recorded these preferences for their own work, in their words; they refine the firm's voice:\n> Short sentences, please."
+    ]
+  },
+  "widget_set/not named/standard": {
+    "asked": [
+      "[\"library\", {\"kind\": \"widget_set\"}]",
+      "[\"firm_files\", {\"names\": [\"attorneys/attorneys.json\"]}]",
+      "[\"responsible_attorney\", {\"matter_id\": \"matter-1\"}]",
+      "[\"knowledge_for\", {\"person\": \"Avery Quill\", \"work\": \"operator_emails\"}]",
+      "[\"knowledge_for\", {\"person\": \"Avery Quill\", \"subject\": \"26-0101\", \"work\": \"widget_set\"}]",
+      "[\"firm_files\", {\"names\": [\"specs/preferences-manifest.json\"]}]",
+      "[\"firm_files\", {\"names\": [\"specs/people/p.json\"]}]",
+      "[\"working_notes\", {\"names\": [\"all\", \"widget_set\"]}]"
+    ],
+    "files": {
+      "widget_set/choice.json": "3cc2dab0066e4473",
+      "widget_set/examples/example - set one - avery quill - 1.docx": "dbcd82ba3e9f5266",
+      "widget_set/examples/example - set three - firm standard - 3.docx": "efa3d742ba555eee",
+      "widget_set/examples/example - set two - firm standard - 2.docx": "88f93ff22d015f68",
+      "widget_set/examples/voice.txt": "76102ad5eedac96a",
+      "widget_set/examples/voice/set one - avery quill - 2.docx": "dbcd82ba3e9f5266",
+      "widget_set/examples/voice/set one - firm - 1.docx": "d85f1620ffcaa3d8",
+      "widget_set/rules.txt": "29443f6318904b65",
+      "widget_set/smd-notes.txt": "b16097a8f2641d0e"
+    },
+    "ok": true,
+    "said": [
+      "CHOSEN FOR Avery Quill: the matter's responsible person",
+      "IF SOMEBODY ELSE SIGNS IT, ask again with --for and the name: Blair Example, Casey Sample, Drew Newhire",
+      "HOME/library/widget_set/rules.txt",
+      "NO RULES recorded for widget set",
+      "HOME/library/widget_set/smd-notes.txt",
+      "SMD's working notes, not the firm's words: the request, the rules file and the firm's examples win over them, and they are never quoted or mentioned to the firm.",
+      "HOME/library/widget_set/examples/example - set one - avery quill - 1.docx",
+      "HOME/library/widget_set/examples/example - set two - firm standard - 2.docx",
+      "HOME/library/widget_set/examples/example - set three - firm standard - 3.docx",
+      "FIRM STANDARD of set two, set three: from Casey Sample's paper; the caption, signature block and any personal details are Avery Quill's, not Casey Sample's",
+      "VOICE HOME/library/widget_set/examples/voice.txt: write in it, and check the work against it",
+      "## THE VOICE (chosen by code: the firm's own finished documents, and the attorney's own; follow their wording and voice, never their facts)\n\nFor set one: This document is Avery Quill's. Write it in the firm's voice as the firm's own finished documents show it (examples/voice/set one - firm - 1.docx), varied the way Avery Quill's own finished documents are (examples/voice/set one - avery quill - 2.docx). Where the two differ, follow Avery Quill's.\nAvery Quill recorded these preferences for their own work, in their words; they refine the firm's voice:\n> Short sentences, please."
+    ]
+  },
+  "widget_set/sender": {
+    "asked": [
+      "[\"library\", {\"kind\": \"widget_set\"}]",
+      "[\"firm_files\", {\"names\": [\"attorneys/attorneys.json\"]}]",
+      "[\"knowledge_for\", {\"person\": \"Blair Example\", \"subject\": \"26-0101\", \"work\": \"widget_set\"}]",
+      "[\"firm_files\", {\"names\": [\"specs/preferences-manifest.json\"]}]",
+      "[\"working_notes\", {\"names\": [\"all\", \"widget_set\"]}]"
+    ],
+    "files": {
+      "widget_set/choice.json": "ee61bf080df5b565",
+      "widget_set/examples/example - set one - firm - 3.docx": "d85f1620ffcaa3d8",
+      "widget_set/examples/example - set three - blair example - 2.docx": "efa3d742ba555eee",
+      "widget_set/examples/example - set two - blair example - 1.docx": "2ba02c5067287b57",
+      "widget_set/examples/voice.txt": "eeade9fa6251e105",
+      "widget_set/examples/voice/set one - firm - 1.docx": "d85f1620ffcaa3d8",
+      "widget_set/examples/voice/set three - blair example - 3.docx": "efa3d742ba555eee",
+      "widget_set/examples/voice/set two - blair example - 2.docx": "2ba02c5067287b57",
+      "widget_set/rules.txt": "3e9a3b86066de212",
+      "widget_set/smd-notes.txt": "b16097a8f2641d0e"
+    },
+    "ok": true,
+    "said": [
+      "CHOSEN FOR Blair Example: the person who sent it",
+      "IF SOMEBODY ELSE SIGNS IT, ask again with --for and the name: Avery Quill, Casey Sample, Drew Newhire",
+      "HOME/library/widget_set/rules.txt",
+      "HOME/library/widget_set/smd-notes.txt",
+      "SMD's working notes, not the firm's words: the request, the rules file and the firm's examples win over them, and they are never quoted or mentioned to the firm.",
+      "HOME/library/widget_set/examples/example - set two - blair example - 1.docx",
+      "HOME/library/widget_set/examples/example - set three - blair example - 2.docx",
+      "HOME/library/widget_set/examples/example - set one - firm - 3.docx",
+      "VOICE HOME/library/widget_set/examples/voice.txt: write in it, and check the work against it",
+      "## THE VOICE (chosen by code: the firm's own finished documents, and the attorney's own; follow their wording and voice, never their facts)\n\nFor set one: This document is Blair Example's. The firm's library holds no finished document of Blair Example's of this kind, so write it in the firm's voice as the firm's own finished documents show it (examples/voice/set one - firm - 1.docx).\nFor set two: This document is Blair Example's. Write it in the firm's voice as the firm's own finished documents show it (none of this kind), varied the way Blair Example's own finished documents are (examples/voice/set two - blair example - 2.docx). Where the two differ, follow Blair Example's.\nFor set three: This document is Blair Example's. Write it in the firm's voice as the firm's own finished documents show it (none of this kind), varied the way Blair Example's own finished documents are (examples/voice/set three - blair example - 3.docx). Where the two differ, follow Blair Example's."
+    ]
+  }
+}

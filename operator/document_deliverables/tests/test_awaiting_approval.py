@@ -10,10 +10,10 @@ from typing import Any
 
 import pytest
 
-from document_deliverables import finish, supervisor
-from document_deliverables.coordinator import limit
-from document_deliverables.plumbing import AWAITING, NOTHING_SENT, ready_made
-from document_deliverables.record import Record
+from document_deliverables import supervisor
+from document_deliverables.coordinator import finish, limit, ready_made
+from document_deliverables.plumbing import AWAITING, NOTHING_SENT
+from document_deliverables.coordinator.record import Record
 from document_deliverables.tests.plumbing.fake_seat import ROW
 from document_deliverables.tests.stand import LATER, Stand
 from document_deliverables.tests.stand import stand as own

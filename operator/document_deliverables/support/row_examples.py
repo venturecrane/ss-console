@@ -21,8 +21,8 @@ from pathlib import Path
 from typing import Any
 
 from document_deliverables.support import lead_says
-from document_deliverables.support import library_find as F
-from document_deliverables.support import stock_keeper_state as S
+from document_deliverables.library.keeper import library_find as F
+from document_deliverables.library.keeper import stock_keeper_state as S
 
 
 def folder(home: Path, key: str) -> Path:

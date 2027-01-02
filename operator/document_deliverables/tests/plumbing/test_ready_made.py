@@ -12,8 +12,7 @@ from typing import Any
 
 import pytest
 
-from document_deliverables.coordinator import limit
-from document_deliverables.plumbing import ready_made
+from document_deliverables.coordinator import limit, ready_made
 
 #: Reports its pid, then waits for the file "go"; settles what it was told to and ends as told.
 PROGRAM = """

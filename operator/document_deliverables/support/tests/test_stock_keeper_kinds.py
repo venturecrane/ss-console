@@ -15,7 +15,7 @@ import pytest
 pytest.importorskip("docx", reason="python-docx is the tasks venv's")
 pytest.importorskip("tasks.firmbase.own_papers", reason="the task runner is the tasks venv's")
 
-from document_deliverables.support import stock_keeper as K, stock_keeper_state as S, stock_plan as P
+from document_deliverables.library.keeper import stock_keeper as K, stock_keeper_state as S, stock_plan as P
 from document_deliverables.seat.calls import seat_stock
 from document_deliverables.seat.calls.seat_stock_scripts import SEAT_BEHIND
 from document_deliverables.support.tests import stock_world as W

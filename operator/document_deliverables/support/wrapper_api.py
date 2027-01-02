@@ -20,7 +20,7 @@ from collections.abc import Callable, Iterator
 from types import SimpleNamespace
 from typing import Any
 
-from document_deliverables.support.worker_cli import WALLED_AGENT
+from document_deliverables.worker.worker_cli import WALLED_AGENT
 
 #: The longest one call through the wrapper may take: the doorway's own deadline for a long answer is shorter.
 CALL_TIMEOUT_S = 1800

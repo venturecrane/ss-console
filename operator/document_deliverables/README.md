@@ -25,7 +25,7 @@ Two things here are not components of this system.
 client's email and does the smaller tasks itself. Anything that needs work on
 the client's files it hands over, whole and unchanged.
 
-**The save and the reply** are plain code in this folder, not an agent. The code
+**The save and the reply** are plain code (`delivery/`), not an agent. The code
 runs in the Coordinator's own process and acts through the seat, so the client
 sees one Operator. When the work is done it saves each document once in the
 client's system, a later draft as a new version of the file it came from, sends
@@ -34,7 +34,7 @@ one reply in the same conversation, and never sends a second.
 Between the last save and the reply it lists the matter once more. When a paper
 of anyone else's has come in or changed since the Worker last listed it, another
 request's saved work included, the Worker reads those papers and puts right what
-they make untrue in the reply, once (`reply.py` `true_now`). The client's system can
+they make untrue in the reply, once (`delivery/reply.py` `true_now`). The client's system can
 list for minutes what a paper was before, so a paper on that list is no news when
 all else its row said is the same, it was made before the request was opened and
 last changed within seconds of being made, and what the work has of it is what is
@@ -57,7 +57,7 @@ long or has a Social Security number in it, the reply goes as it was written, an
 
 The reply can carry papers that are already in the matter's file. The Worker
 names each one, with its pages, and before the reply is kept the seat says
-whether each can go (`attach.py`). One that cannot goes back to the Worker once,
+whether each can go (`delivery/attach.py`). One that cannot goes back to the Worker once,
 with the reason. The seat checks them again as it sends, and never sends the
 words without the papers.
 
@@ -88,7 +88,7 @@ negotiation watch, made by code alone, do not.
 When it ends, and at each look of the Supervisor, the seat is told what each
 request's paid runs cost and which step each belonged to; nothing waits for that.
 
-## 2. Lead (pages/lead.md)
+## 2. Lead (lead/lead.md)
 
 Reads the request and the client's file and writes the plan: what is being
 asked for, for whom, which Library papers to start from, which of the client's
@@ -100,7 +100,7 @@ A request that needs papers an earlier open request is still making or changing
 waits for that one to end, and is planned from the file as it was left. The Lead
 says so (`LEAD: AFTER`); code waits, and only for one that came before.
 
-## 3. Worker (pages/worker.md)
+## 3. Worker (worker/worker.md)
 
 Does the work in the plan: reads the file, starts from the Library paper, and
 writes the document. Where the system has a ready-made run for the document, it
@@ -126,7 +126,7 @@ stays hidden in every later run unless it is taken back with a reason, which the
 Before work leaves the client for a court or anyone else, it looks at every page, exhibits and
 records too, for details about a person that must not reach that reader in full.
 
-## 4. Checker (pages/checker.md)
+## 4. Checker (checker/checker.md)
 
 Asks the same four questions of every piece of work, with proof for every
 finding. Sorts findings into wrong and could-be-better. Leaving out something
@@ -146,7 +146,7 @@ which code lists with its reason: any part of a hidden line still visible is wro
 by other means it looks under itself, with the tool's `look`, and it looks at every page of work
 that leaves the client for a detail that should have been hidden and was not.
 
-## 5. Supervisor (pages/supervisor.md)
+## 5. Supervisor (supervisor/supervisor.md)
 
 Keeps every request moving and tells SMD when one is stuck. It does not judge
 the work. It is code with an agent it can ask. Every five minutes the code looks
@@ -268,14 +268,24 @@ A mistake on a real request is fixed in a page. Code changes only for the five.
 `coordinator/coordinator.py` is the Coordinator and `supervisor.py` the
 Supervisor. Notes in the code number them 2 and 6 and say "the eight
 components": that is the older count, which also held the Operator and the User
-Profile. Every cost limit is in `coordinator/limit`. `finish.py` is
+Profile. Each agent's page is in its own folder, and `pages/` holds the links to
+them that an agent is told: a shell may open those, not the folders of code.
+Every cost limit is in `coordinator/limit`.
+
+In `coordinator/`: `take.py` makes a new request, or a scheduled run, into a record,
+and `record.py` keeps it and, as a command, lists where every request stands;
+`agents.py` runs one agent, and `asks.py` is what code says to one; `thread.py` lays
+out the conversation and counts new mail; `ready_made.py` starts the ready-made runs;
+`seat_task.py` carries one queued task of a seat through its program. `finish.py` is
 how they reach the client's file, the money and the ready-made runs, and it
-readies the work: `matter_file/strip.py` takes hidden data out, `save.py` saves once and
-`reply.py` replies once or closes a request that needs no reply. What they ask
-of the client's system goes through `plumbing/`. The agents' one tool is
+readies the work: `matter_file/strip.py` takes hidden data out, `delivery/save.py` saves once and
+`delivery/reply.py` replies once or closes a request that needs no reply. What they ask
+of the client's system goes through `plumbing/`; `library/reading.py` lays out the
+firm's Library and rules, and `library/keeper/` fills it. The agents' one tool is
 `tool.py`, and `settings.json` denies them any other way to the seat.
-`changes.py` makes the Checker's list.
-`record.py` keeps the record, and as a command lists where every request stands.
+`checker/changes.py` makes the Checker's list, and `worker/worker_cli.py` starts the
+agent a measured run asks for. `record.py` here is the old name of the record's
+command, which SMD's hourly check still says.
 
 A workspace's `monitor.eight` (ops-machine/workspaces.json) says `standalone`
 where new requests are taken; any other word, or none, is off. There is no other
@@ -283,7 +293,7 @@ route: off means a new request is not worked on, and SMD is paged once. A reques
 taken here ends here, even when the switch is turned off meanwhile.
 
 A routine is an entry of the settings' `ready_made` with `routine`, the kind of
-run it is for (`plumbing/ready_made.py`). Another scheduled kind is another entry.
+run it is for (`coordinator/ready_made.py`). Another scheduled kind is another entry.
 
 A request given to SMD is never ended on the seat: it stays open there, so that
 SMD can still save and answer it through the Operator.
@@ -298,10 +308,10 @@ One thing is accepted as it is:
 ## What a ready-made run declares
 
 Each is an entry of `eight.ready_made` in `ops-machine/workspaces.json`, read by
-`plumbing/ready_made.py`:
+`coordinator/ready_made.py`:
 
 - `name`, `describe`: what the Lead reads to choose it. A Word file it makes lies
-  in `<name>/<run>/filed/` (`changes.py`).
+  in `<name>/<run>/filed/` (`checker/changes.py`).
 - `start`: the program, a list of words, run in `operator/` on its own until it
   ends. Exit 0: it did its work.
 - `status`, optional: a command that says where it stands. It is asked only when

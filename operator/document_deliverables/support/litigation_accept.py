@@ -5,9 +5,9 @@ are not judged here, and a list that stopped holds none of them back.
 
     python -m document_deliverables.support.litigation_accept <the request's folder>
 
-The ``accept`` of the run that builds the list (document_deliverables/plumbing/ready_made.py): asked on every save and reply, with
+The ``accept`` of the run that builds the list (document_deliverables/coordinator/ready_made.py): asked on every save and reply, with
 ``{row, result, files}`` on its stdin. Exit 0: passed, with ``built`` naming the tasks whose files are the run's own, which
-alone may go to a matter the agents do not read (document_deliverables/finish.py). 1: the Worker puts right what is printed. 3: it is SMD's: the run stopped, on its own checks or on a
+alone may go to a matter the agents do not read (document_deliverables/coordinator/finish.py). 1: the Worker puts right what is printed. 3: it is SMD's: the run stopped, on its own checks or on a
 limit, and nothing made without it may go out as the list; among tasks, only when there is no other to answer.
 
 It judges the files the Worker named (``result``), byte for byte as the run left them. ``files`` holds copies made for
@@ -22,7 +22,7 @@ from collections import Counter
 from pathlib import Path
 from typing import Any
 
-from document_deliverables import save
+from document_deliverables.delivery import save
 from document_deliverables.support.litigation_sitting import built, lists_of, sha256
 from workspace_broker import handed
 
@@ -76,8 +76,8 @@ def _among_tasks(home: Path, tasks: list[dict[str, Any]], result: dict[str, Any]
 
 
 def _folder(f: dict[str, Any]) -> tuple[str, ...]:
-    """Its folder, as a save compares two (document_deliverables/save.py)."""
-    return save._key(f.get("folder_name"))
+    """Its folder, as a save compares two (document_deliverables/delivery/save.py)."""
+    return save.folder_key(f.get("folder_name"))
 
 
 def _handed(f: dict[str, Any]) -> Handed:

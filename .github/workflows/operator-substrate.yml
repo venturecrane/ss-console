@@ -143,7 +143,7 @@ jobs:
       # records_contract, so the records contract goes in beside the overlay as
       # it does in the seat's Hermes venv (stdlib only). The connector SDK's
       # library package goes in too: the workspace route chooses a task's
-      # examples and attorney through it (document_deliverables/support/library_choice.py),
+      # examples and attorney through it (document_deliverables/library/by_hand/library_choice.py),
       # as the workspace's tasks venv has it; the parts it uses are stdlib only.
       - &overlay-shared
         name: Install the overlay's shared package (the filters the gateway runs)
@@ -363,8 +363,8 @@ jobs:
         run: python3 -m pip install --quiet httpx==0.28.1 lxml==6.1.3 pydantic==2.13.5 mcp==2.2.0
 
       # The connector SDK: the workspace route chooses a task's attorney and
-      # examples through its library package (document_deliverables/support/
-      # library_choice.py), and the pack holds each document to the falling
+      # examples through its library package (document_deliverables/library/
+      # by_hand/library_choice.py), and the pack holds each document to the falling
       # order in library/pick.py, as the workspace's tasks venv has them
       # (ops-machine/bin/ops-tasks-venv). Its package imports the MCP server
       # base, whose pinned mcp and pydantic the step above installs.
@@ -516,6 +516,7 @@ jobs:
           # And the independent read of each statement against its page, with the tasks package's own libraries (2026-12-22).
           # And a picture page drawn for that read, which needs the PDF library the substrate job lacks (2026-12-22).
           # And whole requests with a detail hidden in a PDF (2026-12-31).
+          # And the files the substrate job skipped and nothing else ran, one of them failing unseen (2027-01-02).
           # poppler-utils: a cut counts and splits its pages with poppler, as the
           # workspace and the seat image (operator/templates/Dockerfile) have it.
           if [ "$HALF" = 1 ]; then
@@ -531,7 +532,9 @@ jobs:
               document_deliverables/support/tests/test_exhibit_complete.py document_deliverables/support/tests/test_page_reading_ink.py \
               document_deliverables/support/tests/test_stock_keeper.py document_deliverables/support/tests/test_result_verify.py \
               document_deliverables/support/tests/test_stock_keeper_kinds.py document_deliverables/support/tests/test_library_find.py \
-              document_deliverables/support/tests/test_stock_reader.py \
+              document_deliverables/support/tests/test_stock_reader.py document_deliverables/support/tests/test_stock_reader_tick.py \
+              document_deliverables/support/tests/test_stock_reader_signers.py document_deliverables/support/tests/test_pdf_prune.py \
+              document_deliverables/support/tests/test_prepare_matter.py document_deliverables/tests/test_strip.py \
               document_deliverables/support/tests/test_verify_reader.py document_deliverables/support/tests/test_verify_statements.py \
               document_deliverables/support/tests/test_verify_pictures.py document_deliverables/support/tests/test_fetched_pages.py
             PYTHONPATH="$PWD:$PWD/hermes-smd-overlay" /tmp/jobsv/bin/python -m pytest -q -rs -p no:cacheprovider \

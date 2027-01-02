@@ -81,7 +81,7 @@ describe('ops-workspace-automode', () => {
     expect(said.filter((r) => code.test(r))).toEqual([])
     for (const old of [
       'python -m eight.tool save',
-      'operator/document_deliverables/pages/worker.md',
+      'operator/document_deliverables/worker/worker.md',
     ])
       expect(old).toMatch(code)
   })

@@ -233,7 +233,8 @@ def test_no_module_of_the_adapters_imports_the_tasks_runner_when_it_loads() -> N
         return []
 
     system = OPERATOR / "document_deliverables"
-    sources = [p for folder in ("support", "seat/calls") for p in sorted((system / folder).glob("*.py"))]
+    sources = [p for folder in ("support", "seat/calls", "worker") for p in sorted((system / folder).glob("*.py"))]
+    sources.append(system / "coordinator" / "seat_task.py")
     needs_the_runner = ("tasks.", "jobs.", "document_deliverables.seat.wire.")
     found = [
         f"{path.name}:{node.lineno}"
@@ -241,7 +242,7 @@ def test_no_module_of_the_adapters_imports_the_tasks_runner_when_it_loads() -> N
         for node in top_level(ast.parse(path.read_text(encoding="utf-8")).body)
         if any(f"{n}.".startswith(needs_the_runner) for n in names(node))
     ]
-    assert len(sources) > 50  # the scan reaches both folders
+    assert len(sources) > 50  # the scan reaches the folders
     assert found == []
 
 

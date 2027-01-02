@@ -158,7 +158,7 @@ def references(home: Path, row: Mapping[str, Any]) -> list[Path]:
     """Every folder a drafted paper of the row may be compared with: each slot laid out that holds a paper, by its
     examples, or its base standing alone as its one paper (paper_slot ``laid``). Never ``others/``. Which of them one
     paper is compared with is paper_slot ``pair``'s: never another kind's (2026-12-22)."""
-    from document_deliverables.support import paper_slot
+    from document_deliverables.library.by_hand import paper_slot
 
     return list(dict.fromkeys(paper_slot.folder(s) for s in paper_slot.laid(home, dict(row)) if s.base or s.examples))
 
@@ -249,7 +249,7 @@ def chosen(folders: list[Path], data: bytes, live: bytes | None, memo: _Memo | N
 
 def own_slots(home: Path, row: Mapping[str, Any]) -> set[str]:
     """The names of the paper's own slots (paper_slot.py), by library folder and by each folder compared."""
-    from document_deliverables.support import paper_slot
+    from document_deliverables.library.by_hand import paper_slot
 
     got = paper_slot.own(home, dict(row))
     folders = [f for s in got.slots for f in (s.base, s.examples) if f is not None] if got.known else []
@@ -377,7 +377,7 @@ Pick = Chosen | None | Exception | Finding
 
 def _picked(home: Path, row: Mapping[str, Any], drafted: list[Made]) -> list[Pick]:
     """Each file's slot chosen among those paper_slot ``pair`` gives it, or the note of a file it gives none."""
-    from document_deliverables.support import paper_slot
+    from document_deliverables.library.by_hand import paper_slot
 
     out: list[Pick] = []
     memo = _Memo()  # each folder's rule made once for all the files
@@ -421,7 +421,7 @@ def _findings(home: Path, row: Mapping[str, Any], made: Sequence[Made], result: 
     drafted = [(n, d, b) for n, d, b in made if n.lower().endswith(".docx") and _drafted(n)]
     if not drafted:
         return Checked([], [])
-    from document_deliverables.support import paper_slot
+    from document_deliverables.library.by_hand import paper_slot
 
     if not references(home, row) and not paper_slot.own(home, dict(row)).alone:  # alone: a note for each file
         return Checked([], [{"code": NO_LIBRARY, "say": SAY[NO_LIBRARY]}])

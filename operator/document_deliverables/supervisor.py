@@ -2,7 +2,7 @@
 
     python -m document_deliverables.supervisor --seat-app A --repo R --model M
 
-Starts the Coordinator on a new request. Shows the Supervisor (pages/supervisor.md) every open one, when one has stopped
+Starts the Coordinator on a new request. Shows the Supervisor (supervisor/supervisor.md) every open one, when one has stopped
 or else hourly, and carries out its order: start the stopped step again, once, or tell SMD. No order means the same.
 A scheduled run is never shown to it: :func:`again` starts a stopped one, and after :data:`STARTS` starts tells SMD.
 """
@@ -16,11 +16,10 @@ import time
 import traceback
 import uuid
 
-from document_deliverables import agents
-from document_deliverables.coordinator import limit
-from document_deliverables.finish import Route, not_yet
-from document_deliverables.plumbing import AWAITING, PAUSED, ready_made, take, thread
-from document_deliverables.record import Place, Record, place_from
+from document_deliverables.coordinator import agents, limit, ready_made, take, thread
+from document_deliverables.coordinator.finish import Route, not_yet
+from document_deliverables.plumbing import AWAITING, PAUSED
+from document_deliverables.coordinator.record import Place, Record, place_from
 
 LOOK_EVERY_S = 3600.0
 LOOK_S = 600.0  # it runs inside bin/ops-supervisor's tick, which nothing else may wait on
@@ -57,7 +56,7 @@ def stands(rec: Record, moving: bool) -> str:
 
 def orders(place: Place, lines: list[str]) -> dict[str, tuple[str, str]]:
     out = place.home / "state" / "monitor" / "eight" / "look.json"
-    message = f"Read {agents.PAGES / 'supervisor.md'} and do what it says.\n" + ASK.format(lines="\n".join(lines))
+    message = f"Read {agents.page('supervisor')} and do what it says.\n" + ASK.format(lines="\n".join(lines))
     try:
         agents.launch(place, message, limit.SUPERVISOR_LOOK_LIMIT_USD, str(uuid.uuid4()), out, seconds=LOOK_S)
         said = agents.words(agents.answer(out))

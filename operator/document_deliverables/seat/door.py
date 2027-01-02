@@ -31,8 +31,8 @@ from document_deliverables.seat import reads
 from document_deliverables.seat.calls.seat_errors import SENTINEL as MARK, SeatUnreachable, error_code, transient
 from document_deliverables.seat.calls.seat_errors import CAUGHT, CRASHED, NO_PAYLOAD, NOT_RUNNABLE
 from document_deliverables.seat.calls.seat_errors import READ_PAUSE_S, READ_TRIES, Restart
-from document_deliverables.plumbing.scripts import PROGRAMS
-from document_deliverables.plumbing.thread import ROW_ID
+from document_deliverables.seat.scripts import PROGRAMS
+from document_deliverables.coordinator.thread import ROW_ID
 
 WAIT_S = 900
 PUT_S = 120.0  # each read or write of a file's put may wait this long

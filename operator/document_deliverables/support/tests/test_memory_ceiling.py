@@ -14,7 +14,8 @@ from typing import Any
 
 import pytest
 
-from document_deliverables.support import memory_ceiling, seat_task
+from document_deliverables.support import memory_ceiling
+from document_deliverables.coordinator import seat_task
 
 ROOT = Path(__file__).resolve().parents[3]
 

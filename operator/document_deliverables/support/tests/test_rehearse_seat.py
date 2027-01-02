@@ -142,7 +142,8 @@ def test_unset_makes_the_live_seat_as_always(tmp_path: Path, monkeypatch: pytest
 def test_unset_any_entry_given_a_case_id_refuses_before_any_seat_call(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, no_transport: list[str], argv_of: Any
 ) -> None:
-    from document_deliverables.support import handed_from_worker, handed_task, lead_seat, row_tools, seat_task
+    from document_deliverables.support import handed_from_worker, handed_task, lead_seat, row_tools
+    from document_deliverables.coordinator import seat_task
 
     mains = {"handed_from_worker": handed_from_worker.main, "seat_task": seat_task.main, "lead_seat": lead_seat.main,
              "handed_task": handed_task.main, "row_tools": row_tools.main}  # fmt: skip

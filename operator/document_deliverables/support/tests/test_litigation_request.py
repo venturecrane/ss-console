@@ -20,7 +20,7 @@ from typing import Any
 
 import pytest
 
-from document_deliverables.plumbing import ready_made
+from document_deliverables.coordinator import ready_made
 from document_deliverables.tests.plumbing.fake_seat import MATTER, ROW
 from document_deliverables.tests.stand import Stand, stand
 from document_deliverables.support import litigation_accept, litigation_sitting as ls

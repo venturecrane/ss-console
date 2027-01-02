@@ -51,10 +51,12 @@ from records_contract import first_copy
 
 from document_deliverables.support import matter_copies, result_bar
 
-from document_deliverables import finish, save
-from document_deliverables.plumbing import AFTER_CLAIM, CASE_FILES, LISTING, STAGED, ready_made
+from document_deliverables.coordinator import finish
+from document_deliverables.delivery import save
+from document_deliverables.plumbing import AFTER_CLAIM, CASE_FILES, LISTING, STAGED
+from document_deliverables.coordinator import ready_made
 from document_deliverables.matter_file.files import OF_MATTER
-from document_deliverables.record import ROW, Place, Record
+from document_deliverables.coordinator.record import ROW, Place, Record
 from document_deliverables.tests.plumbing.fake_seat import CLAIMED, FakeSeat, sha
 
 REPO = Path(__file__).resolve().parents[3]
@@ -415,8 +417,8 @@ class AgentsCase(Case):
                 told |= {"kind": "version", "of": (fid, sha(was))}
             else:
                 told |= {"kind": "new", "folder": save._parts(w["folder_name"])}
-                landed = save._key(self.seat._path(w["matter_id"], w["folder_id"]))
-                if landed[-len(told["folder"]) :] != save._key(w["folder_name"]):
+                landed = save.folder_key(self.seat._path(w["matter_id"], w["folder_id"]))
+                if landed[-len(told["folder"]) :] != save.folder_key(w["folder_name"]):
                     told["folder"] = landed  # sent to another folder than the one it names
             out.append(told)
         return out

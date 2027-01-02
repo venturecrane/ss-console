@@ -424,7 +424,8 @@ def _checkout_on_main(repo: Path, fake: Path) -> None:
     _exe(repo / "operator" / "document_deliverables" / "support" / "tasks_python.py", "")
     (repo / "operator" / "ops-machine").mkdir(parents=True, exist_ok=True)
     shutil.copy2(BIN.parent / "run", repo / "operator" / "ops-machine")  # every checkout holds its launcher
-    (repo / "operator" / "document_deliverables" / "support" / "worker_cli.py").write_text("no_subscription\n")
+    (repo / "operator" / "document_deliverables" / "worker").mkdir(exist_ok=True)
+    (repo / "operator" / "document_deliverables" / "worker" / "worker_cli.py").write_text("no_subscription\n")
 
 
 def test_the_run_reads_continue_from_the_drivers_last_line(tmp_path: Path) -> None:

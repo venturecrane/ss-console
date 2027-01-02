@@ -125,7 +125,7 @@ describe('a limit moved to its other settings name', () => {
   })
 
   it('still HOLDS two raises that shipped (5ebee3aaf in task code, cedf8c3c7 in seat config)', () => {
-    const job = 'operator/document_deliverables/support/seat_task.py'
+    const job = 'operator/document_deliverables/coordinator/seat_task.py'
     expect(one(['DEFAULT_CAP_USD = 20.0'], ['DEFAULT_CAP_USD = 30.0'], job)).toEqual([
       'raises DEFAULT_CAP_USD from 20 to 30',
     ])

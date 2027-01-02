@@ -55,6 +55,7 @@ from pathlib import Path
 from typing import Any
 
 from document_deliverables.runs.core import drain, intake, kept, spend, store, work
+from document_deliverables.runs.core.registry import Registry
 from document_deliverables.runs.core.runner import Runner
 from document_deliverables.runs.core.runtime import Runtime
 from document_deliverables.runs.ports.model import ModelReply
@@ -62,15 +63,16 @@ from document_deliverables.runs.ports.worker import Worker
 from document_deliverables.runs.standins.clock import SystemClock
 from document_deliverables.runs.standins.kit import standin_ports
 from document_deliverables.runs.standins.level import FixedLevel
+from document_deliverables.coordinator import seat_task
 from document_deliverables.support import (
     chron_delivery,
+    chron_page_store,
     chron_records,
     chron_waits,
     direct_model,
+    sitting,
     task_measures,
-    seat_task,
 )
-from document_deliverables.support import chron_page_store, sitting
 from document_deliverables.support.chron_waits import (
     GATE_STEPS,
     allowance_gate,
@@ -274,7 +276,7 @@ def run_chron(
     if envelope is not None and not is_chronology(home):
         write_whole(home / ENVELOPE, json.dumps(envelope))
     env = json.loads((home / ENVELOPE).read_text())
-    if seat_task.Registry([seat_task.PACK_KINDS]).get(KIND) is None:
+    if Registry([seat_task.PACK_KINDS]).get(KIND) is None:
         return f"kind_not_built:{KIND}"
     facts = seat(
         "chron_facts",

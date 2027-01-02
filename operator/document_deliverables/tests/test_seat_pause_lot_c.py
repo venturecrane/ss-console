@@ -23,8 +23,11 @@ from typing import Any
 
 import pytest
 
-from document_deliverables import finish, save, supervisor
-from document_deliverables.plumbing import NOTHING_SENT, take
+from document_deliverables.coordinator import finish
+from document_deliverables.delivery import save
+from document_deliverables import supervisor
+from document_deliverables.plumbing import NOTHING_SENT
+from document_deliverables.coordinator import take
 from document_deliverables.tests.plumbing.fake_seat import MATTER, QUIET_FORMS, ROW, FakeSeat, sha
 from document_deliverables.tests.stand import Stand
 from document_deliverables.tests.stand import stand as own

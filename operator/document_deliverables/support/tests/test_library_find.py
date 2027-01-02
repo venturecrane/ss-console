@@ -14,10 +14,11 @@ import pytest
 pytest.importorskip("docx", reason="python-docx is the tasks venv's")
 pytest.importorskip("tasks.firmbase.own_papers", reason="the task runner is the tasks venv's")
 
-from document_deliverables.support import library_find as F
-from document_deliverables.support import row_examples, stock_keeper as K
+from document_deliverables.library.keeper import library_find as F
+from document_deliverables.library.keeper import stock_keeper as K
+from document_deliverables.support import row_examples
 from document_deliverables.seat.calls import seat_stock
-from document_deliverables.support import stock_keeper_state as S
+from document_deliverables.library.keeper import stock_keeper_state as S
 from document_deliverables.support.tests import stock_world as W
 from document_deliverables.support.tests import voice_fake
 

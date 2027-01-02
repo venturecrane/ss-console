@@ -20,9 +20,12 @@ from typing import Any
 
 import pytest
 
-from document_deliverables.support import lead_says, library_choice, library_find, library_who
+from document_deliverables.library.by_hand import library_choice, library_who
+from document_deliverables.library.keeper import library_find
+from document_deliverables.support import lead_says
 from document_deliverables.seat.calls import seat_calls, seat_errors
-from document_deliverables.support import finish_from, library_signed, matter_copies
+from document_deliverables.library.keeper import library_signed
+from document_deliverables.support import finish_from, matter_copies
 from document_deliverables.seat.calls import seat_handed
 from document_deliverables.support.tests.test_lead_says import RESOLVED
 

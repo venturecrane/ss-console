@@ -1,28 +1,27 @@
 # Plumbing
 
 How the Document Deliverables System's components read the client's system: their mail, their case files, their library and the request's own row
-on their seat. `finish.py` and the agents' tool ask plumbing, and plumbing asks the seat through one door, `Seat.call(op, ...)`. Every call, what it takes and what it answers is in the table at the top
-of `__init__.py`.
+on their seat. `coordinator/finish.py` and the agents' tool ask plumbing, and plumbing asks the seat through one door, `Seat.call(op, ...)`. Every call, what it takes and what it answers is in the table at the top
+of `plumbing/__init__.py`.
 
 The calls that change something are marked `ONCE` in that table, and each is asked from one module only: the matter is set
-by `files.py`, files are saved by `document_deliverables/save.py`, the reply and the endings are `document_deliverables/reply.py`'s, both for
-`document_deliverables/finish.py`. Nothing in `operator/document_deliverables`, tests apart, imports `document_deliverables.support` or a pack.
+by `matter_file/files.py`, files are saved by `delivery/save.py`, the reply and the endings are `delivery/reply.py`'s, both for
+`coordinator/finish.py`. Nothing in `operator/document_deliverables`, tests apart, imports `document_deliverables.support` or a pack.
 
 ## The modules
 
-| Module          | Its one job                                                                                  |
-| --------------- | -------------------------------------------------------------------------------------------- |
-| `__init__.py`   | the contract: the calls, the shared shapes, the error codes and where things lie. No logic.  |
-| `seat.py`       | one call to the seat, with its tries                                                         |
-| `ops.py`        | each call in the table as a plain function                                                   |
-| `reads.py`      | the reads that are more than one command                                                     |
-| `scripts.py`    | the programs the seat's calls run                                                            |
-| `thread.py`     | the conversation and its files laid out, and new mail counted                                |
-| `files.py`      | the matter found and set, its files listed and fetched, and their pages as text              |
-| `library.py`    | the client's Standards (its papers, rules and wording) and SMD's notes, laid out             |
-| `firm.py`       | what the firm's settings say, and what they let one request cost                             |
-| `take.py`       | a new request, or a scheduled run, made into a record                                        |
-| `ready_made.py` | a program named in the settings started, one at a time, looked at, and asked to judge a save |
+| Module                      | Its one job                                                                                  |
+| --------------------------- | -------------------------------------------------------------------------------------------- |
+| `plumbing/__init__.py`      | the contract: the calls, the shared shapes, the error codes and where things lie. No logic.  |
+| `plumbing/firm.py`          | what the firm's settings say, and what they let one request cost                             |
+| `seat/door.py`              | one call to the seat, with its tries                                                         |
+| `seat/ops.py`               | each call in the table as a plain function                                                   |
+| `seat/reads.py`             | the reads that are more than one command                                                     |
+| `seat/scripts.py`           | the programs the seat's calls run                                                            |
+| `coordinator/thread.py`     | the conversation and its files laid out, and new mail counted                                |
+| `coordinator/take.py`       | a new request, or a scheduled run, made into a record                                        |
+| `coordinator/ready_made.py` | a program named in the settings started, one at a time, looked at, and asked to judge a save |
+| `matter_file/files.py`      | the matter found and set, its files listed and fetched, and their pages as text              |
 
 The agents' own command, `tool.py`, sits one folder up. It saves nothing on the client's file and sends nothing.
 

@@ -18,12 +18,14 @@ from typing import Any
 
 import pytest
 
-from document_deliverables.support import direct_model, dry_sitting, seat_task, worker_cli, wrapper_api
+from document_deliverables.support import direct_model, dry_sitting, wrapper_api
+from document_deliverables.coordinator import seat_task
+from document_deliverables.worker import worker_cli
 from document_deliverables.seat.calls import seat_chron_task
 from document_deliverables.support.stub_worker import Answers, PaidPathRefused, StubModel, StubWorker, stub_paths
 from document_deliverables.support.tests.chron_fakes import ChronSeat, FakeTools
 from document_deliverables.support.tests.test_case_folder import AGENT
-from document_deliverables.support.worker_cli import CliWorker
+from document_deliverables.worker.worker_cli import CliWorker
 
 
 TASK = "01JCHRONSTUBINVENTED000000"

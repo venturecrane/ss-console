@@ -9,9 +9,9 @@ from typing import Any
 
 import pytest
 
-from document_deliverables import attach
+from document_deliverables.delivery import attach
 from document_deliverables.coordinator import coordinator
-from document_deliverables.finish import Route
+from document_deliverables.coordinator.finish import Route
 from document_deliverables.tests.plumbing.fake_seat import BEFORE, Killed
 from document_deliverables.tests.stand import Stand
 from document_deliverables.tests.stand import stand as own

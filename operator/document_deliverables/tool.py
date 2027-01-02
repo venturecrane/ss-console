@@ -46,9 +46,11 @@ from typing import Any
 from records_contract import changed_since, first_copy, left_out
 from document_deliverables.matter_file.papers import hidden
 
+from document_deliverables.library import reading
 from document_deliverables.matter_file import files
-from document_deliverables.plumbing import REQUEST_DIR, SEAT_APP, Seat, firm, later, library, ready_made, take, thread  # fmt: skip
-from document_deliverables.plumbing.thread import Say
+from document_deliverables.plumbing import REQUEST_DIR, SEAT_APP, Seat, firm, later  # fmt: skip
+from document_deliverables.coordinator import ready_made, take, thread
+from document_deliverables.coordinator.thread import Say
 
 #: Each verb, and how many words it takes after the request: the fewest and the most (None: any number).
 VERBS: dict[str, tuple[int, int | None]] = {
@@ -91,7 +93,7 @@ def run(verb: str, seat: Seat, home: Path, rest: list[str], say: Say, signer: st
         if not (home / REQUEST_DIR / thread.REQUEST).is_file():
             say("Run `thread` first: whose papers to take is read from the request.")
             return False
-        ok, lines = library.lay(seat, home, row, " ".join(rest), signer, settings=settings or {})
+        ok, lines = reading.lay(" ".join(rest), signer, row, seat=seat, home=home, settings=settings or {})
         say("\n".join(lines))
         return ok
     return {

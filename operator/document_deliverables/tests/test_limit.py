@@ -14,8 +14,7 @@ from typing import Any
 
 import pytest
 
-from document_deliverables import agents
-from document_deliverables.coordinator import limit
+from document_deliverables.coordinator import agents, limit
 from tasks import ledger
 
 SID = "00000000-0000-4000-8000-000000000001"
@@ -213,7 +212,9 @@ def test_a_dollar_is_a_million_micros(usd: float, micros: int) -> None:
 
 
 def test_the_programs_that_take_an_amount_in_dollars_are_given_dollars() -> None:
-    from document_deliverables.support import dry_sitting, handed_task, rehearse_task, seat_task, worker_cli
+    from document_deliverables.support import dry_sitting, handed_task, rehearse_task
+    from document_deliverables.coordinator import seat_task
+    from document_deliverables.worker import worker_cli
 
     taken = {p: p.build_parser() for p in (dry_sitting, rehearse_task, seat_task)}
     assert {p.__name__.rpartition(".")[2]: a.get_default("cap_usd") for p, a in taken.items()} == {

@@ -39,7 +39,7 @@ from document_deliverables.runs.standins.level import FixedLevel
 from document_deliverables.support import direct_model, task_measures, sitting
 from document_deliverables.seat.calls.seat_calls import SeatCall
 from document_deliverables.seat.calls.seat_home import write_whole
-from document_deliverables.support.worker_cli import WalledWorker
+from document_deliverables.worker.worker_cli import WalledWorker
 
 #: The paid route (the live sittings a firm's request reaches through seat_task ``run_job`` and
 #: sitting_lanes ``run_lane``: negotiation, demand):
@@ -246,7 +246,7 @@ def sit(s: WorkKindSitting, kind: str, worker: Worker, pause_at: float | None) -
     try:
         if getattr(s.doorway, "no_space", False):
             return "no_space"  # held: SMD frees the volume; the next sitting goes on from the same place
-        return sitting.ending(s, st, task_id)  # ``finished`` (seat_task ``ending``) when the runner task is done
+        return sitting.ending(s, st, task_id)  # ``finished`` (sitting_end ``ending``) when the runner task is done
     finally:
         st.conn.close()
 

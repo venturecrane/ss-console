@@ -56,7 +56,7 @@ from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
 
-from document_deliverables import save
+from document_deliverables.delivery import save
 from document_deliverables.runs.ports.worker import Worker
 from document_deliverables.support.work_kind_sitting import WorkKindTask
 from document_deliverables.seat.calls.seat_calls import SeatCall
@@ -379,7 +379,7 @@ def _sit(task_id: str, home: Path, seat: SeatCall, run: Run, deadline: float | N
     seed_textcache(seat, home, task_id)
     seat("litigation_progress", {"task": task_id, "marker": f"running_{stages_done(jd)}"})
     if deadline is None:
-        from document_deliverables.support.seat_task import DELIVER_MARGIN_S, STARTED, WALL_S
+        from document_deliverables.coordinator.seat_task import DELIVER_MARGIN_S, STARTED, WALL_S
 
         deadline = STARTED + WALL_S - DELIVER_MARGIN_S + paused_s()
     probe = str(getattr(seat, "probe", ""))
@@ -515,7 +515,7 @@ def _cents(jd: Path, reported: Any) -> int:
 
 
 def _own_cost(home: Path, usd: float) -> None:
-    """What this start added, for the request's own cost limit (document_deliverables/plumbing/ready_made.py)."""
+    """What this start added, for the request's own cost limit (document_deliverables/coordinator/ready_made.py)."""
     row, _, name = os.environ.get("OPS_SIDE_RUN", "").partition(" ")
     if row == home.name and name:
         write_whole(home / "worker-runs" / f"{name}.json", json.dumps({"total_cost_usd": max(usd, 0.0)}))

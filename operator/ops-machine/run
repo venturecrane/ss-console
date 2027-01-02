@@ -162,7 +162,7 @@ ready() {
   [ -f "$lane" ] || { echo "checkout has no kind check (older than it)"; return 1; }
   # A worker older than 2026-12-07 cannot read which credential the image's wrapper runs on (the client's key, or an
   # account where it would pass a budget): a checkout whose worker predates it is never run on.
-  grep -q no_subscription "$op/document_deliverables/support/worker_cli.py" 2>/dev/null \
+  grep -q no_subscription "$op/document_deliverables/worker/worker_cli.py" 2>/dev/null \
     || { echo "checkout's worker is older than this image's subscription wrapper"; return 1; }
 }
 
@@ -170,10 +170,10 @@ name="${1:-}"
 [ $# -eq 0 ] || shift
 case "$name" in
   supervisor) module document_deliverables.supervisor "$@" ;;
-  take) module document_deliverables.plumbing.take "$@" ;;
-  task) module document_deliverables.support.seat_task "$@" ;;
+  take) module document_deliverables.coordinator.take "$@" ;;
+  task) module document_deliverables.coordinator.seat_task "$@" ;;
   hand-over) module document_deliverables.support.handed_stops "$@" ;;
-  library-keeper) module document_deliverables.support.stock_keeper "$@" ;;
+  library-keeper) module document_deliverables.library.keeper.stock_keeper "$@" ;;
   candidates) exec python3 "$op/document_deliverables/pickup/candidates.py" "$@" ;;
   case-class) case_python; module document_deliverables.support.case_class "$@" ;;
   case-argv) case_python; cd "$op" && exec "$PY" bin/miss-collect.py --replay-argv "$@" ;;

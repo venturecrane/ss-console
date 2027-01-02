@@ -17,13 +17,15 @@ from pathlib import Path
 
 import pytest
 
-from document_deliverables.support import paid_guard, rehearse_task, worker_cli
+from document_deliverables.support import paid_guard, rehearse_task
+from document_deliverables.worker import worker_cli
 from document_deliverables.support.paid_guard import PaidRunRefused, client_key_billing, refuse_on_client_key
 from workspace_broker.model_call import KEY_ENV
 
 PACKAGE = Path(paid_guard.__file__).resolve().parent
-#: The second after the first: a module that moved there left a pointer of its name here.
-FOLDERS = (PACKAGE, PACKAGE.parent / "seat" / "calls")
+SYSTEM = PACKAGE.parent
+#: What is not scanned: the runs' own engine, which the paid route starts, and tests, whose workers are stubs.
+UNSCANNED = {"runs", "tests"}
 #: A call that builds a real worker or model client: the agent (CliWorker, walled, WalledWorker), the
 #: direct model port (for_workspace) or the wrapper's API client.
 BUILDS = re.compile(r"(?<![\w.])(CliWorker|walled|WalledWorker|WrapperClient)\(|\bfor_workspace\(")
@@ -98,25 +100,53 @@ def test_a_rehearsal_the_fix_was_not_built_from_never_starts_its_agent(machine: 
     assert not ran.exists()
 
 
+def _modules(system: Path) -> dict[str, Path]:
+    """Every module of the system by its path in it, whatever folder it is in, a folder made later too."""
+    at = {p.relative_to(system): p for p in sorted(system.rglob("*.py"))}
+    return {str(n): p for n, p in at.items() if not UNSCANNED & set(n.parts[:-1])}
+
+
 def _sources() -> dict[str, str]:
-    return {p.stem: p.read_text(encoding="utf-8") for at in FOLDERS for p in sorted(at.glob("*.py"))}
+    return {name: p.read_text(encoding="utf-8") for name, p in _modules(SYSTEM).items()}
+
+
+def _builders(sources: dict[str, str]) -> dict[str, str]:
+    return {
+        name: text
+        for name, text in sources.items()
+        if any(BUILDS.search(line) and not DEFINES.match(line) for line in text.splitlines())
+    }
+
+
+def _unguarded(sources: dict[str, str]) -> list[str]:
+    return [
+        name
+        for name, text in _builders(sources).items()
+        if "refuse_on_client_key(" not in text and not re.search(r"^PAID_ROUTE = True$", text, re.M)
+    ]
 
 
 def test_every_module_that_builds_a_real_worker_is_guarded_or_is_the_paid_route() -> None:
     """Structural: a tool added later that builds an agent or a model client must call the guard, or say in
     its own module that it is the paid route. No list of modules is kept here: each module declares itself."""
-    builders = {
-        name: text
-        for name, text in _sources().items()
-        if any(BUILDS.search(line) and not DEFINES.match(line) for line in text.splitlines())
-    }
-    assert builders, "the scan found no module that builds a worker: the pattern is broken"
-    unguarded = [
-        name
-        for name, text in builders.items()
-        if "refuse_on_client_key(" not in text and not re.search(r"^PAID_ROUTE = True$", text, re.M)
-    ]
-    assert unguarded == []
+    builders = _builders(_sources())
+    assert {"coordinator/seat_task.py", "worker/worker_cli.py"} <= set(builders), (
+        "no worker found: the pattern is broken"
+    )
+    assert _unguarded(builders) == []
+
+
+@pytest.mark.parametrize(
+    "folder", [".", "checker", "coordinator/limit", "delivery", "lead", "seat/calls", "new_folder"]
+)
+def test_an_unguarded_paid_caller_is_found_in_every_folder(tmp_path: Path, folder: str) -> None:
+    """Planted beside a guarded module of the same name elsewhere, which does not hide it. FALSIFIER: name the folders."""
+    planted = tmp_path / folder / "planted.py"
+    for at, text in ((planted, ""), (tmp_path / "support/planted.py", "refuse_on_client_key('x')\n")):
+        at.parent.mkdir(parents=True, exist_ok=True)
+        at.write_text(f"{text}worker = CliWorker(())\n")
+    laid = {name: p.read_text(encoding="utf-8") for name, p in _modules(tmp_path).items()}
+    assert _unguarded(laid) == [str(planted.relative_to(tmp_path))]
 
 
 AGENT = PACKAGE.parents[1] / "ops-machine" / "bin" / "walled-agent"

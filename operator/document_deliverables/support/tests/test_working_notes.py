@@ -116,7 +116,7 @@ def test_no_answer_from_the_seat_is_never_no_notes_and_leaves_no_stale_copy(tmp_
 
 
 def test_every_name_for_a_kind_finds_its_note_and_a_name_that_is_none_finds_only_the_shared_one() -> None:
-    from document_deliverables.support.seat_task import KIND_OF
+    from document_deliverables.support.row_home import KIND_OF
 
     for klass, kind in KIND_OF.items():
         assert working_notes.names(kind) == working_notes.names(klass) == ["all", klass]

@@ -1,4 +1,4 @@
-"""The seat scripts that lay out a firm's library read only the contracts they know (document_deliverables/plumbing/scripts.py
+"""The seat scripts that lay out a firm's library read only the contracts they know (document_deliverables/seat/scripts.py
 ``LEDGER_HEAD``).
 
 Each script runs here as it runs on the seat (``python3 -I -c``), on an invented ledger. An entry whose
@@ -20,7 +20,7 @@ from typing import Any
 
 import pytest
 
-from document_deliverables.support import voice_inputs
+from document_deliverables.library.by_hand import voice_inputs
 from document_deliverables.seat.calls import seat_scripts
 
 KIND = "discovery_set"

@@ -1,12 +1,12 @@
 """A request finished by a person at SMD, once the Document Deliverables System has given it back: their files checked
 by code as the older hand tools check them (result_check.py), then saved and replied to by that system's own finish
-(document_deliverables/finish.py), each document on the matter of the task it was made for, in one reply.
+(document_deliverables/coordinator/finish.py), each document on the matter of the task it was made for, in one reply.
 
     python -m document_deliverables.support.hand_finish read <row> --seat-app hermes-<slug>
     python -m document_deliverables.support.hand_finish save <row> <result.json> --seat-app hermes-<slug>
     python -m document_deliverables.support.hand_finish save <row> --seat-app hermes-<slug>      go on with a save cut short
 
-``read`` lays the conversation out and names each task. ``result.json`` is the Worker's own form (document_deliverables/pages/worker.md):
+``read`` lays the conversation out and names each task. ``result.json`` is the Worker's own form (document_deliverables/worker/worker.md):
 where a request has more than one task, each file gives its ``task``. The last line is ``HAND <row> <code>``.
 
 Only a request given back (``person:<why>``) and not open here again, under the lock every run of it takes. A result
@@ -26,13 +26,15 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
-from document_deliverables import reply
-from document_deliverables import save as saves
-from document_deliverables.finish import FOR_SMD, Route
-from document_deliverables.plumbing import Row, Seat, thread
+from document_deliverables.delivery import reply
+from document_deliverables.delivery import save as saves
+from document_deliverables.coordinator.finish import FOR_SMD, Route
+from document_deliverables.plumbing import Row, Seat
+from document_deliverables.coordinator import thread
 from document_deliverables.seat.door import error_code
-from document_deliverables.record import Place, Record
-from document_deliverables.support import hand_closed, handed_from_worker, handed_finish, library_choice
+from document_deliverables.coordinator.record import Place, Record
+from document_deliverables.library.by_hand import library_choice
+from document_deliverables.support import hand_closed, handed_from_worker, handed_finish
 from document_deliverables.support import result_bar, result_check
 from document_deliverables.seat.calls.seat_home import keep_as_delivered
 
@@ -57,7 +59,9 @@ class Hand(Route):
         plan = super()._readied(row)
         if not handed_finish.checked(self.rec.home, {"filings": plan["files"]}):
             raise saves.Stop("finish_not_checked", "A file is not the one the check passed: run `save` again with it.")
-        held = [(f["matter_id"], f["file_id"] or saves._key(f["folder_name"]), f["sha256"]) for f in plan["files"]]
+        held = [
+            (f["matter_id"], f["file_id"] or saves.folder_key(f["folder_name"]), f["sha256"]) for f in plan["files"]
+        ]
         if twice := [f["name"] for f, at in zip(plan["files"], held, strict=True) if held.count(at) > 1]:
             raise saves.Stop("same_document_twice", f"The same bytes for one folder of a matter, where they are saved once "
                              f"and under one name: {', '.join(twice)}. Hand back one for that folder, and name it alone "

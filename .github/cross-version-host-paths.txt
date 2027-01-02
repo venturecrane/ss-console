@@ -43,7 +43,7 @@ operator/document_deliverables/seat/**
 operator/workspace_broker/**
 # What the broker runs that has moved to its component's home (its Record).
 operator/core/recorder/**
-operator/document_deliverables/support/seat_*.py
+operator/document_deliverables/coordinator/seat_task.py
 operator/contracts/seat-layout.yaml
 operator/templates/entrypoint-work-kinds.sh
 operator/contracts/work-kinds.yaml
@@ -55,3 +55,4 @@ operator/bin/goldens/cross-version-hosts.py
 
 # past: moved folders, kept so the base-commit walk still matches the history it reads.
 operator/document_deliverables/plumbing/seat.py
+operator/document_deliverables/support/seat_*.py

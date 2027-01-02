@@ -11,8 +11,9 @@ from typing import Any
 
 import pytest
 
-from document_deliverables.support import library_lead, row_tools
-from document_deliverables.support import library_choice as lc
+from document_deliverables.library.by_hand import library_lead
+from document_deliverables.support import row_tools
+from document_deliverables.library.by_hand import library_choice as lc
 from document_deliverables.support.tests.test_library_lead import ANN, RFA, RFP, ROW, _e, _Seat
 
 #: Kit has a memo, Lee has one; the firm has one of its own.
@@ -175,7 +176,7 @@ def test_whose_a_laid_file_is_is_read_from_the_name_the_claim_gave_it(name: str,
 
 def test_a_signer_whose_key_holds_the_separator_keeps_their_own(tmp_path):
     """A key with the name's own separator in it: the signer's and the firm's files stay, another's goes."""
-    from document_deliverables.support import library_lead
+    from document_deliverables.library.by_hand import library_lead
     from document_deliverables.seat.calls.seat_calls import library_name
 
     for n, who in enumerate(["dana lee - whitlow", "priya okafor", None], 1):

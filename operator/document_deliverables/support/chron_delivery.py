@@ -18,7 +18,7 @@ import time
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from document_deliverables.support import chron_records, seat_task
+from document_deliverables.support import chron_records, document_delivery
 from document_deliverables.support.sitting import results_of
 from document_deliverables.support.chron_doorway import receipts_of
 from document_deliverables.seat.calls.seat_home import keep_as_delivered, write_whole
@@ -42,7 +42,7 @@ def record_of(s: Sitting) -> dict[str, Any] | str:
             # Each file proven by its read-back: its id, its size and its sha256, never by the day it was filed.
             size = r.get("bytes")
             sha = str(r.get("sha256") or "")
-            if r.get("in_flight") or not r.get("file_id") or not seat_task.SHA256.fullmatch(sha):
+            if r.get("in_flight") or not r.get("file_id") or not document_delivery.SHA256.fullmatch(sha):
                 return "deliver_unproven_filing"
             if not isinstance(size, int) or isinstance(size, bool) or size <= 0:
                 return "deliver_unproven_filing"

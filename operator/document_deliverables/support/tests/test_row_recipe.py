@@ -265,7 +265,8 @@ def test_the_route_is_run_again_only_while_it_moves_and_inside_one_wall(
 ) -> None:
     """FALSIFIER (item 2): stop only on the ending just before and a route that cycles between two runs for ever;
     give each sitting a wall of its own and one that keeps moving is never ended."""
-    from document_deliverables.support import seat_task, sitting
+    from document_deliverables.coordinator import seat_task
+    from document_deliverables.support import sitting
     from document_deliverables.seat.calls import seat_chron_task
 
     home = _home(tmp_path)
@@ -543,7 +544,8 @@ def test_the_run_verbs_are_only_the_runs_a_starter_began(tmp_path: Path, monkeyp
 @pytest.mark.parametrize("how", ["switch", "case_home"])
 def test_a_rehearsal_never_reaches_the_paid_route(tmp_path: Path, monkeypatch, how: str) -> None:
     """FALSIFIER: drop the rehearsal check and a rehearsed lead's recipe runs the walled worker on the firm's key."""
-    from document_deliverables.support import rehearse_seat, worker_cli
+    from document_deliverables.support import rehearse_seat
+    from document_deliverables.worker import worker_cli
     from document_deliverables.seat.calls import seat_chron_task
 
     home = _home(tmp_path)

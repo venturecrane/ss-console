@@ -13,7 +13,8 @@ from typing import Any
 import pytest
 
 from document_deliverables.runs import api
-from document_deliverables.support import handed, result_format, voice_inputs
+from document_deliverables.library.by_hand import voice_inputs
+from document_deliverables.support import handed, result_format
 from document_deliverables.support.tests import voice_fake
 
 HERE = Path(handed.__file__).parent
@@ -108,13 +109,13 @@ def _called(tree: ast.AST) -> set[str]:
 
 
 def test_the_eight_components_library_is_read_in_one_place_which_lays_the_voice_out_too() -> None:
-    """FALSIFIER: call ``ops.library`` from another file of theirs, or drop ``_voice`` from plumbing/library.py's
+    """FALSIFIER: call ``ops.library`` from another file of theirs, or drop ``_voice`` from library/reading.py's
     ``_lay``. Their own seat read is reads.py's, so what the scan above guards is held here instead."""
     theirs = [p for p in _code() if OPERATOR / "document_deliverables" in p.parents]
     assert [p for p in theirs if "ops.library" in _called(ast.parse(p.read_text(encoding="utf-8")))] == [
-        PLUMBING / "library.py"
+        OPERATOR / "document_deliverables/library/reading.py"
     ]
-    tree = ast.parse((PLUMBING / "library.py").read_text(encoding="utf-8"))
+    tree = ast.parse((OPERATOR / "document_deliverables/library/reading.py").read_text(encoding="utf-8"))
     calls = {n.name: _called(n) for n in tree.body if isinstance(n, ast.FunctionDef)}
     assert {"ops.library", "_lay"} <= calls["lay"] and "_voice" in calls["_lay"]
 
@@ -343,8 +344,8 @@ def test_the_hourly_line_names_a_new_document_whose_drafting_voice_was_none_or_n
 
 
 def test_the_drafting_kinds_are_the_drafting_tasks_one_list() -> None:
-    """FALSIFIER: a second hand-typed list of the drafting kinds drifts from seat_task.KIND_OF's (review, 2026-12-21)."""
-    from document_deliverables.support.seat_task import KIND_OF
+    """FALSIFIER: a second hand-typed list of the drafting kinds drifts from row_home.KIND_OF's (review, 2026-12-21)."""
+    from document_deliverables.support.row_home import KIND_OF
 
     assert not hasattr(voice_inputs, "KINDS")
     assert all(handed.drafting(k) for k in KIND_OF) and not handed.drafting("medical_chronology")

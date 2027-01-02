@@ -9,7 +9,8 @@ from typing import Any
 
 import pytest
 
-from document_deliverables.support import handed, handed_task, voice_inputs
+from document_deliverables.library.by_hand import voice_inputs
+from document_deliverables.support import handed, handed_task
 from document_deliverables.support.tests import voice_fake
 from document_deliverables.support.tests.test_handed_task import OWED
 from document_deliverables.support.tests.test_handed_task import FakeSeat as HandedSeat

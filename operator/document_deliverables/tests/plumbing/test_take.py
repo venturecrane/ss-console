@@ -8,8 +8,7 @@ from typing import Any
 
 import pytest
 
-from document_deliverables.coordinator import limit
-from document_deliverables.plumbing import take
+from document_deliverables.coordinator import limit, take
 from document_deliverables.tests.plumbing.fake_seat import ROW, FakeSeat, killed_everywhere
 
 OTHER = "01HZZZZZZZZZZZZZZZZZZZZZZ2"

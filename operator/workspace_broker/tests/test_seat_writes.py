@@ -14,7 +14,8 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from document_deliverables.plumbing import Row, thread
+from document_deliverables.plumbing import Row
+from document_deliverables.coordinator import thread
 from workspace_broker import handed_return, seat_note, seat_writes, smd_owed
 from core.recorder import verbs as audit_verbs
 from workspace_broker.tests import broker_kit
@@ -67,7 +68,7 @@ class Seat:
     def told(self, owed: str) -> str:
         """The note as the Lead's own thread lays it out."""
         raw = handed_return.read_row(self.broker.audit_db_path, owed)
-        return thread._notes(Row(owed, raw["request_ref"], "", "", raw=raw))
+        return thread.notes(Row(owed, raw["request_ref"], "", "", raw=raw))
 
 
 @pytest.fixture

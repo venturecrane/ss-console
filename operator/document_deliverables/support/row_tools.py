@@ -108,7 +108,7 @@ LISTS = ("list", "prepare-run", "recipe-run")
 PREPARE_OUT = "prepare.out"
 #: The sender of a row's request, as ``thread`` read it: what ``related`` matches on.
 REQUESTER = "requester"
-#: Where the seat app's name is, in the environment of each agent (document_deliverables/agents.py sets it too).
+#: Where the seat app's name is, in the environment of each agent (document_deliverables/coordinator/agents.py sets it too).
 SEAT_APP = "OPS_SEAT_APP"
 
 

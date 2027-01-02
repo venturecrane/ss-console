@@ -10,12 +10,12 @@ from typing import Any
 import pytest
 import yaml
 
-from document_deliverables.support import handed_task, seat_task
+from document_deliverables.support import handed_task, row_home
 from document_deliverables.support.result_bar import CHRONOLOGY_KIND
 from document_deliverables.support.tasks_python import OPERATOR
 
-from document_deliverables.coordinator import limit
-from document_deliverables.plumbing import firm, take
+from document_deliverables.coordinator import limit, take
+from document_deliverables.plumbing import firm
 from document_deliverables.tests.plumbing import fake_seat
 
 TEXT, COMMAND, SHARE, USD, YES_NO, WHICH = "text", "command", "share", "usd", "yes_no", "which"
@@ -179,7 +179,7 @@ def test_a_measured_run_is_asked_to_judge_the_save() -> None:
 
 PACK = OPERATOR / "packs" / "law_ca"
 #: Every class of document a request may carry: the seat's, the pack's and the firms' own words for them.
-CLASSES = {"", *seat_task.KIND_OF, *(p.name for p in (PACK / "kinds").iterdir() if p.is_dir())} | {
+CLASSES = {"", *row_home.KIND_OF, *(p.name for p in (PACK / "kinds").iterdir() if p.is_dir())} | {
     kind
     for w in json.loads((OPERATOR / "ops-machine" / "workspaces.json").read_text(encoding="utf-8"))[
         "workspaces"

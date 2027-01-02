@@ -5,7 +5,7 @@ small; they are data to seat_calls, never imported on the seat.
 
 from __future__ import annotations
 
-from document_deliverables.plumbing.scripts import PROGRAMS
+from document_deliverables.seat.scripts import PROGRAMS
 
 #: A new file's folder, made when there is none yet.
 FOLDER_HEAD = """

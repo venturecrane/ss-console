@@ -12,7 +12,7 @@ import pytest
 
 from document_deliverables.matter_file import files
 from document_deliverables.plumbing import CASE_FILES, Row
-from document_deliverables.reply import with_acts
+from document_deliverables.delivery.reply import with_acts
 from document_deliverables.tests.plumbing.fake_seat import MATTER, ROW, SIGNER, Killed
 from document_deliverables.tests.stand import Stand, stand
 from document_deliverables.tests.test_strip import word

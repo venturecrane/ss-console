@@ -16,7 +16,8 @@ from pathlib import Path
 import pytest
 
 from document_deliverables.runs.core import store
-from document_deliverables.support import chron_layout, seat_task
+from document_deliverables.support import chron_layout
+from document_deliverables.coordinator import seat_task
 from document_deliverables.seat.calls import seat_chron_task
 from document_deliverables.support.tests.chron_fakes import (
     CHRON_ID,
