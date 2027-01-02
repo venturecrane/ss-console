@@ -25,10 +25,9 @@
     "operator/hermes-smd-overlay/shared/request_cards.py": 781,
     "operator/hermes-smd-overlay/shared/training.py": 581,
     "operator/hermes-smd-overlay/webhook_gate.py": 814,
-    "operator/skills/client-verification-tracker/pre_run.py": 571,
-    "operator/skills/deadline-miss-escalator/pre_run.py": 681,
-    "operator/skills/lien-ledger-tracker/pre_run.py": 873,
-    "operator/skills/medical-records-chaser/pre_run.py": 564,
+    "operator/skills/client-verification-tracker/pre_run.py": 561,
+    "operator/skills/deadline-miss-escalator/pre_run.py": 667,
+    "operator/skills/lien-ledger-tracker/pre_run.py": 771,
     "operator/templates/drafting/drafting_gate_check.py": 1132,
     "operator/workspace_broker/establishment_store.py": 542
   }

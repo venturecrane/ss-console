@@ -363,6 +363,13 @@ From #5138 on, an Operator with a workspace does not go back to an image before
 #5134's. That older image still answers the `jobs.*` programs, and the workspace's
 settings no longer refuse them to its agents. Nothing refuses it for you.
 
+An Operator never keeps its present skills while only its image goes back to one
+built before `shared/task_starter.py`
+(`operator/hermes-smd-overlay/shared/task_starter.py`): the scheduled litigation
+list and the negotiation watch start through that file, and without it neither
+starts. Put the skills back first, as above. Nothing refuses it for you: the check
+on an image going back does not read what a skill imports.
+
 For each seat, in order, every step recorded in D1 `fleet_rollouts`:
 
 - **Already done.** A full run skips a seat whose latest rollout of this

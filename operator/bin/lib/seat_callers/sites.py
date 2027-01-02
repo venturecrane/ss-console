@@ -193,6 +193,9 @@ def _document_readers(doc: dict[str, Any]) -> None:
 
 
 OVERRIDES: dict[str, dict[str, Any]] = {
+    "operator/hermes-smd-overlay/shared/task_starter.py::record": {
+        "kwargs": lambda c, m: {"skill": "litigation-status", "status": "suppressed", "extra": {}},
+    },
     # A builder is handed the loader its callers pass; the two callers below are rows of their own.
     "operator/adapter/evidence/packet.py::EvidencePacketBuilder._parse_yaml": {
         "init": lambda c, m: {"reader": None, "audit_writer": None, "yaml_loader": yaml.safe_load},
