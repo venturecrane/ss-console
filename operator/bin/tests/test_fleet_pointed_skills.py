@@ -154,6 +154,7 @@ def test_the_release_command_asks_git_which_image_carries_the_skills_commit() ->
 # The test seat could not take a newer image: its skills named a commit main no longer held, git answered "not an
 # ancestor", and that was read as "earlier". Asked of a real repository whose main was rewritten.
 LATER, EARLIER = "202612301300", "202612301100"  # either side of NOW's own stamp
+MERGED, MERGED_BEFORE = "2026-12-30T12:30:00Z", "2026-12-30T11:30:00Z"  # and the image's commit, either side
 
 
 class Rewritten:
@@ -196,13 +197,14 @@ def repo(tmp_path: Path) -> Rewritten:
     return Rewritten(tmp_path)
 
 
-def _forward(repo: Rewritten, skills: str, image: str, stamp: str) -> ImageWorld:
+def _forward(repo: Rewritten, skills: str, image: str, stamp: str, merged: str | None = MERGED) -> ImageWorld:
     """NOW was published at ``skills``; the image, built at ``image`` at ``stamp``, dropped what it needs."""
     skill, kind, need = NEEDS[0]
     w = _world(skill, kind, need, target=[older_name(need)], running=[need])
     _skills(w, NOW, skills, {skill: {kind: [need]}})
     w.w.store.releases.pop(w.w.rel["release_id"], None)
     w.w.rel.update(release_id=f"img-{stamp}-{image[:8]}" if stamp else "img-undated", ss_console_sha=image)
+    w.w.rel["merged_at"] = merged
     w.w.store.insert_release(w.w.rel)
     w.w.roll.align = None  # which bundle an image takes is asked below, not here
     reads = cli._Reads(repo.ctx())
@@ -219,16 +221,20 @@ def test_a_forward_release_over_skills_from_before_the_rewrite_is_not_held(repo:
     assert out.state == "done", out.detail
 
 
-@pytest.mark.parametrize("published, built, stamp", [
-    ("skills_old", "image", EARLIER),  # an earlier image, by the two publish times
-    ("skills_old", "image", ""),  # no publish time to order by
-    ("skills_old", "image_gone", LATER),  # an image off main may carry older code than its stamp says
-    ("skills", "before", LATER),  # main holds both: an older commit built again is still a step back
-    ("skills", "before", EARLIER),
+@pytest.mark.parametrize("published, built, stamp, merged", [
+    ("skills_old", "image", EARLIER, MERGED),  # an earlier image, by the two publish times
+    ("skills_old", "image", "", MERGED),  # no publish time to order by
+    ("skills_old", "image_gone", LATER, MERGED),  # an image off main may carry older code than its stamp says
+    ("skills_old", "before", LATER, MERGED_BEFORE),  # an old commit of main, built again today
+    ("skills_old", "image", LATER, None),  # no merge time to order by
+    ("skills", "before", LATER, MERGED),  # main holds both: an older commit built again is still a step back
+    ("skills", "before", EARLIER, MERGED),
 ])  # fmt: skip
-def test_what_is_not_forward_is_refused_as_before(repo: Rewritten, published: str, built: str, stamp: str) -> None:
+def test_what_is_not_forward_is_refused_as_before(
+    repo: Rewritten, published: str, built: str, stamp: str, merged: str | None
+) -> None:
     image = "9" * 40 if built == "image_gone" else getattr(repo, built)
-    w = _forward(repo, getattr(repo, published), image, stamp)
+    w = _forward(repo, getattr(repo, published), image, stamp, merged)
     out = w.run()
     assert out.state == "failed" and w.ev.log == []
     assert "lacks what the seat's skills" in out.detail and f"fleet release --skills {BEFORE}" in out.detail
@@ -244,8 +250,16 @@ def test_a_clone_that_is_only_behind_fetches_main_before_it_says_a_commit_left_i
     merged = repo.commit("merged since the clone")
     assert not cli._Reads(repo.ctx()).left_main(merged)
     assert cli._Reads(repo.ctx()).left_main(repo.skills_old)
+
+
+def test_main_that_cannot_be_fetched_decides_nothing_and_the_seat_is_asked_again(repo: Rewritten) -> None:
+    """FALSIFIER: answer no instead, and the seat is ``failed``: the release halts until a person acts."""
+    w = _forward(repo, repo.skills_old, repo.image, LATER)
     repo.git(repo.clone, "remote", "set-url", "origin", str(repo.clone / "nowhere"))
-    assert not cli._Reads(repo.ctx()).left_main(repo.skills_old)  # main could not be read: not told
+    out = w.run()
+    assert out.state == "tooling_error" and "main could not be fetched" in out.detail and w.ev.log == []
+    repo.git(repo.clone, "remote", "set-url", "origin", str(repo.origin))
+    assert w.run().state == "done"
 
 
 def test_an_image_from_before_the_rewrite_is_given_the_bundle_of_its_own_history(

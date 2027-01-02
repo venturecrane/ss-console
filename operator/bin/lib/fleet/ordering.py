@@ -25,7 +25,7 @@ never moves a seat backwards. Waiting is a deferral, never a halt.
 A COMMIT MAIN NO LONGER HOLDS. Main's history can be rewritten, and then what was
 published before names commits main does not have. Ancestry has no answer for one,
 and no answer is not "earlier": :func:`image_follows` orders it against an image of
-main by when each was published.
+main by time.
 """
 
 from __future__ import annotations
@@ -103,9 +103,10 @@ def image_follows(
     """Whether the image release ``image`` is at or after the artifact ``version`` published at commit ``published``.
 
     Ancestry decides whenever it can. ``left_main(sha)`` says main's history does
-    not hold a commit; an artifact published at such a commit came before every
-    image of main published after it, so the two publish stamps decide. Only an
-    image of main: one built off main may carry older code than its stamp says.
+    not hold a commit, and then time decides: the image follows when it was built,
+    and its own commit merged (``merged_at``), at or after the artifact was
+    published. The merge time because an old commit built again today is still old
+    code; only an image of main, because one built off it has no place in that order.
     What neither can tell is no.
     """
     built = (image or {}).get("ss_console_sha")
@@ -116,7 +117,8 @@ def image_follows(
     if not left_main(published) or left_main(built):
         return False
     theirs, mine = stamp(version), release_stamp(image)
-    return bool(theirs and mine and mine >= theirs)
+    merged = ids.parse_iso((image or {}).get("merged_at"))
+    return bool(theirs and mine and merged and min(mine, merged.strftime("%Y%m%d%H%M")) >= theirs)
 
 
 def deferrals(

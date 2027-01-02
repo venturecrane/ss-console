@@ -347,10 +347,10 @@ before anything is deployed, and the refusal names the command
 and skills after, is never held by this, and neither is the automatic way back
 after a failed self-test. Which came first is asked of git: the image is ahead
 when its commit carries the one the skills were published at. When main's history
-was rewritten after the skills were published, main holds no such commit, and the
-two publish times decide instead, for an image built from main
-(`image_follows` in `operator/bin/lib/fleet/ordering.py`). What neither can tell
-is refused.
+was rewritten after the skills were published, main holds no such commit, and time
+decides instead: an image built from main is ahead when its commit was merged, and
+it was built, after the skills were published (`image_follows` in
+`operator/bin/lib/fleet/ordering.py`). What neither can tell is refused.
 
 An Operator that hands requests to a workspace never goes back to an image built
 before `b1075258c` (#5105): the workspace's code runs `tasks.handed_seat` there

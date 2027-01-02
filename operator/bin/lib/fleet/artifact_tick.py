@@ -139,7 +139,7 @@ class _Reads:
         self.pairs: dict[tuple[str, str], bool] = {}
         self.bases: dict[str, str | None] = {}
         self.floors: dict[str, str | None] = {}
-        self.main_is_now: bool | None = None  # whether main was fetched for left_main; None: not asked yet
+        self.main_fetched = False  # for left_main
 
     def image_sha_of(self, ref: str | None) -> str | None:
         if not ref:
@@ -162,13 +162,16 @@ class _Reads:
         """Whether main's history, fetched now, does not hold ``sha`` (rewritten since, or built off main).
 
         Main is fetched once before the answer may be yes: a clone that is only behind
-        would say it of a commit just merged. A fetch that fails leaves it no.
+        would say it of a commit just merged. A fetch that fails is a tooling error: nothing
+        was decided, so the seat is asked again on the next tick instead of halting the release.
         """
         if not ids.SHA_RE.match(sha) or _built_from_main(self.ctx, sha):
             return False
-        if self.main_is_now is None:
-            self.main_is_now = fetch_main(self.ctx)
-        return self.main_is_now and not _built_from_main(self.ctx, sha)
+        if not self.main_fetched:
+            if not fetch_main(self.ctx):
+                raise ToolingError(f"main could not be fetched, so it cannot be told whether it still holds {sha[:8]}")
+            self.main_fetched = True
+        return not _built_from_main(self.ctx, sha)
 
     def base_of(self, sha: str) -> str | None:
         """base(S): ordering.base_commit, the last commit at or before S touching an image path."""
