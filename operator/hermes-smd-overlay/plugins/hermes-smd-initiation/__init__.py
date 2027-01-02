@@ -24,10 +24,10 @@ webhook-dispatched turns — the gateway threads the ROUTE
 re-confirmed by this plugin's own first live run on 2026-08-10: registered,
 kwarg present, zero injections, because a channel never matches a roster).
 The verified person is the Svix-verified inbound sender the webhook router
-records in :data:`shared.inbound.SESSION_INBOUND_ORIGIN` — the reply
+records in :data:`core.gatekeeper.inbound.SESSION_INBOUND_ORIGIN` — the reply
 channel's recipient-lock anchor. :func:`_resolve_attributed_sender` prefers
 that recorded origin, found by the delivery Hermes runs the turn for
-(``shared.inbound.origin_of_turn``). With the person
+(``core.gatekeeper.inbound.origin_of_turn``). With the person
 resolved, the sender is checked against the LIVE authored config
 (:class:`shared.customer_config.CustomerConfig`, read fresh from the volume
 per ADR 0044) and a per-turn authority statement is injected naming what the
@@ -92,9 +92,10 @@ import logging
 from collections import OrderedDict
 from typing import Any
 
-from shared import inbound, request_index, silence
+from core.gatekeeper import inbound
+
+from shared import request_index, silence
 from shared.customer_config import CustomerConfig
-from shared.inbound import SESSION_INBOUND_ORIGIN, UNTRUSTED_EMAIL_DELIMITER
 from shared.tool_registration import register_wrapped_tool
 
 from . import (
@@ -372,7 +373,7 @@ def _asked_text(user_message: str) -> str:
     instructions say "who you are, what you can see", which matched the facts
     set on every email turn whatever the person asked. A message with no
     delimiter (a CLI turn, a test) is read whole."""
-    at = user_message.find(UNTRUSTED_EMAIL_DELIMITER)
+    at = user_message.find(inbound.UNTRUSTED_EMAIL_DELIMITER)
     if at < 0:
         return user_message
     newline = user_message.find("\n", at)
@@ -454,7 +455,7 @@ def _help_origin(session_id: Any) -> Any | None:
     if not sid:
         return None
     try:
-        origin = SESSION_INBOUND_ORIGIN.bound_this_turn(sid)
+        origin = inbound.SESSION_INBOUND_ORIGIN.bound_this_turn(sid)
     except Exception:  # noqa: BLE001 — resolution must never break the tool
         return None
     if origin is None or not origin.sender_address or not origin.message_id:
@@ -476,7 +477,7 @@ def _help_sender(session_id: Any) -> str | None:
     if not sid:
         return None
     try:
-        origin = SESSION_INBOUND_ORIGIN.bound_this_turn(sid)
+        origin = inbound.SESSION_INBOUND_ORIGIN.bound_this_turn(sid)
     except Exception:  # noqa: BLE001 — resolution must never break the tool
         return None
     if origin is None or not origin.sender_address:
@@ -766,7 +767,7 @@ def _resolve_attributed_sender(session_id: str, sender_id: str, user_message: An
     attribution. Preference order:
 
     1. The sender of the email that opened this session, looked up by the
-       delivery Hermes ran the turn for (``shared.inbound.origin_of_turn``).
+       delivery Hermes ran the turn for (``core.gatekeeper.inbound.origin_of_turn``).
     2. Fall back to ``sender_id`` unchanged; a channel identity then simply
        fails the roster match and no authority is injected (fail-safe).
     """

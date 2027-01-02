@@ -19,7 +19,7 @@ from __future__ import annotations
 import sys
 
 from safety_substrate.invariants import trust_plugin
-from shared.inbound import TRUST_CLASS_KNOWN_EXTERNAL, TRUST_CLASS_UNKNOWN_EXTERNAL
+from core.gatekeeper.inbound import TRUST_CLASS_KNOWN_EXTERNAL, TRUST_CLASS_UNKNOWN_EXTERNAL
 
 
 def run() -> tuple[bool, str]:

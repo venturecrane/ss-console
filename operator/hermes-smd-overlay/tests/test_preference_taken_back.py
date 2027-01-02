@@ -14,10 +14,11 @@ import sqlite3
 import threading
 
 import pytest
+from core.gatekeeper import inbound
+from core.gatekeeper.inbound import SESSION_TAINT
 
-from shared import inbound, provenance, rule_reading
+from shared import provenance, rule_reading
 from shared.d1_client import D1Client, NamespaceAssertionError
-from shared.inbound import SESSION_TAINT
 from tests.couples_fixtures import A_TG, telegram_dm, telegram_group, write_seat
 from tests.email_turn import email_arrived, turn_of
 

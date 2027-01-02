@@ -91,7 +91,7 @@ entries:
     allowed:
       - path: src/lib/operator/mcp/**
         why: the console door, which authenticates and reads the grant
-      - path: operator/hermes-smd-overlay/webhook_gate.py
+      - path: operator/core/gatekeeper/listener.py
         why: the Machine's /mcp/turn endpoint behind the console-proxy bearer; its direct /mcp answers 410
       - path: operator/connectors/_sdk/**
         why: the stdio server every author-built connector runs inside the seat; no public route

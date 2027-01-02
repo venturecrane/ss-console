@@ -21,9 +21,9 @@ from pathlib import Path
 
 import pytest
 import yaml
+from core.gatekeeper import sender_enrollment as se
 
 from shared import agentmail_broker
-from shared import sender_enrollment as se
 from tests.test_inbound import _clear_pending, _load_router_with_table, _signed_kwargs  # noqa: F401
 from tests.test_sender_enrollment import PASS, _write_enrolled
 

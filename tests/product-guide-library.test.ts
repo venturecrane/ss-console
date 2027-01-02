@@ -54,7 +54,7 @@ const TRAINING_DIR = resolve('operator/skills/rep-training')
 /** The seat's own send gate's banned markers (fabrication gate, every email reply). */
 const MARKERS_JSON = resolve('operator/hermes-smd-overlay/shared/fabrication_markers.json')
 /** The router's invite-code detector (ADR 0106); its CODE_PATTERN literal is read, not copied. */
-const ENROLLMENT_PY = resolve('operator/hermes-smd-overlay/shared/sender_enrollment.py')
+const ENROLLMENT_PY = resolve('operator/core/gatekeeper/enrollment_rules.py')
 
 /** The invite-code pattern exactly as the seat's router compiles it (re.IGNORECASE). */
 function codePattern(): RegExp {

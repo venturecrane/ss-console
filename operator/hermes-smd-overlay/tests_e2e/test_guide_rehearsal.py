@@ -37,6 +37,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from core.gatekeeper import daily_limit
 
 from tests_e2e._canary import Inventory, Location, classify, inventory, search
 from tests_e2e.test_guide_rehearsal_run import A_MARK, B_MARK, DAILY_LIMIT, STORES, A, B
@@ -322,17 +323,6 @@ def _held_line() -> str:
     return module.FIXED_LINE
 
 
-def _daily_notice() -> str:
-    spec = importlib.util.spec_from_file_location(
-        "_e2e_daily_limit", OVERLAY / "plugins" / "hermes-smd-webhook-router" / "daily_limit.py"
-    )
-    assert spec and spec.loader
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[spec.name] = module
-    spec.loader.exec_module(module)
-    return module.NOTICE
-
-
 def test_a_held_reply_ends_in_the_fixed_line(rehearsal) -> None:
     held = _turn(rehearsal, "a-reply-is-held")
     assert held["replies"] == [_held_line()], held
@@ -356,7 +346,7 @@ def test_past_the_daily_limit_one_notice_then_silence(rehearsal) -> None:
     first = _turn(rehearsal, "a-over-the-limit")
     second = _turn(rehearsal, "a-over-again")
     assert first["router_verdict"] == second["router_verdict"] == {"action": "skip"}
-    assert first["replies"] == [_daily_notice()]
+    assert first["replies"] == [daily_limit.NOTICE]
     assert second["replies"] == []
 
 

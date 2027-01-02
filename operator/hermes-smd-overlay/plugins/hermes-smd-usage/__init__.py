@@ -16,7 +16,7 @@ verify ``vfy_01KYT51JXBHNSSE99PCCXAA2M3``) and folds each request into a
 live over ``runtime_read`` kind ``usage_export``.
 
 **Attribution.** A turn opened by an inbound email carries a recorded
-:class:`~shared.inbound.InboundOrigin` for its session (deterministic since
+:class:`~core.gatekeeper.inbound.InboundOrigin` for its session (deterministic since
 overlay #195), so its tokens attribute to that sender. Everything else — cron,
 skills, delegated sub-agents, MCP — attributes to ``system:<platform>``. That
 includes delegated work, which can be the *expensive* work: the admin surface
@@ -35,7 +35,9 @@ import logging
 import os
 from typing import Any
 
-from shared import anthropic_thinking_off, inbound
+from core.gatekeeper import inbound
+
+from shared import anthropic_thinking_off
 
 from . import usage_store
 

@@ -10,10 +10,10 @@ the message. What the router may NOT decide, this verb re-derives:
   when the code is not in that message's own text;
 * whether the sender is already listed (the authored roster, a domain grant,
   an admin, or an earlier enrollment): then nothing is consumed;
-* the code, its expiry, its uses, and the lockouts (``sender_enrollment``).
+* the code, its expiry, its uses, and the lockouts (``core/gatekeeper/enrollment_store.py``).
 
 What it TRUSTS from the router is one fact: that the message's From carries an
-aligned DKIM or DMARC pass (``shared/sender_auth.py`` on the overlay). The
+aligned DKIM or DMARC pass (``core/gatekeeper/sender_auth.py``). The
 residual is stated in ADR 0106: a process in the gateway that already holds a
 valid code could claim a pass for a message whose From has none.
 
@@ -25,13 +25,14 @@ and label. Never the code, never a digest of it.
 from __future__ import annotations
 
 import json
-import re
-import unicodedata
 from typing import Any
 
 from .broker_context import BrokerContext
 from .recipient_policy import authored_policy, normalize_address, sender_key
-from . import seat_config, sender_enrollment as se
+from . import seat_config
+
+from core.gatekeeper import enrollment_store as se
+from core.gatekeeper.enrollment_rules import CHAMPION_LABEL, KIND_CHAMPION, kind_for
 
 AUDIT_TYPE = "SENDER_ENROLLMENT_ATTEMPT"
 ISSUED_TYPE = "SENDER_ENROLLMENT_CODE_ISSUED"
@@ -39,11 +40,6 @@ ISSUED_TYPE = "SENDER_ENROLLMENT_CODE_ISSUED"
 DEFAULT_DAYS = 14
 DEFAULT_MAX_USES = 1
 ISSUED_LABEL = "admin-issued"
-#: A client champion's code (the overlay's ``shared.sender_enrollment.CHAMPION_LABEL``):
-#: the label the gateway walls on. Issued only on a guide seat, only when the
-#: administrator's own email says "champion" (re-read here from the mailbox).
-CHAMPION_LABEL = "champion"
-KIND_CHAMPION = "champion"
 #: The fixed words for each kind of code, in the code email and the result.
 KIND_WORDS = {KIND_CHAMPION: "champion code", "representative": "representative code"}
 
@@ -232,19 +228,6 @@ def issue_verb(
     return {"ok": True, "code_id": code_id, "sent": True, "expires_at": expires, "kind": KIND_WORDS[kind]}
 
 
-def _fold(value: Any) -> str:
-    return " ".join(unicodedata.normalize("NFC", value).casefold().split()) if isinstance(value, str) else ""
-
-
-def _asks_champion(own_words: Any, name: str) -> bool:
-    """ "champion code for <name>" in the administrator's own words, naming this
-    person. Mirrors the overlay's ``shared.sender_enrollment.kind_for``."""
-    words, wanted = _fold(own_words), _fold(name)
-    if not words or not wanted:
-        return False
-    return re.search(r"(?<![\w])champion code for " + re.escape(wanted) + r"(?![\w'-])", words) is not None
-
-
 def _kind(broker: BrokerContext, claimed: Any, source: dict[str, Any], name: str) -> str:
     """``champion`` only when the gateway asked for one, the seat is a guide
     seat (never the demo seat), and the administrator's OWN words in that email
@@ -256,7 +239,7 @@ def _kind(broker: BrokerContext, claimed: Any, source: dict[str, Any], name: str
         return "representative"
     if _role(broker.customer_path) != se.ROLE:
         raise PermissionError("a champion code is issued only on a guide seat")
-    if not _asks_champion(source.get("own"), name):
+    if kind_for(source.get("own"), name) != KIND_CHAMPION:
         raise PermissionError("the administrator's email does not ask for a champion code for this person")
     return KIND_CHAMPION
 

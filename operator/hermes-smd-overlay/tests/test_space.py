@@ -6,10 +6,10 @@ Each falsifier names the line whose removal makes it fail.
 from __future__ import annotations
 
 import pytest
+from core.gatekeeper.inbound import SESSION_INBOUND_ORIGIN
 
 from shared import space
 from shared.customer_config import CustomerConfig
-from shared.inbound import SESSION_INBOUND_ORIGIN
 from tests.couples_fixtures import (
     A_EMAIL,
     A_TG,

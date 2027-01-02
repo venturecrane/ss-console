@@ -87,6 +87,7 @@ import threading
 from pathlib import Path
 from typing import Any
 
+from core.gatekeeper import inbound
 from core.recorder.client import audit_client_from_env
 from core.recorder.contract import (
     agent_event_params,
@@ -99,7 +100,6 @@ from shared import (
     answered_messages,
     champion,  # noqa: F401 - the decision corpus resolves champion.reply_wall through here
     hook_worker,
-    inbound,
     matter_binding,
     matter_file_facts,
     matter_file_reply,

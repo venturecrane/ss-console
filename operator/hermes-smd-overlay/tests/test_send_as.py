@@ -32,6 +32,12 @@ import threading
 from pathlib import Path
 
 import pytest
+from core.gatekeeper.inbound import (
+    SESSION_INBOUND_ORIGIN,
+    SESSION_TAINT,
+    TRUST_CLASS_UNKNOWN_EXTERNAL,
+    InboundOrigin,
+)
 
 from shared import (
     act_broker,
@@ -46,12 +52,6 @@ from shared.action_classes import ActionClass
 # ``customer_config.CustomerConfig`` is patched by the autouse fixture below;
 # this handle is the real class, for the accessor tests.
 from shared.customer_config import CustomerConfig as _RealConfig
-from shared.inbound import (
-    SESSION_INBOUND_ORIGIN,
-    SESSION_TAINT,
-    TRUST_CLASS_UNKNOWN_EXTERNAL,
-    InboundOrigin,
-)
 from shared.pending_acts import PENDING_ACTS
 from shared.pending_send import PENDING_SEND
 from tests.conftest import load_plugin
@@ -984,19 +984,22 @@ def test_the_admin_act_lane_still_confirms_on_yes_create_it(establishment):
 
 
 @pytest.fixture
-def router(monkeypatch):
-    mod = load_plugin("hermes-smd-webhook-router")
-    monkeypatch.setattr(mod, "CustomerConfig", _FakeCustomerConfig)
+def match(monkeypatch):
+    """The Gatekeeper's match of an inbound email, run to its end here instead of on its own thread."""
+    from core.gatekeeper import origin
+    from core.gatekeeper import seat as seat_module
 
     class _SyncThread:
-        def __init__(self, target, **_):
-            self._target = target
+        def __init__(self, target, args, **_):
+            self._run = lambda: target(*args)
 
         def start(self):
-            self._target()
+            self._run()
 
-    monkeypatch.setattr(mod.threading, "Thread", _SyncThread)
-    return mod
+    monkeypatch.setattr(origin.threading, "Thread", _SyncThread)
+    seat = seat_module.Seat(None, None, None, None, None)
+    monkeypatch.setattr(seat_module.Seat, "config", lambda _self: _FakeCustomerConfig.from_volume())
+    return lambda found: origin.match_send_as(seat, found)
 
 
 def _outside_origin(conversation_id: str = "conv-1") -> InboundOrigin:
@@ -1008,39 +1011,38 @@ def _outside_origin(conversation_id: str = "conv-1") -> InboundOrigin:
     )
 
 
-def test_an_inbound_on_a_conversation_asks_the_broker_to_match(router, monkeypatch):
+def test_an_inbound_on_a_conversation_asks_the_broker_to_match(match, monkeypatch):
     seen: list = []
     monkeypatch.setattr(
         msgraph_broker,
         "send_as_match_reply",
         lambda **kw: seen.append(kw) or {"matched": True, "tag": TAG},
     )
-    router._match_send_as_reply(_outside_origin())
+    match(_outside_origin())
     assert seen == [
         {"conversation_id": "conv-1", "internet_message_id": INTERNET_ID, "from_addr": ADJUSTER}
     ]
 
 
-def test_a_broker_fault_never_reaches_ingest(router, monkeypatch):
+def test_a_broker_fault_never_reaches_ingest(match, monkeypatch):
     def boom(**_):
         raise RuntimeError("broker exploded")
 
     monkeypatch.setattr(msgraph_broker, "send_as_match_reply", boom)
-    router._match_send_as_reply(_outside_origin())  # must not raise
+    match(_outside_origin())  # must not raise
 
 
-def test_a_seat_with_no_roster_pays_no_round_trip(router, monkeypatch):
+def test_a_seat_with_no_roster_pays_no_round_trip(match, monkeypatch):
     _FakeCustomerConfig.instance.staff = []
     monkeypatch.setattr(
         msgraph_broker, "send_as_match_reply", lambda **_: pytest.fail("round trip made")
     )
-    router._match_send_as_reply(_outside_origin())
-    router._match_send_as_reply(_outside_origin(conversation_id=""))
+    match(_outside_origin())
+    match(_outside_origin(conversation_id=""))
 
 
 def test_the_origin_carries_the_graph_ids_from_the_dto():
-    mod = load_plugin("hermes-smd-webhook-router")
-    from shared import inbound_message
+    from core.gatekeeper import inbound_message, origin
 
     dto = inbound_message.normalize_inbound(
         "msgraph",
@@ -1057,9 +1059,9 @@ def test_the_origin_carries_the_graph_ids_from_the_dto():
             },
         },
     )
-    origin = mod._origin_from_dto(dto, content="x")
-    assert origin.internet_message_id == INTERNET_ID
-    assert origin.conversation_id == "conv-9"
+    found = origin.origin_of(dto, "x")
+    assert found.internet_message_id == INTERNET_ID
+    assert found.conversation_id == "conv-9"
 
 
 def test_graph_normalization_adds_the_internet_id_only_when_present():

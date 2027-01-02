@@ -1000,7 +1000,7 @@ def _materialize_webhook_platform(
 
     A trusted front-door (overlay ``webhook_gate``) verifies the vendor's own
     signature header and forwards to Hermes' adapter on localhost signed with
-    Standard Webhooks (``shared/forward_signature.py``; no route pins a
+    Standard Webhooks (``core/gatekeeper/forward_signature.py``; no route pins a
     ``signature`` scheme, so the adapter accepts it), so the
     adapter re-verifies with this same secret. Returns ``{}`` when there are no routable connectors so
     configs for customers without inbound webhooks stay byte-identical.

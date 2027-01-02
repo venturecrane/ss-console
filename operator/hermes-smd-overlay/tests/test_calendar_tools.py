@@ -27,6 +27,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from core.gatekeeper import dispatch
 
 from shared import calendar_store, send_dispatch, space
 from shared.send_dispatch import CALENDAR_ARG, DispatchResult
@@ -588,7 +589,7 @@ def _payload(sender: str, message_id: str = "msg-in-1") -> dict[str, Any]:
         "message": {
             "from": f"Someone <{sender}>",
             # Authenticated: a calendar part from an unauthenticated From files
-            # nothing (shared/sender_auth.py); that case has its own test.
+            # nothing (core/gatekeeper/sender_auth.py); that case has its own test.
             "authentication_results": {
                 "dmarc": "pass",
                 "dmarc_domain": sender.rsplit("@", 1)[-1].lower(),
@@ -659,7 +660,7 @@ def test_a_persons_response_updates_their_status_and_wakes_no_turn(
 
 def test_a_forged_from_files_no_response_and_the_email_goes_on(cal, audited, monkeypatch) -> None:
     """An RSVP whose From is not authenticated is only a claim to be that
-    attendee (shared/sender_auth.py): it marks nobody, and the email is not
+    attendee (core/gatekeeper/sender_auth.py): it marks nobody, and the email is not
     swallowed, so it reaches the router as ordinary (external) mail.
 
     FALSIFIER: delete the sender_auth check in ingest.process and the status
@@ -839,8 +840,7 @@ def test_a_seat_without_the_calendar_never_reads_or_swallows_inbound_mail(
         raise AssertionError("a seat without a calendar read the mailbox")
 
     monkeypatch.setattr(plugin.ingest.agentmail_broker, "list_attachments", never)
-    router = load_plugin("hermes-smd-webhook-router")
-    assert router._consumed_by_calendar(_payload("paralegal@firm.example")) is False
+    assert dispatch.taken_by_calendar(_payload("paralegal@firm.example")) is False
 
 
 def test_an_answer_with_a_note_is_recorded_and_still_reaches_its_turn(cal, audited, monkeypatch):
@@ -871,8 +871,7 @@ def test_a_stale_mark_never_swallows_an_email() -> None:
 @pytest.mark.parametrize("payload", [None, "not json", {"message": "x"}, {"data": 7}, []])
 def test_the_routers_calendar_check_fails_open_on_any_payload(payload) -> None:
     """Fail OPEN: a payload the check cannot read is routed exactly as before."""
-    router = load_plugin("hermes-smd-webhook-router")
-    assert router._consumed_by_calendar(payload) is False
+    assert dispatch.taken_by_calendar(payload) is False
 
 
 def test_a_broken_calendar_read_dispatches_the_email_normally(cal, monkeypatch) -> None:

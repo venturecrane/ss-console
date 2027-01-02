@@ -15,7 +15,7 @@ sufficient, both are mechanical observations rather than model claims:
 
 * the webhook router dispatched the session to the gated skill (the direct
   route), recorded at dispatch — with the same unbound claim-once handoff
-  ``shared.inbound`` uses, because dispatch-time session ids are often empty;
+  ``core.gatekeeper.inbound`` uses, because dispatch-time session ids are often empty;
 * the session READ the gated skill's procedure — ``skill_view`` of the gated
   skill, or ``read_file`` of its SKILL.md, observed at post_tool_call. This is
   the spine path: ``matter-inbox-router`` executes other skills' procedures
@@ -301,7 +301,7 @@ def note_read(session_id: str, tool_name: str, args: Any, result: Any) -> None:
         # rehearsal trace: result_head "[UNTRUSTED INBOUND DATA…". unwrap is
         # pass-through on unfenced input, so this is correct under both orders.
         if isinstance(result, str):
-            from shared.inbound import unwrap_inbound
+            from shared.result_unwrap import unwrap_inbound
 
             result = unwrap_inbound(result)
         payload = _as_payload(result)

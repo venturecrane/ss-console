@@ -35,8 +35,8 @@ behavior would have mishandled (Law 12 — every check names its falsifier):
 from __future__ import annotations
 
 import pytest
+from core.gatekeeper.inbound import SESSION_INBOUND_ORIGIN, InboundOrigin
 
-from shared.inbound import SESSION_INBOUND_ORIGIN, InboundOrigin
 from tests.conftest import load_plugin
 from tests.email_turn import email_arrived, turn_of
 

@@ -78,7 +78,7 @@ def _index(message_id: str, sender: str = _SENDER, thread: str = "t-1", at: floa
 
 def _turn(session: str, message_id: str, sender: str = _SENDER, conversation: str = ""):
     """One verified email recorded, bound and named by THIS turn's prompt."""
-    from shared.inbound import SESSION_INBOUND_ORIGIN, InboundOrigin
+    from core.gatekeeper.inbound import SESSION_INBOUND_ORIGIN, InboundOrigin
 
     email_arrived(
         InboundOrigin(
@@ -298,7 +298,7 @@ def test_an_unresolved_sender_is_offered_nothing(plugin, paths, roster):
 def test_a_second_email_in_the_session_resolves_to_nobody(plugin, paths, roster):
     """bound_this_turn, never the session-sticky opener. FALSIFIER: resolve via
     SESSION_INBOUND_ORIGIN.get and the opener's state answers for a later email."""
-    from shared.inbound import SESSION_INBOUND_ORIGIN, InboundOrigin
+    from core.gatekeeper.inbound import SESSION_INBOUND_ORIGIN, InboundOrigin
 
     _index("m-1")
     _turn("s-1", "m-1")
@@ -453,7 +453,7 @@ def test_auto_submitted_mail_is_offered_nothing(plugin, paths, roster):
     so its turn finds no index row of its own and nothing is due, even though
     the person reads as first-time and the thread already holds four emails.
     FALSIFIER: drop the own-row requirement and an auto-reply gets the pointer."""
-    from shared import inbound, inbound_message
+    from core.gatekeeper import inbound, inbound_message
 
     router = load_plugin("hermes-smd-webhook-router")
     envelope = inbound.InboundEnvelope(

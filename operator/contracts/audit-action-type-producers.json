@@ -322,8 +322,8 @@
     },
     "WEBHOOK_SUPPRESSED": {
       "side": "overlay",
-      "overlayProducer": "webhook_gate.py (suppression audit)",
-      "reason": "one row per suppressed inbound; the suppression stands whether or not the audit write succeeds (gate comment webhook_gate.py:440-443)."
+      "overlayProducer": "core/gatekeeper/listener.py (suppression audit)",
+      "reason": "one row per suppressed inbound; the suppression stands whether or not the audit write succeeds (core/gatekeeper/listener.py _audit_suppression)."
     },
     "BROKER_DECISION_ALLOWED": {
       "side": "overlay",

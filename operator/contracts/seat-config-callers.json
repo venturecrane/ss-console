@@ -4440,6 +4440,215 @@
      "status": "executable",
      "tree": "connector"
     },
+    "operator/core/gatekeeper/enrollment_cli.py::listed_addresses": {
+     "behaviour": {
+      "block-malformed": "return value:tuple 49bf66600fa84f1c reads=1",
+      "block-malformed-deep": "return value:tuple 975bd55d57f2e3c3 reads=1",
+      "block-missing": "return value:tuple 49bf66600fa84f1c reads=1",
+      "empty": "return value:tuple 49bf66600fa84f1c reads=1",
+      "good": "return value:tuple f6ecac7a390ce444 reads=1",
+      "missing": "raise FileNotFoundError reads=1",
+      "not-mapping": "return value:tuple 49bf66600fa84f1c reads=1",
+      "real-0e29268fcb": "return value:tuple reads=1",
+      "real-5c81ccbc83": "return value:tuple reads=1",
+      "real-7380b64d88": "return value:tuple reads=1",
+      "real-87c9d88a05": "return value:tuple reads=1",
+      "real-9302036937": "return value:tuple reads=1",
+      "real-931453a391": "return value:tuple reads=1",
+      "real-b02aa60269": "return value:tuple reads=1",
+      "real-c388304bc1": "return value:tuple reads=1",
+      "real-c3de4c838e": "return value:tuple reads=1",
+      "real-d91ae216e0": "return value:tuple reads=1",
+      "undecodable": "raise UnicodeDecodeError reads=1",
+      "unreadable": "raise IsADirectoryError reads=1",
+      "yaml-syntax-error": "raise ParserError reads=1"
+     },
+     "calls": [
+      "seat_config.load(config, encoding=\"utf-8\", on_missing=\"raise\")"
+     ],
+     "kind": "function",
+     "modes": [
+      "fails-open-on-block-malformed",
+      "fails-open-on-block-malformed-deep",
+      "fails-open-on-empty",
+      "fails-open-on-not-mapping",
+      "raises-FileNotFoundError-on-missing",
+      "raises-IsADirectoryError-on-unreadable",
+      "raises-ParserError-on-yaml-syntax-error",
+      "raises-UnicodeDecodeError-on-undecodable",
+      "returns-value-on-block-malformed",
+      "returns-value-on-block-malformed-deep",
+      "returns-value-on-block-missing",
+      "returns-value-on-empty",
+      "returns-value-on-not-mapping",
+      "treats-malformed-as-absent"
+     ],
+     "observed_keys": [
+      "scope",
+      "scope.admins",
+      "scope.admins.[]",
+      "scope.inbound_allow_from",
+      "scope.inbound_allow_from.[]"
+     ],
+     "status": "executable",
+     "tree": "core"
+    },
+    "operator/core/gatekeeper/enrollment_cli.py::partition_roots": {
+     "behaviour": {
+      "block-malformed": "return value:tuple 7d83d5a3a3353723 reads=1",
+      "block-malformed-deep": "return value:tuple ac35cd4426b8a9f2 reads=1",
+      "block-missing": "return value:tuple ac35cd4426b8a9f2 reads=1",
+      "empty": "return value:tuple ac35cd4426b8a9f2 reads=1",
+      "good": "return value:tuple ae5894e44e39f762 reads=1",
+      "missing": "return value:tuple 1867aa84f43d8895 reads=1",
+      "not-mapping": "return value:tuple ac35cd4426b8a9f2 reads=1",
+      "real-0e29268fcb": "return value:tuple reads=1",
+      "real-5c81ccbc83": "return value:tuple reads=1",
+      "real-7380b64d88": "return value:tuple reads=1",
+      "real-87c9d88a05": "return value:tuple reads=1",
+      "real-9302036937": "return value:tuple reads=1",
+      "real-931453a391": "return value:tuple reads=1",
+      "real-b02aa60269": "return value:tuple reads=1",
+      "real-c388304bc1": "return value:tuple reads=1",
+      "real-c3de4c838e": "return value:tuple reads=1",
+      "real-d91ae216e0": "return value:tuple reads=1",
+      "undecodable": "raise UnicodeDecodeError reads=1",
+      "unreadable": "return value:tuple a290afc071c84f52 reads=1",
+      "yaml-syntax-error": "return value:tuple 15daca305122471f reads=1"
+     },
+     "calls": [
+      "seat_config.load(config, encoding=\"utf-8\", on_missing=\"raise\")"
+     ],
+     "kind": "function",
+     "modes": [
+      "fails-open-on-block-malformed",
+      "fails-open-on-block-malformed-deep",
+      "fails-open-on-empty",
+      "fails-open-on-not-mapping",
+      "fails-open-on-unreadable",
+      "fails-open-on-yaml-syntax-error",
+      "raises-UnicodeDecodeError-on-undecodable",
+      "returns-value-on-block-malformed",
+      "returns-value-on-block-malformed-deep",
+      "returns-value-on-block-missing",
+      "returns-value-on-empty",
+      "returns-value-on-missing",
+      "returns-value-on-not-mapping",
+      "returns-value-on-unreadable",
+      "returns-value-on-yaml-syntax-error"
+     ],
+     "observed_keys": [
+      "record_stores",
+      "record_stores.[]",
+      "record_stores.[].partition",
+      "record_stores.[].path"
+     ],
+     "status": "executable",
+     "tree": "core"
+    },
+    "operator/core/gatekeeper/enrollment_store.py::enabled_for": {
+     "behaviour": {
+      "block-malformed": "return false fcbcf165908dd18a reads=1",
+      "block-malformed-deep": "return false fcbcf165908dd18a reads=1",
+      "block-missing": "return false fcbcf165908dd18a reads=1",
+      "empty": "return false fcbcf165908dd18a reads=1",
+      "good": "return value:bool b5bea41b6c623f7c reads=1",
+      "missing": "return false fcbcf165908dd18a reads=1",
+      "not-mapping": "return false fcbcf165908dd18a reads=1",
+      "real-0e29268fcb": "return false reads=1",
+      "real-5c81ccbc83": "return false reads=1",
+      "real-7380b64d88": "return false reads=1",
+      "real-87c9d88a05": "return value:bool reads=1",
+      "real-9302036937": "return false reads=1",
+      "real-931453a391": "return false reads=1",
+      "real-b02aa60269": "return value:bool reads=1",
+      "real-c388304bc1": "return false reads=1",
+      "real-c3de4c838e": "return false reads=1",
+      "real-d91ae216e0": "return false reads=1",
+      "undecodable": "return false fcbcf165908dd18a reads=1",
+      "unreadable": "return false fcbcf165908dd18a reads=1",
+      "yaml-syntax-error": "return false fcbcf165908dd18a reads=1"
+     },
+     "calls": [
+      "seat_config.load(Path(customer_path), encoding=\"utf-8\", on_missing=\"raise\")"
+     ],
+     "kind": "function",
+     "modes": [
+      "returns-false-on-block-malformed",
+      "returns-false-on-block-malformed-deep",
+      "returns-false-on-block-missing",
+      "returns-false-on-empty",
+      "returns-false-on-missing",
+      "returns-false-on-not-mapping",
+      "returns-false-on-undecodable",
+      "returns-false-on-unreadable",
+      "returns-false-on-yaml-syntax-error",
+      "treats-malformed-as-absent"
+     ],
+     "observed_keys": [
+      "seat",
+      "seat.kind",
+      "seat.role",
+      "sender_enrollment",
+      "sender_enrollment.enabled"
+     ],
+     "status": "executable",
+     "tree": "core"
+    },
+    "operator/core/gatekeeper/router.py::build_routing_table": {
+     "behaviour": {
+      "block-malformed": "return value:RoutingTable 723d9ec8f57942c3 reads=1",
+      "block-malformed-deep": "return value:RoutingTable 723d9ec8f57942c3 reads=1",
+      "block-missing": "return value:RoutingTable 723d9ec8f57942c3 reads=1",
+      "empty": "return value:RoutingTable 723d9ec8f57942c3 reads=1",
+      "good": "return value:RoutingTable 08385238b0f74210 reads=1",
+      "missing": "return value:RoutingTable 723d9ec8f57942c3",
+      "not-mapping": "raise AttributeError reads=1",
+      "real-0e29268fcb": "return value:RoutingTable reads=1",
+      "real-5c81ccbc83": "return value:RoutingTable reads=1",
+      "real-7380b64d88": "return value:RoutingTable reads=1",
+      "real-87c9d88a05": "return value:RoutingTable reads=1",
+      "real-9302036937": "return value:RoutingTable reads=1",
+      "real-931453a391": "return value:RoutingTable reads=1",
+      "real-b02aa60269": "return value:RoutingTable reads=1",
+      "real-c388304bc1": "return value:RoutingTable reads=1",
+      "real-c3de4c838e": "return value:RoutingTable reads=1",
+      "real-d91ae216e0": "return value:RoutingTable reads=1",
+      "undecodable": "raise UnicodeDecodeError reads=1",
+      "unreadable": "raise IsADirectoryError reads=1",
+      "yaml-syntax-error": "return value:RoutingTable 723d9ec8f57942c3 reads=1"
+     },
+     "calls": [
+      "seat_config.parse(handle)"
+     ],
+     "kind": "function",
+     "modes": [
+      "fails-open-on-block-malformed",
+      "fails-open-on-block-malformed-deep",
+      "fails-open-on-empty",
+      "fails-open-on-yaml-syntax-error",
+      "raises-AttributeError-on-not-mapping",
+      "raises-IsADirectoryError-on-unreadable",
+      "raises-UnicodeDecodeError-on-undecodable",
+      "returns-value-on-block-malformed",
+      "returns-value-on-block-malformed-deep",
+      "returns-value-on-block-missing",
+      "returns-value-on-empty",
+      "returns-value-on-missing",
+      "returns-value-on-yaml-syntax-error",
+      "treats-malformed-as-absent"
+     ],
+     "observed_keys": [
+      "webhook_triggers",
+      "webhook_triggers.[]",
+      "webhook_triggers.[].event_type",
+      "webhook_triggers.[].persona",
+      "webhook_triggers.[].skill",
+      "webhook_triggers.[].source"
+     ],
+     "status": "executable",
+     "tree": "core"
+    },
     "operator/hermes-smd-overlay/bootstrap/translate.py::translate_customer_yaml": {
      "behaviour": {
       "block-malformed": "raise TypeError reads=1",
@@ -5538,60 +5747,6 @@
       "returns-empty-on-yaml-syntax-error"
      ],
      "observed_keys": [],
-     "status": "executable",
-     "tree": "overlay"
-    },
-    "operator/hermes-smd-overlay/plugins/hermes-smd-webhook-router/router.py::build_routing_table": {
-     "behaviour": {
-      "block-malformed": "return value:RoutingTable 723d9ec8f57942c3 reads=1",
-      "block-malformed-deep": "return value:RoutingTable 723d9ec8f57942c3 reads=1",
-      "block-missing": "return value:RoutingTable 723d9ec8f57942c3 reads=1",
-      "empty": "return value:RoutingTable 723d9ec8f57942c3 reads=1",
-      "good": "return value:RoutingTable 08385238b0f74210 reads=1",
-      "missing": "return value:RoutingTable 723d9ec8f57942c3",
-      "not-mapping": "raise AttributeError reads=1",
-      "real-0e29268fcb": "return value:RoutingTable reads=1",
-      "real-5c81ccbc83": "return value:RoutingTable reads=1",
-      "real-7380b64d88": "return value:RoutingTable reads=1",
-      "real-87c9d88a05": "return value:RoutingTable reads=1",
-      "real-9302036937": "return value:RoutingTable reads=1",
-      "real-931453a391": "return value:RoutingTable reads=1",
-      "real-b02aa60269": "return value:RoutingTable reads=1",
-      "real-c388304bc1": "return value:RoutingTable reads=1",
-      "real-c3de4c838e": "return value:RoutingTable reads=1",
-      "real-d91ae216e0": "return value:RoutingTable reads=1",
-      "undecodable": "raise UnicodeDecodeError reads=1",
-      "unreadable": "raise IsADirectoryError reads=1",
-      "yaml-syntax-error": "return value:RoutingTable 723d9ec8f57942c3 reads=1"
-     },
-     "calls": [
-      "seat_config.parse(handle)"
-     ],
-     "kind": "function",
-     "modes": [
-      "fails-open-on-block-malformed",
-      "fails-open-on-block-malformed-deep",
-      "fails-open-on-empty",
-      "fails-open-on-yaml-syntax-error",
-      "raises-AttributeError-on-not-mapping",
-      "raises-IsADirectoryError-on-unreadable",
-      "raises-UnicodeDecodeError-on-undecodable",
-      "returns-value-on-block-malformed",
-      "returns-value-on-block-malformed-deep",
-      "returns-value-on-block-missing",
-      "returns-value-on-empty",
-      "returns-value-on-missing",
-      "returns-value-on-yaml-syntax-error",
-      "treats-malformed-as-absent"
-     ],
-     "observed_keys": [
-      "webhook_triggers",
-      "webhook_triggers.[]",
-      "webhook_triggers.[].event_type",
-      "webhook_triggers.[].persona",
-      "webhook_triggers.[].skill",
-      "webhook_triggers.[].source"
-     ],
      "status": "executable",
      "tree": "overlay"
     },
@@ -8021,161 +8176,6 @@
      "status": "executable",
      "tree": "broker"
     },
-    "operator/workspace_broker/sender_enrollment.py::enabled_for": {
-     "behaviour": {
-      "block-malformed": "return false fcbcf165908dd18a reads=1",
-      "block-malformed-deep": "return false fcbcf165908dd18a reads=1",
-      "block-missing": "return false fcbcf165908dd18a reads=1",
-      "empty": "return false fcbcf165908dd18a reads=1",
-      "good": "return value:bool b5bea41b6c623f7c reads=1",
-      "missing": "return false fcbcf165908dd18a reads=1",
-      "not-mapping": "return false fcbcf165908dd18a reads=1",
-      "real-0e29268fcb": "return false reads=1",
-      "real-5c81ccbc83": "return false reads=1",
-      "real-7380b64d88": "return false reads=1",
-      "real-87c9d88a05": "return value:bool reads=1",
-      "real-9302036937": "return false reads=1",
-      "real-931453a391": "return false reads=1",
-      "real-b02aa60269": "return value:bool reads=1",
-      "real-c388304bc1": "return false reads=1",
-      "real-c3de4c838e": "return false reads=1",
-      "real-d91ae216e0": "return false reads=1",
-      "undecodable": "return false fcbcf165908dd18a reads=1",
-      "unreadable": "return false fcbcf165908dd18a reads=1",
-      "yaml-syntax-error": "return false fcbcf165908dd18a reads=1"
-     },
-     "calls": [
-      "seat_config.load(Path(customer_path), encoding=\"utf-8\", on_missing=\"raise\")"
-     ],
-     "kind": "function",
-     "modes": [
-      "returns-false-on-block-malformed",
-      "returns-false-on-block-malformed-deep",
-      "returns-false-on-block-missing",
-      "returns-false-on-empty",
-      "returns-false-on-missing",
-      "returns-false-on-not-mapping",
-      "returns-false-on-undecodable",
-      "returns-false-on-unreadable",
-      "returns-false-on-yaml-syntax-error",
-      "treats-malformed-as-absent"
-     ],
-     "observed_keys": [
-      "seat",
-      "seat.kind",
-      "seat.role",
-      "sender_enrollment",
-      "sender_enrollment.enabled"
-     ],
-     "status": "executable",
-     "tree": "broker"
-    },
-    "operator/workspace_broker/sender_enrollment_cli.py::listed_addresses": {
-     "behaviour": {
-      "block-malformed": "return value:tuple 49bf66600fa84f1c reads=1",
-      "block-malformed-deep": "return value:tuple 975bd55d57f2e3c3 reads=1",
-      "block-missing": "return value:tuple 49bf66600fa84f1c reads=1",
-      "empty": "return value:tuple 49bf66600fa84f1c reads=1",
-      "good": "return value:tuple f6ecac7a390ce444 reads=1",
-      "missing": "raise FileNotFoundError reads=1",
-      "not-mapping": "return value:tuple 49bf66600fa84f1c reads=1",
-      "real-0e29268fcb": "return value:tuple reads=1",
-      "real-5c81ccbc83": "return value:tuple reads=1",
-      "real-7380b64d88": "return value:tuple reads=1",
-      "real-87c9d88a05": "return value:tuple reads=1",
-      "real-9302036937": "return value:tuple reads=1",
-      "real-931453a391": "return value:tuple reads=1",
-      "real-b02aa60269": "return value:tuple reads=1",
-      "real-c388304bc1": "return value:tuple reads=1",
-      "real-c3de4c838e": "return value:tuple reads=1",
-      "real-d91ae216e0": "return value:tuple reads=1",
-      "undecodable": "raise UnicodeDecodeError reads=1",
-      "unreadable": "raise IsADirectoryError reads=1",
-      "yaml-syntax-error": "raise ParserError reads=1"
-     },
-     "calls": [
-      "seat_config.load(config, encoding=\"utf-8\", on_missing=\"raise\")"
-     ],
-     "kind": "function",
-     "modes": [
-      "fails-open-on-block-malformed",
-      "fails-open-on-block-malformed-deep",
-      "fails-open-on-empty",
-      "fails-open-on-not-mapping",
-      "raises-FileNotFoundError-on-missing",
-      "raises-IsADirectoryError-on-unreadable",
-      "raises-ParserError-on-yaml-syntax-error",
-      "raises-UnicodeDecodeError-on-undecodable",
-      "returns-value-on-block-malformed",
-      "returns-value-on-block-malformed-deep",
-      "returns-value-on-block-missing",
-      "returns-value-on-empty",
-      "returns-value-on-not-mapping",
-      "treats-malformed-as-absent"
-     ],
-     "observed_keys": [
-      "scope",
-      "scope.admins",
-      "scope.admins.[]",
-      "scope.inbound_allow_from",
-      "scope.inbound_allow_from.[]"
-     ],
-     "status": "executable",
-     "tree": "broker"
-    },
-    "operator/workspace_broker/sender_enrollment_cli.py::partition_roots": {
-     "behaviour": {
-      "block-malformed": "return value:tuple 7d83d5a3a3353723 reads=1",
-      "block-malformed-deep": "return value:tuple ac35cd4426b8a9f2 reads=1",
-      "block-missing": "return value:tuple ac35cd4426b8a9f2 reads=1",
-      "empty": "return value:tuple ac35cd4426b8a9f2 reads=1",
-      "good": "return value:tuple ae5894e44e39f762 reads=1",
-      "missing": "return value:tuple 1867aa84f43d8895 reads=1",
-      "not-mapping": "return value:tuple ac35cd4426b8a9f2 reads=1",
-      "real-0e29268fcb": "return value:tuple reads=1",
-      "real-5c81ccbc83": "return value:tuple reads=1",
-      "real-7380b64d88": "return value:tuple reads=1",
-      "real-87c9d88a05": "return value:tuple reads=1",
-      "real-9302036937": "return value:tuple reads=1",
-      "real-931453a391": "return value:tuple reads=1",
-      "real-b02aa60269": "return value:tuple reads=1",
-      "real-c388304bc1": "return value:tuple reads=1",
-      "real-c3de4c838e": "return value:tuple reads=1",
-      "real-d91ae216e0": "return value:tuple reads=1",
-      "undecodable": "raise UnicodeDecodeError reads=1",
-      "unreadable": "return value:tuple a290afc071c84f52 reads=1",
-      "yaml-syntax-error": "return value:tuple 15daca305122471f reads=1"
-     },
-     "calls": [
-      "seat_config.load(config, encoding=\"utf-8\", on_missing=\"raise\")"
-     ],
-     "kind": "function",
-     "modes": [
-      "fails-open-on-block-malformed",
-      "fails-open-on-block-malformed-deep",
-      "fails-open-on-empty",
-      "fails-open-on-not-mapping",
-      "fails-open-on-unreadable",
-      "fails-open-on-yaml-syntax-error",
-      "raises-UnicodeDecodeError-on-undecodable",
-      "returns-value-on-block-malformed",
-      "returns-value-on-block-malformed-deep",
-      "returns-value-on-block-missing",
-      "returns-value-on-empty",
-      "returns-value-on-missing",
-      "returns-value-on-not-mapping",
-      "returns-value-on-unreadable",
-      "returns-value-on-yaml-syntax-error"
-     ],
-     "observed_keys": [
-      "record_stores",
-      "record_stores.[]",
-      "record_stores.[].partition",
-      "record_stores.[].path"
-     ],
-     "status": "executable",
-     "tree": "broker"
-    },
     "operator/workspace_broker/space_people.py::seat_people_emails": {
      "behaviour": {
       "block-malformed": "return empty:tuple 687f5fe8c114639c reads=1",
@@ -8341,6 +8341,45 @@
      },
      "status": "executable",
      "tree": "connector"
+    },
+    "operator/core/gatekeeper/listener.py::_own_slug": {
+     "behaviour": {
+      "both": "return value:str c050305c1eda4d11",
+      "empty": "return empty:str 12ae32cb1ec02d01",
+      "padded": "return value:str 1ad450cb653b5434",
+      "unset": "return none 74234e98afe7498f",
+      "valid": "return value:str fe0baa36f942006e",
+      "whitespace": "return value:str 7c1e8804d7423330"
+     },
+     "calls": [
+      "os.environ.get(\"CUSTOMER_SLUG\")"
+     ],
+     "kind": "function",
+     "modes": [
+      "fails-open-on-whitespace",
+      "keeps-padding",
+      "prefers-alternate",
+      "returns-empty-on-empty",
+      "returns-none-on-unset",
+      "returns-value-on-both",
+      "returns-value-on-padded",
+      "returns-value-on-valid",
+      "returns-value-on-whitespace"
+     ],
+     "slug_names_read": [
+      "CUSTOMER_SLUG",
+      "SMD_CUSTOMER_SLUG"
+     ],
+     "slug_values": {
+      "both": "beta-seat",
+      "empty": "",
+      "padded": " boot-harness\n",
+      "unset": null,
+      "valid": "boot-harness",
+      "whitespace": "   "
+     },
+     "status": "executable",
+     "tree": "core"
     },
     "operator/hermes-smd-overlay/bundle_installer/__main__.py::main": {
      "behaviour": {
@@ -8958,24 +8997,6 @@
       "whitespace": "   "
      },
      "status": "executable",
-     "tree": "overlay"
-    },
-    "operator/hermes-smd-overlay/webhook_gate.py::_Handler._handle_runtime": {
-     "calls": [
-      "os.environ.get(\"CUSTOMER_SLUG\")"
-     ],
-     "kind": "function",
-     "reason": "an HTTP request handler method: it runs only on a live request object the gate's server builds",
-     "status": "not-executable",
-     "tree": "overlay"
-    },
-    "operator/hermes-smd-overlay/webhook_gate.py::main": {
-     "calls": [
-      "os.environ.get(\"CUSTOMER_SLUG\")"
-     ],
-     "kind": "function",
-     "reason": "it listens on the gate's port before it reads the slug, then serves until it is stopped",
-     "status": "not-executable",
      "tree": "overlay"
     },
     "operator/runners/tasks/tasks/daemon.py::_require": {

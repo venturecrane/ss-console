@@ -26,7 +26,7 @@ would again answer "not available" with nothing in the log.
 
 THE WRITE REFUSES ON A TAINTED TURN (``pre_tool_call``). A turn that read
 content from outside the firm may not put that content into a store an
-unfenced read will later trust; the taint register (``shared.inbound``) is
+unfenced read will later trust; the taint register (``core.gatekeeper.inbound``) is
 the same one the trust gate consults. Fail-closed: an unresolvable taint state
 refuses the write. The cost is that a person re-sends a note.
 
@@ -86,10 +86,11 @@ import json
 import logging
 from typing import Any
 
+from core.gatekeeper.inbound import SESSION_INBOUND_ORIGIN, SESSION_TAINT
+
 from shared import champion, record_store, space_taint
 from shared import space as space_mod
 from shared.customer_config import CustomerConfigError
-from shared.inbound import SESSION_INBOUND_ORIGIN, SESSION_TAINT
 from shared.tool_registration import register_wrapped_tool
 
 from . import path_fence

@@ -349,7 +349,7 @@ def authored_policy(customer_path: Path) -> RecipientPolicy:
     # ADR 0106: on a guide seat that switches enrollment on, a person who
     # redeemed an invite code stands exactly where an authored roster address
     # stands, here and in the participant fence. Nobody on any other seat.
-    from .sender_enrollment import enrolled_for_policy  # local: it imports this module
+    from core.gatekeeper.enrollment_store import enrolled_for_policy  # local: it imports this module
 
     inbound_exact |= enrolled_for_policy(data)
     admin_exact, admin_domains = split_authored(scope.get("admins"))

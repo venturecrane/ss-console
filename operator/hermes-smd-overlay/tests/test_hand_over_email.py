@@ -15,8 +15,9 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
+from core.gatekeeper import inbound
 
-from shared import answered_messages, inbound, whole_email
+from shared import answered_messages, whole_email
 from shared import request_cards as rc
 from shared import request_index as ri
 from shared import smd_owed as owed_client

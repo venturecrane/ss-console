@@ -4,7 +4,7 @@ THE CONTRACT. On a guide seat, a sales representative keeps notes and leads only
 they can see. Each person's records live in their own directory under the store,
 named by code from the turn's verified sender. These tests drive the REAL pieces
 on the path a seat runs: a ``customer.yaml`` read by ``CustomerConfig``, the
-broker's enrolled list read by ``shared.sender_enrollment``, the webhook
+broker's enrolled list read by ``core.gatekeeper.sender_enrollment``, the webhook
 router's own origin derivation, the inbound plugin's real ``pre_llm_call`` bind
 on an agent thread, and the record-store plugin's real handlers called the way
 Hermes' ``registry.dispatch`` calls them: ``handler(args, task_id=...,
@@ -32,8 +32,10 @@ from textwrap import dedent
 from typing import Any
 
 import pytest
+from core.gatekeeper import inbound, inbound_message
+from core.gatekeeper.origin import origin_of
 
-from shared import inbound, inbound_message, provenance, record_store
+from shared import provenance, record_store
 from shared.person_prefs import person_slug
 from tests.conftest import FakePluginContext, load_plugin
 from tests.email_turn import email_arrived, turn_for
@@ -143,7 +145,7 @@ def _email_turn(seat: dict, sender: str, session: str, mid: str, body: str) -> N
         },
     }
     dto = inbound_message.normalize_inbound("agentmail", payload)
-    origin = seat["router"]._origin_from_dto(dto, content=body)
+    origin = origin_of(dto, body)
     assert origin is not None and origin.sender_address == sender
     email_arrived(origin)
     prompt = _hermes_render(_INBOUND_EMAIL_PROMPT, payload)

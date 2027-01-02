@@ -344,7 +344,7 @@ class CustomerConfig:
         # redeemed an invite code is on the roster exactly as an authored entry
         # is. Read from the broker-owned list this process cannot write; absent
         # everywhere else. Never added to admins.
-        from shared import sender_enrollment
+        from core.gatekeeper import sender_enrollment
 
         if sender_enrollment.enabled_in(self._data):
             out.extend(a for a in sender_enrollment.enrolled_addresses() if a not in out)
@@ -475,7 +475,7 @@ class CustomerConfig:
         entry. A forged ``From: team@smd.services`` is exactly as available as a
         forged ``From: scott@smd.services`` (since 2026-10-18 the AgentMail router
         refuses an origin to any From without an aligned DMARC or DKIM pass,
-        ``shared/sender_auth.py``, which narrows but does not remove that), so
+        ``core/gatekeeper/sender_auth.py``, which narrows but does not remove that), so
         naming one rather than the other buys nothing, and what bounds the
         exposure is the effect rather than the sender.
 

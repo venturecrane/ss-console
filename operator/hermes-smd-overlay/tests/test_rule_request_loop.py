@@ -23,16 +23,16 @@ import threading
 import time
 
 import pytest
+from core.gatekeeper.inbound import (
+    SESSION_INBOUND_ORIGIN,
+    SESSION_TAINT,
+    UNTRUSTED_EMAIL_DELIMITER,
+)
 
 from shared import capabilities, output_classes, rule_dispatch, send_dispatch, silence
 from shared import operations_request as ops_request
 from shared import rule_confirm as rc
 from shared.customer_config import CustomerConfig
-from shared.inbound import (
-    SESSION_INBOUND_ORIGIN,
-    SESSION_TAINT,
-    UNTRUSTED_EMAIL_DELIMITER,
-)
 from tests.conftest import load_plugin
 
 ADMIN = "christa@firm.com"

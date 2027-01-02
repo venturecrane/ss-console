@@ -68,7 +68,7 @@ End to end, that is: admin session authenticates you ->
 `POST /api/admin/operator/<slug>/clear-stop`
 (`src/pages/api/admin/operator/[customer]/clear-stop.ts`) ->
 `clearStopOnMachine` POSTs the seat gate's `POST /sticky-stop/clear`
-(Bearer-authed; overlay `webhook_gate.py`) -> the real
+(Bearer-authed; overlay `operator/core/gatekeeper/listener.py`) -> the real
 `StickyStopMachine.clear()` resets the ladder to OK -> the governance row
 lands in D1 `operator_stop_clears` (who, when, why, what cleared - migration
 0085). The Machine ledger deliberately carries no resume row: the stop is a

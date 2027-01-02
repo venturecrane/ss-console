@@ -39,6 +39,7 @@ from textwrap import dedent
 
 import pytest
 import yaml
+from core.gatekeeper import enrollment_redeem
 
 from shared import (
     cost_breaker,
@@ -296,13 +297,11 @@ def test_an_unreadable_mark_is_reset_and_sent_nothing(seat) -> None:
 
 
 def test_enrollment_sets_the_mark_to_the_newest(seat, monkeypatch) -> None:
-    from tests.conftest import load_plugin
 
     v2 = _skill(seat["tmp"] / "v2", LINE_1, LINE_2)
     monkeypatch.setattr(training, "_IMAGE_SKILL_ROOTS", (str(v2.parent),))
     _enroll(seat["enrolled"], A, B)
-    router = load_plugin("hermes-smd-webhook-router")
-    assert router._start_training(_cfg(), B) is True
+    assert enrollment_redeem.start_training(_cfg(), B) is True
     assert json.loads(_mark_path(seat, B).read_text()) == {"seen": 2}
     assert library_notice.run(_cfg(), NOW, skill_dir=v2)["chunk"] == 2  # A and the admin
     assert B not in _bodies(_envelope(seat))

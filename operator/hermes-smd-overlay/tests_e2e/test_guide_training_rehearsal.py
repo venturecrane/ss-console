@@ -20,8 +20,9 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from core.gatekeeper import sender_enrollment
 
-from shared import sender_enrollment, training, training_report
+from shared import training, training_report
 from tests_e2e._training_turns import C_MARK, FORWARDED_POST, C
 from tests_e2e.test_guide_rehearsal import _person_purge, guide_rehearsal
 from tests_e2e.test_guide_rehearsal_run import A_MARK, ADMIN, B_MARK, A, B

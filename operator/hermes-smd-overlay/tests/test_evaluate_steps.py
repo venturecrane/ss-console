@@ -13,6 +13,7 @@ from __future__ import annotations
 from types import SimpleNamespace
 
 import pytest
+from core.gatekeeper.inbound import SESSION_TAINT, TRUST_CLASS_INTERNAL, TRUST_CLASS_WEB_DERIVED
 
 from shared import (
     act_broker,
@@ -24,7 +25,6 @@ from shared import (
     turn_principal,
 )
 from shared.action_classes import ActionClass, ToolClassification
-from shared.inbound import SESSION_TAINT, TRUST_CLASS_INTERNAL, TRUST_CLASS_WEB_DERIVED
 from shared.pending_acts import PENDING_ACTS
 from shared.pending_send import PENDING_SEND
 from tests.conftest import load_plugin

@@ -9,9 +9,9 @@ header and our own "Should I go ahead?" is their text.
 from __future__ import annotations
 
 import pytest
+from core.gatekeeper import inbound
 
 from bootstrap.translate import _INBOUND_EMAIL_PROMPT, _INBOUND_EMAIL_PROMPT_MSGRAPH
-from shared import inbound
 from shared import rule_confirm as rc
 from shared.reply_text import split_reply, strip_quoted_reply
 

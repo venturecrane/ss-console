@@ -9,10 +9,10 @@ from __future__ import annotations
 import json
 
 import pytest
+from core.gatekeeper.inbound import SESSION_TAINT
 
 from shared import rule_reading
 from shared.d1_client import D1Client
-from shared.inbound import SESSION_TAINT
 from tests.email_turn import email_arrived, turn_of
 
 from .conftest import load_plugin
@@ -277,7 +277,7 @@ def test_pre_llm_call_injects_nudge_for_unknown_peer(mod, client):
 
 
 def test_webhook_turn_keys_peer_on_session_bound_verified_sender(mod, client):
-    from shared import inbound
+    from core.gatekeeper import inbound
 
     mod.bind_runtime(customer_slug="testco", client=client)
     email_arrived(inbound.InboundOrigin(sender_address="Paralegal@Firm.com", message_id="m1"))
@@ -294,7 +294,7 @@ def test_webhook_turn_keys_peer_on_session_bound_verified_sender(mod, client):
 
 
 def test_an_emails_own_turn_is_its_senders_and_the_next_turn_is_not(mod, client):
-    from shared import inbound
+    from core.gatekeeper import inbound
 
     mod.bind_runtime(customer_slug="testco", client=client)
     email_arrived(inbound.InboundOrigin(sender_address="christa@firm.com", message_id="m2"))
@@ -310,7 +310,7 @@ def test_an_emails_own_turn_is_its_senders_and_the_next_turn_is_not(mod, client)
 def test_real_per_user_sender_never_overridden_by_pending_origin(mod, client):
     # A Telegram-style real per-user id must keep its identity even when an
     # unclaimed email origin is pending (only channel-shaped senders claim).
-    from shared import inbound
+    from core.gatekeeper import inbound
 
     mod.bind_runtime(customer_slug="testco", client=client)
     email_arrived(inbound.InboundOrigin(sender_address="colleague@firm.com", message_id="m3"))

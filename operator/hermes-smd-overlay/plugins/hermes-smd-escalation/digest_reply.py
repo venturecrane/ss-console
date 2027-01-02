@@ -33,7 +33,9 @@ import re
 from collections.abc import Callable
 from typing import Any
 
-from shared import casework_ledger, escalation_ledger, inbound, sent_lines
+from core.gatekeeper import inbound
+
+from shared import casework_ledger, escalation_ledger, sent_lines
 from shared.casework_acts import CASEWORK_ACTS, CaseworkActs, Outcome
 from shared.digest_reply_ref import valid_digest_number
 from shared.reply_reader import UNCLEAR

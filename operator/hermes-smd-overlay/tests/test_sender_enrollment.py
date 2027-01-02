@@ -17,9 +17,9 @@ from pathlib import Path
 from textwrap import dedent
 
 import pytest
+from core.gatekeeper import inbound, sender_auth
+from core.gatekeeper import sender_enrollment as se
 
-from shared import inbound, sender_auth
-from shared import sender_enrollment as se
 from shared.customer_config import CustomerConfig
 from tests.conftest import load_plugin
 from tests.test_inbound import _clear_pending, _load_router_with_table, _signed_kwargs  # noqa: F401
@@ -404,10 +404,10 @@ def test_the_capability_guard_catches_the_old_decline() -> None:
     assert _CAPABILITY_WORDS.findall(old) != []
 
 
-def test_a_tainted_turn_gets_no_code(tool, monkeypatch) -> None:
+def test_a_tainted_turn_gets_no_code(tool) -> None:
     mod, issued, _ = tool
     _origin("s-taint", ADMIN)
-    monkeypatch.setattr(mod, "_tainted", lambda _s: True)
+    inbound.SESSION_TAINT.mark("s-taint", inbound.TRUST_CLASS_UNKNOWN_EXTERNAL)
     assert "outside content" in mod.issue_handler({"name": "Bob"}, session_id="s-taint")
     assert issued == []
 

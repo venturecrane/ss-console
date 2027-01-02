@@ -562,9 +562,6 @@ COPY operator/hermes-smd-overlay/shared/wording_rules_store.py /opt/workspace-br
 COPY operator/hermes-smd-overlay/shared/reply_could_not.py /opt/workspace-broker/shared/reply_could_not.py
 # With the one rule for who that reply leaves waiting (shared.smd_addresses, stdlib only), the rule the seat reads too.
 COPY operator/hermes-smd-overlay/shared/smd_addresses.py /opt/workspace-broker/shared/smd_addresses.py
-# And the one rule for whether an AgentMail From is really its sender (shared.sender_auth, stdlib only), the router's own:
-# a rule stated by email is recorded only when it passes (workspace_broker/rule_email.py).
-COPY operator/hermes-smd-overlay/shared/sender_auth.py /opt/workspace-broker/shared/sender_auth.py
 # And the one reader of what is new in an email (shared.reply_text, stdlib only), the seat's own: a stated rule is looked
 # for in those words alone (workspace_broker/rule_record_verbs.py).
 COPY operator/hermes-smd-overlay/shared/reply_text.py /opt/workspace-broker/shared/reply_text.py
@@ -589,7 +586,7 @@ RUN uv venv /opt/workspace-broker/.venv \
  && uv pip install --no-cache-dir --python /opt/workspace-broker/.venv/bin/python \
       --no-config --no-deps /app/broker-contract-src \
  && /opt/workspace-broker/.venv/bin/python -I -c \
-      "import sys; sys.path.insert(0, '/opt/workspace-broker'); import records_contract.set_names, core.recorder.ledger, workspace_broker.audit_ledger, workspace_broker.drafting_new_ask, workspace_broker.rule_record_stated, workspace_broker.promise_owed, workspace_broker.rule_email, shared.sender_auth, shared.reply_text, operator_connector_sdk.library.roster, operator_connector_sdk.seat_stop" \
+      "import sys; sys.path.insert(0, '/opt/workspace-broker'); import records_contract.set_names, core.recorder.ledger, workspace_broker.audit_ledger, workspace_broker.drafting_new_ask, workspace_broker.rule_record_stated, workspace_broker.promise_owed, workspace_broker.rule_email, shared.reply_text, operator_connector_sdk.library.roster, operator_connector_sdk.seat_stop" \
  && rm -rf /app/broker-contract-src \
  && chmod -R a+rX /opt/workspace-broker \
  && chown -R root:root /opt/workspace-broker
@@ -676,7 +673,18 @@ RUN /opt/hermes/.venv/bin/python3 -c \
 moved = {'shared.audit_client': 'core.recorder.client', \
 'shared.audit_contract': 'core.recorder.contract', \
 'shared.ids': 'core.recorder.ids', \
-'shared.sticky_stop': 'core.enforcer.pause'}; \
+'shared.sticky_stop': 'core.enforcer.pause', \
+'shared.forward_signature': 'core.gatekeeper.forward_signature', \
+'shared.gate_envelope_capture': 'core.gatekeeper.gate_envelope_capture', \
+'shared.gate_inbound_cap': 'core.gatekeeper.gate_inbound_cap', \
+'shared.gate_trigger_exclusions': 'core.gatekeeper.gate_trigger_exclusions', \
+'shared.gate_trigger_throttle': 'core.gatekeeper.gate_trigger_throttle', \
+'shared.inbound': 'core.gatekeeper.inbound', \
+'shared.inbound_bodies': 'core.gatekeeper.inbound_bodies', \
+'shared.inbound_message': 'core.gatekeeper.inbound_message', \
+'shared.sender_auth': 'core.gatekeeper.sender_auth', \
+'shared.sender_enrollment': 'core.gatekeeper.sender_enrollment', \
+'webhook_gate': 'core.gatekeeper.listener'}; \
 assert core.__file__.startswith('/opt/hermes/.venv/'), core.__file__; \
 load = importlib.import_module; \
 wrong = [old for old, home in moved.items() if load(home) is not load(home if old.startswith('plugins.') else old)]; \

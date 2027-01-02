@@ -22,6 +22,7 @@ from pathlib import Path
 
 import pytest
 import yaml
+from core.gatekeeper import daily_limit
 
 from shared import record_store, request_cards
 from shared.customer_config import CustomerConfig
@@ -40,7 +41,6 @@ def _module(rel: str, name: str):
 
 
 HELD = _module("plugins/hermes-smd-reply/held_notice.py", "_switch_held_notice")
-DAILY = _module("plugins/hermes-smd-webhook-router/daily_limit.py", "_switch_daily_limit")
 
 
 def switches(raw: dict) -> dict:
@@ -50,7 +50,7 @@ def switches(raw: dict) -> dict:
     return {
         "request_card_text": request_cards.cards_carry_text(raw),
         "held_notice": HELD.policy(raw).enabled,
-        "daily_limit": DAILY.authored_limit(raw),
+        "daily_limit": daily_limit.authored_limit(raw),
         "partitioned_stores": sorted(n for n, p in policies.items() if p.partitioned),
         "managed_stores": sorted(n for n, p in policies.items() if p.managed),
         "peer_memory_off": memory.get("peer_memory_enabled") is False,

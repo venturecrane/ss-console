@@ -14,7 +14,8 @@ from pathlib import Path
 from textwrap import dedent
 from types import SimpleNamespace
 
-from shared import inbound
+from core.gatekeeper import inbound
+
 from tests.test_inbound import (
     _DELIMITER_LINE,
     _dmarc_pass,
