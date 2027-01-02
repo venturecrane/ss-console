@@ -16,8 +16,9 @@ from tasks.wording_rules_store import LEARNED_HEADING, name_key as _fold
 from operator_connector_sdk.library import pick, voice  # pyright: ignore[reportMissingImports] - the tasks venv's
 from workspace_broker.knowledge_for import people_of
 
-from document_deliverables.plumbing import LIBRARY, REQUEST_DIR, RULES, Row, Seat, later, ops
-from document_deliverables.plumbing.reads import ROSTER
+from document_deliverables.plumbing import LIBRARY, REQUEST_DIR, RULES, Row, Seat, later
+from document_deliverables.seat import ops
+from document_deliverables.seat.reads import ROSTER
 from document_deliverables.plumbing.thread import PERSON, person, read_json, text_of
 
 SETTING, SPECS = "firm_standard_attorney", "specs/"

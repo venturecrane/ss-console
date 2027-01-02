@@ -34,7 +34,7 @@ from typing import Any
 from records_contract import plan_refusals
 
 from . import workspace_take, workspace_write
-from .broker_client import BrokerError, BrokerUnanswered
+from document_deliverables.seat.wire.broker_client import BrokerError, BrokerUnanswered
 from .hand_delivery import Refused
 
 DONE, REFUSED, RETRY = 0, 2, 3

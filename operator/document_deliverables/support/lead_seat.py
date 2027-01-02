@@ -33,7 +33,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
-    from document_deliverables.support.seat_calls import SeatCall
+    from document_deliverables.seat.calls.seat_calls import SeatCall
 
 SUPPORTS = "supports"
 MESSAGE = "message"
@@ -104,7 +104,7 @@ def set_matter(seat: SeatCall, rid: str, number: str, matter_id: str) -> dict[st
 
 
 def main(argv: list[str] | None = None) -> int:
-    from document_deliverables.support.seat_calls import RealSeat
+    from document_deliverables.seat.calls.seat_calls import RealSeat
 
     ap = argparse.ArgumentParser(prog="python -m document_deliverables.support.lead_seat")
     ap.add_argument("verb", choices=("quiet", "nothing-asked"))

@@ -10,13 +10,14 @@ waited on that way, and any other write is never repeated. Every fixture is made
 from __future__ import annotations
 
 import subprocess
+from document_deliverables.seat.calls import seat_errors
 from pathlib import Path
 from typing import Any
 
 import pytest
 
-from document_deliverables.support import seat_calls
-from document_deliverables.support.seat_errors import SeatUnreachable, unreachable
+from document_deliverables.seat.calls import seat_calls
+from document_deliverables.seat.calls.seat_errors import SeatUnreachable, unreachable
 from document_deliverables.support.sitting_end import read_ending
 
 REPO = Path(__file__).resolve().parents[4]
@@ -41,6 +42,7 @@ class Clock:
 def _seat(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> tuple[seat_calls.RealSeat, Clock]:
     clock = Clock()
     monkeypatch.setattr(seat_calls, "time", clock)
+    monkeypatch.setattr(seat_errors, "time", clock)
     return seat_calls.RealSeat("hermes-example", REPO, log=lambda _line: None, scratch=tmp_path / "rb"), clock
 
 
@@ -67,22 +69,22 @@ def test_a_plan_read_while_the_seat_restarts_for_two_minutes_waits_and_the_slot_
     plan = _down_until(clock, 120, {"ok": True, "documents": []}, per_try=5)
     monkeypatch.setattr(seat, "op_negotiation_plan", plan)
     assert seat("negotiation_plan", {"task": TASK}) == {"ok": True, "documents": []}
-    assert len(plan.tries) > seat_calls.READ_TRIES and clock.now < seat_calls.RESTART_WAIT_S
+    assert len(plan.tries) > seat_errors.READ_TRIES and clock.now < seat_errors.RESTART_S
 
 
 @pytest.mark.parametrize("per_try", [0.0, 40.0])
 def test_a_seat_down_past_the_wait_fails_unreachable_and_never_waits_longer(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, per_try: float
 ) -> None:
-    """Bounded: never past RESTART_WAIT_S from the call's start, whether each try fails at once or slowly."""
+    """Bounded: never past RESTART_S from the call's start, whether each try fails at once or slowly."""
     seat, clock = _seat(monkeypatch, tmp_path)
     plan = _down_until(clock, 10_000, {"ok": True}, per_try=per_try)
     monkeypatch.setattr(seat, "op_negotiation_plan", plan)
     got = seat("negotiation_plan", {"task": TASK})
     assert unreachable(got["error"]) and got["ok"] is False
-    assert len(plan.tries) <= 1 + len(seat_calls.RESTART_PAUSES)
-    assert max(plan.tries) < seat_calls.RESTART_WAIT_S  # no try starts after the wait is spent
-    assert sum(seat_calls.RESTART_PAUSES) * seat_calls.READ_PAUSE_S >= 180  # a 1-2 minute restart is inside it
+    assert len(plan.tries) <= 1 + len(seat_errors.RESTART_PAUSES)
+    assert max(plan.tries) < seat_errors.RESTART_S  # no try starts after the wait is spent
+    assert sum(seat_errors.RESTART_PAUSES) >= 180  # a 1-2 minute restart is inside it
 
 
 def _rooted(answers: list[tuple[int, bytes, bytes]]) -> tuple[Any, list[list[str]]]:
@@ -157,7 +159,7 @@ def test_a_timed_out_read_keeps_its_three_tries_and_is_not_a_restart(
 
     monkeypatch.setattr(seat, "op_negotiation_plan", slow)
     assert seat("negotiation_plan", {"task": TASK}) == {"ok": False, "error": "timeout_expired"}
-    assert len(tries) == seat_calls.READ_TRIES and not unreachable("timeout_expired")
+    assert len(tries) == seat_errors.READ_TRIES and not unreachable("timeout_expired")
 
 
 TIMEOUT = subprocess.TimeoutExpired("fly", 900)
@@ -214,7 +216,7 @@ def test_a_timeout_joining_the_restart_wait_is_still_bounded_by_it(
     script = _scripted(clock, [(5, UNREACHED)] + [(900, TIMEOUT)] * 9)
     monkeypatch.setattr(seat, "op_negotiation_plan", script)
     assert seat("negotiation_plan", {"task": TASK}) == {"ok": False, "error": "timeout_expired"}
-    assert len(script.tries) == seat_calls.READ_TRIES  # the wait spent: only the tries a read always had
+    assert len(script.tries) == seat_errors.READ_TRIES  # the wait spent: only the tries a read always had
 
 
 def test_a_take_write_that_timed_out_after_the_seat_restarted_is_never_sent_again(

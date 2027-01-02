@@ -31,7 +31,7 @@ import pytest
 import test_deliver_by_smd as base
 
 from tasks import workspace_take
-from tasks.broker_client import BrokerError
+from document_deliverables.seat.wire.broker_client import BrokerError
 from tasks.medchron import deliver_by_smd as dbs
 from tasks.medchron import work_kind as kind_mod
 

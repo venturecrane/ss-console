@@ -9,7 +9,7 @@ import re
 from typing import Any
 
 from document_deliverables.runs.core import store, work
-from document_deliverables.support.seat_errors import unreachable
+from document_deliverables.seat.calls.seat_errors import unreachable
 
 
 def marker(conn: Any, task_id: int) -> str:

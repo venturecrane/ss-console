@@ -20,7 +20,8 @@ from typing import Any
 
 import pytest
 
-from document_deliverables.support import note_by_hand, seat_notes
+from document_deliverables.support import note_by_hand
+from document_deliverables.seat.calls import seat_notes
 
 GRAPH = "AAMkREQUESTEMAIL000001="
 PREVIEW = {
@@ -144,9 +145,9 @@ def test_a_filed_text_files_words_are_the_bytes_hashed(tmp_path: Path, monkeypat
 def test_a_filed_word_files_words_are_read_from_its_bytes(tmp_path: Path, monkeypatch) -> None:
     """FALSIFIER: hand the Word reader the path and it reads the file again."""
     seen: list[Any] = []
-    fake = types.ModuleType("tasks.matter.word")
+    fake = types.ModuleType("document_deliverables.matter_file.papers.word")
     fake.cells_once_docx_text = lambda src: seen.append(src) or "the words"  # type: ignore[attr-defined]
-    monkeypatch.setitem(sys.modules, "tasks.matter.word", fake)
+    monkeypatch.setitem(sys.modules, "document_deliverables.matter_file.papers.word", fake)
     doc = tmp_path / "responses.docx"
     doc.write_bytes(b"PK word bytes")
     [got] = note_by_hand.filed_documents([str(doc)])
@@ -351,7 +352,7 @@ def test_the_send_op_runs_on_the_tasks_python_at_the_runners_socket() -> None:
 
 
 def test_a_send_is_asked_once_and_the_reads_again_on_a_dropped_connection() -> None:
-    from document_deliverables.support.seat_calls import READS, RealSeat
+    from document_deliverables.seat.calls.seat_calls import READS, RealSeat
 
     assert "note_send" not in READS and {"note_preview", "note_scan", "note_recent", "note_matters"} <= READS
     assert all(hasattr(RealSeat, f"op_{op}") for op in ("note_preview", "note_send", "note_recent", "note_matters"))

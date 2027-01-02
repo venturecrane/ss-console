@@ -32,7 +32,7 @@ from pathlib import Path
 
 from ..demand.pull import ATTACH_MIN_BYTES
 from ..hand_notify import seat_tz
-from ..matter import paid, pdf as matter_pdf, policy as matter_policy, readable
+from document_deliverables.matter_file.papers import paid, pdf as matter_pdf, policy as matter_policy, readable
 from ..text_rules import (
     OCR_PROMPT,
     PASSWORD,

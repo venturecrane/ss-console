@@ -13,14 +13,15 @@ from typing import Any
 
 import pytest
 import yaml
-from document_deliverables.plumbing.seat import error_code
+from document_deliverables.seat.door import error_code
 from operator_connector_sdk import seat_limit
 from smokeball_connector import write_record
 from test_handed_seat_pause_lot_b import OWED, broker, deliver, record, stop  # noqa: F401 - broker and stop are fixtures, found by name
 from test_seat_limit_holds import limit  # noqa: F401 - limit is a fixture, which pytest finds by name
 
-from tasks import handed_seat, workspace_seat
-from tasks.workspace_seat import SeatPaused, WorkspaceSeat
+from tasks import handed_seat
+from document_deliverables.seat.wire import workspace_seat
+from document_deliverables.seat.wire.workspace_seat import SeatPaused, WorkspaceSeat
 
 HOLDS = [("refused", "seat_not_permitted"), ("confirm", "seat_not_permitted"), ("unreadable", "seat_limit_unread")]
 holds = pytest.mark.parametrize(("level", "word"), HOLDS)

@@ -62,8 +62,8 @@ def test_the_shared_page_reader_reads_a_picture_named_pdf_as_it_did(tmp_path):
     code = (
         "import sys\n"
         "import pymupdf\n"
-        "from tasks.matter import pdf\n"
-        "from tasks.matter.readable import vision_page\n"
+        "from document_deliverables.matter_file.papers import pdf\n"
+        "from document_deliverables.matter_file.papers.readable import vision_page\n"
         "pages = pdf.record_layers(sys.argv[1])\n"
         "doc = pymupdf.open(sys.argv[1])\n"
         "images = pdf.PageImages(doc)\n"

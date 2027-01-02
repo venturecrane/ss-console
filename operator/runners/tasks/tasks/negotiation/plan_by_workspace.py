@@ -52,7 +52,7 @@ from pathlib import Path
 from typing import Any
 
 from .. import retention, workspace_plan, workspace_take, workspace_write
-from ..broker_client import BrokerError, BrokerUnanswered
+from document_deliverables.seat.wire.broker_client import BrokerError, BrokerUnanswered
 from ..hand_delivery import Refused
 from ..workspace_write import Transient
 from . import plan_budget, view as view_mod
@@ -63,7 +63,7 @@ def open_seat(work_kind: Any) -> Any:
     """The seat's client for this run (the Smokeball connector's own, as the old route's child opens it,
     with the daemon's Smokeball settings: ``workspace_task.BINDING.env``). One that cannot be opened now
     is ``Transient``: the same command again goes on, and SMD sees it waiting."""
-    from ..seat import open_seat as open_
+    from document_deliverables.seat.wire.seat import open_seat as open_
 
     try:
         return open_(work_kind.customer_slug)

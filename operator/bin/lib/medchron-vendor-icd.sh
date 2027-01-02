@@ -38,7 +38,7 @@ uv pip install --quiet --python "${VENV}/bin/python" \
 import sys
 from pathlib import Path
 
-from tasks.stages.icd_fetch import vendor
+from document_deliverables.matter_file.stages.icd_fetch import vendor
 
 v = vendor(Path(sys.argv[1]))
 print(f"vendored {v['icd10cm']['label']} ({v['icd10cm']['sha256'][:12]}) and {v['icd9cm']['label']} ({v['icd9cm']['sha256'][:12]})")

@@ -239,8 +239,13 @@ def test_a_tarball_missing_a_guaranteed_entry_publishes_nothing(tmp_path: Path, 
     assert events == [] and not list(prefix.glob("*.json"))
 
 
+#: What is shipped beside the runner today, and with the one module more that ``_tree_that_ships`` has it import.
+AS_IT_IS = seat_shipped.walk(SCRIPT.parents[1] / "operator").files
+LIMITS, HOURS = "document_deliverables/limits/__init__.py", "document_deliverables/limits/hours.py"
+
+
 def _tree_that_ships(at: Path) -> Path:
-    """This tree, its runner importing one module of document_deliverables."""
+    """This tree, its runner importing one module more of document_deliverables."""
     for part in ("connectors", "requirements", "contracts", "adapter", "packs"):
         (at / "operator").mkdir(parents=True, exist_ok=True)
         (at / "operator" / part).symlink_to(SCRIPT.parents[1] / "operator" / part)
@@ -250,11 +255,12 @@ def _tree_that_ships(at: Path) -> Path:
         at / "operator/runners/tasks",
         ignore=shutil.ignore_patterns("__pycache__", ".venv", "tests"),
     )
-    made = at / "operator/document_deliverables"
-    (made / "limits").mkdir(parents=True)
-    (made / "__init__.py").write_text("")
-    (made / "limits/__init__.py").write_text("")
-    (made / "limits/hours.py").write_text("")
+    for name in (n for n in AS_IT_IS if n.startswith("document_deliverables/")):
+        (at / "operator" / name).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(SCRIPT.parents[1] / "operator" / name, at / "operator" / name)
+    for name in (LIMITS, HOURS):
+        (at / "operator" / name).parent.mkdir(exist_ok=True)
+        (at / "operator" / name).write_text("")
     with (at / "operator/runners/tasks/tasks/child.py").open("a") as fh:
         fh.write("\n\ndef _late():\n    from document_deliverables.limits import hours\n\n    return hours\n")
     return at
@@ -264,12 +270,8 @@ def _tree_that_ships(at: Path) -> Path:
     ("beside", "why"),
     [
         (None, ""),
-        ("document_deliverables/__init__.py document_deliverables/limits/__init__.py", "< document_deliverables/limits/hours.py"),
-        (
-            "document_deliverables/__init__.py document_deliverables/limits/__init__.py"
-            " document_deliverables/limits/hours.py document_deliverables/tool.py",
-            "> document_deliverables/tool.py",
-        ),
+        (" ".join([*AS_IT_IS, LIMITS]), f"< {HOURS}"),
+        (" ".join([*AS_IT_IS, LIMITS, HOURS, "document_deliverables/tool.py"]), "> document_deliverables/tool.py"),
     ],
     ids=["as the walk says", "one file short", "one file over"],
 )  # fmt: skip
@@ -281,7 +283,7 @@ def test_the_bundle_holds_what_the_runner_imports_beside_it_and_no_more(
     proc, prefix, events = _publish(tmp_path, _tree_that_ships(tmp_path / "ships"), **given)
     said = proc.stdout + proc.stderr
     if not why:
-        assert proc.returncode == 0 and "beside the runner: 3 files" in said, said
+        assert proc.returncode == 0 and f"beside the runner: {len(AS_IT_IS) + 2} files" in said, said
         return
     assert proc.returncode != 0 and why in said, said
     assert events == [] and not list(prefix.glob("*.json"))

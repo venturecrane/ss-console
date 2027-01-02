@@ -58,7 +58,7 @@ from typing import Any, Callable
 from records_contract import both_names
 
 from .. import budget, daemon as daemon_mod, demand_work_kind, hand_delivery, hand_notify, seat_config, spend
-from ..broker_client import BrokerError
+from document_deliverables.seat.wire.broker_client import BrokerError
 from ..hand_delivery import Refused
 from ..proof import readback, watch
 from ..work_kind_proof import WORKSPACE_STATE

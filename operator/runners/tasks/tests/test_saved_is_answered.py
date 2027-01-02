@@ -22,7 +22,7 @@ import pytest
 from test_litigation_workspace import _Client, _types, _verdict, _waiting, seat  # noqa: F401 - pytest finds the fixture by name
 
 from tasks import knowledge, quiesce, smd_stop, task_lock, task_notes, task_state, workspace_take
-from tasks.broker_client import BrokerError
+from document_deliverables.seat.wire.broker_client import BrokerError
 from tasks.hand_delivery import Refused
 from tasks.litigation import workspace_task as wj
 from workspace_broker import litigation_asks, litigation_ledger

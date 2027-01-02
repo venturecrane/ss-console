@@ -274,7 +274,8 @@ def test_the_ending_line_says_how_many_papers_the_seat_could_not_read(
     count: int,
 ) -> None:
     """The whole driver as the workspace starts it; a seat on an earlier release gives no count."""
-    from document_deliverables.support import memory_ceiling, seat_calls, seat_task, worker_cli
+    from document_deliverables.support import memory_ceiling, seat_task, worker_cli
+    from document_deliverables.seat.calls import seat_calls
 
     seat = Seat({**PLAN, **plan})
     monkeypatch.setattr(seat_calls, "RealSeat", lambda *_a, **_k: seat)

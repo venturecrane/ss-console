@@ -35,7 +35,7 @@ class Pages:
 
     def __init__(self, files: dict[str, Path]) -> None:
         import pymupdf  # pyright: ignore[reportMissingImports] - the tasks venv's
-        from tasks.matter import pageid  # pyright: ignore[reportMissingImports] - the task runner
+        from document_deliverables.matter_file.papers import pageid
 
         self.files = files
         self.docs: dict[str, Any] = {}
@@ -79,7 +79,7 @@ class Pages:
         return self.said[at[0]][at[1] - 1]
 
     def _print(self, at: Page) -> str:
-        from tasks.matter import pdf  # pyright: ignore[reportMissingImports] - the task runner
+        from document_deliverables.matter_file.papers import pdf
 
         if at[0] not in self._prints:
             self._prints[at[0]] = pdf.page_prints(self.files[at[0]])
@@ -194,8 +194,8 @@ def repeats(held: Iterable[Page], pages: Pages) -> dict[Page, Page]:
 def alike(held: list[Page], pages: Pages, words: dict[Page, str]) -> dict[Page, Page]:
     """Each page that looks like an earlier one of ``held``: the same words on another picture (``matter/page_sig``),
     or a re-scan (``matter/pageid``'s measured rule)."""
-    from tasks.matter.page_sig import text_sig  # pyright: ignore[reportMissingImports] - the task runner
-    from tasks.matter import pageid  # pyright: ignore[reportMissingImports] - the task runner
+    from document_deliverables.matter_file.papers.page_sig import text_sig
+    from document_deliverables.matter_file.papers import pageid
 
     out: dict[Page, Page] = {}
     first: dict[str, Page] = {}

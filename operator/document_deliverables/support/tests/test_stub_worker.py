@@ -18,7 +18,8 @@ from typing import Any
 
 import pytest
 
-from document_deliverables.support import direct_model, dry_sitting, seat_chron_task, seat_task, worker_cli, wrapper_api
+from document_deliverables.support import direct_model, dry_sitting, seat_task, worker_cli, wrapper_api
+from document_deliverables.seat.calls import seat_chron_task
 from document_deliverables.support.stub_worker import Answers, PaidPathRefused, StubModel, StubWorker, stub_paths
 from document_deliverables.support.tests.chron_fakes import ChronSeat, FakeTools
 from document_deliverables.support.tests.test_case_folder import AGENT

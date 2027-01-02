@@ -44,7 +44,8 @@ from smokeball_connector import layout_take_back
 from smokeball_connector.layout_sections import ROWS
 from smokeball_connector.write_record import SeatPaused
 
-from .. import hand_delivery, seat_bound, workspace_take, workspace_write
+from .. import hand_delivery, workspace_take, workspace_write
+from document_deliverables.seat.wire import seat_bound
 from ..hand_delivery import Refused
 from . import enter_apply, plan_by_workspace, rows as rows_mod, seat_view, state as state_mod, summary as summary_mod
 from . import view as view_mod

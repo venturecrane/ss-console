@@ -35,9 +35,9 @@ from typing import Any
 
 from document_deliverables.support import library_lead
 from document_deliverables.support.dry_sitting import FINISH, READ_OPS, DrySeat
-from document_deliverables.support.seat_calls import SeatCall
-from document_deliverables.support.seat_handed import HANDED_READS
-from document_deliverables.support.seat_home import write_whole
+from document_deliverables.seat.calls.seat_calls import SeatCall
+from document_deliverables.seat.calls.seat_handed import HANDED_READS
+from document_deliverables.seat.calls.seat_home import write_whole
 
 #: The ending of a staged result: the claim ends done and the finish takes it from here.
 ENDING = "staged_for_check"

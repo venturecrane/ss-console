@@ -34,7 +34,7 @@ RUNNER_AT = "runners/tasks/tasks"
 SHIPPED = ("document_deliverables", "packs")
 #: An import only a firm's ops workspace ever runs: made inside a function, behind a setting no seat has
 #: (``TASKS_MODEL_CLIENT=wrapper``). It is not followed, so the folder it names is not shipped for it.
-WORKSPACE_ONLY = {("tasks.paid.session", "document_deliverables.support.wrapper_api")}
+WORKSPACE_ONLY = {("document_deliverables.matter_file.paid.session", "document_deliverables.support.wrapper_api")}
 #: Never shipped, whatever folder they lie in.
 LEFT_OUT = frozenset(
     {"tests", "__pycache__", ".pytest_cache", ".ruff_cache", ".mypy_cache", ".venv", "node_modules", "build", "dist"}

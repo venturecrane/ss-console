@@ -237,7 +237,7 @@ class Inner:
         return self.w.roster
 
     def _root(self, argv: list[str]) -> subprocess.CompletedProcess[bytes]:
-        from document_deliverables.support.seat_stock import RECORD_SCRIPT
+        from document_deliverables.seat.calls.seat_stock import RECORD_SCRIPT
 
         if argv[1:3] == ["-I", "-c"] and argv[3] == RECORD_SCRIPT:
             self.w.calls.append("record")
@@ -342,7 +342,7 @@ def seat(world: World, monkeypatch: Any) -> Any:
     import smokeball_connector.client as client_mod
     from smokeball_connector import library as L
 
-    from document_deliverables.support.seat_stock import StockSeat
+    from document_deliverables.seat.calls.seat_stock import StockSeat
 
     monkeypatch.setattr(client_mod, "build_client_from_env", lambda: Client(world))
     monkeypatch.setattr(
@@ -355,7 +355,7 @@ def seat(world: World, monkeypatch: Any) -> Any:
 
     class InProc(StockSeat):
         def _run(self, code: str) -> dict[str, Any]:
-            from document_deliverables.support import seat_stock as SS
+            from document_deliverables.seat.calls import seat_stock as SS
 
             ops = {SS.MATTERS_SCRIPT: "matters", SS.LISTING_SCRIPT: "listing", SS.JUDGE_SCRIPT: "judge",
                    SS.MAKE_SCRIPT: "make"}  # fmt: skip

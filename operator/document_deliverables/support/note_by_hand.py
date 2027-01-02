@@ -55,14 +55,14 @@ def _words(raw: str, data: bytes) -> str:
     """The words of ``data``, the bytes just hashed (never a second read of the path)."""
     suffix = Path(raw).suffix.lower()
     if suffix == ".docx":
-        from tasks.matter.word import cells_once_docx_text  # pyright: ignore[reportMissingImports] - the task runner, this checkout
+        from document_deliverables.matter_file.papers.word import cells_once_docx_text
 
         return cells_once_docx_text(data)
     if suffix in TEXT_SUFFIXES:
         return data.decode("utf-8", errors="replace")
     if suffix != ".pdf":
         raise Refused(f"--filed {raw}: only a Word (.docx), PDF or text file's words are read here")
-    from tasks.matter.pdf import page_texts  # pyright: ignore[reportMissingImports] - the one PDF reader, this checkout
+    from document_deliverables.matter_file.papers.pdf import page_texts
 
     try:
         text = "\n".join(page_texts(data, fields=True))
@@ -291,7 +291,7 @@ def main(argv: list[str] | None = None, call: SeatCall | None = None) -> int:
         print("REFUSED: name the request email's Graph id (see --recent), or --to for a new email", file=sys.stderr)
         return 2
     if call is None:
-        from document_deliverables.support.seat_calls import RealSeat
+        from document_deliverables.seat.calls.seat_calls import RealSeat
 
         call = RealSeat(a.seat_app, Path(a.repo), log=lambda line: print(line, file=sys.stderr))
     try:

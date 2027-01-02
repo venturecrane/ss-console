@@ -8,7 +8,7 @@ import json
 from pathlib import Path
 from typing import Any
 
-from document_deliverables.support.seat_calls import RealSeat
+from document_deliverables.seat.calls.seat_calls import RealSeat
 
 KIND = "legal_memo"  # a kind that is not the demand
 

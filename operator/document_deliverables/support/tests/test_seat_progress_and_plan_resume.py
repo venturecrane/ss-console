@@ -18,10 +18,10 @@ from typing import Any
 
 import pytest
 
-from tasks import seat_bound
+from document_deliverables.seat.wire import seat_bound
 from tasks.negotiation import plan_budget
 
-from document_deliverables.support import seat_calls, seat_errors, seat_negotiation
+from document_deliverables.seat.calls import seat_calls, seat_errors, seat_negotiation
 
 REPO = Path(__file__).resolve().parents[4]
 SENTINEL = "ZEBRAQUILL"
@@ -148,9 +148,9 @@ def test_a_plan_read_that_kept_nothing_more_is_not_asked_again_in_the_loop(monke
     seq = [(3, {**resume, "kept": 40}), (3, {**resume, "kept": 40})] * 4
     monkeypatch.setattr(seat_calls.subprocess, "run", _answers(seq, seen))
     monkeypatch.setattr(seat_calls, "READ_PAUSE_S", 0.0)
-    monkeypatch.setattr(seat_calls, "RESTART_PAUSES", ())
+    monkeypatch.setattr(seat_errors, "RESTART_PAUSES", ())
     got = _seat([])("negotiation_plan", {"task": "01JOBEXAMPLE"})
-    assert got["ok"] is False and len(seen) == 2 * seat_calls.READ_TRIES  # two tries a call, as many calls as before
+    assert got["ok"] is False and len(seen) == 2 * seat_errors.READ_TRIES  # two tries a call, as many calls as before
 
 
 def test_a_hold_and_check_or_dry_read_carries_no_budget() -> None:

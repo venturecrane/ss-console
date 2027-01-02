@@ -129,7 +129,7 @@ def test_the_read_limit_reads_named_matters_first_but_lists_them_all(tmp_path):
 
 def test_the_cli_rehearsal_prints_one_held_line(tmp_path, monkeypatch, capsys):
     seat = _seat()
-    monkeypatch.setattr("tasks.seat.open_seat", lambda slug: seat)
+    monkeypatch.setattr("document_deliverables.seat.wire.seat.open_seat", lambda slug: seat)
     from tasks.litigation import run as run_mod
 
     real = run_mod.LitigationRun.__init__
@@ -208,7 +208,7 @@ def test_read_limit_zero_counts_ocr_pages_pays_nothing_and_writes_no_cache_or_st
     """2026-10-24: a rehearsal measures the OCR a real run would buy (cache
     misses only), at $0, and leaves the text cache and the kind state as it
     found them."""
-    from tasks import textcache
+    from document_deliverables.matter_file.papers import textcache
     from jobs_testkit import make_pdf
 
     cache = tmp_path / "volume" / "litigation" / "textcache"

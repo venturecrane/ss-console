@@ -37,6 +37,8 @@ def tree_of(rel: str) -> str:
     parts = rel.split("/")
     if parts[0] != "operator":
         return parts[0]
+    if rel.startswith("operator/document_deliverables/seat/wire/"):
+        return "runner"  # what the task runner's release carries of the Document Deliverables System
     table = {
         "hermes-smd-overlay": "overlay",
         "workspace_broker": "broker",

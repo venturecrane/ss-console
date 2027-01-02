@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any
 
 from document_deliverables.support import still_ours
-from document_deliverables.support.seat_calls import SeatCall
+from document_deliverables.seat.calls.seat_calls import SeatCall
 from document_deliverables.support.tool_says import ANSWERS_MARK, QUEUED_MARK
 
 

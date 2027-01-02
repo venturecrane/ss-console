@@ -103,7 +103,7 @@ def thread_check(client: Any) -> ThreadCheck:
     could not answer is ``checked: False``, never "nothing in the thread"."""
 
     def ask(kind: str, ident: str) -> dict[str, Any]:
-        from .broker_client import BrokerError
+        from document_deliverables.seat.wire.broker_client import BrokerError
 
         try:
             resp = client._request({"action": "delivery_reply_status", "kind": kind, "task_id": ident, "thread": True})
@@ -199,7 +199,7 @@ def _run(args: Any) -> int:
         return 2
     import os
 
-    from .broker_client import BrokerClient
+    from document_deliverables.seat.wire.broker_client import BrokerClient
     from .daemon import SOCKET_ENV
 
     # The variable is entrypoint-computed for the broker only, so a root or

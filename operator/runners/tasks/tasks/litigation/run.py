@@ -50,8 +50,8 @@ from . import (
     update,
     vocab,
 )
-from .. import textcache
-from ..matter import store as page_store_mod
+from document_deliverables.matter_file.papers import textcache
+from document_deliverables.matter_file.papers import store as page_store_mod
 from .progress import Progress
 from . import stage as stage_mod
 from .bookstages import DISCOVERY_AS_LAST_READ, PER_CASE_ROLE, PRINTOUT_ROLE, BookStages  # noqa: F401 - re-exported for tests and callers that import these from run

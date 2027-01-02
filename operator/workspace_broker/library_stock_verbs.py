@@ -6,7 +6,7 @@ whose format and voice a first draft of its kind follows. Until this verb the
 only way one went into the library's ledger was the hand tool
 ``establish_intake/library_stock.py`` run as root with the intake's R2 keys: a
 root command sent from the firm's ops workspace runs from an empty environment
-(``runners/tasks/tasks/seat_bound.py``), so it holds no keys and could not stock
+(``document_deliverables/seat/wire/seat_bound.py``), so it holds no keys and could not stock
 anything. This is the sanctioned path: the seat command
 ``runners/tasks/tasks/library_stock_seat.py`` (root, on the seat) sends the pair
 ``tasks/library_setup/stock.py`` wrote, and the broker spools it as a

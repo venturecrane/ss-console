@@ -389,7 +389,7 @@ READERS = {
     "installing them": {"hermes-smd-overlay/spec_applier/applier.py"},
     "what whoever writes or checks a document is shown": {
         "document_deliverables/plumbing/library.py",
-        "document_deliverables/plumbing/reads.py",
+        "document_deliverables/seat/reads.py",
         "runners/tasks/tasks/firm_wording.py",
         "document_deliverables/support/firm_rules.py",
         "document_deliverables/support/rehearse_asof.py",

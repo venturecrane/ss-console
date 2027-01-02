@@ -39,9 +39,9 @@ from document_deliverables.runs.standins.clock import SystemClock
 from document_deliverables.support import seat_task, sitting_end
 from document_deliverables.support.sitting_end import NEXT_SLOT as NEXT_SLOT
 from document_deliverables.support.sitting_end import read_ending as read_ending
-from document_deliverables.support.seat_calls import SeatCall
-from document_deliverables.support.seat_errors import unreachable
-from document_deliverables.support.seat_take import paused_s
+from document_deliverables.seat.calls.seat_calls import SeatCall
+from document_deliverables.seat.calls.seat_errors import unreachable
+from document_deliverables.seat.calls.seat_take import paused_s
 
 #: The drain is asked this long before the claim's wall (seat_task WALL_S, counted from this process's start).
 PAUSE_BEFORE_S = 2400
@@ -220,7 +220,7 @@ def ending(s: Sitting, st: store.Store, task_id: int) -> str:
 #: The ending of a could-not whose seat write did not land (``after``): held for SMD, never a quiet ending.
 END_NOT_WRITTEN = "could_not_end:"
 #: The ending of a sitting whose give-back write (the release, or the could-not's end) could not reach the seat,
-#: through the restart the call waited out (seat_calls ``RESTART_PAUSES``): the row is still the workspace's.
+#: through the restart the call waited out (seat_errors ``Restart``): the row is still the workspace's.
 #: bin/ops-coordinator-take ends it ``retry`` (the next tick runs attempt 2, whose take finds the row already its
 #: own) when nothing was filed and an attempt is left, else held: the ONE place that is decided is its RERUN.
 UNREACHABLE = "seat_unreachable:"

@@ -916,7 +916,7 @@
       ]
      }
     },
-    "operator/runners/tasks/tasks/broker_client.py::BrokerClient._request": {
+    "operator/document_deliverables/seat/wire/broker_client.py::BrokerClient._request": {
      "behaviour": {
       "empty-reply/ascii": "raise BrokerUnanswered connects=1",
       "fault-after-send/ascii": "raise BrokerUnanswered connects=1",

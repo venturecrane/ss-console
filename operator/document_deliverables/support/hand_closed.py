@@ -35,8 +35,8 @@ from pathlib import Path
 
 from document_deliverables.runs.core import help as runner_help
 from document_deliverables.runs.core import store
-from document_deliverables.support.seat_calls import SeatCall
-from document_deliverables.support.seat_home import drop_matter_side, write_whole
+from document_deliverables.seat.calls.seat_calls import SeatCall
+from document_deliverables.seat.calls.seat_home import drop_matter_side, write_whole
 
 _ID = re.compile(r"^[0-9A-HJKMNP-TV-Z]{26}$")
 _WHY = re.compile(r"^[a-z][a-z0-9_]{1,60}$")
@@ -99,7 +99,7 @@ def main(argv: list[str] | None = None) -> int:
         ap.error("--end-row needs --seat-app")
     seat = None
     if a.seat_app:
-        from document_deliverables.support.seat_calls import RealSeat
+        from document_deliverables.seat.calls.seat_calls import RealSeat
 
         scratch = Path(a.home) / a.task / "readback"
         seat = RealSeat(a.seat_app, Path(a.repo), log=lambda line: print(line, file=sys.stderr), scratch=scratch)

@@ -14,7 +14,7 @@ Answer = dict[str, Any]
 
 
 class Seat(Protocol):
-    """The one door to a client's seat. Real: ``plumbing/seat.py``. In tests: ``fake_seat.FakeSeat``."""
+    """The one door to a client's seat. Real: ``seat/door.py``. In tests: ``fake_seat.FakeSeat``."""
 
     def call(self, op: str, **args: Any) -> dict[str, Any]: ...
 

@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 
 from tasks import library_stock_seat as S
-from tasks.broker_client import BrokerError
+from document_deliverables.seat.wire.broker_client import BrokerError
 from tasks.library_setup.stock import MADE, SIDECAR
 
 DATA = b"PK\x03\x04 an invented finished paper"

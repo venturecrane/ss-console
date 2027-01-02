@@ -455,10 +455,10 @@ def _link(source: Path, target: Path) -> None:
 
 
 def _pdf_head() -> Any:
-    """The one rule for a PDF by its bytes: the task runner's ``tasks/matter/pdf_head.py``, read by its path."""
-    from document_deliverables.support.exhibit_check import tasks_module
+    """The one rule for a PDF by its bytes: ``matter_file/papers/pdf_head.py``."""
+    from document_deliverables.matter_file.papers import pdf_head
 
-    return tasks_module("matter/pdf_head.py")
+    return pdf_head
 
 
 def pdf_pages(path: Path) -> int | None:
@@ -613,9 +613,9 @@ class _Layout:
             self.unread_file(name, file_id, WORD_NOT_READ)
             return
         try:
-            # The task runner's own Word reader (tasks/matter/word.py, the chronology kinds' form), in the tasks
+            # The task runner's own Word reader (matter_file/papers/word.py, the chronology kinds' form), in the tasks
             # venv the driver runs in: one reader of a Word file for every kind of work.
-            from tasks.matter.word import record_docx_text  # pyright: ignore[reportMissingImports] - the task runner
+            from document_deliverables.matter_file.papers.word import record_docx_text
 
             text = record_docx_text(path)
         except ImportError:

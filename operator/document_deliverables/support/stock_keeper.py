@@ -64,7 +64,7 @@ from typing import Any
 
 from document_deliverables.support import stock_keeper_state as S
 from document_deliverables.support import stock_plan as P
-from document_deliverables.support.seat_errors import BROKER_NOT_UP
+from document_deliverables.seat.calls.seat_errors import BROKER_NOT_UP
 
 FRESH_S = 20 * 3600
 BUDGET_S = 20 * 60
@@ -128,7 +128,7 @@ class Keeper:
         self.counts[code] = self.counts.get(code, 0) + by
 
     def _call(self, fn: Callable[..., dict[str, Any]], *args: Any) -> dict[str, Any]:
-        from document_deliverables.support.seat_errors import transient
+        from document_deliverables.seat.calls.seat_errors import transient
 
         try:
             got = fn(*args)
@@ -306,7 +306,7 @@ class Keeper:
         """Every matter due listed; False when the budget ran out first. A failed one keeps its old rows; one
         that failed :data:`MAX_FAILS` runs running is given up for this pass (``unlisted_given_up``, its count
         in ``state`` and ``STOCKUNLISTED``) and tried again by the next."""
-        from document_deliverables.support.seat_stock import CHUNK
+        from document_deliverables.seat.calls.seat_stock import CHUNK
 
         listed, fails = self._get("listed.json", {}), self._get("listfails.json", {})
         gave_up = {m for m, f in fails.items() if isinstance(f, dict) and f.get("given_up") == self.pass_id}
@@ -367,7 +367,7 @@ class Keeper:
         batch the call itself failed on, the same way again (not the connection: ``transient``), is judged a file
         at a time, so one file whose request cannot be judged never fails the rest; a file that then fails alone
         while another succeeds is given up at once (``final``), never after MAX_FAILS wasted runs."""
-        from document_deliverables.support.seat_stock import JUDGE_BATCH
+        from document_deliverables.seat.calls.seat_stock import JUDGE_BATCH
 
         verdicts = self._get("verdicts.json", {})
         for at in range(0, len(items), JUDGE_BATCH):
@@ -423,7 +423,7 @@ class Keeper:
         """One verdict kept by its key (a held file with no version: on the item, for this pass alone). A failed
         download is not kept until it has failed :data:`MAX_FAILS` runs; then it is kept as ``unreadable``."""
         from tasks.firmbase.uploader import UNSURE
-        from document_deliverables.support.seat_stock_scripts import SEAT_BEHIND
+        from document_deliverables.seat.calls.seat_stock_scripts import SEAT_BEHIND
 
         if found.get("code") == SEAT_BEHIND:  # nothing judged: kept for no pass, judged once the seat knows the kind
             self._bump(SEAT_BEHIND)
@@ -544,7 +544,7 @@ def _fail_tag(item: dict[str, Any]) -> str:
 def _exc_code(exc: BaseException) -> str:
     """An exception as a code: its type in snake case (seat_errors ``error_code``, its cause dropped), and for an
     OS error its errno name (``o_s_error_e2big``: an argument past what the OS takes)."""
-    from document_deliverables.support.seat_errors import error_code
+    from document_deliverables.seat.calls.seat_errors import error_code
 
     code = error_code(exc).split(":", 1)[0]
     name = errno.errorcode.get(exc.errno or 0, "") if isinstance(exc, OSError) else ""
@@ -611,8 +611,8 @@ def _repo() -> Path:
 
 
 def _stock_seat(seat_app: str) -> Any:
-    from document_deliverables.support.seat_calls import RealSeat
-    from document_deliverables.support.seat_stock import StockSeat
+    from document_deliverables.seat.calls.seat_calls import RealSeat
+    from document_deliverables.seat.calls.seat_stock import StockSeat
 
     return StockSeat(RealSeat(seat_app, _repo(), log=lambda _m: None))
 

@@ -10,6 +10,7 @@ from pathlib import Path
 
 import pytest
 
+from runner_sources import sources
 from tasks import ledger as ledger_mod, llm, request_size as RS
 from tasks.litigation.outcome import REASON as LITIGATION_REASON
 
@@ -385,10 +386,11 @@ def _paid_calls(tree: ast.AST) -> list[str]:
 
 
 def test_no_paid_call_is_made_outside_the_doorway() -> None:
-    root = Path(__file__).resolve().parents[1]
-    seen = set()
-    for path in sorted((root / "tasks").rglob("*.py")):
-        rel = path.relative_to(root).as_posix()
+    seen, files = set(), sources()
+    assert "document_deliverables/matter_file/stages/vision.py" in files, (
+        "a module that reads pages by a model is not looked in"
+    )
+    for rel, path in files.items():
         for name in _paid_calls(ast.parse(path.read_text(encoding="utf-8"))):
             assert (rel, name) in ALLOWED, f"{rel}: {name} outside the doorway (llm.Doorway) skips its size stop"
             seen.add((rel, name))

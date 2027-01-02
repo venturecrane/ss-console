@@ -33,7 +33,7 @@ from typing import Any
 from document_deliverables.runs.ports.errors import ReceiverError
 from document_deliverables.support import sitting
 from document_deliverables.support.work_kind_sitting import WorkKindSitting
-from document_deliverables.support.seat_home import count_not_read, write_whole
+from document_deliverables.seat.calls.seat_home import count_not_read, write_whole
 from document_deliverables.support.sitting_end import read_ending
 
 KIND = "negotiation_offers"

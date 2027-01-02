@@ -42,7 +42,7 @@ from __future__ import annotations
 
 from typing import Any, Mapping
 
-from ...matter import pdf as matter_pdf
+from document_deliverables.matter_file.papers import pdf as matter_pdf
 
 #: Each role and the label printed beside it, whitespace normalised.
 FIELD_LABELS: dict[str, str] = {

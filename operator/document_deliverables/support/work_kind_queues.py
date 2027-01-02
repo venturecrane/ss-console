@@ -8,11 +8,11 @@ a driver takes it (sitting_work_kinds.py ``LANE_JOBS``): a task of one no driver
 from __future__ import annotations
 
 from document_deliverables.support.row_home import TASK_KINDS
-from document_deliverables.support.seat_chron import CHRON
-from document_deliverables.support.seat_demand import DEMAND
-from document_deliverables.support.seat_litigation import LITIGATION
-from document_deliverables.support.seat_negotiation import NEGOTIATION
-from document_deliverables.support.seat_take import WorkKind
+from document_deliverables.seat.calls.seat_chron import CHRON
+from document_deliverables.seat.calls.seat_demand import DEMAND
+from document_deliverables.seat.calls.seat_litigation import LITIGATION
+from document_deliverables.seat.calls.seat_negotiation import NEGOTIATION
+from document_deliverables.seat.calls.seat_take import WorkKind
 
 WORK_KIND_QUEUES: dict[str, WorkKind] = {
     "chron_envelope": CHRON,

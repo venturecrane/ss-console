@@ -86,7 +86,7 @@ from operator_connector_sdk import seat_limit, seat_stop
 from records_contract import both_names
 
 from . import handed_attach
-from .broker_client import BrokerClient, BrokerError
+from document_deliverables.seat.wire.broker_client import BrokerClient, BrokerError
 from .daemon import CHILD_ENV_PASS, SOCKET_ENV
 from .wording_rules_store import ABOUT_EMAILS
 
@@ -153,7 +153,7 @@ def matter_sha() -> ShaOf:
     import tempfile
 
     from .proof.readback import remote_sha_settled
-    from .seat import ClientSeat
+    from document_deliverables.seat.wire.seat import ClientSeat
 
     connector_env()
     seat = ClientSeat()
@@ -217,7 +217,7 @@ def matter_lookup() -> MatterOf:
     """The seat's own lookup of a matter number (``smokeball_connector.library.lookup_matter``)."""
     from smokeball_connector.library import lookup_matter
 
-    from .seat import ClientSeat
+    from document_deliverables.seat.wire.seat import ClientSeat
 
     connector_env()
     client = ClientSeat().client
@@ -426,7 +426,7 @@ def run(
 #: How long one broker answer may take. A file piece reads the whole attachment from the mailbox before it answers,
 #: so a slow mailbox needs longer than any other verb, and so do a delivery, whose reply may carry papers, and a report
 #: of costs, which may send an email; all stay inside the workspace's own bound on one seat call
-#: (document_deliverables/support/seat_calls.py ``TIMEOUT_S``, 900 s).
+#: (document_deliverables/seat/calls/seat_calls.py ``TIMEOUT_S``, 900 s).
 BROKER_TIMEOUT_S = 120.0
 FILE_TIMEOUT_S = 600.0
 

@@ -12,18 +12,21 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from tasks import case_turn, seat_bound
-from tasks.matter.store import PageStore
+from document_deliverables.seat.wire import case_turn, seat_bound
+from document_deliverables.matter_file.papers.case_file import FEW_WORDS
+from document_deliverables.matter_file.papers.store import PageStore
 from records_contract import first_copy
 
 from records_contract import case_words
 
-from document_deliverables.plumbing import CASE_FILES, LISTING, PAGES, Row, files, ops
+from document_deliverables.matter_file import files
+from document_deliverables.plumbing import CASE_FILES, LISTING, PAGES, Row
+from document_deliverables.seat import ops
 from document_deliverables.tests.plumbing.fake_seat import AFTER, MATTER, ROW, FakeSeat, Killed, killed_everywhere, sha
 
 ELSEWHERE = "matter-2"
 NOT_HERE = "That file is not here: `fetch` it first, by its id from `list`."
-ENOUGH = "word " * files.FEW_WORDS
+ENOUGH = "word " * FEW_WORDS
 
 
 def word_file(body: str, footnote: str = "") -> bytes:
@@ -66,7 +69,7 @@ def fetch(seat: FakeSeat, home: Path, *ids: str) -> tuple[bool, str]:
 
 
 def read(seat: FakeSeat, home: Path, fid: str, pages: str) -> tuple[bool, str]:
-    return said(lambda out: files.read(seat, home, row_of(seat), fid, files.pages_named(pages), out.append))
+    return said(lambda out: files.pages(seat, home, row_of(seat), fid, files.pages_named(pages), out.append))
 
 
 @pytest.fixture
@@ -139,7 +142,7 @@ def test_a_death_anywhere_sets_the_matter_once(tmp_path: Path) -> None:
 
 def test_files_are_listed_and_fetched_by_id_as_they_are_now(seat: FakeSeat, home: Path) -> None:
     one, two = seat.add_file("One.txt", b"one"), seat.add_file("Same.txt", b"two")
-    ok, words = said(lambda out: files.listing(seat, home, row_of(seat), out.append))
+    ok, words = said(lambda out: files.list_files(seat, home, row_of(seat), out.append))
     assert ok and "2 files on the matter" in words and len(json.loads((home / LISTING).read_text())) == 2
     ok, words = fetch(seat, home, one, two, "gone")
     assert not ok and "NOT FETCHED gone: not_held" in words
@@ -153,7 +156,7 @@ def test_files_are_listed_and_fetched_by_id_as_they_are_now(seat: FakeSeat, home
 def test_a_listing_waits_while_two_others_run_and_then_goes_anyway(
     freed: bool, seat: FakeSeat, home: Path, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    """The seat takes a turn (tasks.seat) and waits for one only where the command says it may: here."""
+    """The seat takes a turn (seat/wire/seat.py) and waits for one only where the command says it may: here."""
     monkeypatch.setenv(case_turn.DIR_ENV, str(tmp_path / "turns"))
     monkeypatch.delenv(case_turn.REHEARSAL_ENV, raising=False)
     monkeypatch.setattr(case_turn, "WAIT_S", 0.2)
@@ -176,7 +179,7 @@ def test_a_listing_waits_while_two_others_run_and_then_goes_anyway(
             return listed(matter_id)
 
     seat._op_matter_listing = walk  # type: ignore[method-assign] - the real seat's own turn around it
-    ok, words = said(lambda out: files.listing(seat, home, row_of(seat), out.append))
+    ok, words = said(lambda out: files.list_files(seat, home, row_of(seat), out.append))
     assert ok and "0 files on the matter" in words
     assert looks and waited[0] > 0 and (len(looks) == 1) is freed
     for fd in held:
@@ -219,7 +222,7 @@ def test_another_matter_and_back_never_loses_which_copy_the_work_began_from(seat
     fetch(seat, home, fid)
     seat.matters[MATTER]["files"][fid]["data"] = b"the client's own newer words"
     assert set_matter(seat, home, "2002", ELSEWHERE)[0]
-    assert said(lambda out: files.listing(seat, home, row_of(seat), out.append))[0]
+    assert said(lambda out: files.list_files(seat, home, row_of(seat), out.append))[0]
     assert files.fetched(home, fid) is None  # the other matter's work never sees it
     assert set_matter(seat, home, "1001", MATTER)[0]
     assert fetch(seat, home, fid)[0]
@@ -258,7 +261,7 @@ def test_a_name_no_disk_takes_is_made_one_it_does(home: Path) -> None:
 def test_nothing_is_fetched_or_listed_with_no_matter(seat: FakeSeat, home: Path) -> None:
     seat.rows[ROW]["matter_id"] = ""
     assert fetch(seat, home, "file-1") == (False, files.NO_MATTER)
-    assert said(lambda out: files.listing(seat, home, row_of(seat), out.append)) == (False, files.NO_MATTER)
+    assert said(lambda out: files.list_files(seat, home, row_of(seat), out.append)) == (False, files.NO_MATTER)
 
 
 def test_a_file_of_the_matter_set_before_is_never_left_to_be_used(seat: FakeSeat, home: Path) -> None:
@@ -276,12 +279,12 @@ def test_a_file_the_client_changed_loses_the_pages_read_of_it(
 ) -> None:
     fid = seat.add_file("One.pdf", b"old")
     layers |= {b"old": ["old " + ENOUGH], b"new": [""]}
-    files.listing(seat, home, row_of(seat), lambda _: None)
+    files.list_files(seat, home, row_of(seat), lambda _: None)
     fetch(seat, home, fid)
     assert read(seat, home, fid, "1")[0]
     kept = seat.matters[MATTER]["files"][fid]
     kept["data"], kept["name"] = b"new", "Renamed.pdf"
-    files.listing(seat, home, row_of(seat), lambda _: None)
+    files.list_files(seat, home, row_of(seat), lambda _: None)
     fetch(seat, home, fid)
     assert [p.name for p in (home / CASE_FILES).iterdir()] == [f"{fid} Renamed.pdf"]
     assert not (home / PAGES / fid / "1.txt").exists()

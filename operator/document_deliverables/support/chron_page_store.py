@@ -2,7 +2,7 @@
 
 WHY (the Captain, 2026-12-11, approving the cost build). The workspace chronology transcribed every scanned page
 again in every job that read it (an update reads the matter's pages again), and kept nothing past the job. The
-task runner already has the one store of paid page text (runners/tasks/tasks/matter/store.py ``PageStore``: keyed
+task runner already has the one store of paid page text (document_deliverables/matter_file/papers/store.py ``PageStore``: keyed
 by the file's sha256 and the page, every matter that uses a page named on it, purged and probed by matter). This
 module is the chronology's door to it, nothing else:
 
@@ -39,7 +39,7 @@ HANDWRITTEN = "[handwritten]\n"
 def open_store(root: Path | None = STORE_DIR, *, read_only: bool = False) -> Any:
     """The task runner's page store at ``root``, or None when the task runner is not installed here."""
     try:
-        from tasks.matter import store as page_store  # pyright: ignore[reportMissingImports] - the task runner
+        from document_deliverables.matter_file.papers import store as page_store
     except ImportError:
         return None
     return page_store.PageStore(root, work_kind="chronology", read_only=read_only, log=lambda _m: None)
@@ -54,7 +54,7 @@ def stored(records: Path, pages: list[list[Any]], store: Any) -> dict[str, str]:
     """``{"<file>#<page>": text}`` for each asked page the store holds a finished reading of."""
     if store is None or not store.on:
         return {}
-    from tasks.stages.vision import handwriting_field  # pyright: ignore[reportMissingImports] - the task runner
+    from document_deliverables.matter_file.stages.vision import handwriting_field
 
     shas, out = _shas(records), {}
     for file, page in pages:

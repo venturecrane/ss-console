@@ -29,7 +29,7 @@ words:
 
   - word: Work runner
     say: Document Deliverables System, or the Coordinator when it is the component that takes a request
-    count: 1584
+    count: 1583
     anywhere: [work runner]
 
   - word: Trust ceiling
@@ -150,7 +150,7 @@ words:
 
   - word: Lane
     say: Kind of work
-    count: 2156
+    count: 2154
     names: [lane]
     told_apart: In a name it is a kind of work, but for a road's lane, a street and seats named lane-a, listed below.
 
@@ -236,7 +236,7 @@ words:
 
   - word: Job
     say: Task
-    count: 4467
+    count: 4465
     names: [job]
     told_apart: >-
       In a name it is one piece of work. The runtime's scheduled jobs, a CI job, the signing queue's outbox jobs and

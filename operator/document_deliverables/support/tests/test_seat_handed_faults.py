@@ -10,7 +10,9 @@ from typing import Any
 import pytest
 
 from document_deliverables.runs.ports.errors import NotSupported
-from document_deliverables.support import seat_calls, seat_task
+from document_deliverables.seat.calls import seat_errors
+from document_deliverables.support import seat_task
+from document_deliverables.seat.calls import seat_calls
 from document_deliverables.support.tests.test_seat_task import TASK, FakeSeat
 
 REPO = Path(__file__).resolve().parents[4]
@@ -31,6 +33,7 @@ def _real(
 
     monkeypatch.setattr(seat, "_root", root)
     monkeypatch.setattr(seat_calls, "READ_PAUSE_S", 0)
+    monkeypatch.setattr(seat_errors, "RESTART_PAUSES", (0.0,) * 7)
     return seat, ran
 
 
@@ -83,7 +86,7 @@ def test_a_new_file_cut_short_is_never_looked_for_on_the_matter(
             return {"ok": True, "sha256": hashlib.sha256(data).hexdigest(), "folder_id": "fo-1", "name": "SI.docx"}
         return {"ok": False, "error": "no_such_op"}
 
-    monkeypatch.setattr("document_deliverables.support.seat_doorway.read_kept", lambda *_a: data)
+    monkeypatch.setattr("document_deliverables.seat.calls.seat_doorway.read_kept", lambda *_a: data)
     delivered = {"folder_id": "fo-1", "files": {"fi-si": {"name": "SI.docx", "base_sha256": "b"}}}
     door = seat_task.SeatDoorway(
         seat=seat, matter="M-1", matter_id="m-1", folders={}, home=tmp_path, folder="F", delivered=delivered
@@ -104,10 +107,19 @@ def test_a_seat_failure_is_a_code_with_its_cause_and_never_a_client_file_name(tm
     class SeatError(RuntimeError):
         pass
 
-    SeatError.__module__ = "tasks.seat"
+    SeatError.__module__ = seat_errors.SEAT_ERROR_AT
     code = seat_calls.error_code(SeatError("seat call list returned no payload: Medical Records of J.pdf"))
     assert code == "seat_error:seat_call_list_returned_no_payload" and seat_calls.transient(SeatError("x"))
     assert not seat_calls.transient(ValueError("bad json"))
+
+
+def test_the_ssh_seats_own_error_is_known_by_its_name() -> None:
+    """It is known by its name and its module's, since the module needs the tasks venv. FALSIFIER: name another module in
+    ``SEAT_ERROR_AT``: each read the connection drops then ends its run where it was asked again."""
+    from document_deliverables.seat.wire import seat
+
+    assert seat.SeatError.__module__ == seat_errors.SEAT_ERROR_AT
+    assert seat_calls.transient(seat.SeatError("x"))
 
 
 def test_a_read_that_lost_its_connection_is_asked_again_and_a_write_never_is(
@@ -115,6 +127,7 @@ def test_a_read_that_lost_its_connection_is_asked_again_and_a_write_never_is(
 ) -> None:
     seat = seat_calls.RealSeat("hermes-example", REPO, log=lambda _line: None, scratch=tmp_path / "rb")
     monkeypatch.setattr(seat_calls, "READ_PAUSE_S", 0)
+    monkeypatch.setattr(seat_errors, "RESTART_PAUSES", (0.0,) * 7)
     tries = {"read_sha": 0, "stop": 0}
 
     def flaky_read(**_: Any) -> dict[str, Any]:
@@ -138,9 +151,9 @@ def test_a_queue_file_is_gone_only_when_the_seat_says_so(tmp_path: Path, monkeyp
     transient code, not ``not_queued``."""
     absent, _ = _real(monkeypatch, tmp_path, [(0, b"@@SEAT@@NONE\n")])
     assert absent("envelope", {"task": TASK}) == {"ok": False, "error": "not_queued"}
-    dropped, ran = _real(monkeypatch, tmp_path, [(255, b"")] * (1 + len(seat_calls.RESTART_PAUSES)))
+    dropped, ran = _real(monkeypatch, tmp_path, [(255, b"")] * (1 + len(seat_errors.RESTART_PAUSES)))
     got = dropped("envelope", {"task": TASK})
-    assert got["error"].startswith("seat_unreachable") and len(ran) == 1 + len(seat_calls.RESTART_PAUSES)  # a restart
+    assert got["error"].startswith("seat_unreachable") and len(ran) == 1 + len(seat_errors.RESTART_PAUSES)  # a restart
 
 
 def test_a_drafts_bytes_never_stay_in_the_seats_tmp_when_filing_fails(
@@ -198,7 +211,7 @@ def test_after_a_first_filing_cut_short_no_new_file_makes_a_second_folder(
         calls.append(op)
         raise SystemExit("killed mid-filing")
 
-    monkeypatch.setattr("document_deliverables.support.seat_doorway.read_kept", lambda *_a: b"bytes")
+    monkeypatch.setattr("document_deliverables.seat.calls.seat_doorway.read_kept", lambda *_a: b"bytes")
     door = seat_task.SeatDoorway(seat=seat, matter="M-1", matter_id="m-1", folders={}, home=tmp_path, folder="F")
     with pytest.raises(SystemExit):
         door.perform(ID_A, "file_document", "M-1", {"matter": "M-1", "name": "Responses SI 1.docx"})

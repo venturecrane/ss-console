@@ -76,7 +76,7 @@ def test_the_seats_facts_carry_the_setting_the_broker_reads(
 ) -> None:
     """The seat's facts read (seat_chron FACTS_SCRIPT, run on the seat) passes the broker's ``overage`` on as the
     limits' ``overage``, "" when the seat carries none: the workspace never proceeds on its own guess."""
-    from document_deliverables.support import seat_chron
+    from document_deliverables.seat.calls import seat_chron
 
     class Broker:
         def __init__(self, socket: str) -> None:

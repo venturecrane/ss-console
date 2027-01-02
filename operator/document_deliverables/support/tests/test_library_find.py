@@ -15,7 +15,8 @@ pytest.importorskip("docx", reason="python-docx is the tasks venv's")
 pytest.importorskip("tasks.firmbase.own_papers", reason="the task runner is the tasks venv's")
 
 from document_deliverables.support import library_find as F
-from document_deliverables.support import row_examples, seat_stock, stock_keeper as K
+from document_deliverables.support import row_examples, stock_keeper as K
+from document_deliverables.seat.calls import seat_stock
 from document_deliverables.support import stock_keeper_state as S
 from document_deliverables.support.tests import stock_world as W
 from document_deliverables.support.tests import voice_fake
@@ -252,7 +253,7 @@ def test_a_seat_before_open_kinds_is_said_in_one_line_and_never_waited_on(
 
 
 def test_a_settled_row_keeps_none_of_the_papers_a_find_pulled(world: W.World, monkeypatch: pytest.MonkeyPatch) -> None:
-    from document_deliverables.support import seat_home
+    from document_deliverables.seat.calls import seat_home
 
     seat, home = Seat(world), _row_home(world)
     row_examples.find(seat, home, LIEN, _stock(world, monkeypatch))

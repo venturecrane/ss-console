@@ -48,8 +48,8 @@ from typing import Any
 from document_deliverables.support import finish_from, hand_closed
 from document_deliverables.support.handed_staged import FINISH_HOME, inbox_dir, named_filings
 from document_deliverables.support.lead_seat import MESSAGE, SEAT_OLDER, supports
-from document_deliverables.support.seat_calls import SeatCall
-from document_deliverables.support.seat_home import keep_as_delivered, write_whole
+from document_deliverables.seat.calls.seat_calls import SeatCall
+from document_deliverables.seat.calls.seat_home import keep_as_delivered, write_whole
 
 #: The seat's reply outcomes that mean the firm was told (seat ``job_note_send``).
 REPLY_WENT = ("sent", "already_sent")

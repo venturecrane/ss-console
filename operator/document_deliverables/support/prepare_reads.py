@@ -20,7 +20,7 @@ from typing import Any
 
 
 from packs.law_ca.documents import models
-from document_deliverables.support import seat_order
+from document_deliverables.seat.calls import seat_order
 
 #: The paid route (the runner's prepare and the worker's page read, on the row's own cap):
 #: it runs a model on the key it is given and does not call paid_guard.refuse_on_client_key
@@ -400,7 +400,7 @@ class _SeatStore(seat_order.SeatPageStore):
 
 
 class _Renderer:
-    """A page's picture as the seat's chronology renders it (tasks.stages.vision ``render_page``), one file open."""
+    """A page's picture as the seat's chronology renders it (document_deliverables.matter_file.stages.vision ``render_page``), one file open."""
 
     def __init__(self) -> None:
         self.path: Path | None = None
@@ -408,7 +408,7 @@ class _Renderer:
 
     def __call__(self, path: Path, page: int, name: str) -> str:
         import pymupdf  # pyright: ignore[reportMissingImports] - the task runner
-        from tasks.stages.vision import render_page  # pyright: ignore[reportMissingImports] - the task runner
+        from document_deliverables.matter_file.stages.vision import render_page
 
         if path != self.path:
             self.close()
@@ -431,7 +431,7 @@ class Reader:
 
     def __init__(self, work: Path, matter: str, client: Any, purse: Purse, page_root: Path,
                  render: Callable[[Path, int, str], str] | None = None, batch_dir: Path | None = None) -> None:  # fmt: skip
-        from tasks.matter import paid, policy  # pyright: ignore[reportMissingImports] - the task runner
+        from document_deliverables.matter_file.papers import paid, policy
         from document_deliverables.support import chron_page_store
 
         self.work, self.matter, self.client, self.purse = work, matter, client, purse
@@ -514,7 +514,7 @@ class Reader:
         a batch is still processing). Batched: every group is submitted first, then the batches are waited on
         once, to ``window``. An answer is kept in the page store; a failed or refused page stays unread."""
         from tasks.llm import Item  # pyright: ignore[reportMissingImports] - the task runner
-        from tasks.stages import vision  # pyright: ignore[reportMissingImports] - the task runner
+        from document_deliverables.matter_file.stages import vision
 
         wanted = list({(e["sha256"], n): (e, n) for e, n in wanted}.values())  # one request per page of bytes
         by_id = {_rid(e): e for e, _ in wanted}
@@ -564,7 +564,7 @@ class Reader:
         """Every page item sent in byte groups (batched: each group submitted and polled once, never waited on);
         the ceiling holding leaves the rest unread. The renderer is closed either way."""
         from tasks.limits import LimitHold  # pyright: ignore[reportMissingImports] - the task runner
-        from tasks.stages import page_images, vision  # pyright: ignore[reportMissingImports] - the task runner
+        from document_deliverables.matter_file.stages import page_images, vision
 
         try:
             door = self.door(0.0, batched)

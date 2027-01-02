@@ -69,7 +69,7 @@ def test_one_with_no_route_is_taken_whatever_lies_in_its_home(home: Path, left: 
 def test_a_scheduled_run_is_taken_with_nothing_asked_of_the_seat(
     home: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    monkeypatch.setattr("document_deliverables.plumbing.seat.open_seat", lambda *_: pytest.fail("the seat was opened"))
+    monkeypatch.setattr("document_deliverables.seat.door.open_seat", lambda *_: pytest.fail("the seat was opened"))
     argv = [ROW, "--seat-app", "hermes-one", "--repo", "/none", "--home", str(home.parent), "--routine", "watcher"]
     for _ in range(2):  # a claim offered again changes nothing
         assert take.main(argv) == 0 and capsys.readouterr().out == f"WORKRUNNER_END {ROW} to_monitor\n"
@@ -141,7 +141,7 @@ def test_the_command_says_what_the_claim_waits_for(
     at.mkdir(parents=True)
     (at / "workspaces.json").write_text(json.dumps({"workspaces": {"one": {"seat_app": "hermes-one"}}}))
     seat, homes = FakeSeat(), tmp_path / "workrunner"
-    monkeypatch.setattr("document_deliverables.plumbing.seat.open_seat", lambda *_: seat)
+    monkeypatch.setattr("document_deliverables.seat.door.open_seat", lambda *_: seat)
     argv = [ROW, "--seat-app", "hermes-one", "--repo", str(tmp_path), "--home", str(homes)]
     assert take.main(argv) == 0 and capsys.readouterr().out == f"WORKRUNNER_END {ROW} to_monitor\n"
     seat.rows[ROW]["taker"] = "smd"

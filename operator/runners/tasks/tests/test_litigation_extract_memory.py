@@ -21,7 +21,7 @@ from pathlib import Path
 import pymupdf
 
 from tasks.litigation import extract
-from tasks.matter import pdf as matter_pdf
+from document_deliverables.matter_file.papers import pdf as matter_pdf
 
 # A scanned page whose image DECODES big (2400 x 3000 RGB is about 21 MB) but
 # deflates to almost nothing on disk, so the fixture is small and fast while

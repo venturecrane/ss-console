@@ -269,7 +269,7 @@ A mistake on a real request is fixed in a page. Code changes only for the five.
 the code number them 2 and 6 and say "the eight components": that is the older
 count, which also held the Operator and the User Profile. `finish.py` is
 how they reach the client's file, the money and the ready-made runs, and it
-readies the work: `strip.py` takes hidden data out, `save.py` saves once and
+readies the work: `matter_file/strip.py` takes hidden data out, `save.py` saves once and
 `reply.py` replies once or closes a request that needs no reply. What they ask
 of the client's system goes through `plumbing/`. The agents' one tool is
 `tool.py`, and `settings.json` denies them any other way to the seat.

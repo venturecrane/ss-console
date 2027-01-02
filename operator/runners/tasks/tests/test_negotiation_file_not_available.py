@@ -13,7 +13,7 @@ from negotiation_ws_kit import M1, WR, Seat, both, carrier_email, event
 
 from smokeball_connector.client import SmokeballAuthError, SmokeballApiError
 from tasks import arrivals
-from tasks.matter import pull
+from document_deliverables.matter_file.papers import pull
 from tasks.negotiation import doc_text, plan_by_workspace as pbw, state as state_mod
 from tasks.workspace_plan import RETRY
 
@@ -47,7 +47,7 @@ def _seat(tmp_path: Path, monkeypatch: Any, fault: Exception) -> Seat:
 
     def mint(_mid: str, ids: list[str]) -> list[dict[str, Any]]:
         if ids == ["bad"] and not isinstance(fault, httpx.HTTPStatusError):
-            return [{"id": "bad", "error": str(fault)[:200]}]  # as ``tasks/seat.py`` gives one id's failure
+            return [{"id": "bad", "error": str(fault)[:200]}]  # as ``seat/wire/seat.py`` gives one id's failure
         return [{"id": i, "url": f"https://files.example.test/{i}"} for i in ids]
 
     def fetch(url: str, dest: Path, _size: Any) -> int:

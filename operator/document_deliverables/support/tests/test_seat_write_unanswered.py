@@ -11,7 +11,8 @@ from typing import Any
 import pytest
 
 from document_deliverables.runs.ports.errors import ReceiverError
-from document_deliverables.support import lead_seat, seat_calls, seat_doorway, seat_errors
+from document_deliverables.support import lead_seat
+from document_deliverables.seat.calls import seat_calls, seat_doorway, seat_errors
 
 REPO = Path(__file__).resolve().parents[4]
 ROW = "01HQQQQQQQQQQQQQQQQQQQQQQQ"
@@ -32,6 +33,7 @@ def _seat(
 
     monkeypatch.setattr(seat, "_root", root)
     monkeypatch.setattr(seat_calls, "READ_PAUSE_S", 0)
+    monkeypatch.setattr(seat_errors, "RESTART_PAUSES", (0.0,) * 7)
     return seat, ran
 
 

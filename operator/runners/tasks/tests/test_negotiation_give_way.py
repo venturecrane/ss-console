@@ -15,7 +15,7 @@ import pytest
 from negotiation_ws_kit import M1, Seat, both, carrier_email, event
 
 from tasks import arrivals, task_lock, quiesce, workspace_take, workspace_write
-from tasks.broker_client import BrokerError
+from document_deliverables.seat.wire.broker_client import BrokerError
 from tasks.hand_delivery import Refused
 from tasks.negotiation import enter_apply, plan_budget, workspace_task as wj
 from tasks.workspace_write import DONE, PARTWAY, REFUSED

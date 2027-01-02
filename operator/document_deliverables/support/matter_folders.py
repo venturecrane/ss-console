@@ -36,7 +36,7 @@ from typing import TYPE_CHECKING, Any
 from document_deliverables.plumbing.scripts import PROGRAMS
 
 if TYPE_CHECKING:
-    from document_deliverables.support.seat_calls import SeatCall
+    from document_deliverables.seat.calls.seat_calls import SeatCall
 
 AMBIGUOUS = "folder_name_ambiguous"
 #: The refusal's words, at check time (lead_says ``SAYS``) and when the finish meets it (``BY_VERB``, verb finish).

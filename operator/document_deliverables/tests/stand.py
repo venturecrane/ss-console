@@ -15,7 +15,8 @@ from typing import Any
 import pytest
 
 from document_deliverables import agents, coordinator, save
-from document_deliverables.plumbing import cost, files, take, thread
+from document_deliverables.matter_file import files
+from document_deliverables.plumbing import cost, take, thread
 from document_deliverables.record import Place, Record
 from document_deliverables.tests.plumbing.fake_seat import ROW, FakeSeat
 from document_deliverables.tests.test_strip import word

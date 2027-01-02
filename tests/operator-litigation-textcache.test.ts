@@ -17,7 +17,10 @@ const entry = readFileSync(resolve('operator/templates/entrypoint-litigation.sh'
 const checks = readSeatScript('operator/templates/seat-checks.sh')
 const boot = readFileSync(resolve('operator/templates/entrypoint-work-kinds.sh'), 'utf8')
 const host = readFileSync(resolve('operator/runners/tasks/tasks/daemon.py'), 'utf8')
-const store = readFileSync(resolve('operator/runners/tasks/tasks/matter/store.py'), 'utf8')
+const store = readFileSync(
+  resolve('operator/document_deliverables/matter_file/papers/store.py'),
+  'utf8'
+)
 /**
  * What the REAL task host launched for an ordinary litigation task: the host
  * matrix golden (operator/runners/tasks/tests/test_host_matrix_goldens.py)

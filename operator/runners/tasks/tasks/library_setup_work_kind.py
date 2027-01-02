@@ -151,7 +151,7 @@ def _child(work_kind: Any, task_id: str, jd: Path) -> tuple[int, str]:
 
 def run(work_kind: Any, task_id: str) -> str:
     """One setup task to a recorded state. Returns the state, or ``deferred``."""
-    from .broker_client import BrokerError
+    from document_deliverables.seat.wire.broker_client import BrokerError
 
     try:
         jd = _write_task(work_kind, task_id)

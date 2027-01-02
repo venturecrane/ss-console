@@ -20,8 +20,10 @@ from typing import Any
 
 import pytest
 
-from document_deliverables.support import lead_says, library_choice, library_find, library_who, seat_calls, seat_errors
-from document_deliverables.support import finish_from, library_signed, matter_copies, seat_handed
+from document_deliverables.support import lead_says, library_choice, library_find, library_who
+from document_deliverables.seat.calls import seat_calls, seat_errors
+from document_deliverables.support import finish_from, library_signed, matter_copies
+from document_deliverables.seat.calls import seat_handed
 from document_deliverables.support.tests.test_lead_says import RESOLVED
 
 OPERATOR = Path(__file__).resolve().parents[3]

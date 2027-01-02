@@ -39,12 +39,13 @@ import pytest
 import yaml
 
 import library_testkit as lt
+from runner_sources import home_of, shipped
 from operator_connector_sdk.library import STYLES, MemoryLibrary
 
 OP = Path(__file__).resolve().parents[3]
 TREES = {
     "smokeball_connector": OP / "connectors" / "smokeball" / "smokeball_connector",
-    "jobs": OP / "runners" / "tasks" / "tasks",
+    "tasks": OP / "runners" / "tasks" / "tasks",
 }
 REGISTRY = OP / "contracts" / "document-kinds.yaml"
 CONNECTOR = "connectors/smokeball/smokeball_connector"
@@ -149,14 +150,16 @@ def _rel(path: Path) -> str:
 
 
 def _files() -> dict[str, Path]:
-    """Every source module, by dotted name."""
+    """Every source module, by dotted name; one that moved, by its old name too, and the file is its home."""
     out: dict[str, Path] = {}
     for pkg, root in TREES.items():
         for p in root.rglob("*.py"):
             parts = list(p.relative_to(root).with_suffix("").parts)
             if parts[-1] == "__init__":
                 parts = parts[:-1]
-            out[".".join([pkg, *parts])] = p
+            out[".".join([pkg, *parts])] = home_of(p)
+    for name, p in shipped().items():
+        out[name.removesuffix(".py").removesuffix("/__init__").replace("/", ".")] = p
     return out
 
 
@@ -260,7 +263,7 @@ def graph():
 OUTSIDE = {
     "chronology_task": (
         "the chronology job (packs/law_ca/chronology) is run by the Document Deliverables System: it reads the seat's "
-        "accepted ledger for its kind, base and examples, through document_deliverables/support/seat_scripts.py "
+        "accepted ledger for its kind, base and examples, through document_deliverables/seat/calls/seat_scripts.py "
         "LIBRARY_SCRIPT (tested in document_deliverables/support/tests), and its write step makes the document in "
         "that base"
     ),

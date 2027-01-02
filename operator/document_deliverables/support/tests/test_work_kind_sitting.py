@@ -213,7 +213,7 @@ def test_a_document_queue_that_could_not_be_read_is_never_taken_for_a_work_kind_
 
 
 def test_the_chronology_is_the_tables_first_work_kind_and_keeps_its_envelope_where_it_always_has() -> None:
-    from document_deliverables.support import seat_chron_task
+    from document_deliverables.seat.calls import seat_chron_task
 
     chron = sitting_work_kinds.WORK_KIND_TASKS[0]
     assert (chron.work_kind, chron.envelope_op, chron.envelope_file) == (

@@ -315,7 +315,7 @@ def test_a_seat_built_without_its_init_still_answers_a_failed_call_with_its_erro
 ) -> None:
     """``stopping`` is the class's own default: a seat made by ``__new__`` alone (as tests and the rehearsal door
     make them) reads it before a retry, waits that retry out, and answers the error, never an AttributeError."""
-    from document_deliverables.support import seat_calls as C
+    from document_deliverables.seat.calls import seat_calls as C
 
     seat = object.__new__(C.RealSeat)
     seat.log = lambda _m: None

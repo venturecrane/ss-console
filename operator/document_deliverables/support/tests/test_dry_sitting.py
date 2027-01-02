@@ -20,7 +20,8 @@ from typing import Any
 import pytest
 
 from packs.law_ca.tests import chron_support as kind
-from document_deliverables.support import dry_sitting, seat_chron_task, seat_task, seat_take
+from document_deliverables.support import dry_sitting, seat_task
+from document_deliverables.seat.calls import seat_chron_task, seat_take
 from document_deliverables.support.tests.chron_fakes import TASK, ChronSeat, FakeTools, FakeWorker
 from document_deliverables.support.tests.test_real_kind_case import KindAgents
 
@@ -312,7 +313,7 @@ def test_a_real_envelope_read_is_the_queues_alone_and_the_task_dir_copy_is_a_dry
     """Review of #4608: the copy a drafting task's dir keeps exists only once the seat's daemon claimed the task. A
     real sitting's or a finish's envelope read is the queue's alone (a claimed task is never drafted or filed
     again); only the dry sitting, replaying a past request, reads that copy (``kept_envelope``)."""
-    from document_deliverables.support.seat_calls import RealSeat
+    from document_deliverables.seat.calls.seat_calls import RealSeat
 
     seat = RealSeat.__new__(RealSeat)
     seat.layout = {"DRAFTING_QUEUE": "/q", "TASKS_RUN": "/run"}

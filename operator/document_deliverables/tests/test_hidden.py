@@ -12,7 +12,7 @@ import pytest
 
 pymupdf = pytest.importorskip("pymupdf")  # the workspace's PDF library: CI's tasks environment has it
 
-from tasks.matter import hidden  # noqa: E402 - below the skip, which needs the PDF library asked for first
+from document_deliverables.matter_file.papers import hidden  # noqa: E402 - below the skip, which needs the PDF library asked for first
 
 from document_deliverables import tool  # noqa: E402 - below the skip, which needs the PDF library asked for first
 from document_deliverables.tests.plumbing.fake_seat import MATTER  # noqa: E402 - below the skip, which needs the PDF library asked for first

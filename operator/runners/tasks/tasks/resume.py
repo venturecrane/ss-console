@@ -25,7 +25,7 @@ from typing import Any
 from records_contract import both_names
 
 from . import run_record, smd_stop, stop_request, verdict as verdict_mod
-from .broker_client import BrokerError
+from document_deliverables.seat.wire.broker_client import BrokerError
 from .proof import review as _review
 
 #: The task-dir markers ``proof/review.gate`` reads: review.py's own constants,

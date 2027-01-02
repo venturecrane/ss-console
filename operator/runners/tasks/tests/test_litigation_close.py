@@ -11,7 +11,7 @@ import json
 import pytest
 
 from tasks import litigation_close as lc
-from tasks.broker_client import BrokerError
+from document_deliverables.seat.wire.broker_client import BrokerError
 
 TASK = "01M4AAAAAAAAAAAAAAAAAAAAAA"
 VFY = "vfy_01K7ABCDEFGHJKMNPQRSTVWXYZ"

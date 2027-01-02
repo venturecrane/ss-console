@@ -193,7 +193,7 @@ def test_a_rehearsal_and_the_seat_verbs_good_ends_print_only_their_last_line(
     (tmp_path / "case" / rehearse_seat.MARKER).write_text("{}")  # a case home above the row (row_recipe ``refused``)
     rehearsal = row_recipe.start(None, home, {"id": "owed-5"}, ["chronology"], [])
     assert rehearsal == row_recipe.REHEARSAL
-    monkeypatch.setattr("tasks.seat_env.seat_token", lambda _p: None)
+    monkeypatch.setattr("document_deliverables.seat.wire.seat_env.seat_token", lambda _p: None)
     for verb, end in (("recipe", rehearsal), ("seat", "open"), ("seat", "new 0123abcd"), ("seat", "ok")):
         monkeypatch.setattr(row_tools, "run", lambda *_a, e=end, **_k: e)
         row_tools.main([verb, "owed-5", "chronology", *_WHERE, str(tmp_path / "plain")])
@@ -218,7 +218,7 @@ def test_a_row_line_names_its_code_once_and_a_status_line_has_no_words(
     monkeypatch.delenv("PYTEST_CURRENT_TEST")
     line = lead_says.row_line("invented_end_with_no_words")
     assert line.count("invented_end_with_no_words") == 1 and result_check.CHECK_JSON not in line
-    monkeypatch.setattr("tasks.seat_env.seat_token", lambda _p: None)
+    monkeypatch.setattr("document_deliverables.seat.wire.seat_env.seat_token", lambda _p: None)
     for verb, rest, end in (("recipe", ["status"], "client failed:no_ending; other running"),
                             ("recipe", ["status"], "not_started"), ("prepare", [], "running")):  # fmt: skip
         monkeypatch.setattr(row_tools, "run", lambda *_a, e=end, **_k: e)
@@ -305,7 +305,7 @@ def test_a_row_tool_refusal_is_printed_with_its_words_before_the_last_line(
 ) -> None:
     end = row_tools.matter(_Seat(), "owed-5", ["NUM-1", "id-1"])
     assert end == "operator_matter"
-    monkeypatch.setattr("tasks.seat_env.seat_token", lambda _p: None)
+    monkeypatch.setattr("document_deliverables.seat.wire.seat_env.seat_token", lambda _p: None)
     monkeypatch.setattr(row_tools, "run", lambda *_a, **_k: end)
     assert row_tools.main(["matter", "owed-5", "NUM-1", "id-1", *_WHERE, str(tmp_path)]) == 1
     *said, last = capsys.readouterr().out.strip().splitlines()

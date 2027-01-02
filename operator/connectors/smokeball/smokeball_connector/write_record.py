@@ -101,7 +101,7 @@ def refuse_proof_run_write(method: str, path: str) -> None:
 
 
 #: How a refusal by the pause is told apart by a caller that sees only a
-#: process's output (runners/tasks/tasks/workspace_seat.py). First in the
+#: process's output (document_deliverables/seat/wire/workspace_seat.py). First in the
 #: message, so an error cut short still carries it.
 SEAT_PAUSED_TOKEN = "@@SMD-SEAT-PAUSED@@"
 

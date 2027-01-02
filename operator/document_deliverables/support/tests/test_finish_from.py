@@ -8,7 +8,8 @@ from typing import Any
 
 import pytest
 
-from document_deliverables.support import dry_sitting, finish_from, seat_chron_task, seat_task
+from document_deliverables.support import dry_sitting, finish_from, seat_task
+from document_deliverables.seat.calls import seat_chron_task
 from document_deliverables.support.tests.chron_fakes import TASK, TEXT, ChronSeat, FakeTools, FakeWorker, fake_pdf
 from document_deliverables.support.tests.test_dry_sitting import _args
 

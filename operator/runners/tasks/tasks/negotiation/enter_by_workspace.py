@@ -30,7 +30,7 @@ from pathlib import Path
 from typing import Any
 
 from .. import hand_delivery, retention, workspace_take, workspace_write
-from ..broker_client import BrokerError
+from document_deliverables.seat.wire.broker_client import BrokerError
 from ..hand_delivery import Refused
 from ..workspace_write import Changed, Transient
 from . import enter_apply, enter_plan, enter_record, plan_budget

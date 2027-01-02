@@ -20,13 +20,14 @@ from typing import Any
 
 import pytest
 
-pytest.importorskip("tasks.matter.pull")
+pytest.importorskip("document_deliverables.matter_file.papers.pull")
 pytest.importorskip("tasks.seat")
 
-from tasks.matter import pull  # pyright: ignore[reportMissingImports] - the task runner, this venv's
+from document_deliverables.matter_file.papers import pull
 
-from document_deliverables.support import row_tools, seat_calls, seat_pull
-from document_deliverables.support.seat_errors import unreachable
+from document_deliverables.support import row_tools
+from document_deliverables.seat.calls import seat_calls, seat_pull
+from document_deliverables.seat.calls.seat_errors import unreachable
 
 REPO = Path(__file__).resolve().parents[4]
 MATTER = "m-0002-invented"
@@ -264,9 +265,9 @@ def test_the_lead_fetches_odd_long_and_twice_used_names_and_is_told_each_file_th
 
 
 def test_the_matter_listing_gives_each_files_last_change_from_the_vendors_own_rows(tmp_path: Path, monkeypatch) -> None:
-    """The real op over vendor-shaped rows, through the task runner's own listing (tasks/seat.py ``normalize_file``).
+    """The real op over vendor-shaped rows, through the task runner's own listing (seat/wire/seat.py ``normalize_file``).
     FALSIFIER: keep a key the rows do not have and every file's date is empty, as on a real matter of 46,011 files."""
-    from tasks.seat import ClientSeat  # pyright: ignore[reportMissingImports] - the task runner, this venv's
+    from document_deliverables.seat.wire.seat import ClientSeat  # pyright: ignore[reportMissingImports] - the task runner, this venv's
 
     rows = [
         {"id": "d-1", "fileName": "Intake.pdf", "sizeBytes": 10, "fileExtension": ".pdf", "folder": {"id": "fo-1"},

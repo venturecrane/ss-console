@@ -22,15 +22,8 @@ from typing import Any
 
 import pytest
 
-from document_deliverables.support import (
-    check_agent,
-    chron_page_store,
-    chron_replay,
-    dry_sitting,
-    litigation_dry,
-    seat_calls,
-    seat_chron_task,
-)
+from document_deliverables.support import check_agent, chron_page_store, chron_replay, dry_sitting, litigation_dry
+from document_deliverables.seat.calls import seat_calls, seat_chron_task
 from document_deliverables.support.tests import test_dry_sitting as sitting
 from document_deliverables.support.tests.check_support import Confirm, bill, claim, doc, home_of, world
 from document_deliverables.tests import test_replay_agents as agents, test_replay_saved as before

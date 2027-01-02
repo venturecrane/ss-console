@@ -11,7 +11,7 @@ from typing import Any
 
 import pytest
 
-pytest.importorskip("tasks.matter.store", reason="the task runner's own venv")
+pytest.importorskip("document_deliverables.matter_file.papers.store", reason="the task runner's own venv")
 
 from document_deliverables.support import chron_page_store as PS
 

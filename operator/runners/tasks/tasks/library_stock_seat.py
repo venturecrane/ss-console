@@ -50,7 +50,7 @@ import time
 from pathlib import Path
 from typing import Any, Callable
 
-from .broker_client import BrokerClient, BrokerError
+from document_deliverables.seat.wire.broker_client import BrokerClient, BrokerError
 from .daemon import SOCKET_ENV
 from .library_setup.stock import MADE, SIDECAR
 from .seat_layout import SPECS

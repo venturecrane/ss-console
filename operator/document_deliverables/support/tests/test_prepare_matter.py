@@ -16,7 +16,7 @@ from typing import Any
 
 import pytest
 
-pytest.importorskip("tasks.stages.vision", reason="the task runner's page read")
+pytest.importorskip("document_deliverables.matter_file.stages.vision", reason="the task runner's page read")
 
 from document_deliverables.support import prepare_layout as PL
 from document_deliverables.support import prepare_matter as PM
@@ -416,7 +416,7 @@ def test_parse_pages_and_purge_and_probe(tmp_path: Path) -> None:
 
 
 def test_a_prepare_again_ends_on_one_line_row_tools_reads(tmp_path: Path, monkeypatch: Any) -> None:
-    from document_deliverables.support import seat_calls
+    from document_deliverables.seat.calls import seat_calls
 
     home = _row(tmp_path, {"f1 Notes.pdf": fake_pdf(PAGE)})
     inner = Seat(RECORD, PRIVILEGE)
@@ -443,7 +443,7 @@ def test_a_prepare_again_ends_on_one_line_row_tools_reads(tmp_path: Path, monkey
 
 
 def test_the_seat_op_reads_the_record_and_the_privilege_settings_in_the_tasks_venv() -> None:
-    from document_deliverables.support.seat_matter_record import MatterRecordOps
+    from document_deliverables.seat.calls.seat_matter_record import MatterRecordOps
 
     class Ops(MatterRecordOps):
         layout = {"TASKS_PYTHON": "/invented/python"}
@@ -749,7 +749,7 @@ def test_the_index_carries_the_firms_timezone_as_the_seat_gives_it(tmp_path: Pat
 
 
 def test_the_seat_reads_the_timezone_with_the_connectors_one_reader() -> None:
-    from document_deliverables.support import seat_matter_record as SMR
+    from document_deliverables.seat.calls import seat_matter_record as SMR
 
     assert "authored_timezone()" in SMR.RECORD_SCRIPT and '"timezone": timezone' in SMR.RECORD_SCRIPT
 
@@ -771,8 +771,9 @@ def test_the_seat_tells_settings_that_fail_from_none_set_and_needs_no_papers(
     """The seat's own program, run here with its case system read replaced."""
     import sys
 
-    from document_deliverables.support.seat_matter_record import RECORD_SCRIPT
-    from tasks import hand_delivery, seat
+    from document_deliverables.seat.calls.seat_matter_record import RECORD_SCRIPT
+    from tasks import hand_delivery
+    from document_deliverables.seat.wire import seat
     from tasks.demand import facts
 
     if text is not None:

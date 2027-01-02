@@ -377,8 +377,8 @@ SEAT_WAIT_S = 180
 
 
 def _seat_bound() -> Any:
-    """The one rule for a command under a local wait (runners/tasks/tasks/seat_bound.py), loaded from its file."""
-    src = OPERATOR / "runners" / "tasks" / "tasks" / "seat_bound.py"
+    """The one rule for a command under a local wait (document_deliverables/seat/wire/seat_bound.py), loaded from its file."""
+    src = OPERATOR / "document_deliverables" / "seat" / "wire" / "seat_bound.py"
     spec = importlib.util.spec_from_file_location("smd_seat_bound", src)
     if spec is None or spec.loader is None:
         raise ImportError(f"the seat bound rule is missing ({src})")

@@ -430,7 +430,7 @@ def test_two_scans_whose_pictures_cannot_be_followed_are_never_copies_of_each_ot
     "?", so two different damaged scans of the same length printed the same and
     the second was left out as a copy, silently. FALSIFIER: the old print
     leaves file 13 out as a duplicate."""
-    from tasks.matter import pdf
+    from document_deliverables.matter_file.papers import pdf
 
     one, two = K.unresolved_scan_pdf("first", 2), K.unresolved_scan_pdf("second", 2)
     assert one != two
@@ -450,7 +450,7 @@ def test_a_page_whose_form_draws_an_unresolved_name_prints_as_its_own(tmp_path):
     """Review round 8: a name that does not resolve INSIDE a drawn form gives
     the page a print no other page has, in the same file or another.
     FALSIFIER: hashed as a shared "?", every such page prints the same."""
-    from tasks.matter import pdf
+    from document_deliverables.matter_file.papers import pdf
 
     a, b = tmp_path / "a.pdf", tmp_path / "b.pdf"
     a.write_bytes(K.unresolved_form_scan_pdf("first", 3))

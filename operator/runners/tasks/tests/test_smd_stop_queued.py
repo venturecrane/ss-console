@@ -32,7 +32,7 @@ import test_drafting_work_kind as drafting_t
 import test_smd_task_stop as stop_t
 import test_stop_cut_short as cut_t
 from tasks import daemon as daemon_mod, work_kind_proof, resume as resume_mod, smd_stop, stop
-from tasks.broker_client import BrokerError
+from document_deliverables.seat.wire.broker_client import BrokerError
 
 #: The CLI's kind name for each test kind's ``WORK_KIND``.
 CLI_WORK_KIND = {"medchron": "medchron", "demand": "demand", "drafting": "drafting", "negotiation": "negotiation"}

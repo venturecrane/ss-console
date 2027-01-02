@@ -127,7 +127,7 @@ def _cmd_d12_seed(args: argparse.Namespace) -> int:
         return 2
 
     def read_only():
-        from .seat import open_seat
+        from document_deliverables.seat.wire.seat import open_seat
 
         return ReadOnlySeat(open_seat(r.task.slug))
 

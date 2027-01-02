@@ -38,10 +38,10 @@ from document_deliverables.support import handed
 from document_deliverables.support.row_home import DEMAND_SLOT, DEMAND_VARIANTS, KIND_OF, TASK_KINDS, row_kind
 from document_deliverables.support.row_home import chronology_now as chronology_now
 from document_deliverables.support.row_home import chronology_record as chronology_record
-from document_deliverables.support.seat_calls import SeatCall
-from document_deliverables.support.seat_errors import set_call_deadline
-from document_deliverables.support.seat_home import write_whole
-from document_deliverables.support.seat_revise import lay_out_delivered
+from document_deliverables.seat.calls.seat_calls import SeatCall
+from document_deliverables.seat.calls.seat_errors import set_call_deadline
+from document_deliverables.seat.calls.seat_home import write_whole
+from document_deliverables.seat.calls.seat_revise import lay_out_delivered
 from document_deliverables.support.sitting_end import unreached
 
 #: How long a claim may take: its seat calls wait no later than this, less the margin (seat_errors
@@ -250,7 +250,7 @@ def refresh_delivered(seat: SeatCall, home: Path, matter_id: str) -> list[str]:
     one the firm changed since is pulled again, so a worker sent back starts from the live version, never the one
     first laid out. The changed file ids; a file that cannot be read is left as it was (the finish refuses a new
     version of a file no longer at its base sha256)."""
-    from document_deliverables.support.seat_revise import KEPT
+    from document_deliverables.seat.calls.seat_revise import KEPT
 
     inputs = home / "inputs"
     kept_path = inputs / KEPT
@@ -361,7 +361,7 @@ def to_monitor(seat: SeatCall, home: Path, row: dict[str, Any]) -> str:
 def refresh_main(argv: list[str]) -> int:
     """``refresh <row> --seat-app --repo --home``: :func:`refresh_delivered` for the row, before a worker starts.
     Prints ``REFRESHED <row> <n changed>``; exits nonzero when the row cannot be read (nothing changed)."""
-    from document_deliverables.support.seat_calls import RealSeat
+    from document_deliverables.seat.calls.seat_calls import RealSeat
 
     ap = argparse.ArgumentParser(prog="python -m document_deliverables.support.handed_task refresh")
     ap.add_argument("owed_id")
@@ -407,7 +407,7 @@ def run_task(owed_id: str, *, home_root: Path, seat: SeatCall) -> str:
 
 def main(argv: list[str] | None = None) -> int:
     from document_deliverables.support import handed_staged
-    from document_deliverables.support.seat_calls import RealSeat
+    from document_deliverables.seat.calls.seat_calls import RealSeat
 
     argv = sys.argv[1:] if argv is None else argv
     if argv[:1] == ["refresh"]:

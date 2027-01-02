@@ -12,7 +12,8 @@ import pytest
 pytest.importorskip("docx", reason="python-docx is the tasks venv's")
 pytest.importorskip("tasks.firmbase.own_papers", reason="the task runner is the tasks venv's")
 
-from document_deliverables.support import seat_stock, stock_keeper as K, stock_keeper_state as S, stock_plan as P
+from document_deliverables.support import stock_keeper as K, stock_keeper_state as S, stock_plan as P
+from document_deliverables.seat.calls import seat_stock
 from document_deliverables.support.tests import stock_world as W
 
 
@@ -910,7 +911,7 @@ def test_a_failed_call_is_kept_as_a_code_and_a_dropped_link_is_transient() -> No
     import errno
     import subprocess
 
-    from tasks.seat_bound import SeatDraining
+    from document_deliverables.seat.wire.seat_bound import SeatDraining
 
     def boom(exc: BaseException) -> Any:
         def fn() -> Any:

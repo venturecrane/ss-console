@@ -13,7 +13,7 @@ from typing import Any
 import pytest
 
 from document_deliverables.support import row_library, working_notes
-from document_deliverables.support.seat_errors import SeatUnreachable
+from document_deliverables.seat.calls.seat_errors import SeatUnreachable
 from document_deliverables.support.tests.test_library_lead import ROW, _e, _Firm, _run
 
 WORDS = "Quillfeather headings go in small capitals."

@@ -1,7 +1,7 @@
 """THE ONE registry of why a seat's plan read refuses (``plan_refused:<code>``), shared by both ends.
 
 The seat raises only these (runners/tasks/tasks/workspace_plan.py ``PlanRefused`` rejects any other), and the
-firm's workspace reads only these (document_deliverables/support/seat_take.py ``refusal_code`` reads any other as
+firm's workspace reads only these (document_deliverables/seat/calls/seat_take.py ``refusal_code`` reads any other as
 ``UNLABELLED``). A closed set at both ends: a code is never built from data, so no request's or matter's words
 can ride on one. A kind's new refusal adds its code here, in the same change as its raise site.
 

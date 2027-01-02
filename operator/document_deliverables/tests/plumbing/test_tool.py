@@ -49,9 +49,9 @@ def home(tmp_path: Path) -> Path:
 @pytest.fixture
 def seat(monkeypatch: pytest.MonkeyPatch) -> FakeSeat:
     made = FakeSeat()
-    module = ModuleType("document_deliverables.plumbing.seat")
+    module = ModuleType("document_deliverables.seat.door")
     module.__dict__["open_seat"] = lambda app, repo, home: made
-    monkeypatch.setitem(sys.modules, "document_deliverables.plumbing.seat", module)
+    monkeypatch.setitem(sys.modules, "document_deliverables.seat.door", module)
     return made
 
 
@@ -179,7 +179,7 @@ def test_a_command_that_breaks_says_what_to_do_and_logs_no_words_of_the_client(
 def test_no_line_tells_an_agent_to_end_and_be_started_again() -> None:
     """Every string the command can print, its comments apart."""
     folder = Path(tool.__file__).parent
-    for path in (folder / "tool.py", folder / "plumbing" / "thread.py", folder / "plumbing" / "files.py"):
+    for path in (folder / "tool.py", folder / "plumbing" / "thread.py", folder / "matter_file" / "files.py"):
         strings = [n.value for n in ast.walk(ast.parse(path.read_text())) if isinstance(n, ast.Constant)]
         words = [s.lower() for s in strings if isinstance(s, str)]
         wrong = ("resume", "end your turn", "you will be started", "end now")
@@ -243,7 +243,7 @@ def test_no_package_has_a_second_name_an_agent_could_run_it_by() -> None:
 def test_every_module_a_rule_names_is_refused_however_it_is_reached(python: str) -> None:
     """Every module of the system and of the tasks that is refused as ``-m x`` is refused as ``import x`` too."""
     system = Path(tool.__file__).parent
-    for folder in ("plumbing", "pickup", "runs", "support"):
+    for folder in ("matter_file", "plumbing", "pickup", "runs", "seat", "support"):
         made = sorted((system / folder).rglob("*.py"))
         assert made, folder
         for path in made:
@@ -321,6 +321,14 @@ def test_the_launchers_folder_is_not_entered_and_what_an_agent_does_say_is_no_na
         assert not denied(f"runners/tasks/.venv/bin/python -m {SYSTEM}.tool {verb} {ROW}")
 
 
+# A workspace's python has these; the one CI runs this suite in does not, and a module that draws a page asks for them first.
+DRAWN_WITH = """
+import importlib.util, sys
+from unittest.mock import MagicMock
+for name in ("PIL", "numpy", "pymupdf"):
+    if importlib.util.find_spec(name) is None:
+        sys.modules[name] = MagicMock()
+"""
 # Every file of the system started or imported as something else, in one python that starts the package afresh each time.
 REFUSED = """
 import json, runpy, sys
@@ -358,7 +366,7 @@ def test_a_file_of_the_system_goes_by_its_full_name_alone_whoever_starts_it(tmp_
     top = [m for m in MODULES if _asks_for_the_system(ROOT / m)]
     assert len(top) > 100 and {"plumbing/take.py", "support/hand_finish.py", "save.py"} <= {str(m) for m in top}
     names = json.dumps([str(m) for m in top])
-    ran = _python(tmp_path, "-c", REFUSED, str(ROOT), names, json.dumps([m.stem for m in top]))
+    ran = _python(tmp_path, "-c", DRAWN_WITH + REFUSED, str(ROOT), names, json.dumps([m.stem for m in top]))
     said = json.loads(ran.stdout.rpartition("@@")[2])
     assert len(said) == 4 * len(top)
     assert {k: v for k, v in said.items() if v != "refused"} == {}
@@ -384,7 +392,7 @@ print("@@" + json.dumps(said))
 def test_every_file_starts_by_its_full_name(tmp_path: Path) -> None:
     """What the launcher, the settings' commands, a step's child and the Coordinator say. FALSIFIER: refuse by path alone."""
     names = [".".join((SYSTEM, *path.with_suffix("").parts)) for path in MODULES]
-    ran = _python(tmp_path, "-c", STARTED, json.dumps(names))
+    ran = _python(tmp_path, "-c", DRAWN_WITH + STARTED, json.dumps(names))
     assert ran.returncode == 0, ran.stderr[-2000:]
     assert json.loads(ran.stdout.rpartition("@@")[2]) == {}
     # The two started by their path alone: the pickup, with the machine's own python, and the venv's check, with none of ours.

@@ -1,22 +1,43 @@
-"""The hard limits on the size of the Coordinator and what it calls: small enough to be read whole. The three folders
-beside it have none here: what a measured recipe runs on, the tools a request is worked with, and the pickup."""
+"""The hard limits on the size of the Coordinator and what it calls: small enough to be read whole. The folders
+beside it have none here: what a measured recipe runs on, the tools a request is worked with, the pickup, the reading
+of a matter's files, and the calls to the seat with what a seat is shipped of them."""
 
 from __future__ import annotations
 
+import ast
 from pathlib import Path
 
 SYSTEM = Path(__file__).resolve().parents[2]
 #: Never raised.
 MODULE_LINES, ALL_LINES = 300, 4000
-BESIDE = ("tests", "runs", "support", "pickup")
+BESIDE = (
+    "tests",
+    "runs",
+    "support",
+    "pickup",
+    "matter_file/papers",
+    "matter_file/paid",
+    "matter_file/stages",
+    "seat/calls",
+    "seat/wire",
+)
 
 
 def _lines(path: Path) -> int:
     return len(path.read_text(encoding="utf-8").splitlines())
 
 
+def _leads_elsewhere(path: Path) -> bool:
+    """A pointer is the one module whose last statement is an ``if __name__`` with an ``else``."""
+    body = ast.parse(path.read_text(encoding="utf-8")).body
+    return bool(body) and isinstance(body[-1], ast.If) and bool(body[-1].orelse)
+
+
 def _code() -> list[Path]:
-    return sorted(p for p in SYSTEM.rglob("*.py") if p.relative_to(SYSTEM).parts[0] not in BESIDE)
+    """Every module but those of a folder beside it, and the pointers moved ones leave (bin/tests/test_moved_pointers.py)."""
+    beside = tuple(f"{folder}/" for folder in BESIDE)
+    own = (p for p in SYSTEM.rglob("*.py") if not p.relative_to(SYSTEM).as_posix().startswith(beside))
+    return sorted(p for p in own if not _leads_elsewhere(p))
 
 
 def test_no_module_is_over_its_limit() -> None:

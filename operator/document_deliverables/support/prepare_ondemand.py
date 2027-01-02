@@ -112,7 +112,7 @@ def _allowance(row_home: Path) -> float | None:
 
 def _read(row_home: Path, file: str, pages: list[int], client: Any,
           render: Callable[[Path, int, str], str] | None) -> dict[str, Any]:  # fmt: skip
-    from tasks.stages.vision import handwriting_field  # pyright: ignore[reportMissingImports] - the task runner
+    from document_deliverables.matter_file.stages.vision import handwriting_field
 
     out = row_home / PREPARED
     index = json.loads((out / INDEX).read_text(encoding="utf-8"))

@@ -11,7 +11,7 @@ from typing import Any
 def live(case: dict[str, Any], repo: Path, log: Any) -> Any:
     """The live seat for the allowlisted reads, its Library and rules cut at the case's as-of time."""
     from document_deliverables.support.rehearse_seat import DATED, when
-    from document_deliverables.support.seat_calls import RealSeat
+    from document_deliverables.seat.calls.seat_calls import RealSeat
 
     def _after(entry: Any) -> bool:
         """Recorded after the case's as-of time: left out. An undated entry is kept (the cut is by date)."""

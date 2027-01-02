@@ -10,7 +10,7 @@ from typing import Any
 import pytest
 
 from document_deliverables.support import chron_layout, firm_rules, handed_task, working_notes
-from document_deliverables.support.seat_calls import RealSeat
+from document_deliverables.seat.calls.seat_calls import RealSeat
 
 WORDING = {
     "schema_version": 1,
@@ -171,7 +171,7 @@ def test_the_requester_is_the_roster_attorney_with_that_email_else_nobody() -> N
 def test_the_seat_reads_the_roster_and_writes_the_requesters_rules(monkeypatch: object, tmp_path: object) -> None:
     from pathlib import Path
 
-    from document_deliverables.support import seat_calls
+    from document_deliverables.seat.calls import seat_calls
 
     seat = seat_calls.RealSeat("hermes-example", Path(__file__).resolve().parents[4], log=lambda _line: None)
     files = {"wording.json": json.dumps(SCOPED).encode(), firm_rules.roster_path(): json.dumps(ROSTER).encode()}

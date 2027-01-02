@@ -7,7 +7,7 @@
     python -m tasks.medchron.deliver_by_smd <task_id> <addition.json> --addition --by <you> --dry-run
     python -m tasks.medchron.deliver_by_smd <task_id> <addition.json> --addition --by <you> --confirm <digest>
 
-    # from the firm's workspace (document_deliverables/support/seat_calls.py):
+    # from the firm's workspace (document_deliverables/seat/calls/seat_calls.py):
     python -m tasks.medchron.deliver_by_smd <task_id> <record.json> --by workrunner --notify [--update] --dry-run
     python -m tasks.medchron.deliver_by_smd <task_id> <record.json> --by workrunner --notify [--update] --confirm <digest>
 
@@ -132,7 +132,7 @@ from .. import (
     task_lock,
     workspace_take,
 )
-from ..broker_client import BrokerError
+from document_deliverables.seat.wire.broker_client import BrokerError
 from ..hand_delivery import Refused
 from . import workspace_delivery
 
@@ -143,7 +143,7 @@ logger = logging.getLogger("tasks.daemon")
 UPDATE_LINE = "Request: update into the delivered chronology."
 REPLY_KIND = "medchron_task"
 RECORDABLE_FROM = frozenset({"failed", "held"})
-#: ``--by`` for the workspace's own delivery (``document_deliverables/support/seat_calls.py`` ``BY``).
+#: ``--by`` for the workspace's own delivery (``document_deliverables/seat/calls/seat_calls.py`` ``BY``).
 DOCUMENT_DELIVERABLES = "workrunner"
 #: The run block of the workspace's delivery: the runner's own, nobody stepping in
 #: (``workspace_broker/run_meta.py`` ``EVENTS``).

@@ -52,7 +52,7 @@ def lay(home: Path, fid: str, path: Path, pages: list[int], mark: bool = False) 
     library; none for a file that is no PDF, or when the library is missing. ``mark``: the check's own lay
     (:func:`lay_cited`), each page marked as laid by it."""
     from document_deliverables.support.chron_records import is_pdf
-    from document_deliverables.support.seat_home import write_whole
+    from document_deliverables.seat.calls.seat_home import write_whole
 
     try:
         from pypdf import PdfReader  # pyright: ignore[reportMissingImports] - the tasks venv has it; CI may not

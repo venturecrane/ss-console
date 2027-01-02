@@ -8,7 +8,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from document_deliverables.plumbing import ops
+from document_deliverables.seat import ops
 from workspace_broker import drafting_usage as du
 from workspace_broker import drafting_usage_mail as mail
 from workspace_broker import drafting_usage_seat as usage_seat

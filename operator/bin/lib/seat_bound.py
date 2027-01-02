@@ -7,7 +7,7 @@ from __future__ import annotations
 import importlib.util
 from pathlib import Path
 
-_SRC = Path(__file__).resolve().parents[2] / "runners" / "tasks" / "tasks" / "seat_bound.py"
+_SRC = Path(__file__).resolve().parents[2] / "document_deliverables" / "seat" / "wire" / "seat_bound.py"
 _spec = importlib.util.spec_from_file_location("smd_seat_bound", _SRC)
 if _spec is None or _spec.loader is None:  # pragma: no cover - the file ships in the same tree
     raise ImportError(f"the seat bound rule is missing ({_SRC})")

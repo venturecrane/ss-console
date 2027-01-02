@@ -14,7 +14,8 @@ from typing import Any
 
 import pytest
 
-from document_deliverables.support import row_files, row_tools, seat_scripts
+from document_deliverables.support import row_files, row_tools
+from document_deliverables.seat.calls import seat_scripts
 from document_deliverables.support.tests import voice_fake
 
 ROW = "01HRRRRRRRRRRRRRRRRRRRRRRR"
@@ -150,7 +151,7 @@ def test_a_plain_question_has_no_matter_to_list(tmp_path: Path) -> None:
 
 def test_the_cli_ends_with_its_verb_row_and_code(tmp_path: Path, monkeypatch, capsys) -> None:
     home = _home(tmp_path)
-    import document_deliverables.support.seat_calls as seat_calls
+    import document_deliverables.seat.calls.seat_calls as seat_calls
 
     monkeypatch.setattr(seat_calls, "RealSeat", lambda *a, **k: Seat([_msg("one@firm-invented.law")]))
     code = row_tools.main(["new", ROW, "--since", "2026-12-15T11:00:00Z", "--home", str(home.parent)])
@@ -302,7 +303,7 @@ def test_a_seat_read_that_fails_partway_still_ends_with_the_library_line(
     tmp_path: Path, monkeypatch, capsys, op: str, answer: Any, end: str, code: int
 ) -> None:
     """FALSIFIER: let a read that breaks end the command and its last line is missing: the lead is told nothing."""
-    from document_deliverables.support import seat_calls
+    from document_deliverables.seat.calls import seat_calls
 
     class Breaks(_SlotSeat):
         def __call__(self, asked: str, args: dict[str, Any]) -> dict[str, Any]:
@@ -314,7 +315,7 @@ def test_a_seat_read_that_fails_partway_still_ends_with_the_library_line(
 
     home = _home(tmp_path)
     monkeypatch.setattr(seat_calls, "RealSeat", lambda *_a, **_k: Breaks())
-    monkeypatch.setattr("tasks.seat_env.seat_token", lambda _p: None)
+    monkeypatch.setattr("document_deliverables.seat.wire.seat_env.seat_token", lambda _p: None)
     assert row_tools.main(["library", ROW, "demand", "--home", str(home.parent)]) == code
     assert capsys.readouterr().out.splitlines()[-1] == f"LIBRARY {ROW} {end}"
 
@@ -430,7 +431,7 @@ def _reading_ended(tmp_path: Path, monkeypatch, capsys, row: str, end: str | Exc
         print(end)  # prepare_run prints its end before main's line
         return end
 
-    monkeypatch.setattr("tasks.seat_env.seat_token", lambda _p: None)
+    monkeypatch.setattr("document_deliverables.seat.wire.seat_env.seat_token", lambda _p: None)
     monkeypatch.setattr(row_tools, "case_turns", lambda: _Turns)
     monkeypatch.setattr(row_tools, "run", ran)
     repo = str(Path(__file__).resolve().parents[4])

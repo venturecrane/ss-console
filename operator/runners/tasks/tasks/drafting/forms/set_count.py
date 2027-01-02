@@ -27,7 +27,7 @@ from collections import Counter
 from dataclasses import dataclass
 from typing import Sequence
 
-from ...matter import pdf as matter_pdf
+from document_deliverables.matter_file.papers import pdf as matter_pdf
 from . import firm_blank
 from .caption import joined, same_name
 from .stocked import Hold, Stocked, catalogue_of, read

@@ -11,8 +11,9 @@ from typing import Any
 
 import pytest
 
-from document_deliverables.support import dry_sitting, finish_from, seat_task, seat_revise
-from document_deliverables.support.seat_doorway import SeatDoorway
+from document_deliverables.support import dry_sitting, finish_from, seat_task
+from document_deliverables.seat.calls import seat_revise
+from document_deliverables.seat.calls.seat_doorway import SeatDoorway
 from document_deliverables.support.tests.test_seat_documents import DELIVERED, _Revise
 from document_deliverables.support.tests.test_seat_task import TASK
 
@@ -29,7 +30,7 @@ def dry(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
         seat=door_seat, matter="M-1", matter_id="m-1", folders={}, home=home, folder="unused", delivered=delivered
     )
     monkeypatch.setattr(
-        "document_deliverables.support.seat_doorway.read_kept", lambda *_a: b"PK the document as revised"
+        "document_deliverables.seat.calls.seat_doorway.read_kept", lambda *_a: b"PK the document as revised"
     )
     payload = {"matter": "M-1", "name": DELIVERED, "revises": DELIVERED}
     receipt = door.perform("1:1:file:0:file_document:0", "file_document", "M-1", payload)

@@ -137,7 +137,7 @@
             "status": [
               "{python}",
               "-m",
-              "document_deliverables.support.seat_negotiation",
+              "document_deliverables.seat.calls.seat_negotiation",
               "state",
               "{row}",
               "--seat-app",
@@ -193,7 +193,7 @@
             "status": [
               "{python}",
               "-m",
-              "document_deliverables.support.seat_litigation",
+              "document_deliverables.seat.calls.seat_litigation",
               "state",
               "{row}",
               "--seat-app",

@@ -14,7 +14,8 @@ from typing import Any
 
 import pytest
 
-from document_deliverables.support import finish_from, seat_calls, seat_scripts, seat_upload
+from document_deliverables.support import finish_from
+from document_deliverables.seat.calls import seat_calls, seat_scripts, seat_upload
 
 REPO = Path(__file__).resolve().parents[4]
 LIMIT = seat_upload.read_limit(REPO)

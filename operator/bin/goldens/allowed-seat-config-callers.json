@@ -422,6 +422,7 @@
     "concepts.broker-socket.rows.operator/runners/tasks/tasks/broker_client.py::BrokerClient._request.modes.3",
     "concepts.broker-socket.rows.operator/runners/tasks/tasks/broker_client.py::BrokerClient._request.modes.4",
     "concepts.broker-socket.rows.operator/runners/tasks/tasks/broker_client.py::BrokerClient._request.modes.5",
+    "concepts.broker-socket.rows.operator/runners/tasks/tasks/broker_client.py::BrokerClient._request -> operator/document_deliverables/seat/wire/broker_client.py::BrokerClient._request",
     "concepts.customer-yaml.rows.operator/hermes-smd-overlay/bootstrap/translate.py::translate_customer_yaml.behaviour.good",
     "concepts.broker-socket.rows.operator/skills/connector-auth-check/pre_run.py::_broker.calls.0",
     "concepts.broker-socket.rows.operator/skills/connector-auth-check/pre_run.py::_broker.modes.6",

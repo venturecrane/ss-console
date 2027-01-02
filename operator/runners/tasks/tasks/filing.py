@@ -48,7 +48,7 @@ from typing import Any, Callable
 from records_contract import file_marks
 
 from .proof import readback
-from .workspace_seat import SeatPaused
+from document_deliverables.seat.wire.workspace_seat import SeatPaused
 
 Log = Callable[[str], None]
 

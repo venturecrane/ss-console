@@ -79,7 +79,7 @@ def _page(d: Any, task_id: str, detail: str, code: str = CODE) -> None:
 
 
 def _wait(client: Any, run_id: str, clock: Any) -> dict[str, Any] | None:
-    from ..broker_client import BrokerError
+    from document_deliverables.seat.wire.broker_client import BrokerError
 
     deadline = clock() + WAIT_SECONDS
     while True:
@@ -96,7 +96,7 @@ def _wait(client: Any, run_id: str, clock: Any) -> dict[str, Any] | None:
 
 
 def _submit(d: Any, task_id: str, acc: dict[str, Any], data: bytes) -> str:
-    from ..broker_client import BrokerError
+    from document_deliverables.seat.wire.broker_client import BrokerError
     from ..proof import watch
 
     client = watch._client(d)

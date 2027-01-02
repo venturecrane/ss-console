@@ -637,7 +637,7 @@
         "operator/runners/tasks/tasks/casefile/state.py",
         "operator/runners/tasks/tasks/daemon.py",
         "operator/runners/tasks/tasks/litigation/manifest.py",
-        "operator/runners/tasks/tasks/textcache.py"
+        "operator/document_deliverables/matter_file/papers/textcache.py"
       ]
     },
     {

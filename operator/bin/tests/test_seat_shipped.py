@@ -78,6 +78,10 @@ def taken_by_the_wheel(operator: Path, monkeypatch: pytest.MonkeyPatch, version:
     return data["force_include"]
 
 
+#: What a seat is shipped today: the runner's own pointers lead there, so a copy of the runner is laid beside it.
+AS_IT_IS = seat_shipped.walk(OPERATOR).files
+
+
 def moved(at: Path, body: str = "", importer: str = "tasks/textcache.py") -> Path:
     """An operator folder whose runner has moved one module to ``document_deliverables/limits``, a pointer left behind."""
     here = ("__pycache__", ".venv", "*.pyc")
@@ -87,7 +91,10 @@ def moved(at: Path, body: str = "", importer: str = "tasks/textcache.py") -> Pat
     (limits / "tests").mkdir()
     (limits / "screens").mkdir()
     (at / "packs").mkdir()
-    for name in ("__init__.py", "limits/__init__.py", "limits/beside.py", "limits/tests/test_x.py", "tool.py"):
+    for name in AS_IT_IS:
+        (at / name).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(OPERATOR / name, at / name)
+    for name in ("limits/__init__.py", "limits/beside.py", "limits/tests/test_x.py", "tool.py"):
         (at / "document_deliverables" / name).write_text("")
     (limits / "screens/only_here.py").write_text("")
     (limits / "forms/table.json").write_text("{}")
@@ -102,7 +109,6 @@ def moved(at: Path, body: str = "", importer: str = "tasks/textcache.py") -> Pat
 
 
 WHOLE = [
-    "document_deliverables/__init__.py",
     "document_deliverables/limits/__init__.py",
     "document_deliverables/limits/beside.py",
     "document_deliverables/limits/forms/table.json",
@@ -135,7 +141,7 @@ def test_a_change_to_what_is_shipped_publishes_a_bundle() -> None:
 @pytest.mark.parametrize(("module", "names"), sorted(seat_shipped.WORKSPACE_ONLY))
 def test_an_import_only_a_workspace_runs_is_still_made_and_inside_a_function(module: str, names: str) -> None:
     """One made as the module loads would stop a seat; one gone is an excuse for nothing."""
-    tree = ast.parse(seat_shipped.modules_of(OPERATOR, "tasks")[module].read_text(encoding="utf-8"))
+    tree = ast.parse(seat_shipped.modules_of(OPERATOR, module.split(".")[0])[module].read_text(encoding="utf-8"))
     made = {id(n) for n in ast.walk(tree) if isinstance(n, ast.ImportFrom) and n.module == names}
     late = {id(n) for f in ast.walk(tree) if isinstance(f, ast.FunctionDef) for n in ast.walk(f)}
     assert made and made <= late
@@ -149,16 +155,15 @@ def test_a_moved_module_ships_its_folder_and_no_other(tmp_path: Path, monkeypatc
     package's other modules. FALSIFIER: an editable install, which takes none: a workspace reads its checkout."""
     operator = moved(tmp_path)
     seat = seat_shipped.walk(operator)
-    assert seat.files == WHOLE and not_on_a_seat(seat) == []
-    assert sorted(taken_by_the_wheel(operator, monkeypatch).values()) == WHOLE
+    assert seat.files == sorted([*AS_IT_IS, *WHOLE]) and not_on_a_seat(seat) == []
+    assert sorted(taken_by_the_wheel(operator, monkeypatch).values()) == seat.files
     assert taken_by_the_wheel(operator, monkeypatch, "editable") == {}
     # FALSIFIER: the workflow's list as it is today names no such folder; with its line it does.
     assert unpublished(seat.files, BUNDLE_PATHS) == [
-        "document_deliverables",
         "document_deliverables/limits",
         "document_deliverables/limits/forms",
     ]
-    lines = ["operator/document_deliverables/__init__.py", "operator/document_deliverables/limits/**"]
+    lines = ["operator/document_deliverables/limits/**"]
     assert unpublished(seat.files, [*BUNDLE_PATHS, *lines]) == []
 
 

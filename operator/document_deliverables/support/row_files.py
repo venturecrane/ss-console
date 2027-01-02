@@ -7,7 +7,7 @@ import hashlib
 from pathlib import Path
 from typing import Any
 
-from document_deliverables.support.seat_calls import SeatCall
+from document_deliverables.seat.calls.seat_calls import SeatCall
 from document_deliverables.support.tool_says import NOT_FETCHED_MARK
 
 #: What the lead is told when the seat's mail answer lists no file of any message (a seat older than the list):

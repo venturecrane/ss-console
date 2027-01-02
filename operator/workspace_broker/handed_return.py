@@ -2,7 +2,7 @@
 
 The firm's workspace takes an open handed request row (``handed.py``), does the work, and reports back here
 through four root-only verbs, each run by root's ``tasks.handed_seat`` command, which the workspace
-driver calls over the seat's own ssh (``document_deliverables/support/seat_calls.py``):
+driver calls over the seat's own ssh (``document_deliverables/seat/calls/seat_calls.py``):
 
 * ``handed_row``: one open handed request row with what the workspace lays out as inputs: the request
   email's id, the matter, the stop, the deadline, the envelope the seat recorded (the request's own

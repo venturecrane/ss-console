@@ -102,11 +102,11 @@ FETCH_WAIT_S = 600
 
 
 def _bound() -> Any:
-    """The one rule for a command under a local wait (runners/tasks/tasks/seat_bound.py), loaded from its file:
+    """The one rule for a command under a local wait (document_deliverables/seat/wire/seat_bound.py), loaded from its file:
     this script runs on its own, with neither the task runner nor bin/ on its import path."""
     import importlib.util
 
-    src = Path(__file__).resolve().parents[1] / "runners" / "tasks" / "tasks" / "seat_bound.py"
+    src = Path(__file__).resolve().parents[1] / "document_deliverables" / "seat" / "wire" / "seat_bound.py"
     spec = importlib.util.spec_from_file_location("smd_seat_bound", src)
     if spec is None or spec.loader is None:
         raise ImportError(f"the seat bound rule is missing ({src})")

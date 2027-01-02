@@ -26,12 +26,13 @@ from negotiation_ws_kit import Seat
 from records_contract import plan_refusals
 
 from tasks import workspace_plan
-from tasks.broker_client import BrokerError
+from document_deliverables.seat.wire.broker_client import BrokerError
 from tasks.hand_delivery import Refused
 from tasks.negotiation import plan_by_workspace as pbw
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-from document_deliverables.support import seat_negotiation, sitting
+from document_deliverables.support import sitting
+from document_deliverables.seat.calls import seat_negotiation
 
 TASKS = Path(workspace_plan.__file__).resolve().parent
 

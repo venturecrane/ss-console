@@ -36,7 +36,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
-    from document_deliverables.support.seat_calls import SeatCall
+    from document_deliverables.seat.calls.seat_calls import SeatCall
 
 COPY = "copy_of_matter_file"
 UNCHANGED = "restage_unchanged_after_cut_short"

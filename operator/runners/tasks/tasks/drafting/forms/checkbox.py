@@ -25,7 +25,7 @@ from typing import Any, Mapping, Sequence
 
 import numpy as np
 
-from ...matter import pdf as matter_pdf
+from document_deliverables.matter_file.papers import pdf as matter_pdf
 from .catalog import Box, Catalogue, load
 
 DARK = 128  # a pixel darker than this is ink
@@ -187,7 +187,7 @@ def pixel_read(
 
 def render_pages(pdf: bytes | Path, dpi: int = 150) -> list[np.ndarray]:
     """Every page of a PDF as a grayscale image (the readers' 150 dpi), rendered
-    by the one PDF home (``tasks/matter/pdf.py``)."""
+    by the one PDF home (``document_deliverables/matter_file/papers/pdf.py``)."""
     return [np.asarray(g) for g in matter_pdf.page_grays(pdf, dpi)]
 
 
@@ -207,5 +207,5 @@ def map_form_pages(texts: Sequence[str], images: Sequence[Any]) -> dict[int, np.
 
 def form_pages(pdf: bytes | Path, dpi: int = 150) -> dict[int, np.ndarray]:
     """A served PDF's form pages, keyed by the form page each one says it is
-    (its text and images read through ``tasks/matter/pdf.py``)."""
+    (its text and images read through ``document_deliverables/matter_file/papers/pdf.py``)."""
     return map_form_pages(matter_pdf.page_texts(pdf), render_pages(pdf, dpi))

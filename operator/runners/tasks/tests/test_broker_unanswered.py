@@ -13,6 +13,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+from document_deliverables.seat.calls import seat_errors
 from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
@@ -21,13 +22,13 @@ import pytest
 from negotiation_ws_kit import Seat
 
 from tasks import broker_socket, workspace_plan
-from tasks.broker_client import BrokerClient, BrokerError, BrokerUnanswered
+from document_deliverables.seat.wire.broker_client import BrokerClient, BrokerError, BrokerUnanswered
 from tasks.negotiation import plan_by_workspace as pbw
 from tasks.negotiation_work_kind import NegotiationBroker
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-from document_deliverables.support import seat_calls
-from document_deliverables.support.seat_errors import unreachable
+from document_deliverables.seat.calls import seat_calls
+from document_deliverables.seat.calls.seat_errors import unreachable
 from document_deliverables.support.sitting_end import read_ending
 
 WAIT_S = 0.3
@@ -188,6 +189,7 @@ def workspace(rig: Rig, monkeypatch: Any, capsys: Any, tmp_path: Path) -> tuple[
     """The workspace's own seat client, its command run here in place of over ssh."""
     clock = Clock()
     monkeypatch.setattr(seat_calls, "time", clock)
+    monkeypatch.setattr(seat_errors, "time", clock)
     made = seat_calls.RealSeat(
         "hermes-example", Path(__file__).resolve().parents[4], log=lambda _l: None, scratch=tmp_path / "rb"
     )
@@ -205,7 +207,7 @@ def test_an_offer_check_goes_on_once_its_broker_answers(rig: Rig, workspace: Any
     seat, clock = workspace
     rig.serve(SILENT, HALF, ANSWERS)
     got = seat("negotiation_plan", {"task": rig.task})
-    assert got["ok"] and got["task_id"] == rig.task and 0 < clock.now < seat_calls.RESTART_WAIT_S
+    assert got["ok"] and got["task_id"] == rig.task and 0 < clock.now < seat_errors.RESTART_S
 
 
 def test_a_broker_that_never_answers_ends_the_check_inside_the_wait(rig: Rig, workspace: Any) -> None:
@@ -215,8 +217,8 @@ def test_a_broker_that_never_answers_ends_the_check_inside_the_wait(rig: Rig, wo
     broker = rig.serve(NOTHING)
     got = seat("negotiation_plan", {"task": rig.task})
     assert got["ok"] is False and unreachable(got["error"])
-    assert seat_calls.READ_TRIES < broker.asked <= 1 + len(seat_calls.RESTART_PAUSES)
-    assert clock.now < seat_calls.RESTART_WAIT_S
+    assert seat_errors.READ_TRIES < broker.asked <= 1 + len(seat_errors.RESTART_PAUSES)
+    assert clock.now < seat_errors.RESTART_S
     assert read_ending("plan", got["error"]).startswith("continue:plan_seat_unreachable")
 
 

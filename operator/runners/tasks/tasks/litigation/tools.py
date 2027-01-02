@@ -136,7 +136,7 @@ class MatterContext:
         return tp.read_text(encoding="utf-8", errors="replace")
 
     def _record(self, fid: str, f: dict[str, Any], rec: dict[str, Any]) -> None:
-        from ..stages.base import append_jsonl
+        from document_deliverables.matter_file.stages.base import append_jsonl
 
         append_jsonl(self.mdir / "extracted.jsonl", {"file_id": fid, "name": f.get("name"), **rec})
 

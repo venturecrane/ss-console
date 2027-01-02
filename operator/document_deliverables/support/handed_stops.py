@@ -35,7 +35,7 @@ from pathlib import Path
 from typing import Any
 
 from document_deliverables.runs.core import states
-from document_deliverables.support.seat_calls import SeatCall
+from document_deliverables.seat.calls.seat_calls import SeatCall
 from workspace_broker import stop_owners
 from workspace_broker.handed import filing_stage
 
@@ -149,7 +149,7 @@ def route(seat: SeatCall, home: Path, kind: str, task_id: str, ending: str) -> s
 
 
 def main(argv: list[str] | None = None) -> int:
-    from document_deliverables.support.seat_calls import RealSeat
+    from document_deliverables.seat.calls.seat_calls import RealSeat
 
     ap = argparse.ArgumentParser(prog="python -m document_deliverables.support.handed_stops")
     ap.add_argument("task_id")

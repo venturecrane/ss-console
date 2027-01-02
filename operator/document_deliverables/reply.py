@@ -12,9 +12,10 @@ from typing import Any
 
 from records_contract import first_copy
 
-from document_deliverables import strip
 from document_deliverables.asks import ending
-from document_deliverables.plumbing import LISTING, WORKED_FROM, Row, Seat, files, ops, thread
+from document_deliverables.matter_file import files, strip
+from document_deliverables.plumbing import LISTING, WORKED_FROM, Row, Seat, thread
+from document_deliverables.seat import ops
 from document_deliverables.record import Record
 from document_deliverables.save import PLAN, SENT, Stop, asked, keep, load
 

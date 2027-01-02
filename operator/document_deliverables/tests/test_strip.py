@@ -8,7 +8,7 @@ import zipfile
 
 import pytest
 
-from document_deliverables import strip
+from document_deliverables.matter_file import strip
 
 NUMBER = "123-45-6789"
 

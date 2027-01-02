@@ -15,7 +15,7 @@ import pytest
 from document_deliverables.runs.ports.errors import WorkDeferred
 from document_deliverables.support import chron_pages, chron_records, doc_pages
 from document_deliverables.support.rehearse_task import FolderDoorway
-from document_deliverables.support.seat_doorway import SeatDoorway
+from document_deliverables.seat.calls.seat_doorway import SeatDoorway
 from document_deliverables.support.tests.chron_fakes import FakeTools, fake_pdf
 from document_deliverables.support.tests.test_chron_records import _pdf
 
@@ -169,7 +169,7 @@ def test_the_same_pages_are_cut_once_and_a_full_volume_defers_the_step(
 
 
 def stored(root: Path, data: bytes, page: int, text: str, method: str = "0123456789ab") -> None:
-    """A page reading where a kind's transcription keeps it (tasks/matter/store: pages/<sha>/<method>/<page>.json)."""
+    """A page reading where a kind's transcription keeps it (document_deliverables/matter_file/papers/store: pages/<sha>/<method>/<page>.json)."""
     where = root / "pages" / hashlib.sha256(data).hexdigest() / method
     where.mkdir(parents=True, exist_ok=True)
     (where / f"{page}.json").write_text(json.dumps({"text": text, "matter_ids": ["m-1"]}))
@@ -183,7 +183,9 @@ LAYER = (
 
 def test_a_scanned_page_is_served_as_the_page_store_already_read_it(tmp_path: Path) -> None:
     """FALSIFIER: serve the text layer alone and a scanned complaint reads blank, so no defendant is quoted."""
-    from tasks.matter import store as page_store  # the task runner, as the seat's driver runs it
+    from document_deliverables.matter_file.papers import (
+        store as page_store,
+    )  # the task runner, as the seat's driver runs it
 
     caption = "OMEGA EXAMPLE, Plaintiff, v. ALPHA EXAMPLE CORP; BETA EXAMPLE LLC, Defendants."
     data = fake_pdf("", LAYER, "")
@@ -204,7 +206,9 @@ def test_a_value_cited_to_a_scanned_page_is_found_in_its_stored_transcription(tm
     """A pleadings chart or OSC response cites a scanned order: the value is in the page store's reading of that
     page (packs/law_ca/documents/cited.py ``holds``); with nothing stored the page is blank and it is not.
     FALSIFIER: serve the layer alone and the hearing date is never found."""
-    from tasks.matter import store as page_store  # the task runner, as the seat's driver runs it
+    from document_deliverables.matter_file.papers import (
+        store as page_store,
+    )  # the task runner, as the seat's driver runs it
     from packs.law_ca.documents import cited
 
     data = fake_pdf("", LAYER)
@@ -236,15 +240,15 @@ def test_on_a_workspace_a_scanned_page_is_read_from_the_seats_page_store(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """The page store is on the seat's volume (seat layout ``tasks_textcache``); a workspace has no page store
-    setting (tasks/matter/store ENV) and no copy of it. FALSIFIER: read the workspace's own environment and the
+    setting (document_deliverables/matter_file/papers/store ENV) and no copy of it. FALSIFIER: read the workspace's own environment and the
     scanned complaint is blank, so the request planner quotes no defendant from it."""
     import os
     import sys
 
     from records_contract import file_marks
-    from document_deliverables.support import seat_order
+    from document_deliverables.seat.calls import seat_order
 
-    from tasks.matter import store as page_store  # pyright: ignore[reportMissingImports] - the task runner
+    from document_deliverables.matter_file.papers import store as page_store
 
     monkeypatch.delenv(page_store.ENV, raising=False)  # the workspace has none
     caption = "OMEGA EXAMPLE, Plaintiff, v. ALPHA EXAMPLE CORP; BETA EXAMPLE LLC, Defendants."

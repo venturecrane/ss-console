@@ -22,7 +22,7 @@ are under the row's home when the worker starts:
 
 ALL EXISTING READERS. The layout is ``chron_records.lay_out`` ($0). A page with no text is read first from
 every store that holds it, the seat's and then the workspace's (``order_pages.chained`` with
-``seat_order.SeatPageStore``, $0), then by the seat chronology's own page read (``tasks.stages.vision``
+``seat_order.SeatPageStore``, $0), then by the seat chronology's own page read (``document_deliverables.matter_file.stages.vision``
 ``page_item`` and ``SYSTEM`` through ``tasks.llm.Doorway.batch_call``, method ``matter.paid.method(CHRONOLOGY)``),
 each answer kept in the workspace's page store under the matter, so no page of the same bytes is paid twice. A
 long file's summary is one batched call under document_deliverables/support/prepare-summary-brief.md, kept at
@@ -95,7 +95,7 @@ from document_deliverables.support.prepare_layout import (
     write_index,
     write_texts,
 )
-from document_deliverables.support.seat_matter_record import MISSING
+from document_deliverables.seat.calls.seat_matter_record import MISSING
 from document_deliverables.support.prepare_reads import (
     PAGES_UNREAD,
     UNREAD_SITTINGS,
@@ -222,7 +222,7 @@ def _request_text(matter_dir: Path) -> str:
 
 def _store_pages(entries: list[dict[str, Any]], stores: Any, skip: set[str]) -> list[tuple[dict[str, Any], int]]:
     """Each record page with no text filled from the stores that hold it; the (entry, page)s still unread."""
-    from tasks.stages.vision import handwriting_field  # pyright: ignore[reportMissingImports] - the task runner
+    from document_deliverables.matter_file.stages.vision import handwriting_field
 
     wanted = []
     for e in entries:
@@ -363,7 +363,7 @@ SITTING_S = 3000.0
 def again(row_home: Path, seat_app: str, repo: Path, given: Path | None = None) -> str:
     """The row prepared again from the seat's own row (``handover_row``), as one line: ``ready``,
     ``continue:<marker>`` or ``failed:<code>``; ``given``: its starter's reservation (:func:`prepare`)."""
-    from document_deliverables.support.seat_calls import RealSeat
+    from document_deliverables.seat.calls.seat_calls import RealSeat
 
     seat = RealSeat(seat_app, repo, log=_log, scratch=matter_side(row_home) / "scratch")
     try:

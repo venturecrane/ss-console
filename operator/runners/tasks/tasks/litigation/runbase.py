@@ -10,9 +10,9 @@ import time
 from pathlib import Path
 from typing import Any, Callable
 
-from .. import paid
+from document_deliverables.matter_file.paid import Caps, open_session
 from ..limits import LimitHold
-from ..matter import paid as matter_paid
+from document_deliverables.matter_file.papers import paid as matter_paid
 from . import eventmode, extract as extract_mod, fetch as fetch_mod, inventory
 from .outcome import LitigationFailed
 from .progress import Progress
@@ -34,7 +34,7 @@ class RunPlumbing:
     def seat(self) -> Any:
         if self._seat is None:
             if self._seat_factory is None:
-                from ..seat import open_seat
+                from document_deliverables.seat.wire.seat import open_seat
 
                 self._seat = open_seat(self.task.slug)
             else:
@@ -157,9 +157,9 @@ class RunBase(RunPlumbing):
         firm's, every request passing ``_before_call`` first."""
         cap = self.task.per_task_cap_usd or float(self.firm.data["per_job_cap_usd"])
         monthly = self.task.monthly_budget_usd or float(self.firm.data["monthly_budget_usd"])
-        session = paid.open_session(
+        session = open_session(
             self.data,
-            paid.Caps(cap_usd=cap, monthly_budget_usd=monthly, month_cents_used=self.task.month_cents_used),
+            Caps(cap_usd=cap, monthly_budget_usd=monthly, month_cents_used=self.task.month_cents_used),
             pricing=pricing,
             client=client,
             log=log,
