@@ -363,12 +363,15 @@ From #5138 on, an Operator with a workspace does not go back to an image before
 #5134's. That older image still answers the `jobs.*` programs, and the workspace's
 settings no longer refuse them to its agents. Nothing refuses it for you.
 
-An Operator never keeps its present skills while only its image goes back to one
-built before `shared/task_starter.py`
-(`operator/hermes-smd-overlay/shared/task_starter.py`): the scheduled litigation
-list and the negotiation watch start through that file, and without it neither
-starts. Put the skills back first, as above. Nothing refuses it for you: the check
-on an image going back does not read what a skill imports.
+What a skill needs includes every file of the image's own code that it imports
+from `shared` (`operator/hermes-smd-overlay/shared/`), read from the skill's code
+when it is published. So new skills are refused on an image that lacks such a
+file, by hand as well as by the release controller, and so is an image going back
+under them. The first case is `operator/hermes-smd-overlay/shared/task_starter.py`,
+which starts the scheduled litigation list and the negotiation watch: a seat on an
+image from before it, held or not, takes the newer image first and then the
+skills. Skills published before this check carry no such list, so nothing refuses
+them for a missing import.
 
 For each seat, in order, every step recorded in D1 `fleet_rollouts`:
 
@@ -871,8 +874,8 @@ A merge touching `operator/skills/**` (or the retired-skills list,
 `publish-skills` job (`scripts/ci-publish-skills.sh`) upload the skill files to
 R2 `fleet/skills/objects/<sha256>` and a candidate manifest
 `fleet/skills/<yyyymmddHHMM>-<sha8>.json` that records each file, the retired
-skill names, and what each skill NEEDS from its image (cited paths, tools,
-broker verbs, action classes), and records the release in D1
+skill names, and what each skill NEEDS from its image (cited paths, files it
+imports from `shared`, tools, broker verbs, action classes), and records the release in D1
 `fleet_releases` (kind `skills`) when it can reach D1. The version is
 `<yyyymmddHHMM UTC>-<commit sha8>`. It writes no seat pointer itself. The
 release controller rolls it: every `release-tick` run (`fleet release latest

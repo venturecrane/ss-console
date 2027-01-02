@@ -17,7 +17,10 @@ because a false need refuses a good release and a missed one weakens the gate:
                   prefixes are pinned equal to RUNTIME_READ_PREFIXES by
                   tests/fleet-skill-needs.test.ts. The volume (/opt/data) and
                   the skills tree itself (/app/skills, delivered by this very
-                  manifest) are never needs.
+                  manifest) are never needs. Also the image's own file for
+                  every module a shipped .py imports from the overlay's
+                  ``shared`` package, wherever in the file the import sits
+                  (shared_modules_needed).
   tools           a `backticked` name in SKILL.md / references that is in the
                   TOOL UNIVERSE: the overlay's enforced tool map at the pinned
                   OVERLAY_REF, minus banned tools.
@@ -41,6 +44,8 @@ ABS_PATH = re.compile(r"(?<![\w./-])/(?:app|opt)/[A-Za-z0-9_./-]*[A-Za-z0-9_-]")
 REPO_PATH = re.compile(r"(?<![\w./-])operator/[A-Za-z0-9_./-]*[A-Za-z0-9_-]")
 TICKED = re.compile(r"`([A-Za-z][A-Za-z0-9_]{2,})`")
 QUOTED = re.compile(r"""["']([a-z][a-z0-9_]{2,})["']""")
+#: The image's copy of the overlay (templates/Dockerfile), which `import shared` on a seat is refreshed from.
+OVERLAY_PACK = "/app/overlay-pack"
 NOT_NEEDS = ("/opt/data", "/app/skills")
 VERB_ROW = re.compile(r'\bVerb\(\s*"([a-z0-9_]+)"')
 
@@ -63,8 +68,29 @@ def _excluded(path: str) -> bool:
     return any(path == x or path.startswith(x + "/") for x in NOT_NEEDS)
 
 
+def _shared_modules(source: str) -> set[str]:
+    """The dotted ``shared`` modules ``source`` imports, at any depth of it. Parsed, so prose is never an import."""
+    out: set[str] = set()
+    for node in ast.walk(ast.parse(source)):
+        if isinstance(node, ast.Import):
+            out |= {a.name for a in node.names}
+        elif isinstance(node, ast.ImportFrom) and not node.level:
+            package = node.module or ""
+            out |= {f"shared.{a.name}" for a in node.names} if package == "shared" else {package}
+    return {m for m in out if m.startswith("shared.")}
+
+
+def shared_modules_needed(skill_dir: Path) -> set[str]:
+    """The image file behind each ``shared`` module the skill's code imports.
+
+    An import inside a ``try`` counts too: a skill that survives without the module still does not do its work.
+    """
+    modules = {m for f in _code(skill_dir) for m in _shared_modules(f.read_text(encoding="utf-8"))}
+    return {f"{OVERLAY_PACK}/{m.replace('.', '/')}.py" for m in modules}
+
+
 def paths_needed(skill_dir: Path) -> list[str]:
-    found: set[str] = set()
+    found = shared_modules_needed(skill_dir)
     for f in _docs(skill_dir) + _code(skill_dir):
         text = f.read_text(encoding="utf-8", errors="replace")
         found.update(p for p in ABS_PATH.findall(text) if not _excluded(p))
