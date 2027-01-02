@@ -14,7 +14,6 @@ from typing import Any
 
 from shared import object_identity, search_egress
 from shared.action_classes import ActionClass, BannedToolError, classify_tool
-from shared.cron_attribution import resolve_routine
 from shared.trust_decision import MATCH_NONE, TRUST_DECISIONS, TrustDecision
 
 from core.recorder import call_facts
@@ -23,6 +22,7 @@ from core.recorder.contract import CANONICAL_TOOL_CALL_KEY, DEPRECATED_TOOL_CALL
 from core.recorder.entry import write as write_entry
 from core.recorder.schemas import ACCEPTED_ACTION_TYPES, ActorRole, AuditEvent
 from core.recorder.table import CHAIN_COLUMN_ALTERS, CREATE_INDEX_SQL, CREATE_TABLE_SQL
+from core.scheduler.running import resolve_routine
 
 logger = logging.getLogger(__name__)
 

@@ -49,10 +49,10 @@ boot is on disk at every cold start, and this gate is forked before the gateway
 exec. Reporting age before the file has been seen fresh ONCE in this process's
 lifetime would page on every deploy. Part 1's supervisor has the same latch for
 the same reason (there it would KILL every boot). Belt-and-braces, the age is
-also suppressed inside ``scheduler_check.BOOT_SUPPRESS_SECONDS`` of process
+also suppressed inside ``core.scheduler.health.BOOT_SUPPRESS_SECONDS`` of process
 uptime, the overlay's existing post-boot quiet window.
 
-Doctrine carried from ``scheduler_check``: never ``path.exists()`` under a 0700
+Doctrine carried from ``core.scheduler.health``: never ``path.exists()`` under a 0700
 directory -- ``exists()`` swallows ``PermissionError`` and reads as "legitimately
 absent, green". ``os.stat`` and classify: ``FileNotFoundError`` (file OR parent)
 is a hold; any other ``OSError`` is ``ok=False``. Everything is read-only and
@@ -78,7 +78,7 @@ _DEFAULT_LEDGER_DIR = "/opt/data/.smd-root/gateway-liveness"
 #: The ledger is read at most this far from its end.
 _LEDGER_READ_CAP_BYTES = 1024 * 1024
 LEDGER_WINDOW_SECONDS = 3600
-# Mirrors scheduler_check.BOOT_SUPPRESS_SECONDS; imported lazily below so a
+# Mirrors core.scheduler.health.BOOT_SUPPRESS_SECONDS; imported lazily below so a
 # refactor there cannot break this module's import.
 _FALLBACK_BOOT_SUPPRESS_SECONDS = 900
 
@@ -132,7 +132,7 @@ def heartbeat_path(profile: str, home: str | None = None) -> Path:
 
 def _boot_suppress_seconds() -> int:
     try:
-        from shared.scheduler_check import BOOT_SUPPRESS_SECONDS
+        from core.scheduler.health import BOOT_SUPPRESS_SECONDS
 
         return int(BOOT_SUPPRESS_SECONDS)
     except Exception:  # noqa: BLE001 - a refactor there must not break this read

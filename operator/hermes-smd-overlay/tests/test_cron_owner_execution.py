@@ -29,8 +29,9 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 
 import pytest
+from core.scheduler import running
 
-from shared import cron_attribution, prerendered_dispatch, send_dispatch
+from shared import prerendered_dispatch, send_dispatch
 from shared.send_dispatch import DispatchResult
 
 JOB_ID = "13b1ef8eed64"
@@ -77,12 +78,12 @@ def _hermes(monkeypatch, tmp_path):
         ),
         encoding="utf-8",
     )
-    cron_attribution._CACHE.clear()
+    running._CACHE.clear()
     prerendered_dispatch._IN_TURN.clear()
     yield
     send_dispatch.set_sender(None)
     prerendered_dispatch._IN_TURN.clear()
-    cron_attribution._CACHE.clear()
+    running._CACHE.clear()
 
 
 def _bind(session_id=SESSION, *, job=JOB_ID, execution=EXECUTION_ID, identity=True):
@@ -114,11 +115,11 @@ def _unbind(tokens):
 def test_an_owner_execution_session_resolves_to_its_routine():
     tokens = _bind()
     try:
-        assert cron_attribution.parse_cron_session(SESSION) == JOB_ID
-        routine = cron_attribution.resolve_routine(SESSION)
+        assert running.parse_cron_session(SESSION) == JOB_ID
+        routine = running.resolve_routine(SESSION)
         assert routine is not None and routine.skill == SKILL and routine.persona == PERSONA
         # The same naive digits the legacy id carried: the scheduler's clock.
-        assert cron_attribution.parse_cron_session_started_at(SESSION) == datetime(
+        assert running.parse_cron_session_started_at(SESSION) == datetime(
             2026, 10, 29, 7, 0, 56, 725715
         )
     finally:
@@ -149,26 +150,26 @@ def test_the_signal_is_the_pinned_hermes_binding_itself(monkeypatch):
     owner = bind_execution("authority", SESSION, JOB_ID, EXECUTION_ID)
     identity = enter_cron_execution(job, EXECUTION_ID, {"source": "builtin", "started_at": STARTED})
     try:
-        assert cron_attribution.parse_cron_session(SESSION) == JOB_ID
-        assert cron_attribution.parse_cron_session("local-" + "cd" * 32) is None
-        assert cron_attribution.parse_cron_session_started_at(SESSION) == datetime(
+        assert running.parse_cron_session(SESSION) == JOB_ID
+        assert running.parse_cron_session("local-" + "cd" * 32) is None
+        assert running.parse_cron_session_started_at(SESSION) == datetime(
             2026, 10, 29, 7, 0, 56, 725715
         )
     finally:
         exit_cron_execution(identity)
         _execution.reset(owner)
-    assert cron_attribution.parse_cron_session(SESSION) is None
+    assert running.parse_cron_session(SESSION) is None
 
 
 def test_the_legacy_cron_id_still_resolves_without_a_binding():
-    assert cron_attribution.parse_cron_session(f"cron_{JOB_ID}_20261028_070005") == JOB_ID
+    assert running.parse_cron_session(f"cron_{JOB_ID}_20261028_070005") == JOB_ID
 
 
 def test_a_local_session_outside_any_cron_fire_claims_nothing():
     # An inbound email or an interactive turn: same id shape, no binding.
-    assert cron_attribution.parse_cron_session(SESSION) is None
-    assert cron_attribution.resolve_routine(SESSION) is None
-    assert cron_attribution.parse_cron_session_started_at(SESSION) is None
+    assert running.parse_cron_session(SESSION) is None
+    assert running.resolve_routine(SESSION) is None
+    assert running.parse_cron_session_started_at(SESSION) is None
 
 
 @pytest.mark.parametrize(
@@ -183,9 +184,9 @@ def test_a_local_session_outside_any_cron_fire_claims_nothing():
 def test_a_binding_that_does_not_name_this_session_claims_nothing(binding):
     tokens = _bind(**binding)
     try:
-        assert cron_attribution.parse_cron_session(SESSION) is None
-        assert cron_attribution.resolve_routine(SESSION) is None
-        assert cron_attribution.parse_cron_session_started_at(SESSION) is None
+        assert running.parse_cron_session(SESSION) is None
+        assert running.resolve_routine(SESSION) is None
+        assert running.parse_cron_session_started_at(SESSION) is None
     finally:
         _unbind(tokens)
 

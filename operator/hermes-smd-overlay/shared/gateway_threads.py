@@ -9,7 +9,9 @@ from __future__ import annotations
 
 import logging
 
-from shared import cron_session_sweep, lost_turns
+from core.scheduler import skipped_sessions
+
+from shared import lost_turns
 
 logger = logging.getLogger(__name__)
 
@@ -22,7 +24,7 @@ def start_all() -> None:
         ("lost turns", lost_turns.start_thread),
         # The empty sessions every skipped scheduled check leaves are deleted
         # through Hermes' own prune.
-        ("cron session sweep", cron_session_sweep.start_sweeper_thread),
+        ("cron session sweep", skipped_sessions.start_sweeper_thread),
     ):
         try:
             start()

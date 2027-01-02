@@ -12,7 +12,7 @@ Three entry points the initiation plugin registers or dispatches to:
 WHO MAY DRIVE THEM, decided here from platform facts and never from an argument:
 
 * a turn the scheduler fired for the ``operator-help`` routine (its session id
-  resolves through ``shared.cron_attribution`` to that skill) may review and
+  resolves through ``core.scheduler.running`` to that skill) may review and
   update. That is the daily review;
 * an email turn whose verified sender is an SMD person on this seat's
   ``scope.admins`` (address at one of ``OPS_REPLY_DOMAINS``) may review with
@@ -32,7 +32,9 @@ import json
 import logging
 from typing import Any
 
-from shared import cron_attribution, request_index
+from core.scheduler import running
+
+from shared import request_index
 from shared.customer_config import OPS_REPLY_DOMAINS
 
 from . import help_guide, help_review, seat_facts
@@ -101,7 +103,7 @@ def _cfg() -> Any | None:
 def _scheduled_review(session_id: Any) -> bool:
     if not isinstance(session_id, str) or not session_id:
         return False
-    routine = cron_attribution.resolve_routine(session_id)
+    routine = running.resolve_routine(session_id)
     return routine is not None and routine.skill == ROUTINE_SKILL
 
 

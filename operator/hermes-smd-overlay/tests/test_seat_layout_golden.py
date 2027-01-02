@@ -15,6 +15,7 @@ import json
 from pathlib import Path
 from types import ModuleType
 
+import core.scheduler.health
 import pytest
 from core.caretaker import firm_files_loop, firm_inputs, fleet_facts, settings_loop, skills_loop
 
@@ -24,7 +25,6 @@ import shared.customer_config
 import shared.oauth_callback
 import shared.policy_profile
 import shared.review_task
-import shared.scheduler_check
 import shared.selftest_check
 from tests.conftest import load_plugin
 
@@ -39,7 +39,7 @@ MODULES: dict[str, ModuleType] = {
     "shared.oauth_callback": shared.oauth_callback,
     "shared.policy_profile": shared.policy_profile,
     "shared.review_task": shared.review_task,
-    "shared.scheduler_check": shared.scheduler_check,
+    "shared.scheduler_check": core.scheduler.health,
     "shared.selftest_check": shared.selftest_check,
     "skills_applier.__main__": skills_loop,
     "spec_applier.__main__": firm_files_loop,

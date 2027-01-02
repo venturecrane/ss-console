@@ -23,6 +23,7 @@
     "concepts.slug.rows.operator/core/gatekeeper/listener.py::_own_slug",
     "concepts.customer-yaml.rows.operator/workspace_broker/sender_enrollment_cli.py::listed_addresses -> operator/core/gatekeeper/enrollment_cli.py::listed_addresses",
     "concepts.customer-yaml.rows.operator/workspace_broker/sender_enrollment_cli.py::partition_roots -> operator/core/gatekeeper/enrollment_cli.py::partition_roots",
+    "concepts.customer-yaml.rows.operator/hermes-smd-overlay/shared/scheduler_check.py::_authored_cron_count -> operator/core/scheduler/health.py::_authored_cron_count",
     "concepts.customer-yaml.rows.operator/hermes-smd-overlay/config_applier/applier.py::_load_current -> operator/core/caretaker/settings.py::_load_current",
     "concepts.customer-yaml.rows.operator/hermes-smd-overlay/config_applier/applier.py::_validate_and_parse -> operator/core/caretaker/settings.py::_validate_and_parse",
     "concepts.customer-yaml.rows.operator/hermes-smd-overlay/skills_applier/sync.py::refresh_profiles -> operator/core/caretaker/skills_volume.py::refresh_profiles",

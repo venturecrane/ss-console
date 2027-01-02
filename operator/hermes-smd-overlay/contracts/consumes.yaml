@@ -303,7 +303,7 @@ vars:
     stage: agent
     requirement: optional
     consumed_by: [audit, bootstrap-cli, webhook-router]
-    note: Hermes home dir; defaults to /opt/data. Also read by the boot-helper CLI, and by the skipped-cron session sweep (shared/cron_session_sweep.py) to find the seat's profile stores.
+    note: Hermes home dir; defaults to /opt/data. Also read by the boot-helper CLI, and by the skipped-cron session sweep (operator/core/scheduler/skipped_sessions.py) to find the seat's profile stores.
   HERMES_ACTIVE_PROFILE:
     discovery: static
     stage: agent

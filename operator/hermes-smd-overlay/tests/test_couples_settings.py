@@ -17,12 +17,12 @@ from typing import Any
 
 import pytest
 from core.gatekeeper.inbound import SESSION_INBOUND_ORIGIN, SESSION_TAINT, InboundOrigin
+from core.scheduler import delivery
 
 from shared import (
     couples_gate,
     couples_settings,
     couples_slots,
-    cron_space,
     send_dispatch,
     space,
 )
@@ -408,7 +408,7 @@ def test_a_routine_is_due_for_exactly_one_partner(seat):
     due_p2, _ = couples_gate.due(state, "couples-checkin", "person:p2", ["p1", "p2"], TUE_8PM)
     assert [r["id"] for r in due_p1] == ["r00000001"] and due_p2 == []
     cfg = space.space_config()
-    assert cron_space.email_recipients("person:p1", cfg) == (A_EMAIL,)
+    assert delivery.email_recipients("person:p1", cfg) == (A_EMAIL,)
 
 
 def test_the_gate_reads_the_couples_wall_clock_across_daylight_saving(seat):
@@ -535,8 +535,8 @@ def test_a_reprovision_rematerializes_the_slots_and_keeps_the_couples_routines(
     seat, monkeypatch, tmp_path
 ):
     """Boot twice: the same slots, each gated, and the settings untouched.
-    FALSIFIER: drop ``entries.extend(_slot_jobs(...))`` in cron_materialize."""
-    from bootstrap.cron_materialize import materialize_cron
+    FALSIFIER: drop the ``slots`` from ``core.scheduler.routines.routines``."""
+    from core.scheduler.start import start
 
     set_timezone(seat, monkeypatch)
     telegram_dm(monkeypatch, A_TG)
@@ -557,8 +557,8 @@ def test_a_reprovision_rematerializes_the_slots_and_keeps_the_couples_routines(
         return f".smd-couples/{couples_slots.stub_name(skill, space_key)}"
 
     customer = seat_doc()
-    first = materialize_cron(customer, lambda slug: store, stage_slot_gate=stage)
-    second = materialize_cron(customer, lambda slug: store, stage_slot_gate=stage)
+    first = start(customer, lambda slug: store, stage_gate=stage)
+    second = start(customer, lambda slug: store, stage_gate=stage)
     assert first == second
     assert "op-managed:mark:gratitude-prompts@person:p1" in second
     assert "op-managed:mark:weekly-checkin-agenda@shared" in second
@@ -577,13 +577,13 @@ def test_a_persons_routine_joins_their_own_dm_conversation(seat):
     Hermes to write the delivery into that DM's conversation; the shared slot
     and email deliveries do not. FALSIFIER: drop ``attach_to_session`` from the
     slot job or from the create_job kwargs."""
-    from bootstrap.cron_materialize import materialize_cron
+    from core.scheduler.start import start
 
     store = _Store()
     customer = seat_doc()
     for person in customer["people"]:
         person["channel"] = "telegram"
-    materialize_cron(customer, lambda slug: store, stage_slot_gate=lambda *a: ".smd-couples/x.py")
+    start(customer, lambda slug: store, stage_gate=lambda *a: ".smd-couples/x.py")
     by_name = {j["name"]: j for j in store.jobs}
     person_jobs = [j for n, j in by_name.items() if "@person:" in n]
     assert person_jobs and all(str(j["deliver"]).startswith("telegram:") for j in person_jobs)
@@ -595,32 +595,34 @@ def test_a_persons_routine_joins_their_own_dm_conversation(seat):
     for person in emailed["people"]:
         person["channel"] = "email"
     store = _Store()
-    materialize_cron(emailed, lambda slug: store, stage_slot_gate=lambda *a: ".smd-couples/x.py")
+    start(emailed, lambda slug: store, stage_gate=lambda *a: ".smd-couples/x.py")
     assert not any(j.get("attach_to_session") for j in store.jobs)
 
 
 def test_an_authored_cron_entry_for_a_conversational_skill_is_refused(seat):
+    from core.scheduler.routines import RoutineError
+    from core.scheduler.start import start
+
     from bootstrap import validate
-    from bootstrap.cron_materialize import CronMaterializeError, materialize_cron
 
     customer = seat_doc()
     customer["personas"][0]["cron"] = [
         {"skill": "gratitude-prompts", "schedule": "0 9 * * 0", "space": "person:p1"}
     ]
-    with pytest.raises(CronMaterializeError, match="set by the couple in conversation"):
-        materialize_cron(customer, lambda slug: _Store(), stage_slot_gate=lambda *a: "x")
+    with pytest.raises(RoutineError, match="set by the couple in conversation"):
+        start(customer, lambda slug: _Store(), stage_gate=lambda *a: "x")
     errors: list[str] = []
     validate._validate_couples_cron(customer, errors)
     assert errors and "conversation" in errors[0]
 
 
 def test_a_seat_without_people_gets_no_slots(seat):
-    from bootstrap.cron_materialize import materialize_cron
+    from core.scheduler.start import start
 
     customer = seat_doc()
     customer.pop("people")
     customer["seat"]["role"] = "hosted"
-    assert materialize_cron(customer, lambda slug: _Store()) == []
+    assert start(customer, lambda slug: _Store()) == []
 
 
 def test_the_tools_register_only_on_a_seat_with_people(monkeypatch, tmp_path):

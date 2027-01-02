@@ -621,7 +621,8 @@ def turn_session(session_id: Any = None) -> str:
     """A tool call's session, or "" when it cannot be named with certainty. The one reader for every hook and tool that acts
     for this turn's email. A cron session, and a resolution with more than one answer, are never an email's."""
     from shared import provenance
-    from shared.cron_attribution import parse_cron_session
+
+    from core.scheduler.running import parse_cron_session
 
     sid, mode = provenance.resolve_session_with_mode(session_id if isinstance(session_id, str) and session_id else None)
     trusted = mode in (provenance.MODE_KEYED, provenance.MODE_THREAD, provenance.MODE_PROCESS)

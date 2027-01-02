@@ -599,11 +599,11 @@ def no_tasks(ht, monkeypatch):
 @pytest.fixture
 def scheduled(monkeypatch):
     """Session ids starting cron_ resolve to the operator-help routine."""
-    from shared import cron_attribution
+    from core.scheduler import running
 
     def _resolve(session_id, **_):
         if str(session_id).startswith("cron_"):
-            return cron_attribution.RoutineIdentity(
+            return running.RoutineIdentity(
                 job_id="j",
                 job_name="op-managed:operator:operator-help",
                 persona="operator",
@@ -611,7 +611,7 @@ def scheduled(monkeypatch):
             )
         return None
 
-    monkeypatch.setattr(cron_attribution, "resolve_routine", _resolve)
+    monkeypatch.setattr(running, "resolve_routine", _resolve)
 
 
 def _review(hr, paths, *, rows=(), tips=None, reader=None):

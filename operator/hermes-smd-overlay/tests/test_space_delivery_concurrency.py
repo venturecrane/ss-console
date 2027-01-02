@@ -32,8 +32,9 @@ import threading
 
 import pytest
 import yaml
+from core.scheduler import running
 
-from shared import cron_attribution, hook_worker, send_dispatch, space, space_delivery
+from shared import hook_worker, send_dispatch, space, space_delivery
 from tests.conftest import load_plugin
 from tests.test_couples_email import CHECKIN, P1, P2, _couple, _materialize
 
@@ -142,7 +143,7 @@ def seat(monkeypatch, tmp_path):
     monkeypatch.setenv("SMD_CUSTOMER_YAML_PATH", str(path))
     monkeypatch.setenv("HERMES_HOME", str(tmp_path))
     space._reset_cache_for_tests()
-    cron_attribution._CACHE.clear()
+    running._CACHE.clear()
     space_delivery._reset_for_tests()
     pages: list[tuple[str, str]] = []
     monkeypatch.setattr(
@@ -159,7 +160,7 @@ def seat(monkeypatch, tmp_path):
     send_dispatch.set_sender(None)
     space_delivery._reset_for_tests()
     space._reset_cache_for_tests()
-    cron_attribution._CACHE.clear()
+    running._CACHE.clear()
 
 
 def test_FALSIFIER_two_routines_due_the_same_minute_both_deliver(seat):

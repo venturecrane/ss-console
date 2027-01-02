@@ -487,7 +487,7 @@ fi # the image-catalog prunes, skipped when the release sync ran
 # An invalid IANA name is safe: hermes_time logs a warning and falls back.
 #
 # ORDERING (ss-console#1691): this export MUST precede step 7. Cron
-# materialization (hermes-smd bootstrap -> cron_materialize -> Hermes
+# materialization (hermes-smd bootstrap -> core.scheduler.start -> Hermes
 # create_job) PERSISTS each task's first next_run_at computed via
 # hermes_time.now() in the step-7 process, and hermes_time caches its timezone
 # per process at first call. When this export sat below step 7 (with the
