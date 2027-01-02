@@ -1,7 +1,7 @@
-"""Unit tests for ADR 0047 cron materialization.
+"""``core.scheduler.start``: which routines go on each profile's clock (ADR 0047).
 
 The store factory is faked, so these run without Hermes installed (CI has no
-cron.jobs). materialize_cron registers each persona's cron into a store scoped
+cron.jobs). start registers each persona's cron into a store scoped
 to that persona's profile home — store_for(slug) returns the persona's store.
 """
 
@@ -10,12 +10,9 @@ from __future__ import annotations
 import itertools
 
 import pytest
-
-from bootstrap.cron_materialize import (
-    CronMaterializeError,
-    managed_name,
-    materialize_cron,
-)
+from core.scheduler.names import routine_name
+from core.scheduler.routines import RoutineError
+from core.scheduler.start import start
 
 
 class FakeCronStore:
@@ -80,11 +77,11 @@ def _customer(cron_entries: list[dict], slug: str = "crane") -> dict:
 
 def test_registers_one_job_per_authored_entry() -> None:
     f = FakeFactory()
-    registered = materialize_cron(
+    registered = start(
         _customer([{"skill": "inbox-triage", "schedule": "0 7-19 * * *", "wake_policy": "always"}]),
         f,
     )
-    assert registered == [managed_name("crane", "inbox-triage")]
+    assert registered == [routine_name("crane", "inbox-triage")]
     create = f.stores["crane"].creates[0]
     assert create["schedule"] == "0 7-19 * * *"
     assert create["skills"] == ["inbox-triage"]
@@ -102,7 +99,7 @@ def test_registers_into_each_personas_own_store() -> None:
         ]
     }
     f = FakeFactory()
-    materialize_cron(customer, f)
+    start(customer, f)
     assert set(f.asked) == {"crane", "scribe"}
     assert [c["name"] for c in f.stores["crane"].creates] == ["op-managed:crane:inbox-triage"]
     assert [c["name"] for c in f.stores["scribe"].creates] == ["op-managed:scribe:digest"]
@@ -112,16 +109,16 @@ def test_idempotent_reprovision_keeps_one_job() -> None:
     """Materialize twice (same factory/store) → still exactly one job."""
     entries = [{"skill": "inbox-triage", "schedule": "0 7-19 * * *", "wake_policy": "always"}]
     f = FakeFactory()
-    materialize_cron(_customer(entries), f)
-    materialize_cron(_customer(entries), f)
+    start(_customer(entries), f)
+    start(_customer(entries), f)
     managed = [j for j in f.stores["crane"].jobs if str(j["name"]).startswith("op-managed:")]
     assert len(managed) == 1, "managed cron job duplicated across reprovisions"
 
 
 def test_changed_schedule_replaces_not_duplicates() -> None:
     f = FakeFactory()
-    materialize_cron(_customer([{"skill": "inbox-triage", "schedule": "0 7 * * *"}]), f)
-    materialize_cron(_customer([{"skill": "inbox-triage", "schedule": "0 9 * * *"}]), f)
+    start(_customer([{"skill": "inbox-triage", "schedule": "0 7 * * *"}]), f)
+    start(_customer([{"skill": "inbox-triage", "schedule": "0 9 * * *"}]), f)
     managed = [j for j in f.stores["crane"].jobs if str(j["name"]).startswith("op-managed:")]
     assert len(managed) == 1
     assert managed[0]["schedule"] == "0 9 * * *"
@@ -132,7 +129,7 @@ def test_dropping_one_of_several_entries_is_cleaned() -> None:
     removes the dropped job and keeps the rest. (Dropping ALL of a persona's cron
     is also reconciled now — see test_dropping_all_cron_removes_orphaned_job.)"""
     f = FakeFactory()
-    materialize_cron(
+    start(
         {
             "personas": [
                 _persona(
@@ -146,7 +143,7 @@ def test_dropping_one_of_several_entries_is_cleaned() -> None:
         },
         f,
     )
-    materialize_cron(_customer([{"skill": "inbox-triage", "schedule": "0 7 * * *"}]), f)
+    start(_customer([{"skill": "inbox-triage", "schedule": "0 7 * * *"}]), f)
     managed = [
         j["name"] for j in f.stores["crane"].jobs if str(j["name"]).startswith("op-managed:")
     ]
@@ -157,23 +154,21 @@ def test_leaves_unmanaged_jobs_untouched() -> None:
     """A user/agent-created job (no managed prefix) is never removed."""
     store = FakeCronStore(jobs=[{"id": "user-1", "name": "my own job", "schedule": "* * * * *"}])
     f = FakeFactory(preset={"crane": store})
-    materialize_cron(_customer([{"skill": "inbox-triage", "schedule": "0 7 * * *"}]), f)
+    start(_customer([{"skill": "inbox-triage", "schedule": "0 7 * * *"}]), f)
     assert any(j["id"] == "user-1" for j in store.jobs)
     assert "user-1" not in store.removed
 
 
 def test_default_wake_policy_is_always() -> None:
     f = FakeFactory()
-    materialize_cron(
-        _customer([{"skill": "inbox-triage", "schedule": "0 7 * * *"}]), f
-    )  # no wake_policy
+    start(_customer([{"skill": "inbox-triage", "schedule": "0 7 * * *"}]), f)  # no wake_policy
     assert f.stores["crane"].creates[0]["no_agent"] is False
 
 
 def test_unsupported_wake_policy_fails_closed() -> None:
     f = FakeFactory()
-    with pytest.raises(CronMaterializeError, match="wake_policy"):
-        materialize_cron(
+    with pytest.raises(RoutineError, match="wake_policy"):
+        start(
             _customer([{"skill": "watch", "schedule": "* * * * *", "wake_policy": "manual_poll"}]),
             f,
         )
@@ -200,7 +195,7 @@ class _RecordingStager:
 def test_pre_run_decides_registers_job_with_staged_script() -> None:
     f = FakeFactory()
     stager = _RecordingStager()
-    registered = materialize_cron(
+    registered = start(
         _customer(
             [
                 {
@@ -214,7 +209,7 @@ def test_pre_run_decides_registers_job_with_staged_script() -> None:
         f,
         stager,
     )
-    assert registered == [managed_name("crane", "deadline-miss-escalator")]
+    assert registered == [routine_name("crane", "deadline-miss-escalator")]
     assert stager.calls == [("crane", "deadline-miss-escalator", "pre_run.py")]
     create = f.stores["crane"].creates[0]
     # The pre-run script gates the wake; the agent still runs the skill when woken.
@@ -226,7 +221,7 @@ def test_pre_run_decides_registers_job_with_staged_script() -> None:
 
 def test_always_entry_registers_no_script() -> None:
     f = FakeFactory()
-    materialize_cron(
+    start(
         _customer([{"skill": "inbox-triage", "schedule": "0 7 * * *", "wake_policy": "always"}]),
         f,
         _RecordingStager(),
@@ -236,8 +231,8 @@ def test_always_entry_registers_no_script() -> None:
 
 def test_pre_run_decides_without_pre_run_fails_closed() -> None:
     f = FakeFactory()
-    with pytest.raises(CronMaterializeError, match="requires a 'pre_run' script"):
-        materialize_cron(
+    with pytest.raises(RoutineError, match="requires a 'pre_run' script"):
+        start(
             _customer(
                 [{"skill": "watch", "schedule": "0 8 * * *", "wake_policy": "pre_run_decides"}]
             ),
@@ -249,8 +244,8 @@ def test_pre_run_decides_without_pre_run_fails_closed() -> None:
 
 def test_pre_run_decides_without_stager_fails_closed() -> None:
     f = FakeFactory()
-    with pytest.raises(CronMaterializeError, match="script stager"):
-        materialize_cron(
+    with pytest.raises(RoutineError, match="script stager"):
+        start(
             _customer(
                 [
                     {
@@ -273,8 +268,8 @@ def test_stage_failure_aborts_before_store_mutation() -> None:
         jobs=[{"id": "m-1", "name": "op-managed:crane:old", "schedule": "0 1 * * *"}]
     )
     f = FakeFactory(preset={"crane": store})
-    with pytest.raises(CronMaterializeError, match="could not stage pre_run"):
-        materialize_cron(
+    with pytest.raises(RoutineError, match="could not stage pre_run"):
+        start(
             _customer(
                 [
                     {
@@ -294,8 +289,8 @@ def test_stage_failure_aborts_before_store_mutation() -> None:
 
 def test_missing_skill_or_schedule_fails_closed() -> None:
     f = FakeFactory()
-    with pytest.raises(CronMaterializeError, match="missing skill/schedule"):
-        materialize_cron(_customer([{"skill": "inbox-triage"}]), f)  # no schedule
+    with pytest.raises(RoutineError, match="missing skill/schedule"):
+        start(_customer([{"skill": "inbox-triage"}]), f)  # no schedule
     assert f.asked == []
 
 
@@ -306,8 +301,8 @@ def test_bad_entry_raises_before_mutating_store() -> None:
         jobs=[{"id": "m-1", "name": "op-managed:crane:old", "schedule": "0 1 * * *"}]
     )
     f = FakeFactory(preset={"crane": store})
-    with pytest.raises(CronMaterializeError):
-        materialize_cron(
+    with pytest.raises(RoutineError):
+        start(
             _customer([{"skill": "watch", "schedule": "* * * * *", "wake_policy": "bogus"}]),
             f,
         )
@@ -318,14 +313,14 @@ def test_bad_entry_raises_before_mutating_store() -> None:
 
 
 def test_dropping_all_cron_removes_orphaned_job() -> None:
-    """Dropping ALL of a persona's cron: with the persona in ``reconcile_slugs``,
-    its previously-registered managed job is removed. This is the live defect —
+    """Dropping ALL of a persona's cron: its
+    previously-registered managed job is removed. This is the live defect —
     a cron commented out of customer.yaml whose job kept firing across reboots."""
     store = FakeCronStore(
         jobs=[{"id": "m-1", "name": "op-managed:crane:health-monitor", "schedule": "*/30 * * * *"}]
     )
     f = FakeFactory(preset={"crane": store})
-    registered = materialize_cron(_customer([]), f, reconcile_slugs=["crane"])
+    registered = start(_customer([]), f)
     assert registered == []
     assert [j for j in store.jobs if str(j["name"]).startswith("op-managed:")] == ([]), (
         "orphaned managed job must be removed when all cron is dropped"
@@ -339,8 +334,8 @@ def test_dropping_all_cron_is_idempotent() -> None:
         jobs=[{"id": "m-1", "name": "op-managed:crane:health-monitor", "schedule": "*/30 * * * *"}]
     )
     f = FakeFactory(preset={"crane": store})
-    materialize_cron(_customer([]), f, reconcile_slugs=["crane"])
-    materialize_cron(_customer([]), f, reconcile_slugs=["crane"])
+    start(_customer([]), f)
+    start(_customer([]), f)
     assert [j for j in store.jobs if str(j["name"]).startswith("op-managed:")] == []
 
 
@@ -364,26 +359,11 @@ def test_mixed_persona_keeps_one_drops_another() -> None:
             _persona("avery", []),
         ]
     }
-    registered = materialize_cron(customer, f, reconcile_slugs=["crane", "avery"])
-    assert registered == [managed_name("crane", "inbox-triage")]
+    registered = start(customer, f)
+    assert registered == [routine_name("crane", "inbox-triage")]
     assert [c["name"] for c in keeper.creates] == ["op-managed:crane:inbox-triage"]
     assert [j for j in dropper.jobs if str(j["name"]).startswith("op-managed:")] == []
     assert "m-9" in dropper.removed
-
-
-def test_reconcile_slugs_none_preserves_legacy_no_removal() -> None:
-    """Back-compat: with ``reconcile_slugs=None`` (the default) a persona that
-    authors no cron is NOT visited — the legacy behavior existing callers rely on.
-    translate.py always passes the full persona-slug set, so live boots reconcile;
-    this guards the default for any other caller/test."""
-    store = FakeCronStore(
-        jobs=[{"id": "m-1", "name": "op-managed:crane:health-monitor", "schedule": "*/30 * * * *"}]
-    )
-    f = FakeFactory(preset={"crane": store})
-    materialize_cron(_customer([]), f)  # no reconcile_slugs
-    assert f.asked == [], "no authored cron + no reconcile_slugs ⇒ no store touched"
-    assert store.removed == []
-    assert any(j["id"] == "m-1" for j in store.jobs)
 
 
 def test_store_acquire_failure_aborts_before_any_mutation() -> None:
@@ -404,11 +384,15 @@ def test_store_acquire_failure_aborts_before_any_mutation() -> None:
             return good
 
     f = _FailingFactory()
-    with pytest.raises(CronMaterializeError, match="could not acquire/list cron store"):
-        materialize_cron(
-            _customer([{"skill": "inbox-triage", "schedule": "0 9 * * *"}]),
+    with pytest.raises(RoutineError, match="could not acquire/list cron store"):
+        start(
+            {
+                "personas": [
+                    _persona("crane", [{"skill": "inbox-triage", "schedule": "0 9 * * *"}]),
+                    _persona("bad", []),
+                ]
+            },
             f,
-            reconcile_slugs=["crane", "bad"],
         )
     assert good.removed == [], "no removal may happen if any store acquisition fails"
     assert good.creates == [], "no creation may happen if any store acquisition fails"
@@ -420,7 +404,7 @@ def test_store_acquire_failure_aborts_before_any_mutation() -> None:
 
 
 class TestContainment:
-    """containment=True converges every reconciled persona to ZERO managed
+    """switched_off=True converges every reconciled persona to ZERO managed
     jobs regardless of what customer.yaml authors — the durable half of the
     #2258-incident lever (the sentinel is read by translate.py; this is the
     semantics it invokes)."""
@@ -430,15 +414,14 @@ class TestContainment:
         store = FakeCronStore(
             jobs=[
                 {"id": "keep-1", "name": "operator-added-by-hand"},
-                {"id": "kill-1", "name": managed_name("crane", "inbox-triage")},
+                {"id": "kill-1", "name": routine_name("crane", "inbox-triage")},
             ]
         )
         factory = FakeFactory({"crane": store})
-        registered = materialize_cron(
+        registered = start(
             _customer([entry]),
             factory,
-            reconcile_slugs=["crane"],
-            containment=True,
+            switched_off=True,
         )
         assert registered == []
         assert store.creates == []
@@ -451,20 +434,16 @@ class TestContainment:
         # must NOT — converging to zero jobs is the whole point when the
         # authored config itself is suspect.
         broken = {"skill": "", "schedule": ""}
-        store = FakeCronStore(jobs=[{"id": "kill-1", "name": managed_name("crane", "x")}])
+        store = FakeCronStore(jobs=[{"id": "kill-1", "name": routine_name("crane", "x")}])
         factory = FakeFactory({"crane": store})
-        with pytest.raises(CronMaterializeError):
-            materialize_cron(_customer([broken]), factory, reconcile_slugs=["crane"])
-        registered = materialize_cron(
-            _customer([broken]), factory, reconcile_slugs=["crane"], containment=True
-        )
+        with pytest.raises(RoutineError):
+            start(_customer([broken]), factory)
+        registered = start(_customer([broken]), factory, switched_off=True)
         assert registered == []
         assert store.jobs == []
 
     def test_containment_false_is_the_status_quo(self) -> None:
         entry = {"skill": "inbox-triage", "schedule": "0 * * * *"}
         factory = FakeFactory()
-        registered = materialize_cron(
-            _customer([entry]), factory, reconcile_slugs=["crane"], containment=False
-        )
-        assert registered == [managed_name("crane", "inbox-triage")]
+        registered = start(_customer([entry]), factory, switched_off=False)
+        assert registered == [routine_name("crane", "inbox-triage")]

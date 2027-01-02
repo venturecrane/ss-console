@@ -118,7 +118,7 @@ _AUDIT_ONLY_KEYS = frozenset({"sender_key", "audit_row_token", "html_body_sha256
 #:                          ``degraded`` in the verifier, never BODY_DIVERGED.
 #: ``skill_name``           the routine that authored the body, resolved by the
 #:                          overlay from the CRON SESSION ID at emission
-#:                          (cron_attribution.resolve_routine), a scheduler
+#:                          (core.scheduler.running), a scheduler
 #:                          fact, not an agent assertion. Goes to its COLUMN,
 #:                          not into metadata (``append_send_row`` moves it),
 #:                          because the console's wake<->confirm join

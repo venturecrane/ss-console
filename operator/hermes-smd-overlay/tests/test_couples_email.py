@@ -20,9 +20,10 @@ import pytest
 import yaml
 from core.gatekeeper import inbound
 from core.gatekeeper.inbound import SESSION_TAINT
+from core.scheduler import delivery, running
+from core.scheduler.start import start
 
-from bootstrap.cron_materialize import materialize_cron
-from shared import cron_attribution, send_anchor, send_dispatch, space, space_delivery
+from shared import send_anchor, send_dispatch, space, space_delivery
 from tests.conftest import load_plugin
 
 P1, P2 = "pat@example.com", "sam@example.com"
@@ -108,7 +109,7 @@ def _materialize(tmp_path: Path, cust: dict, entries: list[dict]) -> dict[str, s
         }
     ]
     store = _DiskStore(tmp_path / "profiles" / "couple" / "cron" / "jobs.json")
-    materialize_cron(cust, lambda _slug: store)
+    start(cust, lambda _slug: store)
     return {j["name"]: f"cron_{j['id']}_20261020_150000" for j in store.jobs}
 
 
@@ -123,11 +124,11 @@ def sent(monkeypatch):
         )
 
     send_dispatch.set_sender(sender)
-    cron_attribution._CACHE.clear()
+    running._CACHE.clear()
     space_delivery._reset_for_tests()
     yield calls
     send_dispatch.set_sender(None)
-    cron_attribution._CACHE.clear()
+    running._CACHE.clear()
     space_delivery._reset_for_tests()
 
 
@@ -262,11 +263,9 @@ def test_a_seat_without_people_never_emails_a_routine(tmp_path, sent, monkeypatc
 def test_the_run_space_is_readable_from_the_job(tmp_path, sent):
     cust = _couple()
     sessions = _materialize(tmp_path, cust, [{**CHECKIN, "space": "person:p2"}])
-    from shared import cron_space
-
     sid = sessions["op-managed:couple:couples-checkin@person:p2"]
-    assert cron_space.routine_space_key(sid, hermes_home=str(tmp_path)) == "person:p2"
-    assert cron_space.routine_space_key("not-cron", hermes_home=str(tmp_path)) is None
+    assert delivery.routine_space_key(sid, hermes_home=str(tmp_path)) == "person:p2"
+    assert delivery.routine_space_key("not-cron", hermes_home=str(tmp_path)) is None
 
 
 @pytest.mark.parametrize("authored", ["person:p1", "person:p2", "shared"])

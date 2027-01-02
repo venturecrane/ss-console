@@ -670,5 +670,5 @@ persona:
     materializer: translate _write_persona_bundles (skill-bundles/<slug>.yaml; ADR 0021 Stream D)
   cron:
     status: implemented
-    materializer: translate -> cron_materialize.materialize_cron (Hermes-native cron; ADR 0047)
+    materializer: translate -> core.scheduler.start.start (Hermes-native cron; ADR 0047)
     note: closed the silent-drop in Phase B Cut C1 — the original reason this registry exists.

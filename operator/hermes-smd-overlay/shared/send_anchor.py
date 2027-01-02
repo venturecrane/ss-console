@@ -128,7 +128,7 @@ def routine_lane(skill: str) -> str:
     """The lane a routine's code-rendered send rides: ``skill:<name>`` when the
     seat authors that skill its own ``settings.recipient`` (statute-watch's one
     reader), otherwise ``escalation`` (the case-alert lists). The routine is the
-    scheduler's fact (``cron_attribution``), never the model's; the broker maps
+    scheduler's fact (``core.scheduler.running``), never the model's; the broker maps
     either lane to its authored key and to nobody else."""
     from shared.customer_config import CustomerConfig  # local import (enforce.py idiom)
 
@@ -165,7 +165,7 @@ def routine_turn_lane(session_id: str | None = None) -> str | None:
     * the session resolves KEYED or THREAD (never the process singleton, which
       a turn that noted no session could inherit from a cron turn);
     * the cron store names the job that fired it ``op-managed:<persona>:<skill>``
-      (``cron_attribution``, the scheduler's fact, never the model's);
+      (``core.scheduler.running``, the scheduler's fact, never the model's);
     * the seat authors that persona, that skill ``enabled: true``, a ``cron``
       row for it, and ``settings.recipients: roster`` on it.
 
@@ -180,10 +180,11 @@ def routine_turn_lane(session_id: str | None = None) -> str | None:
         resolved, mode = provenance.resolve_session_with_mode(session_id or None)
         if not resolved or mode not in _ROUTINE_TURN_MODES:
             return None
-        from shared import cron_attribution  # local import (enforce.py idiom)
+        from core.scheduler import running  # local import (enforce.py idiom)
+
         from shared.customer_config import CustomerConfig
 
-        routine = cron_attribution.resolve_routine(resolved)
+        routine = running.resolve_routine(resolved)
         if routine is None or not routine.persona or not routine.skill:
             return None
         if not routine.job_name.startswith("op-managed:"):

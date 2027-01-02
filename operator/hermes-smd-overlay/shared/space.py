@@ -353,13 +353,13 @@ def _resolve_cron(cfg: SpaceConfig, session_id: Any = None) -> Space | None:
     platform = _session_env("HERMES_CRON_AUTO_DELIVER_PLATFORM").lower()
     if not platform and session_id:
         # ``deliver: local`` publishes no target: the routine's Telegram is not
-        # bound and it is delivered by email (shared.cron_space). Its space is
+        # bound and it is delivered by email (core.scheduler.delivery). Its space is
         # the one its managed job name was materialized for, read from the
         # run's own ``cron_<job_id>_...`` session id. Never another platform's
         # target, and never a guess: an unreadable job is no space.
-        from shared import cron_space  # local: cron_space imports this module
+        from core.scheduler import delivery  # local: it imports this module
 
-        return cfg.space_for_key(cron_space.routine_space_key(session_id), source=SOURCE_CRON)
+        return cfg.space_for_key(delivery.routine_space_key(session_id), source=SOURCE_CRON)
     if platform != _TELEGRAM:
         return None
     chat = _session_env("HERMES_CRON_AUTO_DELIVER_CHAT_ID")

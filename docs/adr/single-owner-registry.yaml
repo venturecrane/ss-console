@@ -229,7 +229,7 @@ entries:
         - '\bcron create\b'
         - '^\s*from cron import tasks|^\s*import cron\.jobs'
     allowed:
-      - path: operator/hermes-smd-overlay/bootstrap/cron_materialize.py
+      - path: operator/core/scheduler/start.py
         why: the materialization step
       - path: operator/hermes-smd-overlay/bootstrap/translate.py
         why: builds the real Hermes cron store the step writes through

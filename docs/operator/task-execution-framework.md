@@ -204,7 +204,7 @@ Each strategy names what it is, when to use it, the implementing primitive (with
 
 - **What.** Scheduled work where a Python script does the check; the LLM wakes only when there is something to reason about. `no_agent: true` short-circuits before any AIAgent/SessionDB is built (verified `scheduler.py:1052`); `wakeAgent:false` produces a silent run (`scheduler.py:1105`).
 - **When.** **Class N** and Class C cron watchers where most ticks find nothing.
-- **Primitive.** Hermes `no_agent` cron + overlay `pre_run.py`; materialized by `cron_materialize.py` (ADR 0047).
+- **Primitive.** Hermes `no_agent` cron + overlay `pre_run.py`; materialized by `operator/core/scheduler/start.py` (ADR 0047).
 - **Cost.** **$0 LLM tokens on quiet ticks** — the largest single cron cost lever, larger than model selection.
 - **Reliability.** **Non-obvious safety constraint (ADR 0021 Stream B):** the gate MUST emit a `SUPPRESSED_WAKE` audit row on the silent path and MUST fail toward `wakeAgent:true` on error — otherwise a silently-broken `pre_run.py` is indistinguishable from a quiet day (violates ADR 0016 mirror-don't-gate). **Verified correction to the corpus:** the cron inactivity timeout is `600.0`s (`scheduler.py:1487`, `HERMES_CRON_TIMEOUT`), **not** the "3-minute hard interrupt" AGENTS.md prose claims — the prose is stale.
 

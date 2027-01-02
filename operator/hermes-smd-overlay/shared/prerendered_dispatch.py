@@ -88,10 +88,11 @@ import logging
 import os
 from collections import OrderedDict
 
+from core.scheduler import running
+
 from shared import (
     broker_socket,
     casework_raises,
-    cron_attribution,
     digest_reply_ref,
     escalation_ledger,
     outbound_attachment,
@@ -452,10 +453,10 @@ def dispatch_prerendered(session_id: str) -> str | None:
     what remains), or None when there is nothing to say (not a cron session,
     no envelope, window missed). Never raises."""
     try:
-        routine = cron_attribution.resolve_routine(session_id)
+        routine = running.resolve_routine(session_id)
         if routine is None or not routine.skill:
             return None
-        started_at = cron_attribution.parse_cron_session_started_at(session_id)
+        started_at = running.parse_cron_session_started_at(session_id)
         if started_at is None:
             return None
         envelope = take_envelope(routine.skill, started_at, persona=routine.persona)

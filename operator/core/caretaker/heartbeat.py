@@ -2028,7 +2028,7 @@ class HeartbeatEmitter:
         self._ping_fn = ping_fn
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
-        # Work-liveness self-check (shared.scheduler_check). Injectable for
+        # Work-liveness self-check (core.scheduler.health). Injectable for
         # tests; None = the real check with uptime-based boot suppression.
         self._scheduler_check_fn = scheduler_check_fn or _default_scheduler_check
         self._sched_debounce = max(1, scheduler_check_debounce)
@@ -2163,7 +2163,7 @@ class HeartbeatEmitter:
         omitted field on a crashed checker would recreate the exact
         "monitoring green while broken" class this exists to close. Returns
         None only before the first-ever success (console holds on absence)."""
-        from shared.scheduler_check import SchedulerCheck
+        from core.scheduler.health import SchedulerCheck
 
         try:
             result = self._scheduler_check_fn()
@@ -2466,15 +2466,12 @@ def _read_cron_containment() -> bool | None:
     contained, None omitted when the volume cannot be read — a read error must
     never report a false 'not contained'.
 
-    That guarantee lives in ``containment_state``, not in the except clause
-    below: ``containment_active`` swallows OSError by design for bootstrap, so
-    calling it here made this wrapper's None path unreachable for the very
-    failure it claimed to cover (ss-console#2291). The except stays only for
-    the lazy import, which can genuinely fail."""
+    That guarantee lives in ``off_switch.state`` (ss-console#2291), not in the
+    except clause below, which stays only for the lazy import."""
     try:
-        from shared.cron_containment import containment_state
+        from core.scheduler import off_switch
 
-        return containment_state()
+        return off_switch.state()
     except Exception as exc:  # noqa: BLE001 — the check must never kill the beat
         logger.debug("heartbeat: cron-containment read failed: %s", exc)
         return None
@@ -2484,7 +2481,7 @@ def _default_scheduler_check():
     """The real work-liveness check, with uptime-based boot suppression.
     Lazy import keeps heartbeat importable even if the check module is
     somehow absent (the emitter's debounce then reports the failure)."""
-    from shared.scheduler_check import check
+    from core.scheduler.health import check
 
     return check(uptime_seconds=read_uptime_seconds())
 

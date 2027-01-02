@@ -1,4 +1,4 @@
-"""shared/cron_attribution.py — session id → routine identity (ss-console #2122).
+"""core/scheduler/running.py — session id → routine identity (ss-console #2122).
 
 The resolver is an enrichment on the audit path: every test that proves a
 resolution also has a sibling proving the corresponding NON-resolution (the
@@ -11,8 +11,7 @@ from __future__ import annotations
 import json
 
 import pytest
-
-from shared.cron_attribution import (
+from core.scheduler.running import (
     _CACHE,
     RoutineIdentity,
     parse_cron_session,

@@ -310,7 +310,7 @@ class _GapBuffer:
     outlives the deadline, rows held at interpreter exit, rows held when the
     gateway is killed (counted at the next boot), and an ambiguous send (the
     row may have landed; sending it again could duplicate it, so it is tallied
-    once and dropped, the same stance as ``shared.routine_change_spool``). A
+    once and dropped, the same stance as ``core.scheduler.changes``). A
     row that is delivered is never counted.
 
     A LATE REPLY IS NOT AN AMBIGUOUS SEND (SMD-OPERATOR-9, 2026-12-12). A row

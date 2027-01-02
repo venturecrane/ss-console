@@ -73,7 +73,7 @@ def _set_aside_undated(changes: list[dict], home: str) -> list[dict]:
 def drain_to_record(writer: AuditLogWriter | None) -> None:
     """Write one row per routine that crossed the scheduled line at this boot.
 
-    ss-console #2498. ``bootstrap/cron_materialize.py`` spooled these to the
+    ss-console #2498. ``core.scheduler.start`` spooled these to the
     volume; this process is the one the broker lets write the ledger, so it
     turns them into rows. Best-effort by construction — a failed write is
     already counted by ``core.recorder.lost_rows`` and must never keep the
@@ -92,9 +92,9 @@ def drain_to_record(writer: AuditLogWriter | None) -> None:
         return
     home = str(seat_home())
     try:
-        from shared.routine_change_spool import drain_routine_changes
+        from core.scheduler import changes as routine_changes
 
-        changes = _set_aside_undated(drain_routine_changes(hermes_home=home), home)
+        changes = _set_aside_undated(routine_changes.take(home), home)
     except Exception as exc:  # noqa: BLE001 — never crash Hermes plugin load
         logger.warning("hermes-smd-audit: routine-change spool unreadable: %s", exc)
         return

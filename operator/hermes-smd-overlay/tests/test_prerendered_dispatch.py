@@ -15,8 +15,9 @@ import re
 from datetime import datetime, timedelta, timezone
 
 import pytest
+from core.scheduler import running
 
-from shared import cron_attribution, prerendered_dispatch, send_dispatch
+from shared import prerendered_dispatch, send_dispatch
 from shared.send_dispatch import DispatchResult
 
 SKILL = "deadline-miss-escalator"
@@ -33,14 +34,12 @@ def _clean(monkeypatch, tmp_path):
 
 
 def _routine(monkeypatch, skill=SKILL, persona=None):
-    identity = cron_attribution.RoutineIdentity(
+    identity = running.RoutineIdentity(
         job_id="j1", job_name=f"op-managed:operator:{skill}", persona=persona, skill=skill
     )
+    monkeypatch.setattr(prerendered_dispatch.running, "resolve_routine", lambda sid: identity)
     monkeypatch.setattr(
-        prerendered_dispatch.cron_attribution, "resolve_routine", lambda sid: identity
-    )
-    monkeypatch.setattr(
-        prerendered_dispatch.cron_attribution,
+        prerendered_dispatch.running,
         "parse_cron_session_started_at",
         lambda sid: datetime.now(timezone.utc),
     )
@@ -141,7 +140,7 @@ def test_canonical_hash_matches_mirrored_arbiter_vectors():
 
 def test_non_cron_session_dispatches_nothing(monkeypatch, tmp_path):
     _write_envelope(tmp_path)
-    monkeypatch.setattr(prerendered_dispatch.cron_attribution, "resolve_routine", lambda sid: None)
+    monkeypatch.setattr(prerendered_dispatch.running, "resolve_routine", lambda sid: None)
     sender = _Sender([DispatchResult(sent=True, message_id="m1")])
     send_dispatch.set_sender(sender)
     assert prerendered_dispatch.dispatch_prerendered("interactive-session") is None

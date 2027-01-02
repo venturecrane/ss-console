@@ -2,12 +2,12 @@
 
 A couples seat must work fully over email before anyone binds Telegram. A
 routine whose space has no Telegram chat yet is materialized with Hermes
-``deliver: local`` (``shared.cron_space``), and its final response comes here:
+``deliver: local`` (``core.scheduler.delivery``), and its final response comes here:
 
 * ``person:<id>``: one email to that person's ``people[].email``;
 * ``shared``: ONE email to every person.
 
-WHO IS DECIDED BY CODE, TWICE. :func:`shared.cron_space.email_run` derives the
+WHO IS DECIDED BY CODE, TWICE. :func:`core.scheduler.delivery.email_run` derives the
 recipients from the job's managed name and the seat's ``people:``; the model's
 text is the body and nothing else. The send rides the broker's ``space`` lane,
 which admits exactly ``people[].email`` (ss-console ``space_people.py``), so even
@@ -48,8 +48,9 @@ import threading
 from collections import OrderedDict
 from typing import Any
 
+from core.scheduler import delivery
+
 from shared import (
-    cron_space,
     hook_worker,
     report_render,
     seat_config,
@@ -163,7 +164,7 @@ def deliver(
         cfg = config if config is not None else _space.space_config()
         if cfg is None or not sid:
             return None
-        run = cron_space.email_run(sid, cfg, hermes_home=hermes_home)
+        run = delivery.email_run(sid, cfg, hermes_home=hermes_home)
         if run is None or not text.strip() or _is_silent(text):
             return None
         if not _claim(sid):
@@ -225,7 +226,7 @@ def settle(
         cfg = config if config is not None else _space.space_config()
         if cfg is None:
             return False
-        run = cron_space.email_run(sid, cfg, hermes_home=hermes_home)
+        run = delivery.email_run(sid, cfg, hermes_home=hermes_home)
         if run is None:
             return False
         logger.error(

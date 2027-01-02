@@ -25,9 +25,9 @@ import threading
 from pathlib import Path
 
 from core.gatekeeper import inbound
+from core.scheduler.skipped_sessions import profile_homes
 
 from shared import request_index
-from shared.cron_session_sweep import profile_homes
 
 logger = logging.getLogger(__name__)
 

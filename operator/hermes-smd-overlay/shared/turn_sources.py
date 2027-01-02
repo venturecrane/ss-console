@@ -26,8 +26,9 @@ import threading
 from collections import OrderedDict
 from typing import Any
 
+from core.scheduler.running import parse_cron_session
+
 from shared import work_kinds
-from shared.cron_attribution import parse_cron_session
 
 #: The sender id the gateway gives a ``/webhooks/handoff`` turn (the route, as
 #: ``webhook:agentmail`` is for mail): a task's completion wake.

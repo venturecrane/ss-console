@@ -165,7 +165,7 @@ def check_cron_store(bundle: dict[str, Any], ex: Expect) -> Verdict:
     boot with the same schedule, no name is duplicated, and when the fixture
     authors routines at least one op-managed job exists (else the check is vacuous).
     Ids are not compared: the materializer removes and recreates managed jobs on
-    every boot by design (bootstrap/cron_materialize.py, pass B)."""
+    every boot by design (core/scheduler/start.py)."""
     name = "cron-store-survives-boot"
     before, after = _jobs(bundle.get("cron_before")), _jobs(bundle.get("cron_after"))
     if not after and before:
