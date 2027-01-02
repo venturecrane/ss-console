@@ -30,7 +30,7 @@ install -d -o root -g tasks -m 0750 "${TASKS_DATA_DIR}/litigation"
 install -d -o tasks -g tasks -m 0700 "${TASKS_DATA_DIR}/litigation/state"
 export TASKS_LITIGATION_STATE_DIR="${TASKS_RUN_DIR}/litigation/state"
 
-# The text cache (2026-10-24, tasks/textcache.py since wave 5): every page the
+# The text cache (2026-10-24, document_deliverables/matter_file/papers/textcache.py since wave 5): every page the
 # kind of work paid to read, kept so a later list does not buy it again. Transcribed
 # matter text, so child-only 0700 like the state; the parent above is
 # root:tasks 0750, so the child could not make it itself (its writes would

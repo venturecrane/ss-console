@@ -124,7 +124,9 @@ def _filed_text(name: str, f: dict[str, Any]) -> str:
         raise Refused(f"record.files {name}: path must be the local copy filed, to check its answers")
     if hashlib.sha256(path.read_bytes()).hexdigest() != f.get("sha256"):
         raise Refused(f"record.files {name}: the file at path is not the one filed (sha256 differs)")
-    from ..matter.word import cells_once_docx_text  # body paragraphs and each table cell once
+    from document_deliverables.matter_file.papers.word import (
+        cells_once_docx_text,
+    )  # body paragraphs and each table cell once
 
     return cells_once_docx_text(path)
 

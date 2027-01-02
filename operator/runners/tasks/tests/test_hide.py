@@ -16,7 +16,7 @@ import pymupdf
 import pytest
 from pdf_shapes import DOTS, PLACE, SCANS, SECRET, saved, scanned, struck, turned, typed
 from PIL import Image, ImageDraw
-from tasks.matter import hidden, hide, ink
+from document_deliverables.matter_file.papers import hidden, hide, ink
 
 WHY = "the court's rule on personal identifiers"
 

@@ -1,4 +1,4 @@
-"""The store of paid page text (wave 5, ``tasks/matter/store.py``): a page read
+"""The store of paid page text (wave 5, ``document_deliverables/matter_file/papers/store.py``): a page read
 the same way is paid for once, on any kind of work and any matter, and a matter can
 be purged from it and proven gone. Every store here is under the test's own
 tmp dir (``TASKS_TEXTCACHE_DIR`` set by a fixture, never ``/opt/data``)."""
@@ -13,8 +13,8 @@ from pathlib import Path
 
 import pytest
 
-from tasks import textcache
-from tasks.matter import paid, policy, store as store_mod
+from document_deliverables.matter_file.papers import textcache
+from document_deliverables.matter_file.papers import paid, policy, store as store_mod
 from test_litigation_textcache import CountingSeat, _docs, _ocr_calls, _scan_text, _through_extract
 
 SHA, SHA2 = "a" * 64, "b" * 64

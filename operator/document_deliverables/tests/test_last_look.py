@@ -15,7 +15,8 @@ from records_contract import first_copy
 
 from document_deliverables import agents, reply, save, tool
 from document_deliverables.finish import Route
-from document_deliverables.plumbing import LISTING, cost, files, ready_made, thread
+from document_deliverables.matter_file import files
+from document_deliverables.plumbing import LISTING, cost, ready_made, thread
 from document_deliverables.tests.plumbing.fake_seat import AFTER, BEFORE, FOLDER, MATTER, ROW, Killed, killed_everywhere
 from document_deliverables.tests.stand import LATER, Stand
 from document_deliverables.tests.stand import stand as own
@@ -31,7 +32,7 @@ def lists(own: Stand) -> None:
     """The Worker's `list`, asked again where the seat did not answer."""
     for _ in range(3):
         row = thread.still_ours(own.seat, own.row_home)
-        if not isinstance(row, str) and files.listing(own.seat, own.row_home, row, lambda _line: None):
+        if not isinstance(row, str) and files.list_files(own.seat, own.row_home, row, lambda _line: None):
             return
     raise AssertionError("the matter was not listed")
 

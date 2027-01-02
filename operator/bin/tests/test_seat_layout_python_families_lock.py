@@ -33,7 +33,13 @@ from bin.lib import seat_layout_gen as gen
 ROOT = gen.repo_root()
 LAYOUT = gen.load(ROOT / gen.CONTRACT_REL)
 
-TREES = ("operator/runners/tasks/", "operator/workspace_broker/", "operator/hermes-smd-overlay/")
+TREES = (
+    "operator/runners/tasks/",
+    "operator/workspace_broker/",
+    "operator/hermes-smd-overlay/",
+    # What the runner imports of the Document Deliverables System (runners/tasks/seat_shipped.py).
+    "operator/document_deliverables/matter_file/",
+)
 
 #: The family roots, by declared id (so a root that moves in the yaml moves here).
 FAMILY_ROOT_IDS = (

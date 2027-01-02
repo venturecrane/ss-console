@@ -69,18 +69,18 @@ def find(folders: dict[str, Path], name: str) -> Path:
 
 
 def transcribed(path: Path, texts: list[str], store: Any = None, filled: list[int] | None = None) -> list[str]:
-    """Each page with no usable text layer (the court kinds' rule, tasks/matter/readable ``litigation_no_text``)
+    """Each page with no usable text layer (the court kinds' rule, document_deliverables/matter_file/papers/readable ``litigation_no_text``)
     as the task runner's page store already read it: any kind's finished reading of this page of these bytes
-    (tasks/matter/store ``any_reading``), cleaned as the drafting kind's transcription is (the handwriting field
+    (document_deliverables/matter_file/papers/store ``any_reading``), cleaned as the drafting kind's transcription is (the handwriting field
     and a pleading's margin numbers removed, demand/transcribe ``_merge``). Every other page, and a page the
-    store holds nothing for, is its layer. ``store``: a page store (tasks/matter/store ``PageStore``), else the
+    store holds nothing for, is its layer. ``store``: a page store (document_deliverables/matter_file/papers/store ``PageStore``), else the
     seat's own (``TASKS_TEXTCACHE_DIR``); off, or no task runner here, the layers as they are. Nothing is paid.
     ``filled``: a list the pages a store filled are added to."""
     try:
-        from tasks.matter import paid, readable  # pyright: ignore[reportMissingImports] - the task runner
-        from tasks.matter import store as page_store  # pyright: ignore[reportMissingImports] - the task runner
-        from tasks.stages.pleading_margin import strip_page  # pyright: ignore[reportMissingImports] - the task runner
-        from tasks.stages.vision import split_handwriting_field  # pyright: ignore[reportMissingImports] - the task runner
+        from document_deliverables.matter_file.papers import paid, readable
+        from document_deliverables.matter_file.papers import store as page_store
+        from document_deliverables.matter_file.stages.pleading_margin import strip_page
+        from document_deliverables.matter_file.stages.vision import split_handwriting_field
     except ImportError:
         return texts
     blank = [n for n, t in enumerate(texts, 1) if readable.litigation_no_text(t)]
@@ -121,7 +121,7 @@ def no_layer(texts: list[str]) -> list[int]:
     """The pages (from 1) with no usable text layer: none (``transcribed``'s rule; outside the task runner, the
     empty pages), or one too thin to be their words (``thin_pages``)."""
     try:
-        from tasks.matter import readable  # pyright: ignore[reportMissingImports] - the task runner
+        from document_deliverables.matter_file.papers import readable
     except ImportError:
         blank = [n for n, t in enumerate(texts, 1) if not t.strip()]
     else:
@@ -195,7 +195,7 @@ def file_text(path: Path, dest: Path, tools: Any, store: Any = None) -> Path:
         text = email_text(path)
     elif suffix == ".docx" or case_words.is_docx(path):
         try:
-            from tasks.matter.word import record_docx_text  # pyright: ignore[reportMissingImports] - the task runner
+            from document_deliverables.matter_file.papers.word import record_docx_text
         except ImportError as exc:
             raise KeyError("no Word reader here") from exc
         text = record_docx_text(path)

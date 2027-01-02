@@ -1,7 +1,7 @@
 """Every place the tasks bundle reads a PDF's text layer or downloads a firm's file.
 
-Wave 5 moves every kind of work onto one reader and one downloader under
-``tasks/matter/``. This census fails when a module OUTSIDE that package reads a
+Wave 5 moves every kind of work onto one reader and one downloader, in
+``document_deliverables/matter_file/papers/``. This census fails when a module OUTSIDE that package reads a
 PDF text layer, or calls the seat's ``fetch``, at a site that is not listed
 here: each listed site is either recorded by a ``reader`` golden cell
 (``cell: <cell prefix>``) or exempt for a stated reason. A new reader written
@@ -16,8 +16,8 @@ What counts as a site, by the source's own syntax (``ast``):
 * a download: a ``.fetch(...)`` call on an expression that names a seat
   (``seat.fetch``, ``sr.seat.fetch``, ``self.seat.fetch``).
 
-A site is ``<module path under tasks/>::<enclosing function>``. A listed site
-that no longer exists (moved into ``tasks/matter/``) fails nothing: the census
+A site is ``<module path>::<enclosing function>``. A listed site
+that no longer exists (moved into that folder) fails nothing: the census
 holds new sites out; the concept ratchet (``scripts/sprawl/concepts.ts``)
 holds the counts down.
 """
@@ -27,12 +27,13 @@ from __future__ import annotations
 import ast
 from pathlib import Path
 
-TASKS = Path(__file__).resolve().parents[1] / "tasks"
+from runner_sources import sources
+
 #: The one reader and downloader wave 5 builds; nothing inside it is a site.
-HOME = "matter"
+HOME = "document_deliverables/matter_file/papers"
 PDF_LIBS = frozenset({"pymupdf", "fitz", "pypdf"})
 
-_MOVES = "a whole-PDF reader of a firm's file; wave 5 PR R moves it onto jobs/matter"
+_MOVES = "a whole-PDF reader of a firm's file; wave 5 PR R moves it onto the one reader"
 #: site -> ``cell: <reader golden cell prefix>`` or the reason it is exempt.
 SITES: dict[str, str] = {
     # ---- recorded by a reader cell -----------------------------------------------
@@ -59,12 +60,11 @@ def _imports_pdf(tree: ast.AST) -> bool:
     return False
 
 
-def census(root: Path = TASKS) -> set[str]:
-    """Every site in the bundle outside ``tasks/matter/``."""
+def census(files: dict[str, Path]) -> set[str]:
+    """Every site in the bundle outside the one reader's folder."""
     found: set[str] = set()
-    for path in sorted(root.rglob("*.py")):
-        rel = path.relative_to(root.parent).as_posix()
-        if rel.startswith(f"tasks/{HOME}/"):
+    for rel, path in files.items():
+        if rel.startswith(f"{HOME}/"):
             continue
         tree = ast.parse(path.read_text(encoding="utf-8"))
         pdf = _imports_pdf(tree)
@@ -93,10 +93,10 @@ def census(root: Path = TASKS) -> set[str]:
 
 
 def test_every_pdf_text_read_and_download_outside_the_one_reader_is_a_cell_or_named():
-    new = sorted(census() - set(SITES))
+    new = sorted(census(sources()) - set(SITES))
     assert not new, (
-        f"a PDF text read or a seat.fetch outside tasks/{HOME}/ that no reader cell records and no exemption names: "
-        f"{new}. Read through tasks/{HOME}/ (wave 5), or record it in a reader cell and list it here."
+        f"a PDF text read or a seat.fetch outside {HOME}/ that no reader cell records and no exemption names: "
+        f"{new}. Read through {HOME}/ (wave 5), or record it in a reader cell and list it here."
     )
 
 
@@ -114,14 +114,16 @@ def test_each_listed_cell_is_one_the_reader_family_records():
 
 def test_the_census_finds_a_site_it_was_never_told_about(tmp_path: Path):
     """FALSIFIER: a module that opens a PDF and reads its text, and one that
-    downloads through the seat, are both found; tasks/matter/ is not looked in."""
-    pkg = tmp_path / "tasks"
-    (pkg / "lane").mkdir(parents=True)
-    (pkg / HOME).mkdir()
+    downloads through the seat, are both found, in the runner and in a folder shipped beside it; the one reader's
+    folder is not looked in."""
+    beside = "document_deliverables/matter_file/stages"
+    for folder in ("tasks/lane", beside, HOME):
+        (tmp_path / folder).mkdir(parents=True)
     reader = "import pymupdf\n\ndef read(p):\n    return [pg.get_text() for pg in pymupdf.open(p)]\n"
-    (pkg / "lane" / "reader.py").write_text(reader, encoding="utf-8")
-    (pkg / "lane" / "pull.py").write_text(
+    (tmp_path / "tasks/lane/reader.py").write_text(reader, encoding="utf-8")
+    (tmp_path / beside / "pull.py").write_text(
         "def pull(sr, u, d):\n    return sr.seat.fetch(u, d, None)\n", encoding="utf-8"
     )
-    (pkg / HOME / "pdf.py").write_text(reader, encoding="utf-8")
-    assert census(pkg) == {"text tasks/lane/reader.py::read", "fetch tasks/lane/pull.py::pull"}
+    (tmp_path / HOME / "pdf.py").write_text(reader, encoding="utf-8")
+    files = {p.relative_to(tmp_path).as_posix(): p for p in tmp_path.rglob("*.py")}
+    assert census(files) == {"text tasks/lane/reader.py::read", f"fetch {beside}/pull.py::pull"}

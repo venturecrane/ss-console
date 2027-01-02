@@ -337,7 +337,7 @@ def _side_by_side(call: Callable[[Any], dict[str, Any]], items: list[Any], at_on
     """Each item's answer, in the items' order: one after another at 1, else at most ``at_once`` in flight. A stop
     (SIGTERM raised as an exit in this thread) starts no further call, tells the seat (its ``stopping``, which its
     calls read before their own retries and its details passes, seat_calls.RealSeat; a download's own retries in
-    tasks/matter/pull.py ``fetch_all`` do not read it, so a running call may still pause there) and waits for the
+    document_deliverables/matter_file/papers/pull.py ``fetch_all`` do not read it, so a running call may still pause there) and waits for the
     running ones; it is then raised, so nothing is counted as pulled.
 
     The waiting thread looks every :data:`verify_pool.LOOK_S` rather than waiting once for all: a SIGTERM the kernel

@@ -17,12 +17,13 @@ from pathlib import Path
 from typing import Any
 
 from records_contract import changed_since, first_copy, left_out
-from tasks.matter import hidden
+from document_deliverables.matter_file.papers import hidden
 from tasks.wording_rules_store import ABOUT_EMAILS, learned
 from workspace_broker.knowledge_for import people_of, who_is
 
-from document_deliverables import attach, reply, save, strip
-from document_deliverables.plumbing import OPS, PAUSED, STAGED, Row, Seat, cost, files, later, library, ops, ready_made, seat, thread  # fmt: skip
+from document_deliverables import attach, reply, save
+from document_deliverables.matter_file import files, strip
+from document_deliverables.plumbing import OPS, PAUSED, STAGED, Row, Seat, cost, later, library, ops, ready_made, seat, thread  # fmt: skip
 from document_deliverables.record import Record
 from document_deliverables.save import Stop, asked
 

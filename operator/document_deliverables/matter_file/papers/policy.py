@@ -3,7 +3,7 @@
 WHY (wave 5, the 2026-11-10 code review's items 3.1 and 3.2). A firm's files
 were read by about 29 functions across the kinds of work, with five "no text" rules,
 five Word readers and three paid transcription methods, so a reader fix reached
-only some tasks. The readers now live in ``tasks/matter/`` (``pdf``, ``readable``,
+only some tasks. The readers now live in this folder (``pdf``, ``readable``,
 ``word``, ``paid``, ``store``) and every kind's own rules are a row here.
 
 THE ROWS ARE NOT UNIFIED, on purpose. Each value below is what that kind of work read

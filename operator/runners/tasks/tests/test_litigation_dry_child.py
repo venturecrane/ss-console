@@ -24,8 +24,8 @@ from litigation_testkit import M1, LitSeat, ScriptedLit, make_inputs, make_task,
 from tasks import seat as seat_mod
 from tasks.dry_seat import DRY_OUT_ENV, FILINGS, WRITES_LOG, DryRunSeat, open_dry
 from tasks.litigation.run import LitigationRun
-from tasks.paid import session
-from tasks.paid.stub_client import PaidPathRefused, StubClient
+from document_deliverables.matter_file.paid import session
+from document_deliverables.matter_file.paid.stub_client import PaidPathRefused, StubClient
 
 TODAY = dt.date(2026, 10, 7)
 

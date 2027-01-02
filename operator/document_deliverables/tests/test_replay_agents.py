@@ -14,7 +14,8 @@ from typing import Any
 import pytest
 
 from document_deliverables import save
-from document_deliverables.plumbing import LISTING, STAGED, files, thread
+from document_deliverables.matter_file import files
+from document_deliverables.plumbing import LISTING, STAGED, thread
 from document_deliverables.tests import replay_saved
 from document_deliverables.tests.plumbing.fake_seat import MATTER, ROW, _block_name, sha
 from document_deliverables.tests.stand import Stand, stand
@@ -28,7 +29,7 @@ PAPER = b"%PDF- an invented paper"
 
 def lists(stand: Stand) -> None:
     row = thread.still_ours(stand.seat, stand.row_home)
-    assert not isinstance(row, str) and files.listing(stand.seat, stand.row_home, row, lambda _line: None)
+    assert not isinstance(row, str) and files.list_files(stand.seat, stand.row_home, row, lambda _line: None)
 
 
 def new(stand: Stand, name: str = "Plover.docx", folder: str = "Work", **more: Any) -> dict[str, Any]:

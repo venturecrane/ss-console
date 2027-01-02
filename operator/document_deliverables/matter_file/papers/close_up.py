@@ -12,9 +12,9 @@ from typing import Any
 import numpy as np
 import pymupdf
 
-from .asked import Box, No, asked, boxes, opened
-from .kept import carries
-from .pdf import drawn_pictures, words_at
+from document_deliverables.matter_file.papers.asked import Box, No, asked, boxes, opened
+from document_deliverables.matter_file.papers.kept import carries
+from document_deliverables.matter_file.papers.pdf import drawn_pictures, words_at
 
 DPI, MOST = 200, 600
 SIDE, ABOVE = 144.0, 22.0  # points about a place: two inches to each side, and at least the lines above and below

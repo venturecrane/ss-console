@@ -1,7 +1,7 @@
 """The store of paid page text in SMD's work digest.
 
 Every kind of work reads a firm's pages through one store (wave 5,
-``runners/tasks/tasks/matter/store.py``): a page a model already read the same
+``document_deliverables/matter_file/papers/store.py``): a page a model already read the same
 way is served from it instead of paid for again. A store that is off, or one
 that does not serve what it holds, looks exactly like a store working on new
 files, and the cost shows up only as a bill. So each task that read a page

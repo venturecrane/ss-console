@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from tasks.stages import vision
+from document_deliverables.matter_file.stages import vision
 
 
 def test_the_chronology_page_mark_is_unchanged():

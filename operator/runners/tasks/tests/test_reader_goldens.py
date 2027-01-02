@@ -1,6 +1,6 @@
 """How every kind reads a firm's file, downloads it, and names it, recorded from today's code.
 
-Wave 5 puts every kind of work on one reader (``tasks/matter/``), one downloader and
+Wave 5 puts every kind of work on one reader (``document_deliverables/matter_file/papers/``), one downloader and
 one store of paid page text, moves the connector to reading page by page, and
 de-doubles the file names a firm and a model are shown. This family is the
 instrument that proves each of those moves changed only what it names. It

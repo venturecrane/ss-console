@@ -63,8 +63,8 @@ from collections import Counter
 from pathlib import Path
 from typing import Any
 
-from ..matter.page_sig import text_sig
-from ..matter.pdf_head import ending, is_pdf
+from document_deliverables.matter_file.papers.page_sig import text_sig
+from document_deliverables.matter_file.papers.pdf_head import ending, is_pdf
 from . import exhibit_firm_pages as FP, exhibit_pages_rules as P, exhibit_plan as xp
 
 PAGE_MAP = xp.PAGE_MAP
@@ -186,7 +186,7 @@ def _layers(path: Path) -> list[dict[str, Any]] | None:
     """Each page's text, image flag, usable verdict and content fingerprint
     (``pdf.page_prints``); None when the PDF does not open. The page reads are
     the shared ones, linear in the file (``pdf.PageImages`` says why)."""
-    from ..matter import pdf
+    from document_deliverables.matter_file.papers import pdf
 
     try:
         prints = pdf.page_prints(path)  # first: a file that is not a PDF stops here (pdf.NotPdf), held by name
@@ -216,8 +216,14 @@ def _looked(path: Path, pages: list[dict[str, Any]], prints: list[str]) -> None:
     called blank and left out unread."""
     import pymupdf
 
-    from ..matter.pdf import PageImages
-    from ..matter.readable import garbled, junk_page, litigation_garbled, vision_candidate, vision_page
+    from document_deliverables.matter_file.papers.pdf import PageImages
+    from document_deliverables.matter_file.papers.readable import (
+        garbled,
+        junk_page,
+        litigation_garbled,
+        vision_candidate,
+        vision_page,
+    )
 
     with pymupdf.open(str(path)) as doc:
         images = PageImages(doc)
@@ -276,7 +282,7 @@ def _ink_of(doc: Any, n: int, words_masked: bool = False) -> float:
     if words_masked:
         full = full.copy()
         k = INK_DPI / 72.0
-        from ..matter.pdf import word_boxes
+        from document_deliverables.matter_file.papers.pdf import word_boxes
 
         for x_0, y_0, x_1, y_1 in word_boxes(page):
             full[max(0, int(y_0 * k) - 2) : int(y_1 * k) + 3, max(0, int(x_0 * k) - 2) : int(x_1 * k) + 3] = 255
@@ -308,7 +314,7 @@ def _read_in(pages: list[dict[str, Any]], fid: str, texts: Texts) -> None:
     not a blank: the page stays a record no one is confirmed for, and the kind
     reader and the whose-page look see its picture (WHY, review 2026-12-02: an
     empty read of a blank scan held every exhibit after every read was paid)."""
-    from ..matter.readable import garbled
+    from document_deliverables.matter_file.papers.readable import garbled
 
     for p in pages:
         got = texts.get((fid, int(p["page"])))
@@ -568,7 +574,7 @@ def buildable(plan: dict[str, Any], files: dict[str, Any]) -> list[dict[str, Any
 
 def build(data: Path, outdir: Path) -> list[dict[str, Any]]:
     """One PDF per buildable exhibit: a cover, then each document's kept pages in Index order."""
-    from ..matter import pdf
+    from document_deliverables.matter_file.papers import pdf
 
     plan, pm = xp.load(data), _read(Path(data) / PAGE_MAP)
     if plan is None or pm is None:
@@ -607,7 +613,7 @@ def check(data: Path, built: list[dict[str, Any]]) -> str | None:
     """None when the built exhibits are the Index's: the same exhibits, the
     same documents in the same order, each with the page map's kept pages, and
     each PDF a cover plus those pages. Else the first miss, as ``exhibit_hold``."""
-    from ..matter import pdf
+    from document_deliverables.matter_file.papers import pdf
 
     plan, pm = xp.load(data), _read(Path(data) / PAGE_MAP)
     if plan is None or pm is None:

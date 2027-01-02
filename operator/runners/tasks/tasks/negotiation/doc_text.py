@@ -21,8 +21,8 @@ from pathlib import Path
 from dataclasses import dataclass
 from typing import Any
 
-from ..matter import paid as matter_paid, pull as matter_pull, store as page_store_mod
-from ..stages.base import read_jsonl
+from document_deliverables.matter_file.papers import paid as matter_paid, pull as matter_pull, store as page_store_mod
+from document_deliverables.matter_file.stages.base import read_jsonl
 from ..text_rules import OURS, ExtractFailure
 from ..workspace_write import Transient
 from . import messages, quotes, scan as scan_mod, text as text_mod

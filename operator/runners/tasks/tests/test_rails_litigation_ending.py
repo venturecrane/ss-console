@@ -19,7 +19,7 @@ import pytest
 
 from litigation_testkit import M1, LitSeat, make_task, matter_docs
 from tasks.dry_seat import WRITES_LOG, DryRunSeat
-from tasks.paid.stub_client import StubClient
+from document_deliverables.matter_file.paid.stub_client import StubClient
 from test_litigation_dry_child import _lay_reads, _pricing, _run, _saved_reads, no_network
 
 __all__ = ["_pricing", "no_network"]  # the fixtures

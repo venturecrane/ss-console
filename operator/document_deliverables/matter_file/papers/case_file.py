@@ -31,7 +31,7 @@ def layers(path: Path) -> list[str] | None:
     if not is_pdf(path):
         return None
     try:
-        from .pdf import pypdf_layers
+        from document_deliverables.matter_file.papers.pdf import pypdf_layers
 
         return [text.strip() for _n, text in pypdf_layers(path)]
     except Exception:  # noqa: BLE001 - a damaged PDF, or no PDF library here: no text is read, and that is said

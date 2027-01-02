@@ -31,7 +31,7 @@ def caption_thin(page: Any) -> bool:
 
 
 #: A page whose text layer holds fewer words than this has no usable layer: it is read like a scan, its text
-#: the layer and the reading. The court kinds' floor (tasks/matter/readable ``litigation_no_text``) is 25
+#: the layer and the reading. The court kinds' floor (document_deliverables/matter_file/papers/readable ``litigation_no_text``) is 25
 #: characters, so a layer of 4 to 10 words (a scanned pleading's printed court header and footer over an
 #: image body) passed as text and was never asked of a page store or a reader. The task runner's own page
 #: figures set the line: a full typed page carries 2,000 non-space characters or more (readable

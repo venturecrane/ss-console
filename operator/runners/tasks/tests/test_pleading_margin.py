@@ -7,7 +7,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from tasks.stages import pleading_margin as pm
+from document_deliverables.matter_file.stages import pleading_margin as pm
 
 BODY = [
     "DEFENDANT'S ANSWER TO COMPLAINT",
@@ -129,7 +129,7 @@ def test_the_extractor_writes_the_answer_without_its_margin_numbers(tmp_path: Pa
 
 def test_a_cached_litigation_text_is_read_without_its_margin_numbers(tmp_path: Path) -> None:
     from tasks.litigation import extract as lit
-    from tasks import textcache
+    from document_deliverables.matter_file.papers import textcache
 
     cache = textcache.TextCache(tmp_path / "tc", method_version="v", task_id="J", log=lambda m: None)
     assert cache.put_text("ab" * 32, "===== page 1 =====\n" + _leading(BODY), scanned_pages=0, matter_id="m1")

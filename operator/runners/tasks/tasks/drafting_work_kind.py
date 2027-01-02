@@ -62,7 +62,7 @@ from .broker_client import BrokerClient, BrokerError
 from .drafting import firm_rules, layout_into_library, progress as progress_mod
 from .drafting.forms import saved as form_saved
 from .firm_inputs import pin_env
-from .matter import store as page_store_mod
+from document_deliverables.matter_file.papers import store as page_store_mod
 from .library_edit import handoff as library_edit_handoff
 from .proof import watch as proof_watch
 from .skill_load import load_line

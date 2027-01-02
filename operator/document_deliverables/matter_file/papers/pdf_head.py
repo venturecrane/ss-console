@@ -5,8 +5,8 @@ a PDF. Its bytes can: a PDF's header (``%PDF-``) sits within its first 1024 byte
 pypdf read a PDF with bytes before the header too (NULs, a text line, a byte-order mark). A name that is a known kind
 (a picture, a Word file, an email) keeps its own route, whatever its bytes hold: an email can quote a PDF's header.
 
-The one home of the rule. Standard library only: the workspace adapters load it by its path
-(``document_deliverables/support/chron_records.py`` ``is_pdf``), never putting the task runner on their path.
+The one home of the rule. Standard library only: ``document_deliverables/support/chron_records.py`` ``is_pdf``
+imports it where the task runner is not on the path.
 """
 
 from __future__ import annotations

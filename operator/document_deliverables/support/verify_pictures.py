@@ -111,7 +111,7 @@ def _quiet(_line: str) -> None:
 
 class Renderer:
     """The pictures of one read: each source file opened once from its path and kept open until :meth:`close`, every
-    open and render under the task runner's one render lock (tasks.stages.page_images ``RENDER_LOCK``: rendering under
+    open and render under the task runner's one render lock (document_deliverables.matter_file.stages.page_images ``RENDER_LOCK``: rendering under
     concurrency once returned no picture for 166 cited pages), so the read's four threads may render."""
 
     def __init__(self) -> None:
@@ -134,7 +134,7 @@ class Renderer:
     @staticmethod
     def _lock() -> Any:
         try:
-            from tasks.stages.page_images import RENDER_LOCK  # pyright: ignore[reportMissingImports] - the task runner
+            from document_deliverables.matter_file.stages.page_images import RENDER_LOCK
         except ImportError:
             return None
         return RENDER_LOCK
@@ -167,13 +167,13 @@ class Renderer:
             return self.layers[(path, page)]
 
     def render(self, path: Path, page: int) -> str | None:
-        """The page's picture as base64 PNG (tasks.stages.vision ``render_page``), or None: it cannot be drawn, or its
+        """The page's picture as base64 PNG (document_deliverables.matter_file.stages.vision ``render_page``), or None: it cannot be drawn, or its
         render is over the API's limit."""
         lock = self._lock()
         if lock is None:
             return None
-        from tasks.stages.vision import IMAGE_B64_LIMIT  # pyright: ignore[reportMissingImports] - the task runner
-        from tasks.stages.vision import render_page as draw  # pyright: ignore[reportMissingImports] - the task runner
+        from document_deliverables.matter_file.stages.vision import IMAGE_B64_LIMIT
+        from document_deliverables.matter_file.stages.vision import render_page as draw
 
         with lock:
             doc = self._doc(path)

@@ -17,7 +17,7 @@ from pathlib import Path
 import pytest
 
 from litigation_testkit import M1, M2, LitSeat, ScriptedLit, make_inputs, make_task, matter_docs
-from tasks import textcache
+from document_deliverables.matter_file.papers import textcache
 from tasks.litigation.run import LitigationRun
 from jobs_testkit import make_pdf
 

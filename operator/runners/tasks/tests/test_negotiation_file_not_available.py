@@ -13,7 +13,7 @@ from negotiation_ws_kit import M1, WR, Seat, both, carrier_email, event
 
 from smokeball_connector.client import SmokeballAuthError, SmokeballApiError
 from tasks import arrivals
-from tasks.matter import pull
+from document_deliverables.matter_file.papers import pull
 from tasks.negotiation import doc_text, plan_by_workspace as pbw, state as state_mod
 from tasks.workspace_plan import RETRY
 

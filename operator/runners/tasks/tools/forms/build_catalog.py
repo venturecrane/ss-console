@@ -5,7 +5,7 @@
 
 A build tool, not seat code: it and the official PDF live under ``tools/``, so
 neither ships in the tasks wheel and the PDF reading here is not a reader inside
-``tasks/`` (the one reader of a firm's file is ``tasks/matter/pdf.py``). The JSON
+``tasks/`` (the one reader of a firm's file is ``document_deliverables/matter_file/papers/pdf.py``). The JSON
 it writes is the package data ``tasks/drafting/forms/`` loads.
 
 Everything in the catalogue is READ from the PDF, never typed: the text of

@@ -27,7 +27,7 @@ from workspace_broker.tests import test_litigation_handed as lists, test_litigat
 
 from tasks import seat as seat_mod
 from tasks.dry_seat import FILINGS
-from tasks.paid import session as paid_session
+from document_deliverables.matter_file.paid import session as paid_session
 from tasks.litigation import workspace_task as wj
 from tasks.litigation.discovery12 import carry
 from document_deliverables.support import litigation_accept, litigation_dry

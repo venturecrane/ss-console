@@ -6,7 +6,7 @@ copies, and from 10-07 A&P's briefs and discovery sets ignored the library: no
 test said that a kind's renderer call must go through the library resolver
 (the library resolver). This test says it.
 
-It walks every module under ``tasks/`` and finds each call to a firm-format
+It walks every module a seat runs (``runner_sources``) and finds each call to a firm-format
 renderer (``FIRM_RENDERERS``). Each call site must be named in ``SITES`` with how
 its base is chosen:
 
@@ -25,6 +25,8 @@ from __future__ import annotations
 
 import ast
 from pathlib import Path
+
+from runner_sources import shipped
 
 TASKS = Path(__file__).resolve().parents[1] / "tasks"
 
@@ -66,10 +68,8 @@ def _calls(node: ast.AST) -> set[tuple[str, str]]:
 
 def _render_sites() -> set[str]:
     sites: set[str] = set()
-    for path in sorted(TASKS.rglob("*.py")):
-        if "tests" in path.parts:
-            continue
-        rel = path.relative_to(TASKS).as_posix()
+    own = {p.relative_to(TASKS).as_posix(): p for p in sorted(TASKS.rglob("*.py")) if "tests" not in p.parts}
+    for rel, path in {**own, **shipped()}.items():
         tree = ast.parse(path.read_text(encoding="utf-8"))
         for fn in ast.walk(tree):
             if not isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef)):

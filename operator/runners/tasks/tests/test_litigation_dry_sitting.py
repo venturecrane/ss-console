@@ -43,8 +43,8 @@ from tasks.dry_seat import DRY_OUT_ENV, FILINGS, WRITES_LOG
 from tasks.litigation import manifest
 from tasks.litigation import workspace_task as wj
 from tasks.litigation.run import LitigationRun
-from tasks.matter import store as page_store
-from tasks.paid import session as paid_session
+from document_deliverables.matter_file.papers import store as page_store
+from document_deliverables.matter_file.paid import session as paid_session
 from document_deliverables.support import dry_sitting
 from document_deliverables.support import litigation_sitting as ls
 from document_deliverables.support.seat_litigation import inputs_known

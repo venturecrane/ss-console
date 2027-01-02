@@ -121,7 +121,7 @@ paths:
     when: work_kinds
 
   # The store of paid page text every kind of work reads through (wave 5,
-  # tasks/textcache.py + tasks/matter/store.py): the litigation text cache's dir,
+  # document_deliverables/matter_file/papers/textcache.py + document_deliverables/matter_file/papers/store.py): the litigation text cache's dir,
   # made on every task seat by entrypoint-work-kinds.sh. Client data (transcribed
   # matter text), child-only 0700; on the volume through the run dir's bind
   # mount of tasks_data. TASKS_TEXTCACHE_DIR switches the page store on.

@@ -412,7 +412,7 @@ def test_the_newest_come_first_and_no_more_than_the_seat_itself_shows(ways: Ways
 def test_pages_kept_on_the_seat(
     here: list[list[str]], seat: real.RealSeat, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from tasks.matter.store import PageStore
+    from document_deliverables.matter_file.papers.store import PageStore
 
     monkeypatch.setattr(reads.seat_layout, "TASKS_TEXTCACHE", str(tmp_path))
     assert PageStore(tmp_path, work_kind="a").put(

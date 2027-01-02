@@ -31,13 +31,12 @@ from workspace_broker.tests import test_litigation_verbs as lv
 from test_litigation_workspace import KEY, _record, seat, _waiting  # noqa: F401 - pytest finds the imported fixture by name
 
 from tasks import workspace_take
-from tasks import paid as _paid  # noqa: F401 - the package, so its session module is importable below
 from tasks import budget
 from tasks import seat as seat_mod
 from tasks.litigation import manifest
 from tasks.work_kind_proof import HOLD_PREFIX
 from tasks.litigation import workspace_task as wj
-from tasks.paid import session as paid_session
+from document_deliverables.matter_file.paid import session as paid_session
 from tasks.workspace_seat import RemoteApiError, WorkspaceSeat
 from document_deliverables.support import litigation_sitting as ls
 from document_deliverables.support.seat_litigation import inputs_known

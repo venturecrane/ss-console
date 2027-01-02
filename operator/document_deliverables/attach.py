@@ -4,7 +4,8 @@ the seat's to say, here before the reply is kept and again as it is sent: no rul
 from pathlib import Path
 from typing import Any
 
-from document_deliverables.plumbing import Row, Seat, files, ops
+from document_deliverables.matter_file import files
+from document_deliverables.plumbing import Row, Seat, ops
 from document_deliverables.save import asked
 
 ELSE = "If you cannot put that right, leave it out, say so in the reply and where it sits in the file."

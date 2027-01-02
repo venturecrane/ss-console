@@ -23,7 +23,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable, Iterator
 
-from .policy import Policy
+from document_deliverables.matter_file.papers.policy import Policy
 
 _HERE = threading.local()
 

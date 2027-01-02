@@ -14,8 +14,8 @@ import zipfile
 from pathlib import Path
 
 from tasks import case_turn  # pyright: ignore[reportMissingImports] - the task runner
-from tasks.matter.case_file import FEW_WORDS as FEW_WORDS, few as _few, is_pdf, laid, layers as _layers, said_of, spans as _spans  # fmt: skip # pyright: ignore[reportMissingImports] - the task runner
-from tasks.matter.store import PageStore  # pyright: ignore[reportMissingImports] - the task runner
+from document_deliverables.matter_file.papers.case_file import few as _few, is_pdf, laid, layers as _layers, said_of, spans as _spans  # fmt: skip
+from document_deliverables.matter_file.papers.store import PageStore
 from records_contract import first_copy
 
 from document_deliverables.plumbing import CASE_FILES, CUT_OFF, LISTING, NOTHING_SENT, PAGES, UNREACHABLE, WORKED_FROM, Row, Seat, ops  # fmt: skip
@@ -97,7 +97,7 @@ def clear(home: Path, *more: str) -> None:
         (home / old).unlink(missing_ok=True)
 
 
-def listing(seat: Seat, home: Path, row: Row, say: Say) -> bool:
+def list_files(seat: Seat, home: Path, row: Row, say: Say) -> bool:
     if not row.matter_id:
         say(NO_MATTER)
         return False
@@ -113,8 +113,7 @@ def listing(seat: Seat, home: Path, row: Row, say: Say) -> bool:
 
 
 def _shown(home: Path, fid: str) -> str:
-    """``<id> <name>``, the name a fetched file has here: its id first, so two of one name stay two files. It is
-    exactly the one today's fetch gives, since the finish names a new version by it."""
+    """A fetched file's name here: its id first, so two of one name stay two. The finish names a new version by it."""
     f = next((f for f in read_json(home / LISTING, []) if str(f.get("id")) == fid), {})
     name, end = Path(str(f.get("name") or fid)).name, f".{str(f.get('ext') or '').lstrip('.')}".rstrip(".")
     return fitted(f"{fid} {name}{'' if name.lower().endswith(end.lower()) else end}".replace("/", "_"))
@@ -162,8 +161,7 @@ def fetch(seat: Seat, home: Path, row: Row, ids: list[str], say: Say) -> bool:
 
 
 def _pages_of(home: Path, path: Path) -> Path:
-    """The folder of a fetched file's pages, emptied when the client has changed the file since they were read: a
-    reading of the earlier pages is a reading of none of these."""
+    """The folder of a fetched file's pages, emptied when the client has changed the file since they were read."""
     folder, sha = home / PAGES / path.name.partition(" ")[0], _sha(path)
     mark = folder / OF_BYTES
     if not mark.is_file() or mark.read_text(encoding="utf-8") != sha:
@@ -197,26 +195,25 @@ def _paid_for(seat: Seat, home: Path, sha: str, pages: list[int], say: Say) -> d
     return out | {n: t for n in pages if n not in out and (t := store.any_reading(sha, n))}
 
 
-def read(seat: Seat, home: Path, row: Row, fid: str, pages: list[int], say: Say) -> bool:
-    """Those pages as text files: an agent's own reading, else one already paid for, else the page's own text. False
-    when any is still unread."""
-    if not pages:
+def pages(seat: Seat, home: Path, row: Row, fid: str, asked: list[int], say: Say) -> bool:
+    """Those pages as text files: an agent's own reading, else one paid for, else the page's own text. False: one is not."""
+    if not asked:
         say(f"Name the pages like 3-5,9, {MOST_PAGES} at most at once.")
         return False
     if (path := _here(home, row, fid, say)) is None:
         return False
     folder, name, layers = _pages_of(home, path), path.name.partition(" ")[2], _layers(path)
-    if layers is not None and pages[-1] > len(layers):
+    if layers is not None and asked[-1] > len(layers):
         say(f"This file has {len(layers)} pages and no more.")
-        pages = [n for n in pages if n <= len(layers)]
+        asked = [n for n in asked if n <= len(layers)]
     held, no = _words(home, path)
     if held:
         say(f"This file is not read by page: all its words are in {held}.")
         return True
-    mine = {n for n in pages if _by_agent(folder / f"{n}.txt")}
-    asked = [n for n in pages if n not in mine]
-    saved = _paid_for(seat, home, _sha(path), asked, say)
-    own = {n: layers[n - 1] for n in asked if layers and layers[n - 1] and n not in saved}
+    mine = {n for n in asked if _by_agent(folder / f"{n}.txt")}
+    unheld = [n for n in asked if n not in mine]
+    saved = _paid_for(seat, home, _sha(path), unheld, say)
+    own = {n: layers[n - 1] for n in unheld if layers and layers[n - 1] and n not in saved}
     for n, text in (saved | own).items():
         whole(folder / f"{n}.txt", f"=== {name} | page {n} ===\n{text}\n")
         whole(folder / f"{n}{PAID}", "") if n in saved else None
@@ -224,7 +221,7 @@ def read(seat: Seat, home: Path, row: Row, fid: str, pages: list[int], say: Say)
         say(f"Pages {_spans(have)} are in {folder}, each as <page>.txt.")
     if thin := [n for n, text in own.items() if _few(text)]:
         say(f"Pages {_spans(thin)} hold only a few words and may be scans with a stamp: look at them in {path}.")
-    unread = [n for n in pages if n not in have]
+    unread = [n for n in asked if n not in have]
     if unread and no:
         say(f"NOT READ: {path}: {no}. Take nothing from it, and if the work rests on it, say there it was not read.")
     elif unread:
@@ -236,9 +233,8 @@ def read(seat: Seat, home: Path, row: Row, fid: str, pages: list[int], say: Say)
 
 
 def not_read(home: Path) -> list[str]:
-    """Each fetched PDF with pages of few words or none that nobody's reading is kept of, or that cannot be opened, and
-    each Word file nobody could read: a paper can be fetched, even named as a source, and never looked at. A photo, which
-    an agent opens as it is, never."""
+    """Each fetched paper never looked at: a PDF that does not open, or with pages of few words or none and no reading
+    kept, and a Word file nobody could read. Never a photo, which an agent opens as it is."""
     out, store = list[str](), PageStore(home.parent / STORE, work_kind="drafting", read_only=True, log=lambda _: None)
     for path in sorted(p for p in (home / CASE_FILES).glob("*") if p.is_file()):
         if not (no := _words(home, path)[1]) and not is_pdf(path):

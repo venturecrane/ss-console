@@ -625,8 +625,17 @@ def test_no_kind_of_document_is_named_in_the_pages_or_the_code() -> None:
     names = {k["key"] for k in kinds} - set(finish.FORMS)
     assert len(names) > 10
     named = re.compile(r"\b(" + "|".join(n.replace("_", "[_ -]") for n in sorted(names)) + r")s?\b", re.I)
-    other = {"tests", "runs", "support", "pickup"}  # what a request is worked with, where a kind has its own code
-    code = [p for p in PAGES.parent.rglob("*.py") if p.relative_to(PAGES.parent).parts[0] not in other]
+    # What a request is worked with, where a kind has its own code, and how each kind reads a page of a file.
+    other = (
+        "tests/",
+        "runs/",
+        "support/",
+        "pickup/",
+        "matter_file/paid/",
+        "matter_file/papers/",
+        "matter_file/stages/",
+    )
+    code = [p for p in PAGES.parent.rglob("*.py") if not p.relative_to(PAGES.parent).as_posix().startswith(other)]
     for path in [*PAGES.glob("*.md"), *PAGES.parent.rglob("README.md"), *code]:
         assert not named.search(path.read_text()), path.name
 

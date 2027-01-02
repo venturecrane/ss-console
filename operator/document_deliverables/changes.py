@@ -10,10 +10,11 @@ from typing import Any
 from records_contract import left_out
 from records_contract.money import total_wrong
 from records_contract.word_compare import compared, made_from, text_of
-from tasks.matter import hidden
+from document_deliverables.matter_file.papers import hidden
 
 from document_deliverables.asks import RIGHT, verdict
-from document_deliverables.plumbing import CASE_FILES, files, library, ready_made
+from document_deliverables.matter_file import files
+from document_deliverables.plumbing import CASE_FILES, library, ready_made
 from document_deliverables.plumbing.thread import read_json, whole
 from document_deliverables.record import Record
 from document_deliverables.save import keep

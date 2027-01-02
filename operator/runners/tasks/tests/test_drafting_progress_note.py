@@ -17,7 +17,7 @@ import pytest
 
 from tasks.broker_client import BrokerError
 from tasks.drafting import progress
-from tasks.matter import pull as matter_pull
+from document_deliverables.matter_file.papers import pull as matter_pull
 
 
 class _Seat:

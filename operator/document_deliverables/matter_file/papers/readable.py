@@ -25,7 +25,7 @@ import unicodedata
 from dataclasses import dataclass, field
 from typing import Any
 
-from .policy import DEMAND, LITIGATION, NEGOTIATION, Policy
+from document_deliverables.matter_file.papers.policy import DEMAND, LITIGATION, NEGOTIATION, Policy
 
 # ---- litigation ---------------------------------------------------------------------------
 LITIGATION_FLOOR = int(LITIGATION.floor or 0)  # characters: a page with less carries no text layer

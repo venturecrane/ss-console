@@ -20,12 +20,12 @@ import numpy as np
 import pymupdf
 from PIL import Image
 
-from .asked import No, asked, boxes, opened, pdf
-from .close_up import views
-from .hidden import FOLDER
-from .ink import LINE, fitted, letters, whole
-from .kept import carried, changed, tidied
-from .once_hidden import (
+from document_deliverables.matter_file.papers.asked import No, asked, boxes, opened, pdf
+from document_deliverables.matter_file.papers.close_up import views
+from document_deliverables.matter_file.papers.hidden import FOLDER
+from document_deliverables.matter_file.papers.ink import LINE, fitted, letters, whole
+from document_deliverables.matter_file.papers.kept import carried, changed, tidied
+from document_deliverables.matter_file.papers.once_hidden import (
     SALT,
     dots_at,
     earlier,
@@ -37,8 +37,8 @@ from .once_hidden import (
     words,
     words_under,
 )
-from .pdf import release
-from .unhidden import DARK, holds
+from document_deliverables.matter_file.papers.pdf import release
+from document_deliverables.matter_file.papers.unhidden import DARK, holds
 
 DPI, LEAST = 200, 100
 DOTS = 40_000_000  # the largest picture made

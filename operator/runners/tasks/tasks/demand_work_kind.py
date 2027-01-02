@@ -40,7 +40,7 @@ from records_contract import both_names
 from . import firm_wording, spend, verdict as verdict_mod
 from .broker_client import BrokerClient, BrokerError
 from .firm_inputs import pin_env
-from .matter import store as page_store_mod
+from document_deliverables.matter_file.papers import store as page_store_mod
 from .library_edit import handoff as library_edit_handoff
 from .proof import watch as proof_watch
 from .skill_load import load_line

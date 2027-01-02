@@ -14,7 +14,7 @@ import sys
 from collections import Counter
 from typing import Any, Callable
 
-from ..stages.base import read_jsonl
+from document_deliverables.matter_file.stages.base import read_jsonl
 from . import answerkey, fetch as fetch_mod, inventory, manifest, passes, vocab
 from .outcome import Verdict
 from .run import STAGES

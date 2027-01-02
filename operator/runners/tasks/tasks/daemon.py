@@ -47,7 +47,7 @@ from typing import Any, Callable, ClassVar
 
 from .child import CHILD_UID_NAME, RUNNER_BIN
 from .broker_client import BrokerClient, BrokerError
-from .matter.store import ENV as PAGE_STORE_ENV
+from document_deliverables.matter_file.papers.store import ENV as PAGE_STORE_ENV
 from .seat_probes import CGROUP_ROOT, memory_cap_mode, sticky_level
 
 from . import child as child_mod, work_kinds, work_kind_proof, proof_run, quiesce, requeue, rewake, smd_stop, wake_grace
@@ -92,7 +92,7 @@ CHILD_ENV_PASS = (
     "MEDCHRON_FIRM_CONFIG",
     "TASKS_PRICING_JSON",
     "CUSTOMER_SLUG",
-    # The store of paid page text every kind of work reads through (tasks/textcache.py,
+    # The store of paid page text every kind of work reads through (document_deliverables/matter_file/papers/textcache.py,
     # matter/store.py): set on every task seat by entrypoint-work-kinds.sh, and the
     # switch that turns the page store on.
     PAGE_STORE_ENV,

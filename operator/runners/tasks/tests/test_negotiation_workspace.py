@@ -612,7 +612,7 @@ def test_a_taken_slot_keeps_its_envelope_for_the_plan(tmp_path, monkeypatch, cap
 def test_a_scans_text_is_each_kept_transcription_of_every_scanned_page(tmp_path, monkeypatch):
     """The seat transcribes nothing: a scan's texts are the ways its every scanned page is already kept
     (the store of paid page text). A way missing a page is not a transcription of the document."""
-    from tasks.matter import paid, store
+    from document_deliverables.matter_file.papers import paid, store
     from tasks.negotiation import doc_text
 
     root, sha = tmp_path / "store", "a" * 64
