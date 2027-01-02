@@ -557,7 +557,7 @@ def _real_shape(keeper: Path) -> None:
                  "dateModified": f"2026-0{1 + n}-0{1 + m % 9}T00:00:00Z", "folder_id": "F1", "id": f"X{m}-{n}",
                  "name": name, "ownerId": f"U{m % 3}", "sizeBytes": 40_000, "versionId": f"v{m}{n}"}
                 for n, name in enumerate(names)]  # fmt: skip
-        S.write_json(keeper / "listing" / f"M{m}.json", {"rows": rows})
+        S.write_json(keeper / "listing" / f"M{m}.json", {"rows": json.loads(W.today(json.dumps(rows)))})
     S.write_json(keeper / "record.json", {"read": True, "rows": []})
     S.write_json(keeper / "matters.json", {"matters": [], "library": {"matter_id": "M29", "state": "ok"}})
 
@@ -581,9 +581,10 @@ def test_reader_dry_reads_the_listing_cache_as_the_seat_writes_it(tmp_path: Path
     )
     assert new.startswith("STOCKREADER newness signatures_common 4 first_seen_last_365d ")
     sample = Z.Sample(rows, {})
-    at = time.mktime((2026, 12, 22, 0, 0, 0, 0, 0, 0))
+    at = time.mktime((2026, 12, 22, 0, 0, 0, 0, 0, 0)) + W.days_on() * 86400
+    old, new = W.today("2019-01-01")[:4], W.today("2026-01-01")[:4]
     assert Z.newness(sample, at) == (
-        "STOCKREADER newness signatures_common 4 first_seen_last_365d 3 older 1 undated 0 by_year 2019:1,2026:3"
+        f"STOCKREADER newness signatures_common 4 first_seen_last_365d 3 older 1 undated 0 by_year {old}:1,{new}:3"
     )
     assert Z.signatures(rows)["X0-0"] == "resp frogs"
 
