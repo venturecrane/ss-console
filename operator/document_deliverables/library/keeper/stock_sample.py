@@ -40,8 +40,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from document_deliverables.support import library_find as F
-from document_deliverables.support import stock_keeper_state as S
+from document_deliverables.library.keeper import library_find as F
+from document_deliverables.library.keeper import stock_keeper_state as S
 
 #: Stage 1: files judged per common signature in one round, newest first.
 COUNT_PER = 3
@@ -249,7 +249,7 @@ def _akey(name: str) -> str:
 
 def held_by_attorney(keeper: Path) -> dict[str, Counter[str]]:
     """Examples held per kind and attorney key, from what the keeper and the readers kept (no seat call)."""
-    from document_deliverables.support.stock_plan import HOLDING
+    from document_deliverables.library.keeper.stock_plan import HOLDING
 
     out: dict[str, Counter[str]] = defaultdict(Counter)
     for s in S.read_json(keeper / "submitted.json", {}).values():

@@ -20,7 +20,7 @@ real one). It HOLDS CLIENT FILE NAMES, in the listing cache, and nothing else of
 * ``pass.json``: when the pass began, when one last completed, its code and counts, the held examples
   judged the Operator's (``bad``) and how many held examples could not be checked (``unchecked``).
 
-Purge a matter with ``python -m document_deliverables.support.stock_keeper purge --matter <id> <workrunner>`` and prove it
+Purge a matter with ``python -m document_deliverables.library.keeper.stock_keeper purge --matter <id> <workrunner>`` and prove it
 gone with ``probe --matter <id> <workrunner>``, which exits nonzero while any file of either folder names it.
 Decommission removes both folders (``rm -rf``). .claude/rules/removal-layers.md lists this store.
 
@@ -39,6 +39,10 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
+import document_deliverables
+
+#: The operator folder of the checkout this runs from.
+OPERATOR = Path(document_deliverables.__file__).resolve().parent.parent
 REAL, DRY = "library-keeper", "library-keeper-dry"
 #: The switch, in a workspace's ``workrunner`` entry of ops-machine/workspaces.json.
 SWITCH = "stock_keeper"
@@ -120,7 +124,7 @@ def health_lines(workrunner: Path, on: bool) -> list[str]:
         lines.append("STOCKREADER " + " ".join(_safe(w, _TOKEN) for w in str(reader["last"]).split()[1:10]))
     count = read_json(home(workrunner) / "kinds-report.json", {})  # the kinds the firm files (stock_sample.py)
     if isinstance(count, dict) and isinstance(count.get("kinds"), dict):
-        from document_deliverables.support.stock_sample import triage_line
+        from document_deliverables.library.keeper.stock_sample import triage_line
 
         lines.append(triage_line(count))
     named = read_json(home(workrunner) / "kinds.json", {})  # kinds the firm's papers named this day: a count only,

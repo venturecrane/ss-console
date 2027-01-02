@@ -13,7 +13,7 @@ import base64
 from pathlib import Path
 from typing import Any
 
-from document_deliverables.support.library_choice import Whose
+from document_deliverables.library.by_hand.library_choice import Whose
 
 SETTING = "firm_standard_attorney"
 #: Whose a stand-in is, in its file's name (seat_calls.library_name).

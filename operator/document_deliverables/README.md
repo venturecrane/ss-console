@@ -271,7 +271,8 @@ count, which also held the Operator and the User Profile. `finish.py` is
 how they reach the client's file, the money and the ready-made runs, and it
 readies the work: `matter_file/strip.py` takes hidden data out, `save.py` saves once and
 `reply.py` replies once or closes a request that needs no reply. What they ask
-of the client's system goes through `plumbing/`. The agents' one tool is
+of the client's system goes through `plumbing/`; `library/reading.py` lays out the
+firm's Library and rules, and `library/keeper/` fills it. The agents' one tool is
 `tool.py`, and `settings.json` denies them any other way to the seat.
 `changes.py` makes the Checker's list.
 `record.py` keeps the record, and as a command lists where every request stands.

@@ -9,7 +9,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-from document_deliverables.support import voice_inputs
+from document_deliverables.library.by_hand import voice_inputs
 
 #: The words of the invented voice brief.
 SAID = "## THE VOICE (invented)\nWrite as the invented firm writes."

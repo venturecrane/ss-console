@@ -30,7 +30,7 @@
 # The checking agent's reply question (document_deliverables/support/reply_question.py): the reply the lead wrote, read by a
 # model that did not write it for every sentence that asks the person to do, confirm, decide or send something.
 "check:reply" = "claude-opus-5-6"
-# The library keeper's reader (document_deliverables/support/stock_reader.py, off unless workspaces.json
+# The library keeper's reader (document_deliverables/library/keeper/stock_reader.py, off unless workspaces.json
 # workrunner.stock_reader names its caps): which of a sample of the firm's Word papers are finished examples,
 # whose, and of what kind, from each one's first and last paragraphs. The cheapest model the check's readers use (verify:a).
 "stock:reader" = "claude-sonnet-5-6"

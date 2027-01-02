@@ -1,7 +1,7 @@
 """Each client ops workspace's library keeper, read by the hourly triage beside its hand-work tasks
 (work_health_workspace_tasks.py, work-health.py --machines; 2026-12-21).
 
-The keeper (operator/document_deliverables/support/stock_keeper.py) keeps the firm's Document Library stocked with each
+The keeper (operator/document_deliverables/library/keeper/stock_keeper.py) keeps the firm's Document Library stocked with each
 roster attorney's own finished papers, and every pass judges again the examples the library holds. Its
 ``health`` prints, with no seat call and from the workspace's own checkout:
 

@@ -11,7 +11,7 @@ refused it by one of those codes is not filed. The workspace's own checkout prin
   the filed paper once; an item at once, kind :data:`PASSED_KIND`, NEW once and "still open" while listed;
 * ``STOCKGAP <row> <slot>``: a row, open or filed in the last two days, whose last check compared a drafted paper
   with nothing because its own slot of the firm's Document Library holds no form and no finished example
-  (``no_firm_example_of_this_kind``, document_deliverables/support/paper_slot.py, 2026-12-22): an item at once, kind
+  (``no_firm_example_of_this_kind``, document_deliverables/library/by_hand/paper_slot.py, 2026-12-22): an item at once, kind
   :data:`GAP_KIND`, NEW once and "still open" while listed, so the library is stocked with that kind;
 * ``STRUCTURELISTED`` last, only when it ran.
 

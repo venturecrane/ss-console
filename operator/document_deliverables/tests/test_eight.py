@@ -631,6 +631,8 @@ def test_no_kind_of_document_is_named_in_the_pages_or_the_code() -> None:
         "runs/",
         "support/",
         "pickup/",
+        "library/by_hand/",
+        "library/keeper/",
         "matter_file/paid/",
         "matter_file/papers/",
         "matter_file/stages/",

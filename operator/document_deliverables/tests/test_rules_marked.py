@@ -12,7 +12,8 @@ from typing import Any
 
 import pytest
 
-from document_deliverables.plumbing import library, thread
+from document_deliverables.library import reading
+from document_deliverables.plumbing import thread
 from document_deliverables.tests.plumbing.fake_seat import REQUESTER, SIGNER, WORDING
 from document_deliverables.tests.stand import Stand
 from document_deliverables.tests.stand import stand as own
@@ -48,7 +49,7 @@ def makes(own: Stand, *rules: dict[str, Any], who: str = "", **more: Any) -> lis
     def work() -> None:
         row = thread.still_ours(own.seat, own.row_home)
         assert not isinstance(row, str)
-        ok, lines = library.lay(own.seat, own.row_home, row, KIND, who, settings={})  # type: ignore[arg-type]
+        ok, lines = reading.lay(KIND, who, row, seat=own.seat, home=own.row_home, settings={})  # type: ignore[arg-type]
         assert ok, lines
         said.append((own.row_home / "library" / KIND / "rules.txt").read_text())
         own.back("new_document", "It is there.", {"path": own.work(), "folder_name": "Work"}, **more)
@@ -170,7 +171,7 @@ def hands_back(
         row = thread.still_ours(own.seat, own.row_home)
         assert not isinstance(row, str)
         for kind in lays or {kind for _name, kind in papers}:
-            ok, lines = library.lay(own.seat, own.row_home, row, kind, settings={})  # type: ignore[arg-type]
+            ok, lines = reading.lay(kind, "", row, seat=own.seat, home=own.row_home, settings={})  # type: ignore[arg-type]
             assert ok, lines
         made: list[dict[str, Any]] = [
             {"path": own.work(name, f"The words of {name}."), "folder_name": "Work", "kind": kind}
@@ -433,7 +434,7 @@ def test_example_9_a_request_with_no_rule_and_no_correction_is_as_before(own: St
 
 
 def _old_shown(wording: bytes, kind: str, person: str) -> list[str]:
-    """What ``library._rules`` read out of ``wording.json`` for this kind before ``how`` and ``evidence`` were known: the
+    """What ``reading.rules`` read out of ``wording.json`` for this kind before ``how`` and ``evidence`` were known: the
     firm's and the person's own, by kind, whatever else the record says."""
     shown = []
     for kept in json.loads(wording)["rules"]:

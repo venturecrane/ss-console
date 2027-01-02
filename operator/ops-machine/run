@@ -173,7 +173,7 @@ case "$name" in
   take) module document_deliverables.plumbing.take "$@" ;;
   task) module document_deliverables.support.seat_task "$@" ;;
   hand-over) module document_deliverables.support.handed_stops "$@" ;;
-  library-keeper) module document_deliverables.support.stock_keeper "$@" ;;
+  library-keeper) module document_deliverables.library.keeper.stock_keeper "$@" ;;
   candidates) exec python3 "$op/document_deliverables/pickup/candidates.py" "$@" ;;
   case-class) case_python; module document_deliverables.support.case_class "$@" ;;
   case-argv) case_python; cd "$op" && exec "$PY" bin/miss-collect.py --replay-argv "$@" ;;

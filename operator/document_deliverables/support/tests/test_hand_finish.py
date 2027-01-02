@@ -15,7 +15,8 @@ import pytest
 from document_deliverables import reply
 from document_deliverables import save as saves
 from document_deliverables.matter_file import files
-from document_deliverables.plumbing import library, thread
+from document_deliverables.library import reading
+from document_deliverables.plumbing import thread
 from document_deliverables.tests.plumbing.fake_seat import AFTER, BEFORE, HALF, MATTER, ROW, SIGNER, Killed
 from document_deliverables.tests.stand import Stand, stand
 from document_deliverables.tests.test_tasks import BRIEF, FAR, LIST, MEMO, ask, on, two
@@ -255,7 +256,10 @@ def test_a_part_of_the_check_that_had_nothing_to_read_is_said(back: Stand, capsy
     """The library as the system lays it out holds no record of whose papers were taken, nor of the voice."""
     row = hand_finish.thread.still_ours(back.seat, back.row_home)
     back.seat.library = [{"kind": "memo", "role": "examples", "name": "a", "data": doc("One."), "attorney": SIGNER}]
-    assert not isinstance(row, str) and library.lay(back.seat, back.row_home, row, "memo", SIGNER, settings={})[0]
+    assert (
+        not isinstance(row, str)
+        and reading.lay("memo", SIGNER, row, seat=back.seat, home=back.row_home, settings={})[0]
+    )
     assert save(back, both(back)) == "delivered"
     said = capsys.readouterr().out
     assert hand_finish.NOT_LOOKED in said and "NOT CHECKED: document_sweep" in said

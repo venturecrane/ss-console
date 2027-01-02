@@ -104,7 +104,7 @@ _SLOT = re.compile(r"^[0-9A-Za-z_.-]{1,80}$")
 
 def _gaps(doc: Any) -> list[str]:
     """The slots a check compared a drafted paper with nothing for, its own holding no paper (paper_slot ``EMPTY``)."""
-    from document_deliverables.support import paper_slot
+    from document_deliverables.library.by_hand import paper_slot
 
     notes = doc.get("notes") or [] if isinstance(doc, dict) else []
     slots = {str(n.get("slot") or "") for n in notes if isinstance(n, dict) and n.get("code") == paper_slot.EMPTY}

@@ -274,7 +274,7 @@ OUTSIDE = {
     ),
     "demand_task": (
         "a demand request is handed to the firm's workspace at intake, whose agents read its variant's library "
-        "slot through the seat's library call (operator/document_deliverables/plumbing/library.py, tested in document_deliverables/tests); the "
+        "slot through the seat's library call (operator/document_deliverables/library/reading.py, tested in document_deliverables/tests); the "
         "demand job that made it on the workspace was removed on 2026-12-27"
     ),
     "workspace_lead": (

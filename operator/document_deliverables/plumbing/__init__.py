@@ -90,7 +90,7 @@ OPS: dict[str, Op] = {
     "send_version": Op("matter_id file_id version folder_id name path", ONCE, {}, "write", "send_version"),
     # pages: 400 at most asked; {"n": text or null} answered
     "page_readings": Op("sha256 pages", READ, {"pages": dict}),
-    # THE FIRM'S LIBRARY AND RULES, READ RAW: library.py, alone in asking for these, chooses and lays out. files, in the
+    # THE FIRM'S LIBRARY AND RULES, READ RAW: library/reading.py alone asks for these, chooses and lays out. files, in the
     # order accepted: role ("base" or "examples") attorney set_type file_id sha256 accepted_at. attorney is the folded
     # name ("avery quill"), null for the firm's own. Each file's bytes are written to dest/<sha256>.docx. kind "" ->
     # files []; kinds and attorneys are always the whole library's. No library folder on the seat is an empty library; a

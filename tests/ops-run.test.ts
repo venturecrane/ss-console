@@ -163,7 +163,7 @@ describe('the launcher', () => {
     ['take', 'document_deliverables.plumbing.take'],
     ['task', 'document_deliverables.support.seat_task'],
     ['hand-over', 'document_deliverables.support.handed_stops'],
-    ['library-keeper', 'document_deliverables.support.stock_keeper'],
+    ['library-keeper', 'document_deliverables.library.keeper.stock_keeper'],
     ['case-class', 'document_deliverables.support.case_class'],
   ])('%s runs its module, which is there, with its words as given', (name, module) => {
     expect(run([name, 'a b', '--x']).out).toBe(`${both}|${OP}|-m ${module} a b --x`)

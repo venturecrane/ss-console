@@ -34,14 +34,8 @@ from typing import Any
 from records_contract import file_marks
 
 from bin.lib.seat_names import known_fields
-from document_deliverables.support import (
-    attorney_marks,
-    firm_rules,
-    firm_standard,
-    library_choice,
-    library_lead,
-    library_who,
-)
+from document_deliverables.library.by_hand import library_choice, library_lead, library_who
+from document_deliverables.support import attorney_marks, firm_rules, firm_standard
 from document_deliverables.support import rehearse_seat, working_notes
 from document_deliverables.support.drafting_levers import DraftingLeverOps
 from document_deliverables.support.names import fit_name
@@ -67,7 +61,7 @@ from document_deliverables.seat.calls.seat_order import ORDER_READS, OrderOps
 from document_deliverables.seat.calls.seat_matter_record import MATTER_RECORD_READS, MatterRecordOps
 from document_deliverables.seat.calls.seat_litigation import LITIGATION_READS, LitigationOps
 from document_deliverables.seat.calls.seat_pull import PullOps
-from document_deliverables.support.voice_inputs import VoiceOps
+from document_deliverables.library.by_hand.voice_inputs import VoiceOps
 from document_deliverables.seat.calls.seat_take import TAKE_VERBS, unanswered
 from document_deliverables.support.matter_folders import FolderOps
 from document_deliverables.seat.calls.seat_upload import UploadOps

@@ -24,8 +24,8 @@ import json
 from pathlib import Path
 from typing import Any
 
+import document_deliverables
 from document_deliverables.plumbing.scripts import LEDGER_HEAD
-
 from document_deliverables.support import firm_rules
 
 #: The examples folder's voice subfolder, its brief and its record.
@@ -192,7 +192,7 @@ def proof(stores: Any, kinds: tuple[str, ...] | None = None) -> list[dict[str, A
 
 
 def main(argv: list[str] | None = None) -> int:
-    """``python3 -m document_deliverables.support.voice_inputs --seat hermes-<slug> [--kind <class> ...]``: the $0 proof,
+    """``python3 -m document_deliverables.library.by_hand.voice_inputs --seat hermes-<slug> [--kind <class> ...]``: the $0 proof,
     one JSON line per attorney, kind and kind of set, read from the seat as the workspace reads it."""
     import argparse
 
@@ -202,7 +202,7 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=main.__doc__)
     ap.add_argument("--seat", required=True)
     ap.add_argument("--kind", action="append", choices=tuple(KIND_OF))
-    ap.add_argument("--repo", default=str(Path(__file__).resolve().parents[3]))
+    ap.add_argument("--repo", default=str(Path(document_deliverables.__file__).resolve().parent.parent.parent))
     args = ap.parse_args(argv)
 
     seat = RealSeat(args.seat, Path(args.repo), log=lambda _m: None)  # RealSeat mixes in VoiceOps

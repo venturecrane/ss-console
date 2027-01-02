@@ -37,8 +37,8 @@ from collections.abc import Callable, Iterator, Mapping
 from pathlib import Path
 from typing import Any
 
-from document_deliverables.support import stock_keeper_state as S
-from document_deliverables.support.library_signed import (
+from document_deliverables.library.keeper import stock_keeper_state as S
+from document_deliverables.library.keeper.library_signed import (
     MARGIN,
     MATTER_ATTORNEY,
     SIGNED_AS_MAX,
@@ -99,7 +99,7 @@ def form(name: str) -> str:
 
 def _titles() -> dict[str, str]:
     """The registry's library title of each kind (``contracts/document-kinds.yaml``), by key."""
-    path = Path(__file__).resolve().parents[2] / "contracts" / "document-kinds.yaml"
+    path = S.OPERATOR / "contracts" / "document-kinds.yaml"
     try:
         text = path.read_text(encoding="utf-8")
     except OSError:
@@ -197,7 +197,7 @@ def words_of(kind: str) -> set[str]:
 
 
 def _written(keeper: Path) -> Any:
-    from document_deliverables.support import stock_plan as P
+    from document_deliverables.library.keeper import stock_plan as P
 
     doc = S.read_json(keeper / "record.json", {})
     return P.written(doc.get("rows") or [], True, str(doc.get("first_ts") or "")) if doc.get("read") else None
@@ -211,7 +211,7 @@ class Judge:
     the firm's."""
 
     def __init__(self, keeper: Path, record: Any) -> None:
-        from document_deliverables.support import stock_plan as P
+        from document_deliverables.library.keeper import stock_plan as P
 
         doc = S.read_json(keeper / "record.json", {})
         self.record, self.seat_since = record, str(doc.get("seat_since") or "") or None
@@ -261,7 +261,7 @@ def candidates(
     in ``matters.json``) is never a source: it holds forms and bases, not finished papers. The listing cache holds
     Word files only (seat_stock_scripts LIST_SCRIPT keeps ``fileExtension`` ``.docx``), and a name there has no
     extension, so the name is never the test. ``counts``: filled with how many rows each step left out."""
-    from document_deliverables.support.stock_plan import _max_copy
+    from document_deliverables.library.keeper.stock_plan import _max_copy
 
     record = _written(keeper)
     if record is None:
@@ -473,7 +473,7 @@ def _pending(keeper: Path) -> dict[str, dict[str, Any]]:
 def _held(seat_stock: Any, keeper: Path) -> tuple[set[str], dict[Any, int], dict[str, int], str]:
     """(held, retired and pending ids and digests, counts per slot, bytes per kind, '' or why the ledger was not
     read)."""
-    from document_deliverables.support import stock_plan as P
+    from document_deliverables.library.keeper import stock_plan as P
 
     ledger = seat_stock.ledger()
     if not ledger.get("ok"):
@@ -521,7 +521,7 @@ def checks(
 
 
 #: The library holds an attorney's own of the kind: it has its example, and one somebody else signed, laid for
-#: everybody, would stand before the person whose papers stand for the firm's (plumbing/library.py ``_standard``).
+#: everybody, would stand before the person whose papers stand for the firm's (library/reading.py ``_standard``).
 HELD_BY_ATTORNEY = "kind_held_by_attorney"
 
 
@@ -573,7 +573,7 @@ def _room(seat_stock: Any, keeper: Path, cand: Mapping[str, Any], key: str, set_
     """'' or the refusal: the file is not held already, and the attorney's slot and the kind's bytes have room."""
     from operator_connector_sdk.library.caller import attorney_key
 
-    from document_deliverables.support.stock_plan import BYTE_CAP, _max_copy
+    from document_deliverables.library.keeper.stock_plan import BYTE_CAP, _max_copy
 
     size = int(cand.get("sizeBytes") or 0)
     if size > _max_copy():

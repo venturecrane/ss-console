@@ -13,8 +13,9 @@ from records_contract.word_compare import compared, made_from, text_of
 from document_deliverables.matter_file.papers import hidden
 
 from document_deliverables.asks import RIGHT, verdict
+from document_deliverables.library import reading
 from document_deliverables.matter_file import files
-from document_deliverables.plumbing import CASE_FILES, library, ready_made
+from document_deliverables.plumbing import CASE_FILES, ready_made
 from document_deliverables.plumbing.thread import read_json, whole
 from document_deliverables.record import Record
 from document_deliverables.save import keep
@@ -41,7 +42,7 @@ def says(rec: Record, step: str) -> bool | None:
 def rules(rec: Record, said: list[str]) -> tuple[list[str], list[str]]:
     """Of the rules laid out for the work: those with fewer lines, in any one message, than papers of a kind they were laid
     for, or with none where no paper's kind was laid, and those a person stated that any line marks NOT FOLLOWED."""
-    chose = [(c, c.get("kind") == library.slot(f.get("kind"))) for f in _handed(rec) for c in rec.chosen([f])]
+    chose = [(c, c.get("kind") == reading.slot(f.get("kind"))) for f in _handed(rec) for c in rec.chosen([f])]
     chose = chose or [(c, False) for c in rec.chosen([])]  # an answer with no document is held to what was laid
     laid = {r: how for c, _own in chose for r, how in (c.get("rules") or {}).items()}
     owed = [r for c, own in chose if own for r in c.get("rules") or {}] if any(own for _c, own in chose) else [*laid]

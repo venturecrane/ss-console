@@ -16,13 +16,13 @@ from types import ModuleType
 
 import pytest
 
+from document_deliverables.library.by_hand import library_lead
 from document_deliverables.support import (
     exhibit_check,
     exhibit_names,
     firm_rules,
     handed_task,
     lead_says,
-    library_lead,
     page_pairs,
     result_bar,
     result_format,

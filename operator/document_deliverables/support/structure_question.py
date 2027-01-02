@@ -188,7 +188,7 @@ def folders(
     """(slot, base folder, examples folder) of the paper's own slots (paper_slot.py: never another kind's), and the note
     of a paper with nothing of its own to compare with. When its slot is not known, every slot the lead pulled that
     holds a paper, for the reader to name the kind among (none of them is the note ``structure_not_this_kind``)."""
-    from document_deliverables.support import paper_slot
+    from document_deliverables.library.by_hand import paper_slot
 
     got = paper_slot.own(home, row)
     slots = [(s.name, s.base, s.examples) for s in got.slots if s.base or s.examples]

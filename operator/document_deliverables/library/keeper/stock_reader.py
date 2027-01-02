@@ -70,14 +70,14 @@ from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
 
-from document_deliverables.support import library_find as F
-from document_deliverables.support import stock_keeper_state as S
-from document_deliverables.support import stock_reader_answer as A
-from document_deliverables.support import stock_reader_bounds as B
-from document_deliverables.support import stock_reader_launch as L
-from document_deliverables.support import stock_sample as Z
-from document_deliverables.support.stock_reader_answer import cacheable
-from document_deliverables.support.stock_reader_launch import launch
+from document_deliverables.library.keeper import library_find as F
+from document_deliverables.library.keeper import stock_keeper_state as S
+from document_deliverables.library.keeper import stock_reader_answer as A
+from document_deliverables.library.keeper import stock_reader_bounds as B
+from document_deliverables.library.keeper import stock_reader_launch as L
+from document_deliverables.library.keeper import stock_sample as Z
+from document_deliverables.library.keeper.stock_reader_answer import cacheable
+from document_deliverables.library.keeper.stock_reader_launch import launch
 
 SWITCH = "stock_reader"
 STATE = "reader.json"
@@ -660,7 +660,7 @@ def _stopped(_signum: int, _frame: Any) -> None:
 def cli(args: Any, repo: Path) -> int:
     """``stock_keeper reader | reader-dry | kinds`` (stock_keeper.READER_CMDS)."""
     if args.cmd == "reader-dry":
-        from document_deliverables.support.stock_reader_dry import dry
+        from document_deliverables.library.keeper.stock_reader_dry import dry
 
         print(dry(args.workrunner, bool(args.why), recent_months(repo, args.seat_app), pass_files(repo, args.seat_app)))
     elif args.cmd == "kinds":

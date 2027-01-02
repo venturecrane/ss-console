@@ -459,6 +459,8 @@ def test_nothing_here_asks_anything_of_the_code_before_it() -> None:
         "runs/",
         "support/",
         "pickup/",
+        "library/by_hand/",
+        "library/keeper/",
         "matter_file/paid/",
         "matter_file/papers/",
         "matter_file/stages/",
@@ -468,6 +470,7 @@ def test_nothing_here_asks_anything_of_the_code_before_it() -> None:
     code = [p for p in root.rglob("*.py") if not p.relative_to(root).as_posix().startswith(beside)]
     assert len(code) > 15
     old = ("document_deliverables.support.", "document_deliverables.runs.", "packs.")
+    old += ("document_deliverables.library.by_hand.", "document_deliverables.library.keeper.")
     assert {str(p): bad for p in code if (bad := [n for n in imports(p) if f"{n}.".startswith(old)])} == {}
     tell = "import sys, document_deliverables.coordinator, document_deliverables.supervisor, document_deliverables.tool; print(*sys.modules)"
     env = {**os.environ, "PYTHONPATH": os.pathsep.join(sys.path)}

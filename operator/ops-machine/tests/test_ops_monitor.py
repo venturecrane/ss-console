@@ -373,7 +373,9 @@ def test_a_waiting_request_is_started_on_the_venv_there_is(tmp_path: Path, why: 
     del made["OPS_PY"]
     _exe(venv / "bin" / "python", PY.format(t=tmp_path))
     if why == "put off":
-        (tmp_path / "ps-out").write_text(f"{IDLE}{venv}/bin/python -m document_deliverables.support.stock_keeper run\n")
+        (tmp_path / "ps-out").write_text(
+            f"{IDLE}{venv}/bin/python -m document_deliverables.library.keeper.stock_keeper run\n"
+        )
     _request(made)
     _tick(made)
     assert _looks(tmp_path) == 1 and _installs(tmp_path) == (why == "failed")

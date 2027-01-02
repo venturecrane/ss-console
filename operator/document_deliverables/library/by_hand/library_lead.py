@@ -23,7 +23,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from document_deliverables.support import library_choice, library_who
+from document_deliverables.library.by_hand import library_choice, library_who
 
 Entry = dict[str, Any]
 #: The folder beside a kind's ``base`` and ``examples`` that the other attorneys' files go in.

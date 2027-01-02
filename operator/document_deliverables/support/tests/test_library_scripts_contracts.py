@@ -20,7 +20,7 @@ from typing import Any
 
 import pytest
 
-from document_deliverables.support import voice_inputs
+from document_deliverables.library.by_hand import voice_inputs
 from document_deliverables.seat.calls import seat_scripts
 
 KIND = "discovery_set"

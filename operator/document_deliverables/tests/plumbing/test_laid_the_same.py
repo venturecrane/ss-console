@@ -11,7 +11,8 @@ from pathlib import Path
 
 import pytest
 
-from document_deliverables.plumbing import Row, library, thread
+from document_deliverables.library import reading
+from document_deliverables.plumbing import Row, thread
 from document_deliverables.seat.reads import ROSTER
 from document_deliverables.tests.plumbing.fake_seat import LAYOUT, MATTER, REQUESTER, ROW, SIGNER, WORDING, FakeSeat
 
@@ -100,7 +101,7 @@ def test_the_same_request_is_laid_the_same_to_the_byte(tmp_path: Path, store: st
     (home / "inputs/request").mkdir(parents=True)
     (home / "inputs/request/request.txt").write_text(f"From: {asked['sender']}\n\nPlease do it.")
     row = Row(ROW, "m-1", "2026-01-01T00:00:00Z", MATTER, {"matter_number": asked["on"]})
-    assert library.lay(seat, home, row, asked["kind"], asked["who"], settings={})[0]
+    assert reading.lay(asked["kind"], asked["who"], row, seat=seat, home=home, settings={})[0]
     thread.person(seat, home / "inputs/request/person.txt", "Robin", asked["sender"], lambda _line: None)
     laid = {f"{store}/{ask}/{p.relative_to(home)}": p.read_text("utf-8") for p in home.rglob("*.txt")}
     laid.pop(f"{store}/{ask}/inputs/request/request.txt")

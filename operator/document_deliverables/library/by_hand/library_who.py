@@ -18,8 +18,8 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from document_deliverables.support import library_choice
-from document_deliverables.support.library_choice import Whose
+from document_deliverables.library.by_hand import library_choice
+from document_deliverables.library.by_hand.library_choice import Whose
 
 FROM_LEAD, FROM_SENDER = "lead", "sender"
 #: The lead's name fits no one attorney: ``reason`` is nothing but that, and the roster's names are given.

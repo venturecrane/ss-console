@@ -1,6 +1,6 @@
 """Whose a paper is, by its own words: the lines a reader quotes from it, checked against the paper.
 
-Used by :mod:`document_deliverables.support.library_find`, which keeps the paper. The judgment is the reader's; this
+Used by :mod:`document_deliverables.library.keeper.library_find`, which keeps the paper. The judgment is the reader's; this
 checks only that it rests on lines the paper has. Reads and writes nothing.
 """
 

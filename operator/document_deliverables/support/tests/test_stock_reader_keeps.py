@@ -16,10 +16,10 @@ import pytest
 
 pytest.importorskip("tasks.firmbase.own_papers", reason="the task runner is the tasks venv's")
 
-from document_deliverables.support import library_find as F
-from document_deliverables.support import stock_keeper_state as S
-from document_deliverables.support import stock_reader as R
-from document_deliverables.support import stock_reader_answer as A
+from document_deliverables.library.keeper import library_find as F
+from document_deliverables.library.keeper import stock_keeper_state as S
+from document_deliverables.library.keeper import stock_reader as R
+from document_deliverables.library.keeper import stock_reader_answer as A
 
 ONE, OTHER = "complaint", "answer"  # two kinds every library holds a slot for
 GUARD = 10.0  # a deadlock guard only: a wait that runs it out is a failure recorded, never a time measured

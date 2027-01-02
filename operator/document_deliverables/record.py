@@ -21,7 +21,8 @@ from pathlib import Path
 from typing import Any
 
 from document_deliverables import save
-from document_deliverables.plumbing import LIBRARY, PAUSED, cost, library, ready_made, take
+from document_deliverables.library import reading
+from document_deliverables.plumbing import LIBRARY, PAUSED, cost, ready_made, take
 from document_deliverables.plumbing.thread import ROW_ID, read_json, text_of, whole
 
 ROW = re.compile(ROW_ID.pattern + "$")
@@ -99,8 +100,8 @@ class Record:
 
     def chosen(self, files: list[dict[str, Any]]) -> list[dict[str, Any]]:
         """What the Library chose for each document's kind; for one of a kind never laid out, all that it chose."""
-        every = {p.parent.name: read_json(p, {}) for p in (self.home / LIBRARY).glob(f"*/{library.CHOICE}")}
-        kinds = [library.slot(f.get("kind")) for f in files]
+        every = {p.parent.name: read_json(p, {}) for p in (self.home / LIBRARY).glob(f"*/{reading.CHOICE}")}
+        kinds = [reading.slot(f.get("kind")) for f in files]
         return [c for k in kinds for c in ([every[k]] if k in every else every.values())]
 
     def take(self) -> bool:

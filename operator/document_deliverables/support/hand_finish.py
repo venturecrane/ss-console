@@ -32,7 +32,8 @@ from document_deliverables.finish import FOR_SMD, Route
 from document_deliverables.plumbing import Row, Seat, thread
 from document_deliverables.seat.door import error_code
 from document_deliverables.record import Place, Record
-from document_deliverables.support import hand_closed, handed_from_worker, handed_finish, library_choice
+from document_deliverables.library.by_hand import library_choice
+from document_deliverables.support import hand_closed, handed_from_worker, handed_finish
 from document_deliverables.support import result_bar, result_check
 from document_deliverables.seat.calls.seat_home import keep_as_delivered
 

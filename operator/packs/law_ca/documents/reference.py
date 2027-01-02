@@ -6,8 +6,8 @@ from one set of examples and the check from another. Every reader of a document'
 module, once per document: both checks before filing. A test fails if any of them reads a reference
 another way (tests/test_format_reference.py).
 
-THE ANSWER for a document, from the files the job laid out (one attorney's tier per kind of set, workrunner_
-adapters/library_choice.py): the readable examples of its own kind of set, else of those that name none, by
+THE ANSWER for a document, from the files the job laid out (one attorney's tier per kind of set, library/
+by_hand/library_choice.py): the readable examples of its own kind of set, else of those that name none, by
 the falling order both routes take (subkinds.group_for, library/pick.py). The format check settles its values
 from them (format_check.firm_uses); for a kind held to strict.py's rule, the copy library is made from the same
 files, so both checks read one set of files. With no example in the falling order, the format

@@ -143,7 +143,7 @@ jobs:
       # records_contract, so the records contract goes in beside the overlay as
       # it does in the seat's Hermes venv (stdlib only). The connector SDK's
       # library package goes in too: the workspace route chooses a task's
-      # examples and attorney through it (document_deliverables/support/library_choice.py),
+      # examples and attorney through it (document_deliverables/library/by_hand/library_choice.py),
       # as the workspace's tasks venv has it; the parts it uses are stdlib only.
       - &overlay-shared
         name: Install the overlay's shared package (the filters the gateway runs)

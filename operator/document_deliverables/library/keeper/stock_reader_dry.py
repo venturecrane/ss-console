@@ -8,11 +8,11 @@ import time
 from pathlib import Path
 from typing import Any
 
-from document_deliverables.support import library_find as F
-from document_deliverables.support import stock_keeper_state as S
-from document_deliverables.support import stock_reader as R
-from document_deliverables.support import stock_reader_answer as V
-from document_deliverables.support import stock_sample as Z
+from document_deliverables.library.keeper import library_find as F
+from document_deliverables.library.keeper import stock_keeper_state as S
+from document_deliverables.library.keeper import stock_reader as R
+from document_deliverables.library.keeper import stock_reader_answer as V
+from document_deliverables.library.keeper import stock_sample as Z
 
 
 def _totals(label: str, picks: list[dict[str, Any]], extra: str, per: int) -> str:

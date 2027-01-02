@@ -13,7 +13,8 @@ import pytest
 from packs.general.handed import flow
 from packs.law_ca.tests import test_format_named as docs
 from packs.law_ca.documents.chosen import CHOICE
-from document_deliverables.support import attorney_marks, paper_slot, result_check, result_format
+from document_deliverables.library.by_hand import paper_slot
+from document_deliverables.support import attorney_marks, result_check, result_format
 from document_deliverables.support.tests import voice_fake
 
 ROWS = [[docs.a_cell("Keeper"), docs.a_cell("Lamps")]] + [

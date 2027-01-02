@@ -15,11 +15,11 @@ import pytest
 pytest.importorskip("docx", reason="python-docx is the jobs venv's")
 pytest.importorskip("tasks.firmbase.own_papers", reason="the task runner is the jobs venv's")
 
-from document_deliverables.support import library_find as F
-from document_deliverables.support import stock_keeper_state as S
-from document_deliverables.support import stock_reader as R
-from document_deliverables.support import stock_reader_answer as A
-from document_deliverables.support import stock_sample as Z
+from document_deliverables.library.keeper import library_find as F
+from document_deliverables.library.keeper import stock_keeper_state as S
+from document_deliverables.library.keeper import stock_reader as R
+from document_deliverables.library.keeper import stock_reader_answer as A
+from document_deliverables.library.keeper import stock_sample as Z
 from document_deliverables.support.tests import stock_world as W
 from document_deliverables.support.tests.test_library_find import AVERY, LIEN, Seat, _stock
 from document_deliverables.support.tests.test_library_find import world as world
@@ -53,7 +53,7 @@ def _keep(kind: str, signed_by: str, signed_as: str, firm_line: str = FIRM, **ov
 
 def _pass(world: W.World, monkeypatch: pytest.MonkeyPatch, says: dict[str, dict[str, Any]]) -> tuple[str, list[str]]:
     """One reader pass whose fake model says ``says`` of each file and ``not`` of any other: (its line, files read)."""
-    from document_deliverables.support import stock_keeper as K
+    from document_deliverables.library.keeper import stock_keeper as K
 
     repo, wr, stock = (
         _caps(world, monkeypatch, {"first_fill_max_usd": 5}),

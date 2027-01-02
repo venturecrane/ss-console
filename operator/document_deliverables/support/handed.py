@@ -21,7 +21,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from document_deliverables.support import voice_inputs
+from document_deliverables.library.by_hand import voice_inputs
 from document_deliverables.support.sitting_end import unreached
 
 Seat = Callable[[str, dict[str, Any]], dict[str, Any]]

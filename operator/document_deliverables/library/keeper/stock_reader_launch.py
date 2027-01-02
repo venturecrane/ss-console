@@ -77,7 +77,7 @@ def env() -> dict[str, str]:
 
 
 def _stop(proc: subprocess.Popen[bytes]) -> None:
-    from document_deliverables.support import stock_reader as R
+    from document_deliverables.library.keeper import stock_reader as R
 
     with contextlib.suppress(OSError):
         os.killpg(proc.pid, signal.SIGTERM)
@@ -123,7 +123,7 @@ def launch(argv: list[str], prompt: Path, out: Path, home: Path = Path.home()) -
     could not be executed). Its result goes to ``out``, its standard error to ``run.err`` beside it (module doc).
     A stopped run is charged all it was given (stock_reader.owed): what it says it spent may not count a call
     still under way when it was stopped."""
-    from document_deliverables.support import stock_reader as R
+    from document_deliverables.library.keeper import stock_reader as R
 
     with busy(home), empty_dir() as cwd, open(prompt, "rb") as given, open(out, "wb") as fh, \
             open(out.with_name("run.err"), "wb") as err:  # fmt: skip

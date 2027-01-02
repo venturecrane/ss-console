@@ -43,7 +43,7 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
-from document_deliverables.support import library_find as F
+from document_deliverables.library.keeper import library_find as F
 
 #: Refusals about the file itself: a later pass would refuse it again.
 FILE_REFUSALS = frozenset({"operator_upload", "already_held", "too_large", "cannot_tell", "file_unread"})
@@ -141,7 +141,7 @@ def _json_of(text: str) -> Any:
 
 def parse(run_out: str, ids: set[str]) -> tuple[list[dict[str, Any]] | None, int]:
     """(the valid items, or None for a bad answer; how many items were dropped) from the run's JSON result."""
-    from document_deliverables.support.stock_reader_launch import result_of
+    from document_deliverables.library.keeper.stock_reader_launch import result_of
 
     run = result_of(run_out)
     if run is None or run.get("is_error") is True or not isinstance(run.get("result"), str):
@@ -193,7 +193,7 @@ def verdict(keeper: Path, cand: dict[str, Any], said: str, kind: str = "", why: 
             no_example: bool = False) -> str:  # fmt: skip
     """A candidate's verdict, cached per file id and version when :func:`cacheable`; a seat behind is passed over
     for stock_reader.BEHIND_S (module doc)."""
-    from document_deliverables.support import stock_reader as R
+    from document_deliverables.library.keeper import stock_reader as R
 
     if no_example and not kind:
         return "refused kind_needed"
@@ -222,7 +222,7 @@ def verdict(keeper: Path, cand: dict[str, Any], said: str, kind: str = "", why: 
 def not_kind(keeper: Path, name: str, describe: str) -> tuple[str, str]:
     """(the kind's key, '' or the refusal) for a ``not``: a kind there is, or a new one with a description and
     room under the open-kind cap (a key is returned with ``kinds_cap``, so the refusal is kept with its kind)."""
-    from document_deliverables.support import stock_reader as R
+    from document_deliverables.library.keeper import stock_reader as R
 
     key, _why = F.resolve(keeper, name, False)
     if key:

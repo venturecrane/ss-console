@@ -21,6 +21,8 @@ import time
 from pathlib import Path
 from typing import Any
 
+from document_deliverables.library.keeper import stock_keeper_state as S
+
 #: Passes that may leave one file's version unsettled before it is left out for good.
 ANSWER_TRIES = 2
 #: Runs in a row that may end in an error (module doc) before the reader stalls.
@@ -33,7 +35,7 @@ def digest() -> str:
     file. A change to any of them ends a stall."""
     files = sorted(_HERE.glob("stock_reader*.py")) + [_HERE / "library_find.py", _HERE / "library_signed.py",
              _HERE / "stock_sample.py", _HERE / "stock-brief.md",
-             _HERE.parents[1] / "packs" / "law_ca" / "documents" / "models.toml"]  # fmt: skip
+             S.OPERATOR / "packs" / "law_ca" / "documents" / "models.toml"]  # fmt: skip
     h = hashlib.sha256()
     for f in files:
         h.update(f.name.encode())
@@ -44,7 +46,7 @@ def digest() -> str:
 def settle(keeper: Path, at: float, got: dict[str, dict[str, Any]]) -> int:
     """Each candidate the pass left unsettled counts an attempt; one at :data:`ANSWER_TRIES` is left out for good.
     How many were left out."""
-    from document_deliverables.support import stock_reader as R
+    from document_deliverables.library.keeper import stock_reader as R
 
     out = 0
 
@@ -76,7 +78,7 @@ def stalled(st: dict[str, Any]) -> str:
 def ended(keeper: Path, at: float, error: str) -> None:
     """A launched run's ending: ``error`` ('' for none), a ``run_error`` of any cost or another error at $0. Two in a row with the same code and rules
     stall the reader; any other ending clears the count."""
-    from document_deliverables.support import stock_reader as R
+    from document_deliverables.library.keeper import stock_reader as R
 
     now = digest()
 
@@ -98,7 +100,7 @@ def ended(keeper: Path, at: float, error: str) -> None:
 def error_of(run_out: str, bad: str) -> str:
     """The code of a run that answered nothing usable: ``run_error`` when its result says it is an error, else
     ``bad`` ('' when the answer was used)."""
-    from document_deliverables.support.stock_reader_launch import result_of
+    from document_deliverables.library.keeper.stock_reader_launch import result_of
 
     run = result_of(run_out)
     if run is not None and run.get("is_error") is True:

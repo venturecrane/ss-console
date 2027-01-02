@@ -23,8 +23,8 @@ from workspace_broker.knowledge_for import people_of, who_is
 
 from document_deliverables import attach, reply, save
 from document_deliverables.matter_file import files, strip
-from document_deliverables.plumbing import OPS, PAUSED, STAGED, Row, Seat, cost, later, library, ready_made, thread  # fmt: skip
-from document_deliverables.seat import ops, door as seat  # fmt: skip
+from document_deliverables.plumbing import OPS, PAUSED, STAGED, Row, Seat, cost, later, ready_made, thread  # fmt: skip
+from document_deliverables.seat import ops, reads, door as seat  # fmt: skip
 from document_deliverables.record import Record
 from document_deliverables.save import Stop, asked
 
@@ -272,7 +272,7 @@ Nobody resumes you. When a tool says to wait, wait and ask it again, or hand bac
     def _older(self, r: dict[str, Any]) -> bool:
         """Whether a seat not restarted since this release took the rule: one stated, by its writer, for a kind. SMD has
         what it cannot say; a learned one is dropped, as by that release. Goes when none is left (alignment.md)."""
-        people = people_of(asked(ops.firm_files(self.seat, names=[library.ROSTER]))["files"][library.ROSTER])
+        people = people_of(asked(ops.firm_files(self.seat, names=[reads.ROSTER]))["files"][reads.ROSTER])
         name, _all = who_is(parseaddr(thread._after(self.rec.home)["requester"])[1], people or {})
         about, kinds = ("emails", ["emails"]) if r["about"] == ABOUT_EMAILS else (r["about"], r["kinds"])
         if {*r} & {"reader", "matter"} or r.get("whose", "sender") not in ("sender", "everyone", name):

@@ -17,7 +17,8 @@ import pytest
 from records_contract import first_copy
 
 from document_deliverables import coordinator, finish, tool
-from document_deliverables.plumbing import cost, library, ready_made, thread
+from document_deliverables.library import reading
+from document_deliverables.plumbing import cost, ready_made, thread
 from document_deliverables.tests.plumbing.fake_seat import MATTER, ROW, FakeSeat
 
 SETTINGS = json.loads((Path(tool.__file__).parent / "settings.json").read_text())
@@ -140,11 +141,11 @@ def test_the_library_is_asked_only_once_the_request_is_laid_out(
 ) -> None:
     given: list[object] = []
 
-    def lay(*args: object, settings: dict[str, object]) -> tuple[bool, list[str]]:
-        given.extend([*args[3:], settings])
-        return bool(args[3]), ["line one", "line two"]
+    def lay(kind: str, person: str, _matter: object, *, settings: dict[str, object], **_where: object) -> object:
+        given.extend([kind, person, settings])
+        return bool(kind), ["line one", "line two"]
 
-    monkeypatch.setattr(library, "lay", lay)
+    monkeypatch.setattr(reading, "lay", lay)
     monkeypatch.setattr(tool, "firm", lambda repo, app: {"app": app})
     assert command(home, "library") == 1 and "Run `thread` first" in capsys.readouterr().out
     command(home, "thread")
