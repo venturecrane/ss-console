@@ -38,7 +38,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from document_deliverables.plumbing import cost, ops, ready_made, seat
+from document_deliverables.plumbing import cost, ready_made
+from document_deliverables.seat import ops, door as seat
 from document_deliverables.plumbing.thread import ROW_ID, read_json, whole
 from document_deliverables.record import Place, Record
 from document_deliverables.support import chron_records, prepare_reads, row_recipe, side_run

@@ -7,8 +7,8 @@ from typing import Any
 
 import pytest
 
-from document_deliverables.plumbing import ops
-from document_deliverables.plumbing import seat as real
+from document_deliverables.seat import ops
+from document_deliverables.seat import door as real
 from document_deliverables.tests.plumbing.fake_seat import ROW
 from document_deliverables.tests.plumbing.test_seat import Wire, done
 from document_deliverables.tests.plumbing.test_seat import seat as seat, wire as wire

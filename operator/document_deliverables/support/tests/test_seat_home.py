@@ -10,7 +10,8 @@ from typing import Any, cast
 
 import pytest
 
-from document_deliverables.support import seat_calls, seat_home, seat_task
+from document_deliverables.support import seat_task
+from document_deliverables.seat.calls import seat_calls, seat_home
 from document_deliverables.support.tests.test_seat_task import TASK, FakeSeat
 
 REPO = Path(__file__).resolve().parents[4]

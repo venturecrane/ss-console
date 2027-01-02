@@ -21,7 +21,7 @@ from test_negotiation_give_way import emails, queued
 from test_pause_before_summary import run_of, tab  # noqa: F401 - tab is a fixture, found by name
 from test_pause_between_offers import seat  # noqa: F401 - the fixture: the real layout tools over a wire double
 
-from tasks import workspace_seat
+from document_deliverables.seat.wire import workspace_seat
 from tasks.negotiation import enter_apply
 from tasks.workspace_write import DONE, FINISHER, PARTWAY
 
@@ -136,7 +136,7 @@ def test_a_refused_scheduled_entry_reaches_the_workspace_as_not_finished(
 ) -> None:
     """The workspace waits on ``seat_paused`` alone, so a scheduled run's entry ends its try, never as delivered or
     already delivered, and never as a task the seat turned down (exit 2)."""
-    from document_deliverables.support import seat_negotiation
+    from document_deliverables.seat.calls import seat_negotiation
 
     task, rec, dry = run_of(tab, capsys, "15,000")
     limit(how)

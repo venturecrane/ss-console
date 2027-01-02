@@ -24,7 +24,7 @@ import hashlib
 import json
 from typing import Any
 
-from document_deliverables.support.seat_errors import SeatUnreachable
+from document_deliverables.seat.calls.seat_errors import SeatUnreachable
 
 #: The note ops that only read: asked again on a dropped connection (seat_calls ``READS``).
 NOTE_READS = frozenset({"note_preview", "note_scan", "note_recent", "note_matters"})

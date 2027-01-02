@@ -58,8 +58,9 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from . import hand_delivery, retention, task_lock, work_kind_proof, seat_bound, smd_stop, workspace_take
-from .broker_client import BrokerError
+from . import hand_delivery, retention, task_lock, work_kind_proof, smd_stop, workspace_take
+from document_deliverables.seat.wire import seat_bound
+from document_deliverables.seat.wire.broker_client import BrokerError
 from .hand_delivery import Refused
 
 logger = logging.getLogger("tasks.workspace_write")

@@ -201,6 +201,7 @@ const MOVED_FROM_RUNNER = [
   'operator/document_deliverables/matter_file/paid/',
   'operator/document_deliverables/matter_file/papers/',
   'operator/document_deliverables/matter_file/stages/',
+  'operator/document_deliverables/seat/wire/',
 ]
 
 /** Non-test Python files whose path starts with one of `roots`. */

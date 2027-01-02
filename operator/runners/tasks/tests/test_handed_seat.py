@@ -356,7 +356,7 @@ def test_a_file_piece_waits_longer_on_the_broker_than_any_other_verb_and_inside_
     handed_seat.main(["answer-file", "AAMkREPLY1=", "ATT-1", "0"], euid=lambda: 0)
     handed_seat.main(["answers", "<req-1@firm.example>", "2026-01-01T00:00:00Z"], euid=lambda: 0)
     assert seen == [handed_seat.FILE_TIMEOUT_S, handed_seat.BROKER_TIMEOUT_S] == [600.0, 120.0]
-    calls = Path(__file__).resolve().parents[3] / "document_deliverables" / "support" / "seat_calls.py"
+    calls = Path(__file__).resolve().parents[3] / "document_deliverables" / "seat/calls/seat_calls.py"
     bound = int(re.search(r"^TIMEOUT_S = (\d+)$", calls.read_text(encoding="utf-8"), re.M).group(1))
     assert handed_seat.FILE_TIMEOUT_S < bound
 

@@ -17,7 +17,7 @@ import pytest
 from packs.law_ca.documents import chosen, format_strict, reference
 from packs.law_ca.tests.test_format_kinds import _typed
 from document_deliverables.support import library_choice as lc
-from document_deliverables.support.seat_calls import RealSeat
+from document_deliverables.seat.calls.seat_calls import RealSeat
 
 ROSTER = json.dumps(
     {

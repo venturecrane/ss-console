@@ -19,11 +19,13 @@ from typing import Any
 
 import httpx
 import pytest
-from tasks.workspace_seat import ACTOR
+from document_deliverables.seat.calls import seat_errors
+from document_deliverables.seat.wire.workspace_seat import ACTOR
 
 from document_deliverables.plumbing import CUT_OFF, NOTHING_SENT, OPS, UNREACHABLE
-from document_deliverables.plumbing import reads, scripts
-from document_deliverables.plumbing import seat as real
+from document_deliverables.plumbing import scripts
+from document_deliverables.seat import reads
+from document_deliverables.seat import door as real
 from document_deliverables.tests.plumbing.fake_seat import ROW
 
 REPO = Path(__file__).resolve().parents[4]
@@ -217,7 +219,7 @@ def test_a_listing_with_a_limit_is_asked_once_and_no_call_of_it_waits_past_the_l
 def test_a_read_gives_up_in_the_end_with_its_code(wire: Wire, seat: real.RealSeat) -> None:
     wire.says = [done(code=255)]
     assert seat.call("handover_row", owed_id=ROW)["error"] == "seat_unreachable:no_answer_from_the_seat"
-    assert len(wire.calls) == 8 and wire.slept == list(real.RESTART_PAUSES)
+    assert len(wire.calls) == 8 and wire.slept == list(seat_errors.RESTART_PAUSES)
     wire.takes, wire.calls, wire.slept = 40.0, [], []
     assert not seat.call("handover_row", owed_id=ROW)["ok"]
     assert wire.slept == [10, 20, 30, 60]  # no try begins past the bound, however long each one takes

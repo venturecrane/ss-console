@@ -40,7 +40,7 @@ def set_marker():
         # (fleet drain.py). A seat before this ignores the key and keeps working.
         body["drain"] = {str(k): str(v) for k, v in drain.items()}
     if ARGS.get("workspace") is True:
-        # The client workspace's new seat calls are refused while this stands (tasks/seat_bound.py GUARD);
+        # The client workspace's new seat calls are refused while this stands (seat/wire/seat_bound.py GUARD);
         # the seat's kinds of work ignore the key.
         body["workspace"] = True
     if ARGS.get("restarted") is True:

@@ -52,8 +52,8 @@ from document_deliverables.support import (
 )
 from document_deliverables.support.handed_finish import STAGE_LOCK  # the finish's own name for the lock, one home
 from document_deliverables.support.lead_seat import MESSAGE
-from document_deliverables.support.seat_calls import SeatCall
-from document_deliverables.support.seat_home import write_whole
+from document_deliverables.seat.calls.seat_calls import SeatCall
+from document_deliverables.seat.calls.seat_home import write_whole
 
 
 CHECK_FAILED = "check_failed"
@@ -316,7 +316,7 @@ def reply_read(home: Path, result: dict[str, Any]) -> str:
 
 
 def main(argv: list[str] | None = None) -> int:
-    from document_deliverables.support.seat_calls import RealSeat
+    from document_deliverables.seat.calls.seat_calls import RealSeat
 
     ap = argparse.ArgumentParser(prog="python -m document_deliverables.support.handed_from_worker")
     ap.add_argument("owed_id")

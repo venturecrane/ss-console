@@ -191,7 +191,7 @@ def record(home: Path) -> dict[str, Any]:
 
 
 def _keep(home: Path, rec: dict[str, Any]) -> None:
-    from document_deliverables.support.seat_home import write_whole
+    from document_deliverables.seat.calls.seat_home import write_whole
 
     write_whole(home / RECORD, json.dumps(rec))
 

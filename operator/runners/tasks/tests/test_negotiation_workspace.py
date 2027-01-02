@@ -509,9 +509,9 @@ def test_a_slot_reads_at_most_so_many_documents_whatever_its_backlog_and_its_ret
 
 
 def _workspace_argv(**kw):
-    """The argv each workspace path sends the seat (document_deliverables/support/seat_negotiation.py ``plan_argv``),
+    """The argv each workspace path sends the seat (document_deliverables/seat/calls/seat_negotiation.py ``plan_argv``),
     after ``<python> -m tasks.negotiation.plan_by_workspace``."""
-    from document_deliverables.support.seat_negotiation import plan_argv
+    from document_deliverables.seat.calls.seat_negotiation import plan_argv
 
     argv = plan_argv({"TASKS_PYTHON": "/py"}, **kw)
     assert argv[:3] == ["/py", "-m", "tasks.negotiation.plan_by_workspace"]
@@ -546,7 +546,8 @@ def _refusal(seat, capsys, task, by="workrunner", work_kind="seat"):
     """The seat's plan read as Monday's slot sends it, its one line, and what the workspace makes of it."""
     import subprocess
 
-    from document_deliverables.support import seat_negotiation, sitting
+    from document_deliverables.support import sitting
+    from document_deliverables.seat.calls import seat_negotiation
 
     code = pbw.workspace_plan.run(seat.work_kind if work_kind == "seat" else None, task, pbw.READER, by=by)
     line = capsys.readouterr().out.strip().splitlines()[-1]
@@ -585,7 +586,7 @@ def test_each_plan_refusal_reaches_the_ending_as_its_fixed_code(tmp_path, monkey
 def test_a_seat_released_before_refusal_codes_still_gives_the_fixed_code(monkeypatch):
     """The seat on the firm's workspace today prints its refusal's words and no code; each is named by the
     seat's own fixed words, and the words never reach the ending."""
-    from document_deliverables.support.seat_take import refusal_code
+    from document_deliverables.seat.calls.seat_take import refusal_code
 
     old = {
         "bad_by": "only the work runner reads this way (--by workrunner)",

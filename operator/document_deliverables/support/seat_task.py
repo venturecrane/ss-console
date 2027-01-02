@@ -40,13 +40,13 @@ from document_deliverables.runs.core.registry import Registry
 from document_deliverables.runs.ports.worker import Worker
 from document_deliverables.support import firm_answer, handed
 from document_deliverables.support.row_home import KIND_OF
-from document_deliverables.support.seat_calls import SeatCall
-from document_deliverables.support.seat_errors import set_call_deadline, unreached_delivery
+from document_deliverables.seat.calls.seat_calls import SeatCall
+from document_deliverables.seat.calls.seat_errors import set_call_deadline, unreached_delivery
 from document_deliverables.support.sitting_end import deferred_ending, marker
-from document_deliverables.support.seat_doorway import SeatDoorway as SeatDoorway
-from document_deliverables.support.seat_home import second_rounds
+from document_deliverables.seat.calls.seat_doorway import SeatDoorway as SeatDoorway
+from document_deliverables.seat.calls.seat_home import second_rounds
 from document_deliverables.support.sitting_end import read_ending
-from document_deliverables.support.seat_take import paused_s
+from document_deliverables.seat.calls.seat_take import paused_s
 
 #: The paid route (the real task a firm's request starts):
 #: it runs a model on the key it is given and does not call paid_guard.refuse_on_client_key
@@ -277,7 +277,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> int:
-    from document_deliverables.support.seat_calls import RealSeat
+    from document_deliverables.seat.calls.seat_calls import RealSeat
     from document_deliverables.support.worker_cli import walled
 
     argv = argv if argv is not None else sys.argv[1:]

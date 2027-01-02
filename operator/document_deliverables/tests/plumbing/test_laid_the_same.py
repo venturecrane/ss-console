@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 
 from document_deliverables.plumbing import Row, library, thread
-from document_deliverables.plumbing.reads import ROSTER
+from document_deliverables.seat.reads import ROSTER
 from document_deliverables.tests.plumbing.fake_seat import LAYOUT, MATTER, REQUESTER, ROW, SIGNER, WORDING, FakeSeat
 
 K, OTHER, EMAILS = "widget_note", "Blair Example", "operator_emails"

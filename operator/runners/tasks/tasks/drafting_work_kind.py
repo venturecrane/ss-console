@@ -58,7 +58,7 @@ from . import (
     spend,
     verdict as verdict_mod,
 )
-from .broker_client import BrokerClient, BrokerError
+from document_deliverables.seat.wire.broker_client import BrokerClient, BrokerError
 from .drafting import firm_rules, layout_into_library, progress as progress_mod
 from .drafting.forms import saved as form_saved
 from .firm_inputs import pin_env

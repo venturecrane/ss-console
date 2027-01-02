@@ -78,8 +78,8 @@ from records_contract.whole_file import whole as write_whole
 
 from document_deliverables.support import lead_says, still_ours, tool_says
 from document_deliverables.support.row_home import CASE_FILES
-from document_deliverables.support.seat_calls import SeatCall, error_code
-from document_deliverables.support.seat_errors import case_turns, shown_name, unreachable
+from document_deliverables.seat.calls.seat_calls import SeatCall, error_code
+from document_deliverables.seat.calls.seat_errors import case_turns, shown_name, unreachable
 
 VERBS = (
     "thread",
@@ -102,7 +102,7 @@ VERBS = (
     "examples-find",
     "examples-keep",
 )
-#: The verbs that list a whole case and can wait their turn for it (tasks/case_turn.py): nothing files or claims in them.
+#: The verbs that list a whole case and can wait their turn for it (seat/wire/case_turn.py): nothing files or claims in them.
 LISTS = ("list", "prepare-run", "recipe-run")
 #: prepare's detached reading: its last line, in the row's home (its claim on the row: side_run.py).
 PREPARE_OUT = "prepare.out"
@@ -612,9 +612,9 @@ CRASHED = "{verb}_failed {code}"
 
 
 def main(argv: list[str] | None = None) -> int:
-    from tasks import seat_env
+    from document_deliverables.seat.wire import seat_env
 
-    from document_deliverables.support.seat_calls import RealSeat
+    from document_deliverables.seat.calls.seat_calls import RealSeat
 
     # A lead's tools run without the token (bin/ops-supervisor, ops-tool-env): only this program's own seat calls hold
     # it.

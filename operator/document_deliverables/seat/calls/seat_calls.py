@@ -1,63 +1,19 @@
-"""Every call the workspace's seat driver makes to a client's seat, through one function.
+"""The calls SMD's hand-finish tools and the kinds' programs make to a client's seat, each by its op's name.
 
-    call = RealSeat(seat_app, repo)
-    call("envelope", {"task": ...})    and the six other ops below.
+    seat = RealSeat(seat_app, repo)
+    seat("envelope", {"task": ...})    -> {"ok": True, ...} or {"ok": False, "error": <code>}
 
-Each op is a command SMD's hand work already runs, or the task runner's own
-code, so no seat release is needed:
+One op is one ``op_<name>`` below or on the class of its subject: a chronology's in seat_chron.py, a note's in
+seat_notes.py, a handed request's in seat_handed.py, a matter's listing, parties and page readings in seat_order.py, and
+so on through ``RealSeat``'s bases. Each says on itself what it does. What holds for all of them:
 
-- ``envelope``: the queued task file, root on the seat (``cat`` of
-  ``<run>/drafting-queue/<task>.json``; written by the broker,
-  workspace_broker/drafting_ledger.py ``task_file``).
-- ``library``: the firm's accepted library (``accepted.json`` and its kept
-  ``files/<sha256>.docx`` under /var/lib/smd-config/specs/library, connector
-  SDK library/ledger.py): the accepted base of the task's document class and its
-  accepted examples, root on the seat.
-- ``rules``: the firm's recorded wording and layout rules
-  (``classes/work_product/wording.json`` and ``layout.json``), root, written
-  as one plain numbered rules.txt of the rules that reach this kind
-  (firm_rules.py).
-- ``pull_matter``: the matter's files, listed and minted on the seat and
-  fetched here over https: the task runner's own ssh seat (tasks/seat.py
-  ``SshSeat``, through operator/bin/seat-probe.sh) and downloader
-  (tasks/matter/pull.py ``fetch_all``).
-- ``file``: the document onto the matter, the way SMD files by hand: the bytes
-  are put on the seat for the hermes user, the Smokeball connector's own
-  client (``create_folder``, ``add_file``) runs through seat-probe.sh, which
-  names the writer (``SMD_DIRECT_WRITE_ACTOR``), and the file is read back by
-  the task runner's own proof (tasks/filing.py ``prove_one``: in its folder at
-  its size, downloaded, sha256 compared). Whether it is already there is that same read-back, first. A file
-  over the connector's read limit goes from the workspace's own disk (seat_upload.py).
-- ``pull_files``: the delivered documents a revision changes, by file id, as
-  the firm has them now: each read by its own id, never through a listing
-  (seat_pull.py), with ``pull_matter``'s downloader, under the name given.
-- ``file_version``: a revision's document as a NEW VERSION of the delivered
-  file, in place, by id, the way the old kind of work revises
-  (tasks/drafting/revise/versions.py): the file's version and its current bytes
-  are read first, and nothing is sent unless the bytes are still the ones the
-  revision read (``base_sha256``); the connector's own compare-and-stop
-  (``add_file_version`` handed the version read) refuses a change made between;
-  then the file is downloaded by id and its sha256 compared. A file already
-  holding our bytes is the same filing, done: a resume never versions twice.
-- ``stop``: ``python -m tasks.stop drafting <task>``, root (tasks/stop.py): a
-  queued task's envelope moves into its task dir and it ends stopped by SMD.
-- ``deliver``: ``python -m tasks.drafting.deliver_by_smd <task> <record> --by
-  workrunner --notify``, dry run, then ``--confirm <digest>``, root
-  (docs/runbooks/operator/drafting-deliver-by-smd.md): the Operator's own
-  mailbox sends the one bound reply.
-- ``ask``: the kind's declared question, in the requester's own thread, as an
-  SMD note: the broker's ``note_preview`` for the digest, then ``note_send``
-  with it, which records the note and sends its words itself, once (seat_notes.py,
-  workspace_broker/note_send.py, docs/runbooks/operator/smd-note.md). The
-  request's Graph id is read from the seat's request index by the task's
-  ``message_ref`` (its internetMessageId), read only.
+- An op runs on the seat as root over ssh, or through the connector's own client over ``seat-probe.sh``, and prints one
+  answer after ``SENTINEL``. Nothing here needs a seat release.
+- A read is asked again when the connection fails, and through a restart (seat_errors.py ``Restart``). A write is asked
+  once: it may have landed. A filing looks first for what it would file, so a resume never files twice.
+- A failure is logged as the op and its code, never a client's words.
 
-Every op answers ``{"ok": bool, ...}`` with an ``error`` code when not ok, and
-is logged as its op and that code only. A medical chronology's own are in seat_chron.py; an SMD
-note's (``note_preview``, ``note_send`` and the reads a hand note takes) in seat_notes.py; a
-handed request's in seat_handed.py; the firm's answer to a
-task's fixed question in seat_answers.py; a matter's listing, parties and page readings (``order_listing``,
-``matter_parties``, ``page_readings``) in seat_order.py.
+The Document Deliverables System's own way to a seat is ``seat/door.py``.
 """
 
 from __future__ import annotations
@@ -72,7 +28,6 @@ import tempfile
 import time
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
-from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -90,13 +45,13 @@ from document_deliverables.support import (
 from document_deliverables.support import rehearse_seat, working_notes
 from document_deliverables.support.drafting_levers import DraftingLeverOps
 from document_deliverables.support.names import fit_name
-from document_deliverables.support.seat_answers import ANSWER_READS, AnswerOps
-from document_deliverables.support.seat_chron import CHRON_READS, ChronOps
-from document_deliverables.support.seat_demand import DEMAND_READS, DemandOps
-from document_deliverables.support.seat_errors import SENTINEL as SENTINEL, SeatUnreachable as SeatUnreachable
-from document_deliverables.support.seat_errors import PUT_UNANSWERED, error_code as error_code, unanswered_call
-from document_deliverables.support.seat_errors import CAUGHT, NO_PAYLOAD
-from document_deliverables.support.seat_errors import (
+from document_deliverables.seat.calls.seat_answers import ANSWER_READS, AnswerOps
+from document_deliverables.seat.calls.seat_chron import CHRON_READS, ChronOps
+from document_deliverables.seat.calls.seat_demand import DEMAND_READS, DemandOps
+from document_deliverables.seat.calls.seat_errors import SENTINEL as SENTINEL, SeatUnreachable as SeatUnreachable
+from document_deliverables.seat.calls.seat_errors import PUT_UNANSWERED, error_code as error_code, unanswered_call
+from document_deliverables.seat.calls.seat_errors import CAUGHT, NO_PAYLOAD, READ_PAUSE_S, READ_TRIES, Restart
+from document_deliverables.seat.calls.seat_errors import (
     case_turns,
     probe_env,
     reached_nothing,
@@ -104,19 +59,19 @@ from document_deliverables.support.seat_errors import (
     seat_command,
     workspace_mark,
 )
-from document_deliverables.support.seat_errors import logged_run, shown_name, transient as transient, why_not_read
-from document_deliverables.support.seat_handed import HANDED_READS, HandedOps
-from document_deliverables.support.seat_negotiation import NEGOTIATION_READS, NegotiationOps
-from document_deliverables.support.seat_notes import NOTE_READS, NoteOps
-from document_deliverables.support.seat_order import ORDER_READS, OrderOps
-from document_deliverables.support.seat_matter_record import MATTER_RECORD_READS, MatterRecordOps
-from document_deliverables.support.seat_litigation import LITIGATION_READS, LitigationOps
-from document_deliverables.support.seat_pull import PullOps
+from document_deliverables.seat.calls.seat_errors import logged_run, shown_name, transient as transient, why_not_read
+from document_deliverables.seat.calls.seat_handed import HANDED_READS, HandedOps
+from document_deliverables.seat.calls.seat_negotiation import NEGOTIATION_READS, NegotiationOps
+from document_deliverables.seat.calls.seat_notes import NOTE_READS, NoteOps
+from document_deliverables.seat.calls.seat_order import ORDER_READS, OrderOps
+from document_deliverables.seat.calls.seat_matter_record import MATTER_RECORD_READS, MatterRecordOps
+from document_deliverables.seat.calls.seat_litigation import LITIGATION_READS, LitigationOps
+from document_deliverables.seat.calls.seat_pull import PullOps
 from document_deliverables.support.voice_inputs import VoiceOps
-from document_deliverables.support.seat_take import TAKE_VERBS, unanswered
+from document_deliverables.seat.calls.seat_take import TAKE_VERBS, unanswered
 from document_deliverables.support.matter_folders import FolderOps
-from document_deliverables.support.seat_upload import UploadOps
-from document_deliverables.support.seat_scripts import (
+from document_deliverables.seat.calls.seat_upload import UploadOps
+from document_deliverables.seat.calls.seat_scripts import (
     ATTORNEY_SCRIPT,
     LIBRARY_SCRIPT,
     META_SCRIPT,
@@ -124,8 +79,7 @@ from document_deliverables.support.seat_scripts import (
 )
 
 SeatCall = Callable[[str, dict[str, Any]], dict[str, Any]]
-#: The ops that only read the seat, asked again READ_TRIES times READ_PAUSE_S apart when the connection fails (a
-#: first read failed once on the twin, 2026-12-06). A write (file, stop, deliver, ask) is asked once: it may have landed.
+#: The ops that only read the seat: asked again when the connection fails. A write is asked once: it may have landed.
 READS = (
     frozenset(
         "envelope pull_files pull_matter library rules read_sha matter_attorney lead_attorney voice drafting_levers".split()
@@ -140,16 +94,6 @@ READS = (
     | ORDER_READS
     | MATTER_RECORD_READS
 )
-READ_TRIES = 3
-READ_PAUSE_S = 10.0
-#: THE SEAT-RESTART PATIENCE. A call that never reached the seat (``seat_errors.reached_nothing``: no answer at
-#: all, a refused or dropped connection), never one the seat answered, opens a wait asked again on this schedule,
-#: in READ_PAUSE_S units, no try begun past RESTART_WAIT_S after it opened, which a read's later timeout joins
-#: (``again``): a release restarts the
-#: seat, unreachable for a minute or two (2026-12-14: a scheduled slot claimed in that minute read its plan
-#: three times over 80 s and was held for a person). 1+2+3+6+6+6+6 = 30 units: 300 s at 10 s.
-RESTART_PAUSES = (1, 2, 3, 6, 6, 6, 6)
-RESTART_WAIT_S = 330.0
 #: A call the release guard refused (a release about to restart the seat) is waited out where it is made, in
 #: ``_root`` and ``_connector`` (seat_errors ``run_call``), never by asking the whole op again: an op's later
 #: call refused after its write went through re-runs alone, so nothing is ever filed twice.
@@ -161,38 +105,6 @@ CONNECTOR_PYTHON = "/opt/connectors/smokeball/.venv/bin/python3"
 BY = "workrunner"
 #: tasks.stop's exit when its stop is requested and not yet recorded by the kind of work.
 NOT_YET_RECORDED = 3
-
-
-@dataclass
-class Restart:
-    """One call's wait through a seat restart: when it opened (the start of the first try that reached
-    nothing) and how many of its pauses were taken."""
-
-    since: float | None = None
-    taken: int = 0
-
-
-def again(op: str, exc: BaseException, n: int, restart: Restart, tried_at: float, now: float) -> float | None:
-    """The pause before the ``n``-th failed try of ``op`` (begun at ``tried_at``) is asked again, or None.
-
-    Any write but the take's is asked once: it may have landed. A read or a take write that never reached the
-    seat opens the call's restart wait (``restart``: RESTART_PAUSES, no try begun past RESTART_WAIT_S after it
-    opened). A READ that timed out joins a wait already open: a read in flight when the seat restarted times
-    out, and the next try meets the seat restarting (2026-12-14: two timeouts, then an unreachable try, then
-    given up). A take write that timed out never does: it may have run there. Any other read whose connection
-    failed is asked READ_TRIES times, READ_PAUSE_S apart, as before."""
-    if op not in READS and op not in TAKE_WRITES:
-        return None
-    floor = READ_PAUSE_S if op in READS and n < READ_TRIES and transient(exc) else None  # never fewer than before
-    if not (reached_nothing(exc) or (op in READS and restart.since is not None and transient(exc))):
-        return floor
-    if restart.since is None:
-        restart.since = tried_at
-    pause = RESTART_PAUSES[restart.taken] * READ_PAUSE_S if restart.taken < len(RESTART_PAUSES) else None
-    if pause is None or now + pause - restart.since >= RESTART_WAIT_S:
-        return floor  # the wait is spent: no try begun after it but the READ_TRIES a read always had
-    restart.taken += 1
-    return pause
 
 
 def layout(repo: Path) -> dict[str, str]:
@@ -279,7 +191,7 @@ class RealSeat(
         self.layout = layout(repo)
         self.probe = repo / "operator" / "bin" / "seat-probe.sh"
         #: Every call this seat makes carries the workspace's mark: the release waits for it and holds new ones
-        #: back while it restarts the seat (tasks.seat_bound, "A CLIENT WORKSPACE'S CALLS ARE MARKED AND DRAINED").
+        #: back while it restarts the seat (seat/wire/seat_bound.py, "A CLIENT WORKSPACE'S CALLS ARE MARKED AND DRAINED").
         self.mark = workspace_mark()
 
     def __call__(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
@@ -292,16 +204,18 @@ class RealSeat(
             tried_at, before = time.monotonic(), case_turns().waited()
             try:
                 out = handler(**args)
+                break
             except CAUGHT as exc:
                 out = {"ok": False, "error": error_code(exc)}
-                queued = case_turns().waited() - before  # a listing's turn is no part of a restart's wait
-                restart.since = None if restart.since is None else restart.since + queued
-                pause = again(op, exc, n, restart, tried_at + queued, time.monotonic())
-                if pause is not None and not self.stopping():
-                    self.log(f"seat {op}: {out['error']}, try {n}, again in {pause:.0f} s")
-                    time.sleep(pause)
-                    continue
-            break
+                pause = None
+                # A take's write is asked again only when it never reached the seat: one that timed out may have run.
+                if op in READS or (op in TAKE_WRITES and reached_nothing(exc)):
+                    floor = READ_PAUSE_S if op in READS and n < READ_TRIES and transient(exc) else None
+                    pause = restart.pause(exc, tried_at, case_turns().waited() - before, floor)
+            if pause is None or self.stopping():
+                break
+            self.log(f"seat {op}: {out['error']}, try {n}, again in {pause:.0f} s")
+            time.sleep(pause)
         self.log(f"seat {op}: {'ok' if out.get('ok') else out.get('error')}")
         return out
 
@@ -486,7 +400,7 @@ class RealSeat(
         return {"ok": True, "rules": count}
 
     def _ssh_seat(self) -> Any:
-        from tasks.seat import SshSeat  # pyright: ignore[reportMissingImports] - the task runner, from this checkout
+        from document_deliverables.seat.wire.seat import SshSeat
 
         seat = SshSeat(self.slug, probe=str(self.probe))
         seat.mark = self.mark  # its calls are this workspace's too
@@ -494,7 +408,7 @@ class RealSeat(
 
     def _pull(self, matter_id: str, dest: str) -> list[dict[str, Any]]:
         """The whole matter's files fetched over https; each row carries its local ``path``."""
-        from tasks.matter import pull  # pyright: ignore[reportMissingImports] - the task runner, from this checkout
+        from document_deliverables.matter_file.papers import pull
 
         seat = self._ssh_seat()
         listed = [f for f in seat.list_files(matter_id) if not f.get("deleted")]
@@ -590,7 +504,7 @@ class RealSeat(
 
     def broker_env(self) -> str:
         """``<the daemon's socket variable>=<the seat's broker socket>``, for a root command that asks the broker."""
-        from tasks.seat_env import SOCKET_ENV  # pyright: ignore[reportMissingImports] - the task runner, from this checkout
+        from document_deliverables.seat.wire.seat_env import SOCKET_ENV
 
         return f"{SOCKET_ENV}={self.layout['BROKER_SOCKET']}"
 

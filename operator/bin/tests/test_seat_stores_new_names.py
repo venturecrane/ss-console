@@ -30,11 +30,19 @@ for at in (
 
 import names_before  # noqa: E402 - the path is set just above
 import stored_name_use  # noqa: E402 - the path is set just above
+from bin.lib.work_kind_fingerprints import seat_shipped  # noqa: E402 - the path is set just above
 from records_contract import both_names  # noqa: E402 - the path is set just above
 from tasks import work_kind_proof, work_kinds  # noqa: E402 - the path is set just above
 from workspace_broker import smd_owed  # noqa: E402 - the path is set just above
 
-SEAT = ("workspace_broker", "core", "runners/tasks/tasks", "hermes-smd-overlay/shared", "hermes-smd-overlay/plugins")
+#: The folders beside the task runner that a seat is shipped with it.
+SHIPPED = tuple(
+    sorted(
+        {str(Path(f).parent) for f in seat_shipped.walk(OPERATOR).files if f.endswith(".py") and "__init__" not in f}
+    )
+)
+SEAT = ("workspace_broker", "core", "runners/tasks/tasks", "hermes-smd-overlay/shared", "hermes-smd-overlay/plugins",
+        *SHIPPED)  # fmt: skip
 #: A folder or a file of the seat's run directory under the name before.
 PLACE = re.compile(r"(?<![\w-])((demand|drafting|litigation|negotiation|\{\w+\}|X)-jobs|lane-(proofs|holds?))\b")
 SQL = re.compile(r"\b(INSERT INTO|UPDATE|SELECT|DELETE FROM|CREATE (TABLE|INDEX|UNIQUE))\b")
@@ -51,7 +59,7 @@ ELSEWHERE = {
 }
 #: Everywhere the seat's Python lives.
 IMAGE = ("workspace_broker", "core", "runners", "hermes-smd-overlay", "connectors", "templates", "adapter", "safety_substrate",
-         "skills")  # fmt: skip
+         "skills", *SHIPPED)  # fmt: skip
 
 
 def said(source: str) -> set[str]:

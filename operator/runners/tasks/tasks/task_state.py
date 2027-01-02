@@ -64,7 +64,7 @@ def write(task_dir: Path, st: dict[str, Any]) -> None:
 
 def _tell(d: Any, task_id: str, path: Path) -> None:
     """SMD's one page of this process for the file. Not ``watch.alert``, which keeps what it said in the file."""
-    from .broker_client import BrokerError
+    from document_deliverables.seat.wire.broker_client import BrokerError
     from .proof import watch
 
     if str(path) in _told or watch.in_proof_run(d):

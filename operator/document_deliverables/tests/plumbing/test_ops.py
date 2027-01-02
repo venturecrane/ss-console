@@ -18,13 +18,16 @@ from typing import Any
 from unittest import mock
 
 import pytest
-from tasks import case_turn, seat_layout
+from tasks import seat_layout
+from document_deliverables.seat.calls import seat_errors
+from document_deliverables.seat.wire import case_turn
 
-from document_deliverables.plumbing import OPS, ops
-from document_deliverables.plumbing import reads
-from document_deliverables.plumbing import seat as real
+from document_deliverables.plumbing import OPS
+from document_deliverables.seat import ops
+from document_deliverables.seat import reads
+from document_deliverables.seat import door as real
 from shared.d1_client import D1Client
-from tasks.seat_env import SEAT_TOKEN
+from document_deliverables.seat.wire.seat_env import SEAT_TOKEN
 from tasks.wording_rules_store import OPERATOR_EMAILS
 from document_deliverables.tests.plumbing.fake_seat import FOLDER, MATTER, ROW, WORDING, FakeSeat
 from document_deliverables.tests.plumbing.test_seat import APP, REPO, Wire, done, play, today
@@ -469,7 +472,7 @@ class Ssh:
 
 def test_a_matters_files(wire: Wire, seat: real.RealSeat, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(real, "SshSeat", Ssh)
-    monkeypatch.setattr("tasks.seat.SshSeat", Ssh)
+    monkeypatch.setattr("document_deliverables.seat.wire.seat.SshSeat", Ssh)
     old = today().RealSeat(APP, REPO, log=lambda _line: None)
     got = ops.matter_listing(seat, matter_id=MATTER)
     assert got == old("matter_listing", {"matter_id": MATTER}) and len(got["files"]) == 1
@@ -555,4 +558,4 @@ def test_a_wait_for_a_listing_turn_is_no_part_of_a_restart(
     monkeypatch.setattr(reads, "matter_listing", lost)
     monkeypatch.setattr(case_turn, "waited", lambda: had[0])
     assert not ops.matter_listing(seat, matter_id=MATTER)["ok"]
-    assert wire.slept == list(real.RESTART_PAUSES)  # every pause, however long each try stood in line
+    assert wire.slept == list(seat_errors.RESTART_PAUSES)  # every pause, however long each try stood in line

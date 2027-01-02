@@ -29,7 +29,7 @@ words:
 
   - word: Work runner
     say: Document Deliverables System, or the Coordinator when it is the component that takes a request
-    count: 1584
+    count: 1583
     anywhere: [work runner]
 
   - word: Trust ceiling
@@ -345,6 +345,7 @@ exempt:
         - operator/document_deliverables/runs/
         - operator/document_deliverables/support/
         - operator/document_deliverables/plumbing/
+        - operator/document_deliverables/seat/
         - operator/document_deliverables/*.py
         - operator/ops-machine/
         - operator/packs/law_ca/

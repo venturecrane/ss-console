@@ -22,7 +22,7 @@ from collections.abc import Iterator
 from contextvars import ContextVar
 from pathlib import Path
 
-from . import seat_bound
+from document_deliverables.seat.wire import seat_bound
 
 #: Where the locks are: the account's home as the system has it, not ``HOME`` (a rehearsal's is its case's), or the
 #: tests' own.

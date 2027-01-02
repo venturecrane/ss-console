@@ -10,7 +10,7 @@ from typing import Any
 import pytest
 
 from document_deliverables.support import rehearse_seat as rs
-from document_deliverables.support.seat_calls import RealSeat
+from document_deliverables.seat.calls.seat_calls import RealSeat
 
 REPO = Path(__file__).resolve().parents[4]
 CASE = "rh-k7q2m9x4"

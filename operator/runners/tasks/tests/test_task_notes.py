@@ -23,7 +23,7 @@ from __future__ import annotations
 import pytest
 import test_drafting_work_kind as dl
 from tasks import task_notes, work_kind_proof
-from tasks.broker_client import BrokerError
+from document_deliverables.seat.wire.broker_client import BrokerError
 from tasks.proof import watch
 
 TASK = "01DRAFTJ0B000000000000000A"

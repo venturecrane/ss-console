@@ -23,7 +23,7 @@ from typing import Any
 
 from document_deliverables.plumbing.scripts import PROGRAMS
 
-from document_deliverables.support.seat_errors import SeatUnreachable, why_not_read
+from document_deliverables.seat.calls.seat_errors import SeatUnreachable, why_not_read
 
 #: Ids to one connector call: their text stays far under a command line's limit, the reads under the call's bound.
 META_BATCH = 40
@@ -35,7 +35,7 @@ MISSING = "delivered_file_missing"
 #: unreachable code (seat_errors ``UNREACHABLE``), so it waits and comes back, and never reads the file as gone.
 NOT_READ = "seat_unreachable:file_details_not_read"
 
-#: Each file's own record by id, the fields a listing row carries (tasks/seat.py ``normalize_file``). One id the
+#: Each file's own record by id, the fields a listing row carries (seat/wire/seat.py ``normalize_file``). One id the
 #: vendor refuses is that id's row, never the batch's.
 FILES_META_SCRIPT = PROGRAMS["files_meta"]
 
@@ -64,7 +64,7 @@ def _failed(fid: str, status: Any) -> dict[str, Any]:
 def with_paths(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """The downloader's rows, each ok row with the ``path`` of its bytes: a byte duplicate's is its original's
     (tasks/matter/pull.py ``resolve``)."""
-    from tasks.matter import pull  # pyright: ignore[reportMissingImports] - the task runner, from this checkout
+    from document_deliverables.matter_file.papers import pull
 
     by_id = {str(r["id"]): r for r in rows}
     return [{**r, "path": str(pull.resolve(by_id, str(r["id"])) or "")} if r.get("ok") else r for r in rows]
@@ -75,7 +75,7 @@ class PullOps:
 
     def _details(self, matter_id: str, ids: list[str]) -> dict[str, dict[str, Any]]:
         """Each id's listing-shaped row, or its failed row: one the matter does not hold, or holds deleted, is a 404."""
-        from tasks.seat import normalize_file  # pyright: ignore[reportMissingImports] - the task runner, from this checkout
+        from document_deliverables.seat.wire.seat import normalize_file
 
         out = {fid: _failed(fid, 404) for fid in ids if not FILE_ID.fullmatch(fid)}
         asked = [fid for fid in ids if fid not in out]
@@ -96,7 +96,7 @@ class PullOps:
         """Each id's pulled row (tasks/matter/pull.py), with ``created``. Details not read for a reason time fixes are
         read again after a pause, RETRY_PASSES times, as the downloader does its files; still not read, the id is
         named, and, to a caller that needs every file (not ``partial``), nothing is downloaded."""
-        from tasks.matter import pull  # pyright: ignore[reportMissingImports] - the task runner, from this checkout
+        from document_deliverables.matter_file.papers import pull
 
         rows = self._details(matter_id, ids)
         stopping = getattr(self, "stopping", None)

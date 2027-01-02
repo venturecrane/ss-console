@@ -26,6 +26,8 @@ operator/document_deliverables/matter_file/__init__.py
 operator/document_deliverables/matter_file/paid/**
 operator/document_deliverables/matter_file/papers/**
 operator/document_deliverables/matter_file/stages/**
+operator/document_deliverables/seat/__init__.py
+operator/document_deliverables/seat/wire/**
 operator/connectors/smokeball/**
 operator/connectors/_sdk/**
 # The records contract (ADR 0102): the records kind imports it from the bundle venv, the

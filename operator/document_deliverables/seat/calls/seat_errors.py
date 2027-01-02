@@ -1,5 +1,5 @@
-"""How a failed call to the seat is told apart and named (seat_calls.py): whether a second read could
-succeed, and the code it ends with, which carries its cause and never a client's words.
+"""How a failed call to the seat is told apart and named, for both of its doors (``seat/door.py`` and seat_calls.py):
+whether a second read could succeed, and the code it ends with, which carries its cause and never a client's words.
 """
 
 from __future__ import annotations
@@ -7,21 +7,22 @@ from __future__ import annotations
 import re
 import subprocess
 import time
+from dataclasses import dataclass
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
 from records_contract import progress_lines as progress_vocab
 
-# The one rule for a command the workspace sends under a local wait (the Machine stops it first) is the runner's
-# ``seat_bound``. It is imported inside each function, never when this module loads: no module of
-# this package imports ``tasks`` at load, because the walled worker loads this package with the operator tree
+# The one rule for a command the workspace sends under a local wait (the Machine stops it first) is ``seat/wire``'s
+# ``seat_bound``. It is imported inside each function, never when this module loads: no module of this folder or of
+# ``support/`` imports ``tasks``, or ``seat/wire``, which does, at load: the walled worker loads them with the operator tree
 # alone on its path (tests/test_walled_subscription.py; tests/test_seat_command_bound.py holds the rule). The
 # functions run only on a seat call, where the task runner is on the path (bin/ops-coordinator-run).
 
 
 def _rule() -> Any:
-    from tasks import seat_bound  # the task runner: on the path of every seat call, never at load
+    from document_deliverables.seat.wire import seat_bound  # it takes the task runner, so never at load
 
     return seat_bound
 
@@ -61,8 +62,8 @@ def extend_call_deadline(seconds: float) -> None:
 
 
 def case_turns() -> Any:
-    """The whole-case listings' turns (``tasks.case_turn``)."""
-    from tasks import case_turn  # as ``_rule``: never at load
+    """The whole-case listings' turns (``seat/wire/case_turn.py``)."""
+    from document_deliverables.seat.wire import case_turn  # as ``_rule``: never at load
 
     return case_turn
 
@@ -129,14 +130,27 @@ def unanswered_call(done: subprocess.CompletedProcess[bytes], mark: bytes) -> bo
     return done.returncode != 0 and mark not in done.stdout and not ran_there
 
 
+#: The module of ``SeatError``, which is known by name here: loading it takes the task runner.
+SEAT_ERROR_AT = "document_deliverables.seat.wire.seat"
+
+
+#: A read whose connection failed is asked this many times, this far apart, whatever else is so.
+READ_TRIES, READ_PAUSE_S = 3, 10.0
+RESTART_PAUSES, RESTART_S = (10.0, 20.0, 30.0, 60.0, 60.0, 60.0, 60.0), 330.0
+
+
 def transient(exc: BaseException) -> bool:
     """A failure of the connection, which a second read can clear: the task runner's ssh seat finding no
-    payload (``tasks.seat.SeatError``, matched by name: that module needs the tasks venv), an ssh or https
+    payload (``seat/wire/seat.py`` ``SeatError``, matched by name: that module needs the tasks venv), an ssh or https
     timeout, a dropped connection, or a read whose answer never came back. Not a ValueError, KeyError or
     a refusal: those are the data or the seat saying no, and say it again."""
     if isinstance(exc, SeatUnreachable | subprocess.TimeoutExpired | ConnectionError | TimeoutError):
         return True
-    return any(c.__name__ == "SeatError" and c.__module__ == "tasks.seat" for c in type(exc).__mro__)
+    return _seat_error(exc)
+
+
+def _seat_error(exc: BaseException) -> bool:
+    return any(c.__name__ == "SeatError" and c.__module__ == SEAT_ERROR_AT for c in type(exc).__mro__)
 
 
 def reached_nothing(exc: BaseException) -> bool:
@@ -145,6 +159,31 @@ def reached_nothing(exc: BaseException) -> bool:
     as while a release restarts the Machine. Never a timeout (the command may be running there), a refusal or
     bad data."""
     return transient(exc) and not isinstance(exc, subprocess.TimeoutExpired | TimeoutError)
+
+
+@dataclass
+class Restart:
+    """One call's wait while a release restarts the seat, out of reach for a minute or two. It opens when a try
+    reached nothing, at that try's start; a timeout joins one already open (a read in flight when the seat went
+    down). A turn a whole-case listing stood in line for is no part of it. :data:`RESTART_PAUSES`, and no try begun
+    past :data:`RESTART_S` after it opened."""
+
+    since: float | None = None
+    taken: int = 0
+
+    def pause(self, exc: BaseException, tried_at: float, queued: float, floor: float | None) -> float | None:
+        """The seconds before the next try, or ``floor`` when this failure is no restart's or the wait is spent."""
+        if self.since is not None:
+            self.since += queued
+        elif reached_nothing(exc):
+            self.since = tried_at + queued
+        if self.since is None or not transient(exc) or self.taken == len(RESTART_PAUSES):
+            return floor
+        longer = RESTART_PAUSES[self.taken]
+        if time.monotonic() + longer - self.since >= RESTART_S:
+            return floor
+        self.taken += 1
+        return longer
 
 
 #: The codes ``error_code`` gives a call ``reached_nothing`` names, and only those: what a sitting reads as the
@@ -203,7 +242,7 @@ def error_code(exc: BaseException) -> str:
     message is: a timeout's or an OS error's text carries the command line or a path, which may name a
     client's file."""
     kind = type_code(type(exc))
-    if type(exc).__name__ not in ("SeatError", "SeatUnreachable"):
+    if not (_seat_error(exc) or isinstance(exc, SeatUnreachable)):
         return kind
     head = str(exc).split(":", 1)[0].lower()
     cause = re.sub(r"[^a-z0-9]+", "_", head).strip("_")[:60]

@@ -104,15 +104,14 @@ PROBE_CALL_ENV = "SMD_SEAT_CALL"
 PROBE_GUARD_ENV = "SMD_SEAT_GUARD_B64"
 
 
-try:
-    # The seat's tasks run dir, from the generated seat layout (operator/contracts/seat-layout.yaml).
-    from . import seat_layout as _layout
+#: The seat's tasks run dir, from the generated seat layout (operator/contracts/seat-layout.yaml). None where this file was
+#: loaded by its path (bin/lib/seat_bound.py), whether or not ``tasks`` could be found there: those tools only bound
+#: commands and never mark a call, so they have no guard (``guard_words`` refuses there).
+_TASKS_RUN: str | None = None
+if __package__:
+    from tasks import seat_layout as _layout
 
-    _TASKS_RUN: str | None = _layout.TASKS_RUN
-except ImportError:
-    # Loaded by its path outside its package (bin/lib/seat_bound.py): those tools only bound commands and never
-    # mark a call, so they have no guard (``guard_words`` refuses there).
-    _TASKS_RUN = None
+    _TASKS_RUN = _layout.TASKS_RUN
 
 
 #: Where the guard reads the release's marker: the run dir's ``quiesce``, as the seat's kinds do. A seat on an

@@ -5,7 +5,8 @@ from pathlib import Path
 from typing import Any
 
 from document_deliverables.matter_file import files
-from document_deliverables.plumbing import Row, Seat, ops
+from document_deliverables.plumbing import Row, Seat
+from document_deliverables.seat import ops
 from document_deliverables.save import asked
 
 ELSE = "If you cannot put that right, leave it out, say so in the reply and where it sits in the file."

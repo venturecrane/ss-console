@@ -17,8 +17,9 @@ from test_litigation_workspace_route import _in_process, _SeatOps, _tenant, _wai
 from test_pause_slots import stop
 
 from tasks import filing, workspace_take
-from tasks.workspace_seat import SeatLimitUnread, SeatNotPermitted, SeatPaused
-from document_deliverables.support import litigation_sitting as ls, seat_take
+from document_deliverables.seat.wire.workspace_seat import SeatLimitUnread, SeatNotPermitted, SeatPaused
+from document_deliverables.support import litigation_sitting as ls
+from document_deliverables.seat.calls import seat_take
 
 
 class PausedOps(_SeatOps):

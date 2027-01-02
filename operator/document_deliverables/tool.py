@@ -126,7 +126,7 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     home = Path(a.home) / a.request
     try:
-        from document_deliverables.plumbing.seat import open_seat
+        from document_deliverables.seat.door import open_seat
 
         own = {"library": firm, "ready": cost.settings}.get(a.what)
         settings = own(Path(a.repo), a.seat_app) if own else {}

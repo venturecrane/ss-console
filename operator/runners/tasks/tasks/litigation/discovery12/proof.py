@@ -44,7 +44,7 @@ class Discovery12Proof(Discovery12Run):
         def read_only() -> Any:
             if seat_factory is not None:
                 return ReadOnlySeat(seat_factory())
-            from ...seat import open_seat
+            from document_deliverables.seat.wire.seat import open_seat
 
             return ReadOnlySeat(open_seat(self.task.slug))
 

@@ -25,14 +25,14 @@ from litigation_testkit import LIBRARY, M1, LitSeat
 from workspace_broker import handed, handed_return, task_intake, work_kind_takers
 from workspace_broker.tests import test_litigation_handed as lists, test_litigation_verbs as lv
 
-from tasks import seat as seat_mod
+from document_deliverables.seat.wire import seat as seat_mod
 from tasks.dry_seat import FILINGS
 from document_deliverables.matter_file.paid import session as paid_session
 from tasks.litigation import workspace_task as wj
 from tasks.litigation.discovery12 import carry
 from document_deliverables.support import litigation_accept, litigation_dry
 from document_deliverables.support import litigation_sitting as ls
-from document_deliverables.support.seat_litigation import inputs_known
+from document_deliverables.seat.calls.seat_litigation import inputs_known
 
 
 class _Seat:

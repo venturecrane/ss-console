@@ -4,7 +4,7 @@ The incident class (2026-12-14): every release restarts the seat, and a workspac
 was cut off. One scheduled slot failed three times in one day (09:20, 10:21, 12:04 MST) and a revision task was
 mid-read at the 12:04 restart. Two patches waited out the restart after the fact (a call that never reached the
 seat, a read cut in flight); the cause is a restart that did not know the call was there. Now each call runs on
-the seat under the release guard (tasks/seat_bound.py): the release sees it and waits (bin/tests/
+the seat under the release guard (seat/wire/seat_bound.py): the release sees it and waits (bin/tests/
 test_fleet_workspace_calls.py), and while the release's marker stands a new call is refused before it runs, so
 no task starts seat work in the gap between the release's idle verdict and its restart. The workspace waits the
 release out and goes on. Every app, task and path here is made up.
@@ -23,10 +23,10 @@ from typing import Any
 
 import pytest
 
-from tasks import seat_bound
+from document_deliverables.seat.wire import seat_bound
 
-from document_deliverables.support import seat_calls, seat_scripts
-from document_deliverables.support.seat_errors import unreachable
+from document_deliverables.seat.calls import seat_calls, seat_scripts
+from document_deliverables.seat.calls.seat_errors import unreachable
 
 REPO = Path(__file__).resolve().parents[4]
 TASK = "01HZZZZZZZZZZZZZZZZZZGUARD0"
@@ -114,7 +114,7 @@ def test_every_route_of_a_workspace_call_carries_the_guard(monkeypatch: pytest.M
 def test_the_tasks_runner_seat_and_a_child_carry_the_mark(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     """The matter pulls and read-backs go through the task runner's ssh seat (seat-probe.sh); the litigation
     kind's task runner is a child process with a seat of its own. Both carry the workspace's mark."""
-    from tasks import seat as tasks_seat
+    from document_deliverables.seat.wire import seat as tasks_seat
 
     from document_deliverables.support import litigation_sitting
 
@@ -233,9 +233,9 @@ def test_the_litigation_childs_filing_refused_mid_send_waits_and_files_once(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     """The litigation kind's task runner, a child of the workspace, files through its own seat
-    (tasks/workspace_seat.py): a refusal during the one send is waited out at that call and the file sent once."""
+    (seat/wire/workspace_seat.py): a refusal during the one send is waited out at that call and the file sent once."""
     from tasks import filing
-    from tasks.workspace_seat import WorkspaceSeat
+    from document_deliverables.seat.wire.workspace_seat import WorkspaceSeat
 
     fake = FakeSeat(monkeypatch, "add")
     monkeypatch.setenv(seat_bound.CALL_ENV, seat_bound.WORKSPACE_MARK)

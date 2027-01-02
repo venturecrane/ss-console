@@ -26,7 +26,7 @@ import re
 from typing import Any
 
 from bin.lib.seat_names import known_answer
-from document_deliverables.support.seat_errors import BROKER_NOT_UP, SENTINEL, SeatUnreachable, unanswered_call
+from document_deliverables.seat.calls.seat_errors import BROKER_NOT_UP, SENTINEL, SeatUnreachable, unanswered_call
 
 #: The handed request ops that only read the seat: asked again on a dropped connection (seat_calls ``READS``).
 HANDED_READS = frozenset({"handover_row", "handover_mail", "cases"})
@@ -108,7 +108,7 @@ class HandedOps:
 
     def op_cases(self, words: str) -> dict[str, Any]:
         """``{"ok", "matters": [{"number", "id", "title", "caption", "status"}]}`` for the words (row_tools ``cases``)."""
-        from document_deliverables.support.seat_scripts import CASES_SCRIPT
+        from document_deliverables.seat.calls.seat_scripts import CASES_SCRIPT
 
         words = " ".join(str(words).split())
         if not words or len(words) > 120:

@@ -22,7 +22,7 @@ import os
 from pathlib import Path
 from typing import Any
 
-from document_deliverables.support.seat_errors import SeatUnreachable
+from document_deliverables.seat.calls.seat_errors import SeatUnreachable
 
 ANSWER_READS = frozenset({"answer_thread", "answer_file"})
 #: The seat's refusal of a file too large for one answer: read it in pieces (workspace_broker/firm_answer.py).

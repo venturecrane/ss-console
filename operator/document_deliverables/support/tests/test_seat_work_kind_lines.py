@@ -25,8 +25,8 @@ from typing import Any
 import pytest
 
 from tasks import workspace_take
-from document_deliverables.support.seat_calls import RealSeat
-from document_deliverables.support.seat_take import WorkKind
+from document_deliverables.seat.calls.seat_calls import RealSeat
+from document_deliverables.seat.calls.seat_take import WorkKind
 
 REPO = Path(__file__).resolve().parents[4]
 TASKS = REPO / "operator" / "runners" / "tasks" / "tasks"

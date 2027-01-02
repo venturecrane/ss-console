@@ -57,7 +57,7 @@ from typing import Any, Callable, Optional
 from records_contract import both_names
 
 from . import hand_delivery, quiesce, task_lock, work_kind_proof, run_record, smd_stop
-from .broker_client import BrokerError
+from document_deliverables.seat.wire.broker_client import BrokerError
 from .hand_delivery import Refused
 
 logger = logging.getLogger("tasks.workspace_take")

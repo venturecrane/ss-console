@@ -10,7 +10,7 @@ from typing import Any
 
 import pytest
 
-from document_deliverables.support.seat_matter_record import RECORD_SCRIPT
+from document_deliverables.seat.calls.seat_matter_record import RECORD_SCRIPT
 from test_demand_deliver_by_smd import GATEWAY_PID, AGENT_UID, _MatterSeat, _envelope, seat  # noqa: F401 - pytest finds the imported fixture by name
 
 from tasks import demand_work_kind

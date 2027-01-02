@@ -60,7 +60,7 @@ def _begun(home: Path, monkeypatch, kind: str = "recipe") -> Path:
 def _route(monkeypatch, ending: str, spent: float = 1.25, approve: bool = False) -> list[dict]:
     """The seat route as a stand-in: it pulls into its home, files, records and replies through the seat it is
     given, as the real one does, then ends ``ending`` (``approve``: it asks for the standing approval first)."""
-    from document_deliverables.support import seat_chron_task
+    from document_deliverables.seat.calls import seat_chron_task
 
     given: list[dict] = []
 
@@ -241,7 +241,7 @@ def test_a_run_killed_outright_is_settled_as_a_killed_prepare_is(tmp_path: Path,
 
 
 def test_a_run_that_raises_is_settled_at_its_whole_limit(tmp_path: Path, monkeypatch) -> None:
-    from document_deliverables.support import seat_chron_task
+    from document_deliverables.seat.calls import seat_chron_task
 
     home = _home(tmp_path)
     _capped(home)
@@ -265,7 +265,8 @@ def test_the_route_is_run_again_only_while_it_moves_and_inside_one_wall(
 ) -> None:
     """FALSIFIER (item 2): stop only on the ending just before and a route that cycles between two runs for ever;
     give each sitting a wall of its own and one that keeps moving is never ended."""
-    from document_deliverables.support import seat_chron_task, seat_task, sitting
+    from document_deliverables.support import seat_task, sitting
+    from document_deliverables.seat.calls import seat_chron_task
 
     home = _home(tmp_path)
     _capped(home)
@@ -283,7 +284,7 @@ def test_the_route_is_run_again_only_while_it_moves_and_inside_one_wall(
 def test_the_run_writes_its_own_claim_and_never_settles_below_one_written(tmp_path: Path, monkeypatch) -> None:
     """FALSIFIER (item 5): leave the claim to the starter and a run begun before the starter wrote it reads as dead
     (settled under it); overwrite a settle and what a status already counted is lost."""
-    from document_deliverables.support import seat_chron_task
+    from document_deliverables.seat.calls import seat_chron_task
 
     home = _home(tmp_path)
     _capped(home)
@@ -524,7 +525,7 @@ def test_news_says_running_then_each_ending_once(tmp_path: Path, monkeypatch) ->
 
 def test_the_run_verbs_are_only_the_runs_a_starter_began(tmp_path: Path, monkeypatch) -> None:
     """FALSIFIER: let the lead call a -run verb and it runs the paid route attached, outside the claim and the ceiling."""
-    from document_deliverables.support import seat_chron_task
+    from document_deliverables.seat.calls import seat_chron_task
 
     home = _home(tmp_path)
     _capped(home)
@@ -542,7 +543,8 @@ def test_the_run_verbs_are_only_the_runs_a_starter_began(tmp_path: Path, monkeyp
 @pytest.mark.parametrize("how", ["switch", "case_home"])
 def test_a_rehearsal_never_reaches_the_paid_route(tmp_path: Path, monkeypatch, how: str) -> None:
     """FALSIFIER: drop the rehearsal check and a rehearsed lead's recipe runs the walled worker on the firm's key."""
-    from document_deliverables.support import rehearse_seat, seat_chron_task, worker_cli
+    from document_deliverables.support import rehearse_seat, worker_cli
+    from document_deliverables.seat.calls import seat_chron_task
 
     home = _home(tmp_path)
     _capped(home)

@@ -462,6 +462,8 @@ def test_nothing_here_asks_anything_of_the_code_before_it() -> None:
         "matter_file/paid/",
         "matter_file/papers/",
         "matter_file/stages/",
+        "seat/calls/",
+        "seat/wire/",
     )
     code = [p for p in root.rglob("*.py") if not p.relative_to(root).as_posix().startswith(beside)]
     assert len(code) > 15

@@ -12,14 +12,8 @@ from typing import Any
 
 import pytest
 
-from document_deliverables.support import (
-    seat_upload,
-    finish_from,
-    handed_from_worker,
-    handed_staged,
-    lead_says,
-    matter_copies,
-)
+from document_deliverables.support import finish_from, handed_from_worker, handed_staged, lead_says, matter_copies
+from document_deliverables.seat.calls import seat_upload
 from document_deliverables.support import result_check
 
 OWED = "01JF1N1SHC0PY0000000000000"

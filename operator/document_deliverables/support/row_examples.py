@@ -36,7 +36,7 @@ def keeper_of(home: Path) -> Path:
 
 
 def _stock(seat: Any) -> Any:
-    from document_deliverables.support.seat_stock import StockSeat
+    from document_deliverables.seat.calls.seat_stock import StockSeat
 
     return StockSeat(seat)
 

@@ -20,7 +20,7 @@ from document_deliverables.asks import AGAIN, CHANGES, CHECKER, LEAD, RULES, SIN
 from document_deliverables.finish import Route
 from document_deliverables.matter_file import files
 from document_deliverables.plumbing import LISTING, PAUSED, WORKED_FROM, Seat, library, ready_made, take
-from document_deliverables.plumbing.seat import error_code
+from document_deliverables.seat.door import error_code
 from document_deliverables.record import Record, place_from
 
 TRIES, WAIT_S = 30, 60.0

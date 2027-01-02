@@ -238,7 +238,7 @@ def asks(work_kind: str, row: dict[str, Any]) -> bool:
 
 def _send_reply(d: Any, task_id: str, kind: str, why: str) -> str:
     """The broker sends the task's reply in code: a delivered task whose turn is gone, or a reassignment's question."""
-    from .broker_client import BrokerError
+    from document_deliverables.seat.wire.broker_client import BrokerError
     from .proof import watch
 
     try:
@@ -258,7 +258,7 @@ def tell(d: Any, task_id: str, *, why: str, recorded: dict[str, Any] | None = No
     gets no ``job_stopped``. ``hand_finish``: nothing takes this task, so it is
     paged whatever its kind of work, with ``why`` as the page. Never raises: a kind must not lose
     its task to a page or a reply."""
-    from .broker_client import BrokerError
+    from document_deliverables.seat.wire.broker_client import BrokerError
     from .proof import watch
 
     name = getattr(d, "WORK_KIND", "")

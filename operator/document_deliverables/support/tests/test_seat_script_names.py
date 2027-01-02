@@ -17,11 +17,12 @@ import subprocess
 from pathlib import Path
 
 import pytest
-from tasks import seat, workspace_seat
+from document_deliverables.seat.wire import seat, workspace_seat
 from workspace_broker import verbs
 
 from document_deliverables import support
 from document_deliverables.plumbing import scripts
+from document_deliverables.seat import calls
 
 #: Our own packages: what a program imports from anywhere else is the library's business.
 OURS = ("tasks", "workspace_broker", "records_contract", "smokeball_connector")
@@ -43,8 +44,9 @@ ROOTS = [
 def _scripts() -> dict[str, ast.Module]:
     """Each program sent to a seat, as it is sent."""
     here = [
-        importlib.import_module(f"{support.__name__}.{m.name}")
-        for m in pkgutil.iter_modules(support.__path__)
+        importlib.import_module(f"{package.__name__}.{m.name}")
+        for package in (support, calls)
+        for m in pkgutil.iter_modules(package.__path__)
         if not m.ispkg
     ]
     out = {f"PROGRAMS.{name}": ast.parse(text) for name, text in scripts.PROGRAMS.items()}

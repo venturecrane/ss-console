@@ -17,12 +17,12 @@ from typing import TYPE_CHECKING
 from records_contract import exhibits as EX
 from document_deliverables.support import chron_records, handed
 from document_deliverables.support.chron_waits import note_listed
-from document_deliverables.support.seat_calls import SeatCall
-from document_deliverables.support.seat_home import note_not_read, write_whole
+from document_deliverables.seat.calls.seat_calls import SeatCall
+from document_deliverables.seat.calls.seat_home import note_not_read, write_whole
 from document_deliverables.support.sitting_end import read_ending
 
 if TYPE_CHECKING:
-    from document_deliverables.support.seat_chron_task import Sitting
+    from document_deliverables.seat.calls.seat_chron_task import Sitting
 
 #: The library ledger's kind for a chronology's base and examples, and the rules' reach.
 LIBRARY_KIND = "medical_chronology"

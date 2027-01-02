@@ -22,6 +22,8 @@ from document_deliverables.support.paid_guard import PaidRunRefused, client_key_
 from workspace_broker.model_call import KEY_ENV
 
 PACKAGE = Path(paid_guard.__file__).resolve().parent
+#: The second after the first: a module that moved there left a pointer of its name here.
+FOLDERS = (PACKAGE, PACKAGE.parent / "seat" / "calls")
 #: A call that builds a real worker or model client: the agent (CliWorker, walled, WalledWorker), the
 #: direct model port (for_workspace) or the wrapper's API client.
 BUILDS = re.compile(r"(?<![\w.])(CliWorker|walled|WalledWorker|WrapperClient)\(|\bfor_workspace\(")
@@ -97,7 +99,7 @@ def test_a_rehearsal_the_fix_was_not_built_from_never_starts_its_agent(machine: 
 
 
 def _sources() -> dict[str, str]:
-    return {p.stem: p.read_text(encoding="utf-8") for p in sorted(PACKAGE.glob("*.py"))}
+    return {p.stem: p.read_text(encoding="utf-8") for at in FOLDERS for p in sorted(at.glob("*.py"))}
 
 
 def test_every_module_that_builds_a_real_worker_is_guarded_or_is_the_paid_route() -> None:

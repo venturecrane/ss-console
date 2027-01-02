@@ -48,7 +48,7 @@ def _client(work_kind: Any) -> Any:
 
 
 def _wait(work_kind: Any, task_id: str) -> dict[str, Any] | None:
-    from .broker_client import BrokerError
+    from document_deliverables.seat.wire.broker_client import BrokerError
 
     deadline = work_kind.clock() + WAIT_SECONDS
     while True:
@@ -66,7 +66,7 @@ def _wait(work_kind: Any, task_id: str) -> dict[str, Any] | None:
 
 def hand_over(work_kind: Any, task_id: str, task_dir: Path, verdict: dict[str, Any]) -> tuple[str, dict[str, Any]]:
     """(the state to record, its fields) for a child that filed the made file."""
-    from .broker_client import BrokerError
+    from document_deliverables.seat.wire.broker_client import BrokerError
 
     report = {k: verdict[k] for k in ("filed", "residue", "chart_source", "contract") if k in verdict}
     try:

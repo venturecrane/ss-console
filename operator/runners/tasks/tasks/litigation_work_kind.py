@@ -48,7 +48,7 @@ from typing import Any, Callable
 from records_contract import both_names
 
 from . import knowledge, work_kinds, smd_stop, task_measures, task_notes, spend, workspace_take, verdict as verdict_mod
-from .broker_client import BrokerClient, BrokerError
+from document_deliverables.seat.wire.broker_client import BrokerClient, BrokerError
 from .firm_inputs import pin_env
 from document_deliverables.matter_file.papers import store as page_store_mod
 from .child import as_the_child

@@ -243,7 +243,7 @@ def answered(home: Path, row: dict[str, Any]) -> set[Path]:
 def others_laid(examples: Path | None, key: str) -> list[Path]:
     """The Word files in ``examples`` that another attorney than ``key`` signed: neither theirs nor the firm's, by
     the names the claim gave them (seat_calls.library_name). Any other file is kept."""
-    from document_deliverables.support.seat_calls import library_whose, whose_word
+    from document_deliverables.seat.calls.seat_calls import library_whose, whose_word
 
     if examples is None or not key or not examples.is_dir():
         return []

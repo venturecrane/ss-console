@@ -39,6 +39,7 @@ TREES = (
     "operator/hermes-smd-overlay/",
     # What the runner imports of the Document Deliverables System (runners/tasks/seat_shipped.py).
     "operator/document_deliverables/matter_file/",
+    "operator/document_deliverables/seat/wire/",
 )
 
 #: The family roots, by declared id (so a root that moves in the yaml moves here).

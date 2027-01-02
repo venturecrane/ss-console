@@ -21,7 +21,7 @@ the broker's folder (``seat_layout.BROKER_ROOT``)::
 
     .venv/bin/python -m workspace_broker.knowledge_for '{"work": "memo", "person": "..."}'
 
-The workspace imports :func:`select` for a seat from before the verb (``document_deliverables/plumbing/reads.py``): stdlib only up here.
+The workspace imports :func:`select` for a seat from before the verb (``document_deliverables/seat/reads.py``): stdlib only up here.
 """
 
 from __future__ import annotations

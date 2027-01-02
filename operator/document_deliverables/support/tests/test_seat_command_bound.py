@@ -16,10 +16,10 @@ from typing import Any
 
 import pytest
 
-from tasks import seat_bound
-from tasks.seat_bound import timeout_words
+from document_deliverables.seat.wire import seat_bound
+from document_deliverables.seat.wire.seat_bound import timeout_words
 
-from document_deliverables.support import seat_calls, seat_errors, seat_litigation
+from document_deliverables.seat.calls import seat_calls, seat_errors, seat_litigation
 
 REPO = Path(__file__).resolve().parents[4]
 
@@ -68,9 +68,10 @@ def test_a_command_the_seat_stopped_is_a_timeout_and_its_read_is_asked_again(mon
 
     monkeypatch.setattr(seat_calls.subprocess, "run", run)
     monkeypatch.setattr(seat_calls, "READ_PAUSE_S", 0.0)
+    monkeypatch.setattr(seat_errors, "RESTART_PAUSES", (0.0,) * 7)
     got = _seat()("negotiation_plan", {"task": "dry-sitting-negotiation", "files": ["x1"]})
     assert got == {"ok": False, "error": "timeout_expired"}  # as a local timeout ended before
-    assert len(tries) == seat_calls.READ_TRIES
+    assert len(tries) == seat_errors.READ_TRIES
     assert all(_remote(a)[3] == "timeout" for a in tries)
 
 
@@ -141,7 +142,7 @@ def _sources() -> list[Path]:
 
 def test_every_fly_ssh_command_under_a_local_wait_is_bounded_on_the_machine() -> None:
     """A class guard over every Python and shell file under operator/ that opens ``fly ssh console -C``: one
-    that waits for it locally reaches the one rule (tasks/seat_bound.py, or its shell mirror), so no caller,
+    that waits for it locally reaches the one rule (seat/wire/seat_bound.py, or its shell mirror), so no caller,
     today's or a new one, leaves a command running on a Machine after it stops waiting. A call with no local
     wait cannot leave one behind and is not held."""
     unbounded, seen = [], 0
@@ -179,12 +180,12 @@ def test_every_python_call_of_seat_probe_under_a_wait_names_the_seats_bound() ->
             fn = _function_around(text, m.start())
             if ("timeout=" in fn or "run_call(" in fn) and "probe_env" not in fn:
                 missing.append(str(path.relative_to(OPERATOR)))
-    assert seen >= 4  # seat_calls, tasks.seat, tasks.workspace_seat, control-probes
+    assert seen >= 4  # seat_calls, wire/seat.py, wire/workspace_seat.py, control-probes
     assert missing == []
 
 
 def test_the_shell_mirror_of_the_rule_answers_as_the_rule_does_for_every_wait() -> None:
-    """lib/fly-transport.sh ``seat_bound_words`` mirrors tasks/seat_bound.py ``timeout_words`` for the shell
+    """lib/fly-transport.sh ``seat_bound_words`` mirrors seat/wire/seat_bound.py ``timeout_words`` for the shell
     callers; the two give the same words for every wait from 0 to 4000 s, refusals included."""
     lib = OPERATOR / "bin" / "lib" / "fly-transport.sh"
     waits = list(range(0, 4001))
@@ -231,13 +232,16 @@ def test_no_module_of_the_adapters_imports_the_tasks_runner_when_it_loads() -> N
             return [node.module]
         return []
 
+    system = OPERATOR / "document_deliverables"
+    sources = [p for folder in ("support", "seat/calls") for p in sorted((system / folder).glob("*.py"))]
+    needs_the_runner = ("tasks.", "jobs.", "document_deliverables.seat.wire.")
     found = [
         f"{path.name}:{node.lineno}"
-        for path in sorted((OPERATOR / "document_deliverables" / "support").glob("*.py"))
+        for path in sources
         for node in top_level(ast.parse(path.read_text(encoding="utf-8")).body)
-        if any(n.split(".")[0] in ("tasks", "jobs") for n in names(node))
+        if any(f"{n}.".startswith(needs_the_runner) for n in names(node))
     ]
-    assert len(list((OPERATOR / "document_deliverables" / "support").glob("*.py"))) > 50  # the scan reaches the package
+    assert len(sources) > 50  # the scan reaches both folders
     assert found == []
 
 

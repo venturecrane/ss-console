@@ -37,7 +37,7 @@ import subprocess
 import time
 from typing import Any
 
-from document_deliverables.support.seat_stock_scripts import (  # the scripts the calls below run on the seat
+from document_deliverables.seat.calls.seat_stock_scripts import (  # the scripts the calls below run on the seat
     JUDGE_SCRIPT,
     LISTING_SCRIPT,
     MAKE_SCRIPT,
@@ -104,8 +104,8 @@ class StockSeat:
 
     def _run(self, code: str) -> dict[str, Any]:
         """The word run through seat-probe.sh, bounded on the seat."""
-        from document_deliverables.support.seat_calls import BY, TIMEOUT_S
-        from document_deliverables.support.seat_errors import probe_env, run_call
+        from document_deliverables.seat.calls.seat_calls import BY, TIMEOUT_S
+        from document_deliverables.seat.calls.seat_errors import probe_env, run_call
 
         s = self.seat
         done = run_call(
@@ -142,7 +142,7 @@ class StockSeat:
         return self._hermes(JUDGE_SCRIPT, payload)
 
     def record(self, after_ts: str, after_id: str) -> dict[str, Any]:
-        from document_deliverables.support.seat_calls import SENTINEL
+        from document_deliverables.seat.calls.seat_calls import SENTINEL
 
         db = self.seat.layout.get("AUDIT_VOLUME_DB")
         if not db:  # never guessed: a record read from the wrong place would speak for no file

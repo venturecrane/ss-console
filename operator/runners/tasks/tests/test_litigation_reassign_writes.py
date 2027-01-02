@@ -11,8 +11,8 @@ from typing import Any
 
 import pytest
 
-from tasks.broker_client import BrokerError
-from tasks.workspace_seat import SeatNotPermitted
+from document_deliverables.seat.wire.broker_client import BrokerError
+from document_deliverables.seat.wire.workspace_seat import SeatNotPermitted
 from reassign_testkit import (
     DANA,
     OTHER,

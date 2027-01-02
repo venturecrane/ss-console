@@ -129,7 +129,7 @@ def test_the_read_limit_reads_named_matters_first_but_lists_them_all(tmp_path):
 
 def test_the_cli_rehearsal_prints_one_held_line(tmp_path, monkeypatch, capsys):
     seat = _seat()
-    monkeypatch.setattr("tasks.seat.open_seat", lambda slug: seat)
+    monkeypatch.setattr("document_deliverables.seat.wire.seat.open_seat", lambda slug: seat)
     from tasks.litigation import run as run_mod
 
     real = run_mod.LitigationRun.__init__

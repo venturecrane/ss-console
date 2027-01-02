@@ -40,7 +40,8 @@ class OutsideScratch(RuntimeError):
 
 def child_doors(out: Path, model_client: str) -> dict[str, str]:
     """The child's seat and model doors in a dry sitting (module docstring)."""
-    from tasks import dry_seat, seat  # pyright: ignore[reportMissingImports] - the task runner
+    from tasks import dry_seat  # pyright: ignore[reportMissingImports] - the task runner
+    from document_deliverables.seat.wire import seat
     from document_deliverables.matter_file.paid import session
 
     return {seat.SEAT_ENV: "dry", dry_seat.DRY_OUT_ENV: str(out), session.CLIENT_ENV: model_client}

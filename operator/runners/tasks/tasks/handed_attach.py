@@ -56,7 +56,7 @@ class _NotSpooled(Exception):
 
 def seat_client() -> Any:
     from .handed_seat import connector_env
-    from .seat import ClientSeat
+    from document_deliverables.seat.wire.seat import ClientSeat
 
     connector_env()
     return ClientSeat().client

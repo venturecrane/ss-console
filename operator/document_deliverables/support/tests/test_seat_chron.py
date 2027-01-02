@@ -16,7 +16,8 @@ from pathlib import Path
 import pytest
 
 from document_deliverables.runs.core import store
-from document_deliverables.support import chron_layout, seat_chron_task, seat_task
+from document_deliverables.support import chron_layout, seat_task
+from document_deliverables.seat.calls import seat_chron_task
 from document_deliverables.support.tests.chron_fakes import (
     CHRON_ID,
     TASK,
@@ -196,7 +197,7 @@ def test_a_full_volume_takes_nothing_and_pulls_nothing(tmp_path: Path, monkeypat
 
 
 def test_a_true_could_not_ends_the_seat_row_with_its_code_and_a_wait_never_does(tmp_path: Path) -> None:
-    from document_deliverables.support import seat_chron_task as task
+    from document_deliverables.seat.calls import seat_chron_task as task
 
     assert task.end_code("could_not_allowance_declined") == "allowance_declined"
     seat = ChronSeat()

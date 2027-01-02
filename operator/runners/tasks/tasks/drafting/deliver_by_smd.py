@@ -92,7 +92,7 @@ from .. import (
     seat_config,
     spend,
 )
-from ..broker_client import BrokerError
+from document_deliverables.seat.wire.broker_client import BrokerError
 from ..hand_delivery import Refused
 from ..proof import watch
 from . import no_hand_filing

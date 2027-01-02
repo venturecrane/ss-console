@@ -12,7 +12,8 @@ from typing import Any
 import pytest
 
 from packs.law_ca.tests import revise_support
-from document_deliverables.support import seat_calls, seat_task, seat_notes, seat_scripts
+from document_deliverables.support import seat_task
+from document_deliverables.seat.calls import seat_calls, seat_notes, seat_scripts
 from document_deliverables.support.tests.test_seat_task import TASK, REF, FakeSeat
 
 
@@ -84,7 +85,7 @@ def test_two_filed_copies_under_one_name_are_each_revised_in_place_by_their_own_
     """Like the drafting kind (revise/set_run.py, by unit): one thread, two deliveries of one set, both named
     the same (2026-12-06). Each is laid out under a name of its own and versioned by its own id; only names
     that still collide stop the run, before anything is fetched."""
-    from document_deliverables.support import seat_revise
+    from document_deliverables.seat.calls import seat_revise
 
     twice = {
         **REVISE,
@@ -101,7 +102,7 @@ def test_two_filed_copies_under_one_name_are_each_revised_in_place_by_their_own_
         "fi-second": "Responses SI 1 (filed copy 2 of 2).docx",
     }
     assert sorted(p.name for p in (tmp_path / "delivered").iterdir()) == sorted(names.values())
-    monkeypatch.setattr("document_deliverables.support.seat_doorway.read_kept", lambda *_a: b"revised")
+    monkeypatch.setattr("document_deliverables.seat.calls.seat_doorway.read_kept", lambda *_a: b"revised")
     door = seat_task.SeatDoorway(
         seat=seat, matter="M-1", matter_id="m-1", folders={}, home=tmp_path, folder="unused", delivered=delivered
     )
@@ -123,7 +124,7 @@ def test_a_new_version_is_read_back_until_it_lands(monkeypatch: pytest.MonkeyPat
 
     import tasks.proof
 
-    from document_deliverables.support import seat_calls
+    from document_deliverables.seat.calls import seat_calls
 
     # The read-back's tries and pause (tasks/proof/readback.py) without its seat client, which needs the tasks
     # venv: eight tries, as there, and no pause, so the test does not wait.
@@ -157,7 +158,7 @@ def test_the_root_files_a_delivery_or_a_question_puts_in_the_seats_tmp_are_remov
 ) -> None:
     import subprocess
 
-    from document_deliverables.support import seat_calls
+    from document_deliverables.seat.calls import seat_calls
 
     seat = seat_calls.RealSeat("hermes-example", Path(__file__).resolve().parents[4], log=lambda _line: None)
     ran: list[list[str]] = []
@@ -183,7 +184,7 @@ def _note_seat(monkeypatch: pytest.MonkeyPatch, answers: list[dict[str, Any]]):
     the next of ``answers`` (None: the seat brought nothing back); returns it and the broker requests."""
     import subprocess
 
-    from document_deliverables.support import seat_calls
+    from document_deliverables.seat.calls import seat_calls
 
     seat = seat_calls.RealSeat("hermes-example", Path(__file__).resolve().parents[4], log=lambda _line: None)
     monkeypatch.setattr(seat, "_broker_socket", lambda: "/run/broker.sock")
@@ -326,10 +327,10 @@ THREAD = {
 
 
 def _door(tmp: Path, seat: _Revise, monkeypatch: pytest.MonkeyPatch) -> Any:
-    from document_deliverables.support import seat_revise
+    from document_deliverables.seat.calls import seat_revise
 
     delivered = seat_revise.lay_out_delivered(seat, {"task_id": TASK, "matter_id": "m-1", "revise": seat.revise}, tmp)
-    monkeypatch.setattr("document_deliverables.support.seat_doorway.read_kept", lambda *_a: b"%PDF new exhibit")
+    monkeypatch.setattr("document_deliverables.seat.calls.seat_doorway.read_kept", lambda *_a: b"%PDF new exhibit")
     return seat_task.SeatDoorway(
         seat=seat, matter="M-1", matter_id="m-1", folders={}, home=tmp, folder="unused", delivered=delivered
     )

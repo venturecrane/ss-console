@@ -36,7 +36,7 @@ class DraftingLeverOps:
     layout: dict[str, str]
 
     def op_drafting_levers(self) -> dict[str, Any]:
-        from document_deliverables.support.seat_calls import SENTINEL
+        from document_deliverables.seat.calls.seat_calls import SENTINEL
 
         argv = [self.layout["TASKS_PYTHON"], "-I", "-c", LEVERS_SCRIPT, SENTINEL]
         return self._payload(self._root(argv).stdout)  # type: ignore[attr-defined]

@@ -114,7 +114,7 @@ def main(argv: list[str] | None = None) -> int:
     recorded, 2 refused, 3 the broker could not be reached."""
     import argparse
 
-    from .broker_client import BrokerClient, BrokerError
+    from document_deliverables.seat.wire.broker_client import BrokerClient, BrokerError
 
     ap = argparse.ArgumentParser(prog="python -m tasks.task_measures", description="Record a task's measurements.")
     ap.add_argument("work_kind")

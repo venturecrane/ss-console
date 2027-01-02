@@ -30,8 +30,8 @@ import subprocess
 import time
 from typing import Any
 
-from . import seat_bound
-from .seat import SEAT_PYTHON, SENTINEL, SeatError, SshSeat
+from document_deliverables.seat.wire import seat_bound
+from document_deliverables.seat.wire.seat import SEAT_PYTHON, SENTINEL, SeatError, SshSeat
 
 #: Who the seat-probe stamps on every write (``SMD_DIRECT_WRITE_ACTOR``): the firm's workspace.
 ACTOR = "workrunner"
@@ -82,7 +82,7 @@ print("@@SEAT@@" + json.dumps({"ok": True, "value": r if isinstance(r, dict) els
 
 class SeatPaused(SeatError):
     """The seat began no write: the client has the Operator paused. Nothing was sent. Raised with no message, so its
-    code (``document_deliverables/plumbing/seat.py`` ``error_code``) is ``seat_paused`` alone."""
+    code (``document_deliverables/seat/door.py`` ``error_code``) is ``seat_paused`` alone."""
 
 
 class SeatNotPermitted(SeatPaused):

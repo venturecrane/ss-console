@@ -21,10 +21,10 @@ from typing import TYPE_CHECKING, Any
 from document_deliverables.support import chron_records, seat_task
 from document_deliverables.support.sitting import results_of
 from document_deliverables.support.chron_doorway import receipts_of
-from document_deliverables.support.seat_home import keep_as_delivered, write_whole
+from document_deliverables.seat.calls.seat_home import keep_as_delivered, write_whole
 
 if TYPE_CHECKING:
-    from document_deliverables.support.seat_chron_task import Sitting
+    from document_deliverables.seat.calls.seat_chron_task import Sitting
 
 
 def record_of(s: Sitting) -> dict[str, Any] | str:

@@ -16,9 +16,9 @@ from typing import Any
 
 import pytest
 
-from tasks import workspace_seat
-from tasks.seat import SeatError
-from tasks.workspace_seat import RemoteApiError, WorkspaceSeat
+from document_deliverables.seat.wire import workspace_seat
+from document_deliverables.seat.wire.seat import SeatError
+from document_deliverables.seat.wire.workspace_seat import RemoteApiError, WorkspaceSeat
 
 TOKEN = "@@SMD-SEAT-PAUSED@@"
 SAID = f"{TOKEN} refused: POST /matters/m-1/documents/folders while the Operator is paused. Nothing was sent."

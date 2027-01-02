@@ -49,9 +49,9 @@ def home(tmp_path: Path) -> Path:
 @pytest.fixture
 def seat(monkeypatch: pytest.MonkeyPatch) -> FakeSeat:
     made = FakeSeat()
-    module = ModuleType("document_deliverables.plumbing.seat")
+    module = ModuleType("document_deliverables.seat.door")
     module.__dict__["open_seat"] = lambda app, repo, home: made
-    monkeypatch.setitem(sys.modules, "document_deliverables.plumbing.seat", module)
+    monkeypatch.setitem(sys.modules, "document_deliverables.seat.door", module)
     return made
 
 
@@ -243,7 +243,7 @@ def test_no_package_has_a_second_name_an_agent_could_run_it_by() -> None:
 def test_every_module_a_rule_names_is_refused_however_it_is_reached(python: str) -> None:
     """Every module of the system and of the tasks that is refused as ``-m x`` is refused as ``import x`` too."""
     system = Path(tool.__file__).parent
-    for folder in ("matter_file", "plumbing", "pickup", "runs", "support"):
+    for folder in ("matter_file", "plumbing", "pickup", "runs", "seat", "support"):
         made = sorted((system / folder).rglob("*.py"))
         assert made, folder
         for path in made:

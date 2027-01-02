@@ -34,7 +34,7 @@ class RunPlumbing:
     def seat(self) -> Any:
         if self._seat is None:
             if self._seat_factory is None:
-                from ..seat import open_seat
+                from document_deliverables.seat.wire.seat import open_seat
 
                 self._seat = open_seat(self.task.slug)
             else:

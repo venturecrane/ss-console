@@ -27,7 +27,7 @@ from workspace_broker.drafting_verbs import DraftingVerbs
 from workspace_broker.server import Broker
 
 from tasks import daemon as daemon_mod, drafting_work_kind
-from tasks.broker_client import BrokerError
+from document_deliverables.seat.wire.broker_client import BrokerError
 from tasks.drafting import deliver_by_smd as dbs
 from tasks.drafting_work_kind import DraftingBroker, DraftingWorkKind
 

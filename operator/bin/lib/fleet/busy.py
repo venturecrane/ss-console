@@ -31,7 +31,7 @@ BUSY means any of:
   * a client workspace's seat call is in flight (2026-12-14: a scheduled slot failed three times in one day,
     at 09:20, 10:21 and 12:04 MST, and a revision task was mid-read at the 12:04 restart). The workspace is
     another app this run holds no token for (ADR 0054), so its calls show themselves on the seat: each runs
-    under the release guard's shell, whose argument names the most the call can run (tasks/seat_bound.py).
+    under the release guard's shell, whose argument names the most the call can run (seat/wire/seat_bound.py).
     The marker says ``"workspace": true`` only while nothing else holds the release (BusyGate
     ``_hold_workspace``), and only then does the guard refuse a new call, so a release waiting on the seat's
     own work never holds the workspace back, and the idle verdict always comes from a probe taken after the
@@ -337,7 +337,7 @@ def quiesce_source(
 ) -> str:
     """The seat-side marker writer with its ARGS. ``drain_lanes`` non-empty adds the marker's
     ``drain`` key, ``{"<kind>": "<target fingerprint>"}`` (drain.py); ``workspace`` its
-    ``"workspace": true``, which holds the client workspace's new seat calls back (tasks/seat_bound.py) and, until
+    ``"workspace": true``, which holds the client workspace's new seat calls back (seat/wire/seat_bound.py) and, until
     ``restarted`` is said too, new mail (the overlay's shared/release_hold.py)."""
     args: dict[str, Any] = {"action": action, "by": by, "until": until, "reason": reason, "prefix": prefix}
     if drain_work_kinds:

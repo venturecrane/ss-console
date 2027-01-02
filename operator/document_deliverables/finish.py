@@ -23,7 +23,8 @@ from workspace_broker.knowledge_for import people_of, who_is
 
 from document_deliverables import attach, reply, save
 from document_deliverables.matter_file import files, strip
-from document_deliverables.plumbing import OPS, PAUSED, STAGED, Row, Seat, cost, later, library, ops, ready_made, seat, thread  # fmt: skip
+from document_deliverables.plumbing import OPS, PAUSED, STAGED, Row, Seat, cost, later, library, ready_made, thread  # fmt: skip
+from document_deliverables.seat import ops, door as seat  # fmt: skip
 from document_deliverables.record import Record
 from document_deliverables.save import Stop, asked
 

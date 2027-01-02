@@ -17,7 +17,8 @@ from email.utils import parseaddr
 from pathlib import Path
 from typing import Any
 
-from document_deliverables.plumbing import AFTER_CLAIM, REQUEST_DIR, Seat, cost, ops, thread
+from document_deliverables.plumbing import AFTER_CLAIM, REQUEST_DIR, Seat, cost, thread
+from document_deliverables.seat import ops
 from document_deliverables.plumbing.thread import ROW_ID, Say, text_of, whole
 
 STANDALONE, ROUTINE = "standalone", "routine"
@@ -96,7 +97,7 @@ def main(argv: list[str] | None = None) -> int:
     a = ap.parse_args(argv)
     if not ROW_ID.fullmatch(a.row):
         ap.error("not a request's id")
-    from document_deliverables.plumbing.seat import open_seat
+    from document_deliverables.seat.door import open_seat
 
     home, repo, end = Path(a.home) / a.row, Path(a.repo), TAKEN
     if a.routine:

@@ -7,7 +7,7 @@ from __future__ import annotations
 from types import SimpleNamespace
 
 from tasks import handed_tick
-from tasks.broker_client import BrokerError
+from document_deliverables.seat.wire.broker_client import BrokerError
 
 from test_upload_daemon import _daemon
 

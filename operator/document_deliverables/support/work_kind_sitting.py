@@ -37,8 +37,8 @@ from document_deliverables.runs.standins.clock import SystemClock
 from document_deliverables.runs.standins.kit import standin_ports
 from document_deliverables.runs.standins.level import FixedLevel
 from document_deliverables.support import direct_model, task_measures, sitting
-from document_deliverables.support.seat_calls import SeatCall
-from document_deliverables.support.seat_home import write_whole
+from document_deliverables.seat.calls.seat_calls import SeatCall
+from document_deliverables.seat.calls.seat_home import write_whole
 from document_deliverables.support.worker_cli import WalledWorker
 
 #: The paid route (the live sittings a firm's request reaches through seat_task ``run_job`` and

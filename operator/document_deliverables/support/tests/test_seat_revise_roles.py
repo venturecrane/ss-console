@@ -8,7 +8,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from document_deliverables.support import seat_revise
+from document_deliverables.seat.calls import seat_revise
 
 SHA_U, SHA_N, SHA_F = "1" * 64, "2" * 64, "3" * 64
 

@@ -20,7 +20,7 @@ from typing import Any
 
 
 from packs.law_ca.documents import models
-from document_deliverables.support import seat_order
+from document_deliverables.seat.calls import seat_order
 
 #: The paid route (the runner's prepare and the worker's page read, on the row's own cap):
 #: it runs a model on the key it is given and does not call paid_guard.refuse_on_client_key

@@ -6,7 +6,7 @@ discovery breakdown) is run here by the SAME task the seat's route ran, unchange
 <job dir>`` (runners/tasks/tasks/litigation/), with its stages, its gates (a value the file does not support
 prints "Not in file", #4367), its filing and its read-back. Only its two doors differ:
 
-* the firm's Smokeball through the seat (``TASKS_SEAT=workspace``, runners/tasks/tasks/workspace_seat.py: the
+* the firm's Smokeball through the seat (``TASKS_SEAT=workspace``, document_deliverables/seat/wire/workspace_seat.py: the
   listing, the mint and the https fetch as before, the connector's client and its folder and file writes run
   on the seat, which names the writer);
 * its model calls through the workspace's root wrapper (``TASKS_MODEL_CLIENT=wrapper``, wrapper_api.py), so
@@ -59,10 +59,10 @@ from typing import Any
 from document_deliverables import save
 from document_deliverables.runs.ports.worker import Worker
 from document_deliverables.support.work_kind_sitting import WorkKindTask
-from document_deliverables.support.seat_calls import SeatCall
-from document_deliverables.support.seat_errors import type_code
-from document_deliverables.support.seat_home import write_whole
-from document_deliverables.support.seat_take import SEAT_PAUSED, Pause, paused_s
+from document_deliverables.seat.calls.seat_calls import SeatCall
+from document_deliverables.seat.calls.seat_errors import type_code
+from document_deliverables.seat.calls.seat_home import write_whole
+from document_deliverables.seat.calls.seat_take import SEAT_PAUSED, Pause, paused_s
 from document_deliverables.support.sitting_end import read_ending
 from workspace_broker import handed
 
@@ -197,7 +197,8 @@ def child_env(home: Path, jd: Path, task_id: str, probe: str, doors: dict[str, s
     """The child's environment: the doors above, the kind's data dir, and the task's limits as the seat's
     route gave them (task_measures.child_env). ``doors``: a dry sitting's seat and model doors in their place
     (the seat's ``child_doors``, litigation_dry.py), so the child writes nothing and calls no model."""
-    from tasks import budget, task_measures, seat, seat_bound  # pyright: ignore[reportMissingImports] - the task runner
+    from tasks import budget, task_measures  # pyright: ignore[reportMissingImports] - the task runner
+    from document_deliverables.seat.wire import seat, seat_bound
     from tasks.litigation import manifest  # pyright: ignore[reportMissingImports] - the task runner
     from document_deliverables.matter_file.papers import store as page_store
     from document_deliverables.matter_file.paid import session
@@ -346,8 +347,8 @@ class Held(Exception):
 def _paused(v: dict[str, Any]) -> str:
     """The word of a run whose write the seat held (``seat_paused``, or its limit's word), or "". Nothing of that write
     was sent, and the task goes on from the stage it was in. Its verdict names the class that was raised: any class of
-    a held write is one (tasks/workspace_seat.py ``hold_named``)."""
-    from tasks import workspace_seat  # pyright: ignore[reportMissingImports] - the task runner
+    a held write is one (seat/wire/workspace_seat.py ``hold_named``)."""
+    from document_deliverables.seat.wire import workspace_seat
 
     said = re.match(r"unexpected: (\w+) at ", str(v.get("reason") or "")) if v.get("verdict") == "failed" else None
     kind = workspace_seat.hold_named(said[1]) if said else None
@@ -596,7 +597,7 @@ def main(argv: list[str] | None = None) -> int:
 
     from tasks import budget  # pyright: ignore[reportMissingImports] - the task runner
 
-    from document_deliverables.support.seat_calls import RealSeat
+    from document_deliverables.seat.calls.seat_calls import RealSeat
 
     ap = argparse.ArgumentParser(prog="python -m document_deliverables.support.litigation_sitting")
     ap.add_argument("verb", choices=["seed", "build", "commit"])

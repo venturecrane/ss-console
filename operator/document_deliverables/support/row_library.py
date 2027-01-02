@@ -12,7 +12,7 @@ from typing import Any
 from document_deliverables.support import attorney_marks, firm_rules, handed, library_who, tool_says, working_notes
 from document_deliverables.support.sitting_end import unreached
 from document_deliverables.support.library_lead import OTHERS, retire, said
-from document_deliverables.support.seat_calls import SeatCall
+from document_deliverables.seat.calls.seat_calls import SeatCall
 
 #: A stocked form has not the firm's page: its margins and caption are the finished papers' (measured 2026-12-16).
 BLANK_FORM = "BLANK FORM, only where there is no finished paper:"

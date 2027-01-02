@@ -1,6 +1,6 @@
 """Our own ids never reach a firm's document (2026-12-09): a real index of exhibits carried 15 file-id prefixes.
 
-The seat lays each matter file out as "<file id> <name>" (document_deliverables/support/seat_calls.py op_pull_matter),
+The seat lays each matter file out as "<file id> <name>" (document_deliverables/seat/calls/seat_calls.py op_pull_matter),
 and the index cut the id only when it was all digits; the case system's ids are GUIDs and hex. Code now cuts
 every id shape from a file's shown name, and checks every made Word file's visible text for any id, sending
 it back once and holding it if it stays. Every id and name here is invented.

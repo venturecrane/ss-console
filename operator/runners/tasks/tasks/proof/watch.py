@@ -85,7 +85,7 @@ def alert(d: Any, task_id: str, code: str, detail: str = "", *, unit: str = "") 
     (code, ``unit``) when one is named (a reply key: one alert per task state).
     Returns whether a row was written. Never raises: an alert that cannot be
     written is logged at ERROR and retried on the next occasion."""
-    from ..broker_client import BrokerError
+    from document_deliverables.seat.wire.broker_client import BrokerError
 
     if code not in gate.CODES:
         raise ValueError(f"unknown proof code {code!r}")
@@ -125,7 +125,7 @@ def _record_proven(d: Any, task_id: str, outcomes: list[Any]) -> bool:
     """One ``DELIVERY_PROVEN`` row; whether it landed (also kept on the kind of work as
     ``proof_recorded``, so a kind of work whose state record then failed knows whether
     its later retry must record the proof too, and never records it twice)."""
-    from ..broker_client import BrokerError
+    from document_deliverables.seat.wire.broker_client import BrokerError
 
     if in_proof_run(d):
         return False
@@ -336,7 +336,7 @@ def _arm_reroute(d: Any, task_id: str, st: dict[str, Any]) -> None:
 def check_reroutes(d: Any) -> None:
     """Each tick: close a reroute watch once an UPDATE for the same matter is
     queued; page ``stage_refused`` when none is by the deadline."""
-    from ..broker_client import BrokerError
+    from document_deliverables.seat.wire.broker_client import BrokerError
 
     if not d.tasks.is_dir():
         return
@@ -375,7 +375,7 @@ def check_reroutes(d: Any) -> None:
 
 def check_reply_watches(d: Any) -> None:
     """Each tick: settle every open reply watch from the task's bound replies."""
-    from ..broker_client import BrokerError
+    from document_deliverables.seat.wire.broker_client import BrokerError
 
     for task_id in _watched(d):
         st = d._daemon_state(task_id)

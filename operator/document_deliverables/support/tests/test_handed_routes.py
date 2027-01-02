@@ -85,7 +85,7 @@ def test_a_dropped_voice_read_is_a_wait_never_a_voice_not_read() -> None:
     """FALSIFIER: read no answer at all as "not read" and a dropped connection lays the task out with no voice
     (review, 2026-12-21). It raises as the library read does (seat_calls.py op_library), which RealSeat retries and
     then ends as a wait: nothing is laid out, as test_a_drafting_rows_voice_the_seat_never_answered_waits shows."""
-    from document_deliverables.support.seat_errors import SeatUnreachable, error_code, unreachable
+    from document_deliverables.seat.calls.seat_errors import SeatUnreachable, error_code, unreachable
 
     class _Dropped(voice_inputs.VoiceOps):
         def _root(self, argv: list[str]) -> Any:

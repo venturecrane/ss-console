@@ -1,9 +1,8 @@
-"""The real seat: ``call(op, **args)`` reaches the client's Operator from its workspace. The contract is ``__init__.py``.
-
+"""The real seat: ``call(op, **args)`` reaches the client's Operator from its workspace. The contract is ``plumbing/__init__.py``.
 Three ways in, ``OPS`` says which each call takes: root over ssh, for the broker's own command (``tasks.handed_seat``)
-and the firm's files; the connector's Python as the agent user, through ``bin/seat-probe.sh``; and the task runner's own
+and the firm's files; the connector's Python as the agent user, through ``bin/seat-probe.sh``; and ``wire/seat.py``'s
 ssh seat, for listings and downloads. Every one carries the workspace's mark, so a release waits for it, and is stopped
-on the seat before we stop waiting here (tasks.seat_bound). Only an op's name and its code are ever logged.
+on the seat before we stop waiting here (``wire/seat_bound.py``). Only an op's name and its code are ever logged.
 """
 
 from __future__ import annotations
@@ -11,7 +10,6 @@ from __future__ import annotations
 import hashlib
 import json
 import os
-import re
 import subprocess
 import sys
 import time
@@ -21,34 +19,24 @@ from pathlib import Path
 from typing import Any
 
 import httpx
-from tasks import case_turn, seat_bound, seat_layout
-from tasks.seat import SeatError, SshSeat
-from tasks.seat_env import SOCKET_ENV, seat_token
-from tasks.workspace_seat import SeatPaused, WorkspaceSeat
+from tasks import seat_layout
+from document_deliverables.seat.wire import case_turn, seat_bound
+from document_deliverables.seat.wire.seat import SshSeat
+from document_deliverables.seat.wire.seat_env import SOCKET_ENV, seat_token
+from document_deliverables.seat.wire.workspace_seat import SeatPaused, WorkspaceSeat
 
 from bin.lib.seat_names import known_fields
-from document_deliverables.plumbing import OPS, Answer, reads
-from document_deliverables.plumbing.reads import SeatUnreachable
+from document_deliverables.plumbing import OPS, Answer
+from document_deliverables.seat import reads
+from document_deliverables.seat.calls.seat_errors import SENTINEL as MARK, SeatUnreachable, error_code, transient
+from document_deliverables.seat.calls.seat_errors import CAUGHT, CRASHED, NO_PAYLOAD, NOT_RUNNABLE
+from document_deliverables.seat.calls.seat_errors import READ_PAUSE_S, READ_TRIES, Restart
 from document_deliverables.plumbing.scripts import PROGRAMS
 from document_deliverables.plumbing.thread import ROW_ID
 
-MARK, WAIT_S = "@@SEAT@@", 900
-TRIES, PAUSE_S = 3, 10.0
+WAIT_S = 900
 PUT_S = 120.0  # each read or write of a file's put may wait this long
-#: A read that reached nothing waits a restarting seat out: these pauses, no try begun past RESTART_S after the first.
-RESTART_PAUSES, RESTART_S = (10.0, 20.0, 30.0, 60.0, 60.0, 60.0, 60.0), 330.0
-CAUGHT = (OSError, ValueError, RuntimeError, subprocess.SubprocessError)
 CONNECTOR = "/opt/connectors/smokeball/.venv/bin/python3"
-CRASHED = b"Traceback (most recent call last)"
-
-
-def error_code(exc: BaseException) -> str:
-    """The failure as a code: its type, and for our own two the words before the first colon. No other message is
-    kept: it may hold a command line, a path or a file's name."""
-    kind = re.sub(r"(?<!^)(?=[A-Z])", "_", type(exc).__name__).lower()
-    own = isinstance(exc, SeatError | SeatUnreachable)
-    cause = re.sub(r"[^a-z0-9]+", "_", str(exc).split(":", 1)[0].lower()).strip("_")[:60] if own else ""
-    return f"{kind}:{cause}" if cause else kind
 
 
 def _said(done: subprocess.CompletedProcess[bytes]) -> Answer:
@@ -56,8 +44,8 @@ def _said(done: subprocess.CompletedProcess[bytes]) -> Answer:
     the seat out of reach; so is one cut in the middle, and a broker that was not up."""
     _before, mark, text = done.stdout.decode("utf-8", "replace").partition(MARK)
     if not mark:
-        if done.returncode in (0, 126, 127) or CRASHED in done.stdout + (done.stderr or b""):  # it ran
-            return {"ok": False, "error": "no_payload"}
+        if done.returncode in (0, *NOT_RUNNABLE) or CRASHED in done.stdout + (done.stderr or b""):  # it ran
+            return {"ok": False, "error": NO_PAYLOAD}
         raise SeatUnreachable("no answer from the seat")
     try:
         got = json.loads(text.strip().partition("\n")[0])
@@ -96,22 +84,16 @@ class RealSeat:
         row = args.get("record", args)  # a delivery's row is named in its record
         if {"owed_id", "record"} & set(words) and not ROW_ID.fullmatch(str(row.get("owed_id") or "")):
             return {"ok": False, "error": "bad_id"}
-        since, waits, n = None, iter(RESTART_PAUSES), 0
+        restart, n = Restart(), 0
         while True:
             n, began, before = n + 1, time.monotonic(), case_turn.waited()
+            floor = READ_PAUSE_S if n < READ_TRIES else None
             try:
-                out, lost = self._ask(op, args), False
+                out = self._ask(op, args)
+                pause = floor if out.get("error") == NO_PAYLOAD else None
             except CAUGHT as exc:
                 out = {"ok": False, "error": error_code(exc)}
-                late = isinstance(exc, subprocess.TimeoutExpired | TimeoutError)
-                lost = late or isinstance(exc, SeatError | SeatUnreachable | ConnectionError)
-                queued = case_turn.waited() - before  # a listing's wait for its turn is no part of a restart's
-                if since is not None or (lost and not late):
-                    since = (began if since is None else since) + queued
-            pause = PAUSE_S if n < TRIES and (lost or out.get("error") == "no_payload") else None
-            if lost and since is not None:
-                longer = next(waits, None)
-                pause = longer if longer and time.monotonic() + longer - since < RESTART_S else pause
+                pause = restart.pause(exc, began, case_turn.waited() - before, floor if transient(exc) else None)
             self.log(f"seat {op}: {'ok' if out.get('ok') else out.get('error')}")
             if not OPS[op].read or pause is None or args.get("within"):
                 return out
@@ -209,8 +191,8 @@ class RealSeat:
             raise
         if not begun.get("ok"):
             return begun
-        for n in range(1 if version else TRIES):
-            time.sleep(PAUSE_S if n else 0)
+        for n in range(1 if version else READ_TRIES):
+            time.sleep(READ_PAUSE_S if n else 0)
             broke, stored = self._put(begun["url"], data)
             if not broke or stored:
                 break

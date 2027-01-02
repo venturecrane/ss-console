@@ -8,7 +8,8 @@ from typing import Any
 
 import pytest
 
-from document_deliverables.plumbing import AFTER_CLAIM, REQUEST_DIR, Row, ops, take, thread
+from document_deliverables.plumbing import AFTER_CLAIM, REQUEST_DIR, Row, take, thread
+from document_deliverables.seat import ops
 from document_deliverables.tests.plumbing.fake_seat import CLAIMED, MATTER, ROW, FakeSeat, Killed
 
 LATER, LATEST = "2026-01-05T10:30:00.000Z", "2026-01-05T10:45:00.000Z"

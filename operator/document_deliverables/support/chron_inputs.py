@@ -17,7 +17,7 @@ import re
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
-    from document_deliverables.support.seat_chron_task import Sitting
+    from document_deliverables.seat.calls.seat_chron_task import Sitting
 
 
 def iso_date(dob: str) -> str:

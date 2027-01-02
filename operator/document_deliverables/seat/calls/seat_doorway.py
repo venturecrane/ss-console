@@ -33,11 +33,12 @@ from typing import Any
 from document_deliverables.runs.core.kept import read_kept
 from document_deliverables.runs.core.spend import parse_call_idem_key
 from document_deliverables.runs.ports.errors import NotSupported, ReceiverError, WorkDeferred
-from document_deliverables.support import doc_pages, form_sets, order_pages, seat_order
+from document_deliverables.support import doc_pages, form_sets, order_pages
+from document_deliverables.seat.calls import seat_order
 from document_deliverables.support.rehearse_task import library_counts
-from document_deliverables.support.seat_calls import SeatCall
-from document_deliverables.support.seat_errors import NOTHING_PLACED
-from document_deliverables.support.seat_home import write_whole
+from document_deliverables.seat.calls.seat_calls import SeatCall
+from document_deliverables.seat.calls.seat_errors import NOTHING_PLACED
+from document_deliverables.seat.calls.seat_home import write_whole
 
 #: The roles a filing may say it has beside a draft (the delivery record files it under its role): the firm's
 #: note, and an exhibit PDF code cut from the matter's pages (never a draft to revise, never a unit of one).
@@ -107,7 +108,7 @@ class SeatDoorway:
             pages = order_pages.chained(seat_order.SeatPageStore(self.seat), getattr(self, "workspace_pages", None))
             return doc_pages.serve(target, asked, self.folders, self.home / "cuts", tools, pages)
         if target == "deliveries" and query.get("matter") == self.matter and self.delivered is not None:
-            from document_deliverables.support.seat_revise import came_from
+            from document_deliverables.seat.calls.seat_revise import came_from
 
             return came_from(self.delivered)
         if target == "delivered_unchanged" and query.get("matter") == self.matter:
