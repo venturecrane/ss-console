@@ -289,7 +289,6 @@ __all__ = [
     "SMD_STOCKED",
     "VERBS",
     "dispatch",
-    "example_registry",
     "held",
     "status",
     "submission",
