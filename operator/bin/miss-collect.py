@@ -57,6 +57,7 @@ from bin.lib import miss_classify as mc
 from bin.lib import miss_derive as md
 from bin.lib import miss_history as mh
 from bin.lib import miss_signature as ms
+from document_deliverables.coordinator import limit
 from bin.lib.seat_names import known_row
 from bin.lib import miss_subs as mx
 from bin.lib import work_health_revoked
@@ -239,7 +240,7 @@ def _parser() -> argparse.ArgumentParser:
     )
     ap.add_argument("--classify", choices=mc.MODES, default="off", help="history: the sub classifier (default off)")
     ap.add_argument("--answers", help="classifier recordings (prompt sha256 -> answer)")
-    ap.add_argument("--cap-usd", type=float, default=mc.DEFAULT_CAP_USD, help="classifier hard spend cap")
+    ap.add_argument("--cap-usd", type=float, default=limit.MISS_SORTER_LIMIT_USD, help="classifier hard spend cap")
     ap.add_argument("--model", default=mc.DEFAULT_MODEL)
     ap.add_argument("--replay-argv", metavar="CASE_DIR")
     ap.add_argument("--seat", action="append", default=[])

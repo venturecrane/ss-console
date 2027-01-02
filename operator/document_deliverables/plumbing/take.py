@@ -17,7 +17,8 @@ from email.utils import parseaddr
 from pathlib import Path
 from typing import Any
 
-from document_deliverables.plumbing import AFTER_CLAIM, REQUEST_DIR, Seat, cost, thread
+from document_deliverables.coordinator import limit
+from document_deliverables.plumbing import AFTER_CLAIM, REQUEST_DIR, Seat, firm, thread
 from document_deliverables.seat import ops
 from document_deliverables.plumbing.thread import ROW_ID, Say, text_of, whole
 
@@ -53,8 +54,8 @@ def take(seat: Seat, home: Path, settings: dict[str, Any]) -> str:
     if not got["ok"]:
         return CLOSED.get(got["error"], f"handover_row_{got['error']}")
     row = got["row"]
-    if not (home / cost.LIMIT).is_file():
-        whole(home / cost.LIMIT, f"{cost.limit(settings, row):.2f}\n")
+    if not (home / limit.LIMIT).is_file():
+        whole(home / limit.LIMIT, f"{firm.request_limit(settings, row):.2f}\n")
     whole(home / MATTER, str(row.get("matter_number") or row.get("matter_id") or ""))
     said = str(row.get("conversation_id") or "") or f"row:{home.name}"
     whole(home / CONVERSATION, hashlib.sha256(said.encode()).hexdigest()[:20] + "\n")
@@ -103,7 +104,7 @@ def main(argv: list[str] | None = None) -> int:
     if a.routine:
         whole(_record(home) / ROUTE, f"{ROUTINE} {a.routine}\n")
     else:
-        end = take(open_seat(a.seat_app, repo, home), home, cost.settings(repo, a.seat_app))
+        end = take(open_seat(a.seat_app, repo, home), home, firm.settings(repo, a.seat_app))
     print(f"WORKRUNNER_END {a.row} {end}")
     return 0 if end in (TAKEN, DELIVERED) else 1
 

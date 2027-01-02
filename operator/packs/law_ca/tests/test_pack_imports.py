@@ -24,6 +24,8 @@ ALLOWED_PREFIXES = ("packs.law_ca",)
 # The records contract: stdlib only by its own rule.
 ALLOWED_PREFIXES += ("records_contract",)
 ALLOWED_EXACT = ("document_deliverables.runs.api",)
+# What one of its runs may cost, the one table of every such amount: stdlib only by its own rule.
+ALLOWED_EXACT += ("document_deliverables.coordinator.limit",)
 # The falling order for which of a firm's examples a document is held to: stdlib only by its own rule, the one
 # copy the seat's drafting lane and the workspace route both take (documents/subkinds.py).
 ALLOWED_EXACT += ("operator_connector_sdk.library.pick",)
