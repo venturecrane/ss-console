@@ -7,10 +7,12 @@ from __future__ import annotations
 
 import base64
 import contextlib
+import datetime
 import errno
 import hashlib
 import io
 import json
+import re
 import shlex
 import sqlite3
 import subprocess
@@ -71,6 +73,26 @@ def memo(token: str) -> bytes:
     return docx(["MEMORANDUM", "Re: case evaluation", *_words(token, 600)])
 
 
+WRITTEN = datetime.date(2026, 12, 22)  # the day the invented dates below were chosen against
+_DAY = re.compile(r"(?<!\d)(\d{4})-(\d{2})-(\d{2})(?!\d)")
+
+
+def days_on() -> int:
+    """Whole days passed since :data:`WRITTEN`."""
+    return (datetime.datetime.now(datetime.timezone.utc).date() - WRITTEN).days
+
+
+def today(text: str) -> str:
+    """``text`` with each date in it moved as many whole days as have passed since :data:`WRITTEN`, so a paper
+    saved "last July" is still last July to code that reads the real clock, however long after this was written."""
+    moved = datetime.timedelta(days=days_on())
+
+    def shift(m: re.Match[str]) -> str:
+        return (datetime.date(int(m[1]), int(m[2]), int(m[3])) + moved).isoformat()
+
+    return _DAY.sub(shift, text)
+
+
 @dataclass
 class World:
     """The firm, its seat and what the seat was asked."""
@@ -112,6 +134,7 @@ class World:
         owner: str = "U-staff",
         folder: str = "F-root",
     ) -> None:
+        saved = today(saved)
         row = {"id": fid, "name": name, "fileExtension": ".docx", "dateModified": saved, "dateCreated": saved,
                "versionId": f"v-{fid}", "ownerId": owner, "sizeBytes": len(blob or b"x"), "folder": {"id": folder}}  # fmt: skip
         self.files.setdefault(mid, []).append(row)
@@ -128,7 +151,7 @@ class World:
         for rid, ts, digest, meta in rows:
             c.execute(
                 "INSERT INTO audit_log VALUES (?, ?, ?, 'operator', ?, ?)",
-                (rid, ts, action, digest, json.dumps(meta)),
+                (rid, today(ts), action, digest, today(json.dumps(meta))),
             )
         c.commit()
         c.close()
@@ -141,7 +164,7 @@ def firm(root: Path) -> World:
     for i in range(1, 31):
         status = "Open" if i <= 20 else "Pending" if i <= 25 else "Closed"
         w.matters.append(
-            {"id": f"M{i:02d}", "status": status, "closedDate": "2026-06-01", "staff": f"S{(i - 1) % 3 + 1}"}
+            {"id": f"M{i:02d}", "status": status, "closedDate": today("2026-06-01"), "staff": f"S{(i - 1) % 3 + 1}"}
         )
     for a, name in enumerate(ATTORNEYS):
         mid = f"M{a + 1:02d}"
