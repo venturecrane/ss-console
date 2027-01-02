@@ -27,7 +27,7 @@ description: Start of session for SMD Services — briefing, cadence, worktree b
 1. Call `crane_sos` MCP tool (returns formatted briefing).
 2. Call `crane_schedule(action: "planned-events", from: "{today}", to: "{today}", type: "planned")`.
 3. Run `.claude/bin/sos-brief`. It prints the `[owed]`, `[fixes]`, `[review]`, `[law]` and `[deps]` lines already composed; see "The status lines" below.
-4. Make the calls in steps 1 to 3 together, in one message, from the directory the session opened in. The briefing writes nothing, so it needs no worktree: enter one after the Captain names the focus. Do not add checks of your own before the briefing is shown.
+4. If the session-start text says a peer session is open and to call `EnterWorktree` first, do that before steps 1 to 3: the isolation gate refuses every other tool until you are inside a worktree. Otherwise the briefing writes nothing and needs no worktree: run it from the directory the session opened in, and enter one after the Captain names the focus. Either way, make the calls in steps 1 to 3 together, in one message, and do not add checks of your own before the briefing is shown.
 5. Display briefing. Prepend the `sos-brief` lines as printed. Highlight any Resume block or P0 issues.
 6. If cadence items overdue, ask: "Execute any now, or skip?"
 7. **STOP.** If Resume block: "Previous session was working on [summary]. Resume or focus elsewhere?" Otherwise: "What would you like to focus on?"
