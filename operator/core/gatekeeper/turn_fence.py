@@ -82,18 +82,18 @@ def on_transform_tool_result(**hook: Any) -> str | None:
     try:
         tool_name, session_id = hook.get("tool_name") or "", hook.get("session_id") or ""
         result = hook.get("result")
-        reads = tool_name in fenced_reads.FENCED_READ_TOOLS and isinstance(result, str) and result
-        if reads or tool_name in CODE_TOOLS:
+        read = result if tool_name in fenced_reads.FENCED_READ_TOOLS and isinstance(result, str) else ""
+        if read or tool_name in CODE_TOOLS:
             inbound.SESSION_TAINT.mark(session_id, inbound.TRUST_CLASS_UNKNOWN_EXTERNAL)
-        if not reads:
+        if not read:
             return None
         envelope = inbound.make_envelope(
-            content=result,
+            content=read,
             source=tool_name,
             surface=_surface(tool_name),
             trust_class=inbound.TRUST_CLASS_UNKNOWN_EXTERNAL,
         )
-        return inbound.wrap_inbound(result, envelope)
+        return inbound.wrap_inbound(read, envelope)
     except Exception as exc:  # noqa: BLE001 - a hook never raises; the mark already holds
         logger.warning("fence: a tool's result could not be fenced (%s)", exc)
         return None

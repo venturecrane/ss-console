@@ -37,10 +37,9 @@ def start_training(config: Any, address: str) -> bool:
         return False
 
 
-def _redeem(sender: Sender, code: str) -> dict | None:
+def _redeem(sender: Sender, email: inbound_message.InboundMessage, code: str) -> dict | None:
     """The Broker's answer when it enrolled the sender, else None. The Broker is told whether the address is really
     theirs, and decides."""
-    email = sender.message
     try:
         authenticated, reason = sender.authenticated()
     except Exception:  # noqa: BLE001 - could not tell is not authenticated
@@ -87,12 +86,11 @@ def _notify_smd(config: Any, email: Any, result: dict, name: Any, label: Any, de
         logger.warning("router: enrollment notice to SMD not sent (%s)", type(exc).__name__)
 
 
-def redeem(seat_config: Any, sender: Sender, code: str) -> None:
+def redeem(seat_config: Any, sender: Sender, email: inbound_message.InboundMessage, code: str) -> None:
     """Ask the Broker to redeem ``code``; on an enrollment welcome the person and tell SMD. Never raises."""
-    result = _redeem(sender, code)
+    result = _redeem(sender, email, code)
     if result is None:
         return
-    email = sender.message
     name = result.get("name") if isinstance(result.get("name"), str) else None
     # The label on file, not the redeemed code's: someone already enrolled keeps their first.
     on_file = sender_enrollment.enrolled_label(email.from_addr)
@@ -131,5 +129,5 @@ def settles(seat: Seat, sender: Sender) -> bool:
         return False
     if code is None:
         return False
-    redeem(config, sender, code)
+    redeem(config, sender, email, code)
     return True

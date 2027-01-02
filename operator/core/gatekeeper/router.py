@@ -44,14 +44,17 @@ class RoutingTable:
         return len(self.entries)
 
 
+#: What a trigger names, in ``WebhookTrigger``'s order.
+_FIELDS = ("source", "event_type", "skill", "persona")
+
+
 def _table_of(triggers: list[Any]) -> RoutingTable:
     """A malformed entry is skipped; of two for one event, the first wins."""
     entries: dict[tuple[str, str], WebhookTrigger] = {}
     for index, raw in enumerate(triggers):
-        fields = (
-            [raw.get(name) for name in ("source", "event_type", "skill", "persona")] if isinstance(raw, dict) else []
-        )
-        if not fields or not all(isinstance(value, str) for value in fields):
+        given = raw if isinstance(raw, dict) else {}
+        fields = [value for name in _FIELDS if isinstance(value := given.get(name), str)]
+        if len(fields) != len(_FIELDS):
             logger.warning("router: webhook_triggers[%d] is malformed; skipped", index)
             continue
         trigger = WebhookTrigger(*fields)

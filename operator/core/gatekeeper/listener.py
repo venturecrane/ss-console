@@ -18,6 +18,7 @@ Standard library only: it starts before, and runs without, anything of Hermes'."
 
 from __future__ import annotations
 
+import argparse
 import hmac
 import http.client
 import json
@@ -269,6 +270,7 @@ def _console_secret(h: Any, *, unset: str, no_bearer: str = "unauthorized", wron
     """The console's key when the request carries it. Otherwise answers the request and returns None."""
     secret = os.environ.get("WEBHOOK_SECRET_MCP")
     if not secret:
+        # nosemgrep: python.lang.security.audit.logging.logger-credential-leak.python-logger-credential-disclosure - logs the setting's name and a fixed sentence; the value is absent here
         logger.warning("gate: WEBHOOK_SECRET_MCP not set; %s", unset)
         h._json(503, {"error": unset})
         return None
@@ -413,11 +415,11 @@ def _handoff(h: Any) -> None:
     except json.JSONDecodeError:
         h._json(400, {"error": "invalid JSON"})
         return
-    named = [envelope.get(key) for key in ("handoff_id", "task")] if isinstance(envelope, dict) else []
-    if not named or not all(isinstance(value, str) and value for value in named):
+    named = envelope if isinstance(envelope, dict) else {}
+    handoff_id, task = named.get("handoff_id"), named.get("task")
+    if not (isinstance(handoff_id, str) and handoff_id and isinstance(task, str) and task):
         h._json(400, {"error": "invalid envelope: handoff_id and task are required"})
         return
-    handoff_id = named[0]
     try:
         status, _ = _forward(HANDOFF_ROUTE, _stamp_source(raw, HANDOFF_ROUTE), secret, request_id=handoff_id[:64])
     except Exception as exc:  # noqa: BLE001 - Hermes is starting, or the secret cannot sign
@@ -630,3 +632,8 @@ __all__ = [
     "verify_smokeball_signature",
     "verify_svix_signature",
 ]
+
+
+if __name__ == "__main__":
+    argparse.ArgumentParser(description="The gate: serves until stopped, and takes no argument.").parse_args()
+    raise SystemExit(main())

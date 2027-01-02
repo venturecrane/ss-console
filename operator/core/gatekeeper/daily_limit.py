@@ -132,11 +132,10 @@ def decide(sender_hash: str, limit: int, *, now: float | None = None, path: Path
         conn.close()
 
 
-def _limit_on(seat: Seat, sender: Sender) -> tuple[str, int] | None:
+def _limit_on(seat: Seat, sender: Sender, email: inbound_message.InboundMessage) -> tuple[str, int] | None:
     """The key this email is counted under and its sender's limit, or None when it is not limited. An unauthenticated
     ``From`` is an unknown sender, not this person, so it never uses up their day."""
-    email = sender.message
-    if email is None or not email.from_addr or not email.message_id:
+    if not email.from_addr or not email.message_id:
         return None
     config = seat.config()
     limit = limit_for(config.raw, email.from_addr)
@@ -146,7 +145,7 @@ def _limit_on(seat: Seat, sender: Sender) -> tuple[str, int] | None:
     return (key, limit) if key and sender.authenticated()[0] else None
 
 
-def _record(seat: Seat, email: Any, content: str) -> None:
+def _record(seat: Seat, email: inbound_message.InboundMessage, content: str) -> None:
     """The two entries the hourly triage reads: a listed person's request arrived, and its reply is held."""
     try:
         envelope = inbound.make_envelope(
@@ -169,17 +168,17 @@ def settles(seat: Seat, sender: Sender, delivery: Delivery) -> bool:
     if sender.source != inbound_message.PROVIDER_AGENTMAIL:
         return False
     try:
-        limited = _limit_on(seat, sender)
+        email = sender.message
+        limited = _limit_on(seat, sender, email) if email is not None else None
     except Exception:  # noqa: BLE001 - what cannot be settled is admitted
         logger.debug("router: daily limit check skipped", exc_info=True)
         return False
-    if limited is None:
+    if email is None or limited is None:
         return False
     key, limit = limited
     decision = decide(key, limit)
     if decision.admit:
         return False
-    email = sender.message
     logger.info("router: %s is over the seat's daily limit (%d); not run", email.message_id, limit)
     _record(seat, email, delivery.content)
     if decision.notify:

@@ -123,8 +123,9 @@ def issue_handler(args: dict[str, Any], **hook: Any) -> str:
     except Exception as exc:  # noqa: BLE001 - the administrator is told, and asks again
         logger.warning("invite codes: the Broker could not issue one (%s)", type(exc).__name__)
         result = None
-    code_id = str(result.get("code_id") or "") if isinstance(result, dict) else ""
-    if not code_id or result.get("sent") is not True:
+    issued = result if isinstance(result, dict) else {}
+    code_id = str(issued.get("code_id") or "")
+    if not code_id or issued.get("sent") is not True:
         return _refused("the code could not be issued and sent.")
     logger.info("invite codes: code %s issued to an administrator", code_id)
     return _DONE.format(kind=kind, code_id=code_id, name=name)

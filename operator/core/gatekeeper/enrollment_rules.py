@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import re
 import unicodedata
-from typing import Any
+from typing import Any, TypeGuard
 
 BLOCK = "sender_enrollment"
 ROLE = "guide"
@@ -71,7 +71,7 @@ def find_code(*texts: Any) -> str | None:
     return None
 
 
-def valid_name(value: Any) -> bool:
+def valid_name(value: Any) -> TypeGuard[str]:
     return (
         isinstance(value, str)
         and 0 < len(value) <= NAME_MAX

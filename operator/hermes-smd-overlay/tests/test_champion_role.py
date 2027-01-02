@@ -496,7 +496,7 @@ def test_an_already_enrolled_representative_keeps_the_label_on_file(
     # the gateway's roster read raced the broker's write: drive the redeem itself.
     sender = Sender("agentmail", te._mail(te.REP, f"my code {te.CODE}"))
     enrollment_redeem.redeem(
-        CustomerConfig.from_volume(str(tmp / "customer.yaml")), sender, te.CODE
+        CustomerConfig.from_volume(str(tmp / "customer.yaml")), sender, sender.message, te.CODE
     )
     [(_mid, text, _anchor)] = broker.replies
     assert text == se.welcome_text(None)
