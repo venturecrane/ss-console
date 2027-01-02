@@ -56,7 +56,7 @@ def _align(r2: FakeR2, published: list[str], authoring: set[str] | None = None) 
         _publish(r2, sha)
     newest_first = [_rel(s) for s in sorted(published, key=LINE.index, reverse=True)]
     return BundleAlign(
-        r2, lambda: newest_first, {SEAT} if authoring is None else authoring, lambda sha: FLOOR if sha == IMAGE else None,
+        r2, lambda _image: newest_first, {SEAT} if authoring is None else authoring, lambda sha: FLOOR if sha == IMAGE else None,
         lambda a, b: LINE.index(a) <= LINE.index(b), BASES.get,
     )  # fmt: skip
 

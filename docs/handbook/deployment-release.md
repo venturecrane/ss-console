@@ -345,7 +345,12 @@ before anything is deployed, and the refusal names the command
 (`fleet release --skills <earlier version> --only <slug>`; code:
 `operator/bin/lib/fleet/pointed_skills.py`). An ordinary release, image first
 and skills after, is never held by this, and neither is the automatic way back
-after a failed self-test.
+after a failed self-test. Which came first is asked of git: the image is ahead
+when its commit carries the one the skills were published at. When main's history
+was rewritten after the skills were published, main holds no such commit, and the
+two publish times decide instead, for an image built from main
+(`image_follows` in `operator/bin/lib/fleet/ordering.py`). What neither can tell
+is refused.
 
 An Operator that hands requests to a workspace never goes back to an image built
 before `b1075258c` (#5105): the workspace's code runs `tasks.handed_seat` there
@@ -962,7 +967,11 @@ commits, and after an image deploy that failure rolls the seat back like any
 other failed self-test. A bundle that lags the image because the image's commit
 changed no bundle path is built at or after the floor and passes; so does a
 bundle newer than the image. The tick picks the bundle by the same rule, with
-git: built at or after the floor, and needing no newer image than this one.
+git: built at or after the floor, and needing no newer image than this one. An
+image of main is given main's bundles. An image main's history does not hold (a
+hotfix, or one built before the history was rewritten) may be given any recorded
+bundle that passes the same rule, from a clone that still holds those commits. In
+a clone that does not, `--no-bundle-align` leaves the seat on the bundle it has.
 
 **The runner rename and its hand rollback (ADR 0103).** R1, the code rename,
 is forward-compatible and rolls back on its own: a failing seat returns to

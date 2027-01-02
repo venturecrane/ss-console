@@ -139,6 +139,7 @@ class _Reads:
         self.pairs: dict[tuple[str, str], bool] = {}
         self.bases: dict[str, str | None] = {}
         self.floors: dict[str, str | None] = {}
+        self.main_is_now: bool | None = None  # whether main was fetched for left_main; None: not asked yet
 
     def image_sha_of(self, ref: str | None) -> str | None:
         if not ref:
@@ -156,6 +157,18 @@ class _Reads:
         if (older, newer) not in self.pairs:
             self.pairs[(older, newer)] = _at_or_after(self.ctx, older, newer)
         return self.pairs[(older, newer)]
+
+    def left_main(self, sha: str) -> bool:
+        """Whether main's history, fetched now, does not hold ``sha`` (rewritten since, or built off main).
+
+        Main is fetched once before the answer may be yes: a clone that is only behind
+        would say it of a commit just merged. A fetch that fails leaves it no.
+        """
+        if not ids.SHA_RE.match(sha) or _built_from_main(self.ctx, sha):
+            return False
+        if self.main_is_now is None:
+            self.main_is_now = fetch_main(self.ctx)
+        return self.main_is_now and not _built_from_main(self.ctx, sha)
 
     def base_of(self, sha: str) -> str | None:
         """base(S): ordering.base_commit, the last commit at or before S touching an image path."""
@@ -322,14 +335,17 @@ def bundle_align_for(ctx: Any, enabled: bool | None = None) -> BundleAlign | Non
     every = [seat for ring in ctx.rings() for seat in ring.seats]
     reads = _Reads(ctx)
 
-    def releases() -> list[dict[str, Any]]:
+    def releases(image_sha: str) -> list[dict[str, Any]]:
+        # Main's bundles for an image of main. An image off main (built before main's history was
+        # rewritten, or a hotfix) is offered every one, so the bundle from its own history is among them.
+        every_line = reads.left_main(image_sha)
         return [
             rel
             for rel in ctx.store.recent_releases(IN_FLIGHT_MAX * 3)
             if rel.get("kind") == "bundle"
             and rel.get("artifact_name") == bundles.TASKS
             and ids.BUNDLE_VERSION_RE.match(rel.get("artifact_version") or "")
-            and _built_from_main(ctx, rel.get("ss_console_sha"))
+            and (every_line or _built_from_main(ctx, rel.get("ss_console_sha")))
         ]
 
     return BundleAlign(

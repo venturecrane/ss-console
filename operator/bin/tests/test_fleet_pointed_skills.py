@@ -8,12 +8,15 @@ refusal: drop the check from ``SettingsNames.image_refusal`` and the deploy appe
 from __future__ import annotations
 
 import json
+from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
 
-from bin.lib.fleet import cli
+from bin.lib.fleet import artifact_tick, bundles, cli, ordering
 from bin.lib.fleet.r2 import image_key, pointer_key, skills_manifest_key
+from bin.lib.fleet.runner import CommandRunner
 from bin.lib.fleet.settings_names import SettingsNames
 from bin.lib.fleet.skills import SkillsRollout
 from bin.lib.fleet.smoke import Check
@@ -144,3 +147,126 @@ def test_the_release_command_asks_git_which_image_carries_the_skills_commit() ->
     ctx = cli.Ctx(cli.REPO, ScriptRunner(), FakeStore(), FakeR2(), FakeFly(), log=lambda m: None)  # type: ignore[arg-type]
     names = cli._image_rollout(ctx, "h", False).names
     assert names is not None and isinstance(names.at_or_after.__self__, cli._Reads)  # type: ignore[attr-defined]
+    assert names.left_main.__self__ is names.at_or_after.__self__  # type: ignore[attr-defined]
+
+
+# -- main's history rewritten after the skills were published (2027-01-02) ------------------
+# The test seat could not take a newer image: its skills named a commit main no longer held, git answered "not an
+# ancestor", and that was read as "earlier". Asked of a real repository whose main was rewritten.
+LATER, EARLIER = "202612301300", "202612301100"  # either side of NOW's own stamp
+
+
+class Rewritten:
+    """A clone whose main held ``skills_old`` when NOW was published and now holds its twin ``skills``."""
+
+    def __init__(self, tmp: Path) -> None:
+        self.origin, self.clone = tmp / "origin", tmp / "clone"
+        self.git(tmp, "init", "-q", "-b", "main", str(self.origin))
+        before = self.commit("before")
+        self.skills_old = self.commit("skills, as published")
+        self.image_old = self.commit("image, as published")
+        self.git(self.origin, "reset", "-q", "--hard", before)
+        self.before, self.skills, self.image = before, self.commit("skills"), self.commit("image")
+        self.git(tmp, "clone", "-q", str(self.origin), str(self.clone))
+
+    def git(self, where: Path, *args: str) -> str:
+        who = ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false"]
+        done = CommandRunner().run(["git", *who, *args], cwd=str(where))
+        assert done.ok, done.text
+        return done.stdout.strip()
+
+    def commit(self, message: str) -> str:
+        self.git(self.origin, "commit", "-q", "--allow-empty", "-m", message)
+        return self.git(self.origin, "rev-parse", "HEAD")
+
+    def hold_the_old_commits(self) -> None:
+        """As a laptop's clone does, and CI's does not."""
+        for sha in (self.skills_old, self.image_old):
+            self.git(self.origin, "update-ref", f"refs/heads/old-{sha[:8]}", sha)
+        self.git(self.clone, "fetch", "-q", "origin")
+
+    def ctx(self) -> Any:
+        return SimpleNamespace(
+            runner=CommandRunner(), repo=self.clone, log=lambda _m: None, store=FakeStore(), r2=FakeR2()
+        )
+
+
+@pytest.fixture
+def repo(tmp_path: Path) -> Rewritten:
+    return Rewritten(tmp_path)
+
+
+def _forward(repo: Rewritten, skills: str, image: str, stamp: str) -> ImageWorld:
+    """NOW was published at ``skills``; the image, built at ``image`` at ``stamp``, dropped what it needs."""
+    skill, kind, need = NEEDS[0]
+    w = _world(skill, kind, need, target=[older_name(need)], running=[need])
+    _skills(w, NOW, skills, {skill: {kind: [need]}})
+    w.w.store.releases.pop(w.w.rel["release_id"], None)
+    w.w.rel.update(release_id=f"img-{stamp}-{image[:8]}" if stamp else "img-undated", ss_console_sha=image)
+    w.w.store.insert_release(w.w.rel)
+    w.w.roll.align = None  # which bundle an image takes is asked below, not here
+    reads = cli._Reads(repo.ctx())
+    w.w.roll.names = SettingsNames(w.w.store, w.r2, reads.at_or_after, reads.left_main)  # type: ignore[arg-type]
+    return w
+
+
+@pytest.mark.parametrize("held", [False, True])
+def test_a_forward_release_over_skills_from_before_the_rewrite_is_not_held(repo: Rewritten, held: bool) -> None:
+    """FALSIFIER: ask ancestry alone and the image is refused for a need it dropped on purpose."""
+    if held:
+        repo.hold_the_old_commits()
+    out = _forward(repo, repo.skills_old, repo.image, LATER).run()
+    assert out.state == "done", out.detail
+
+
+@pytest.mark.parametrize("published, built, stamp", [
+    ("skills_old", "image", EARLIER),  # an earlier image, by the two publish times
+    ("skills_old", "image", ""),  # no publish time to order by
+    ("skills_old", "image_gone", LATER),  # an image off main may carry older code than its stamp says
+    ("skills", "before", LATER),  # main holds both: an older commit built again is still a step back
+    ("skills", "before", EARLIER),
+])  # fmt: skip
+def test_what_is_not_forward_is_refused_as_before(repo: Rewritten, published: str, built: str, stamp: str) -> None:
+    image = "9" * 40 if built == "image_gone" else getattr(repo, built)
+    w = _forward(repo, getattr(repo, published), image, stamp)
+    out = w.run()
+    assert out.state == "failed" and w.ev.log == []
+    assert "lacks what the seat's skills" in out.detail and f"fleet release --skills {BEFORE}" in out.detail
+
+
+@pytest.mark.parametrize("stamp", [EARLIER, LATER])
+def test_main_holding_both_is_decided_by_ancestry_whatever_the_stamps(repo: Rewritten, stamp: str) -> None:
+    assert _forward(repo, repo.skills, repo.image, stamp).run().state == "done"
+
+
+def test_a_clone_that_is_only_behind_fetches_main_before_it_says_a_commit_left_it(repo: Rewritten) -> None:
+    """FALSIFIER: drop the fetch and a commit merged a minute ago is taken for a rewritten one."""
+    merged = repo.commit("merged since the clone")
+    assert not cli._Reads(repo.ctx()).left_main(merged)
+    assert cli._Reads(repo.ctx()).left_main(repo.skills_old)
+    repo.git(repo.clone, "remote", "set-url", "origin", str(repo.clone / "nowhere"))
+    assert not cli._Reads(repo.ctx()).left_main(repo.skills_old)  # main could not be read: not told
+
+
+def test_an_image_from_before_the_rewrite_is_given_the_bundle_of_its_own_history(
+    repo: Rewritten, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Going back by hand across the rewrite: main's bundles need a newer image, and the image's own is off main.
+
+    FALSIFIER: offer it main's bundles only and the seat waits for a bundle that will never be published.
+    """
+    repo.hold_the_old_commits()
+    ctx = repo.ctx()
+    ctx.rings = lambda: []
+    for stamp, sha in ((EARLIER, repo.skills_old), (LATER, repo.skills)):
+        ctx.store.insert_release({"release_id": f"bnd-{stamp}-{sha[:8]}", "kind": "bundle", "artifact_name": bundles.TASKS,
+                                  "artifact_version": f"{stamp}-{sha[:8]}", "ss_console_sha": sha})  # fmt: skip
+    ctx.store.releases = dict(reversed(ctx.store.releases.items()))  # newest first, as D1 answers
+    floors = {repo.image_old: repo.skills_old, repo.image: repo.skills}
+    monkeypatch.setattr(ordering, "bundle_floor", lambda _run, _repo, sha: floors.get(sha))
+    monkeypatch.setattr(ordering, "base_commit", lambda _run, _repo, sha: sha)
+    align = artifact_tick.bundle_align_for(ctx, True)
+    assert align is not None
+    for image, bundle in floors.items():
+        rel, why = align.choose(image)
+        assert rel and rel["ss_console_sha"] == bundle, why

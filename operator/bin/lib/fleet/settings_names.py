@@ -59,12 +59,17 @@ def checkout_file(ctx: Any, seat: str) -> Path:
 
 
 class SettingsNames:
-    """``at_or_after(older, newer)``: whether commit ``newer`` carries ``older``. Without one, no image is taken to."""
+    """``at_or_after(older, newer)``: whether commit ``newer`` carries ``older``. Without one, no image is taken to.
+    ``left_main(sha)``: whether main's history does not hold ``sha``. Without one, none is taken to have left it."""
 
     def __init__(
-        self, store: FleetStore, r2: R2, at_or_after: Callable[[str, str], bool] = lambda older, newer: older == newer
+        self,
+        store: FleetStore,
+        r2: R2,
+        at_or_after: Callable[[str, str], bool] = lambda older, newer: older == newer,
+        left_main: Callable[[str], bool] = lambda _sha: False,
     ) -> None:
-        self.store, self.r2, self.at_or_after = store, r2, at_or_after
+        self.store, self.r2, self.at_or_after, self.left_main = store, r2, at_or_after, left_main
         self._read: dict[str, bool] = {}
 
     def new_words(self, seat: str) -> bool:
@@ -91,7 +96,7 @@ class SettingsNames:
     def image_refusal(self, seat: str, image: str, target: Any) -> str:
         """Why ``seat`` must not be deployed on ``image`` with the bundle ``target`` names, or the one
         it is pointed at when ``target`` is None ("" when it may): its skills (pointed_skills.py), then its settings."""
-        why = pointed_skills.refusal(self.store, self.r2, self.at_or_after, seat, image)
+        why = pointed_skills.refusal(self.store, self.r2, self.at_or_after, self.left_main, seat, image)
         if why:
             return why
         if not self.new_words(seat):
