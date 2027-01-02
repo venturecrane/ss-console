@@ -24,7 +24,7 @@
   "$kind-skill-tables": "target 1. Non-test program file pairing 4+ declared kinds of work with their skill names on the same line; Python docstrings are prose, not counted.",
   "customer-yaml-hand-parsers": 4,
   "$customer-yaml-hand-parsers": "target 1 reader per process. Non-test Python file (tests_e2e/ harnesses are tests here) that applies a yaml load to customer.yaml: the load's argument, or a name it is traceably bound from in that file, says customer.yaml (scripts/sprawl/customer-yaml-reads.ts).",
-  "broker-socket-clients": 13,
+  "broker-socket-clients": 2,
   "$broker-socket-clients": "target 1 client per process. Non-test Python file that opens an AF_UNIX socket and calls .connect(.",
   "money-formatters": 1,
   "$money-formatters": "target 1 (src/lib/format/money.ts). File under src/ or workers/ defining a function (declaration or arrow) named format*/fmt* with Currency, Money, Dollar, Cent, Amount or Price in the name.",

@@ -1,17 +1,21 @@
-"""Pre-run provenance handoff writer for the chase gate (ss#2547 + WS-RENDER).
+"""Pre-run provenance handoff writer for a gate whose alert names matter numbers (ss#2547 + WS-RENDER).
 
-Split out of ``pre_run.py`` as a sibling (module-size ratchet), loaded by the
-same candidates walk as the vendored ledger. Projects the emitted wake payload
-down to date atoms + matter ids + per-matter ``(matterNumber, dates)`` records
-and hands it to the overlay's ``shared/pre_run_handoff.take_handoff``, which
-seeds the session's provenance register — the seam that lets the rendered
-alert's matter numbers verify as READ instead of composed (ss #2390; the
-escalator's records block, vendored here now that the CVT alert names
-numbers).
+CANONICAL SOURCE is this file, ``operator/templates/handoff_writer.py``. Each
+skill that uses it carries a byte-identical copy, stamped by
+``operator/bin/gen-skill-shared.py`` from
+``operator/contracts/skill-shared-modules.yaml``. Edit this file, then run the
+generator; never edit a copy.
+
+Projects the emitted wake payload down to date atoms + matter ids + per-matter
+``(matterNumber, dates)`` records and hands it to the overlay's
+``shared/pre_run_handoff.take_handoff``, which seeds the session's provenance
+register: the seam that lets the rendered alert's matter numbers verify as READ
+instead of composed (ss #2390). Which fields hold a date is the skill's own
+(``date_keys``).
 
 Best-effort by construction: a handoff that cannot be written costs the
-seeding — the identifier gate refuses the full body and the skeleton fallback
-ships (paged as degraded). Never the wake.
+seeding, and the identifier gate then refuses the full body and the skeleton
+fallback ships (paged as degraded). Never the wake.
 """
 
 from __future__ import annotations
@@ -20,8 +24,7 @@ import json
 import os
 import sys
 from pathlib import Path
-
-_RECORD_DATE_KEYS = ("statute_date", "previous_statute_date")
+from typing import Sequence
 
 
 def _values(node, key: str, out: list) -> list:
@@ -42,14 +45,13 @@ def _is_iso_day(value: str) -> bool:
     return len(value) == 10 and value[4] == "-" and value[7] == "-" and value.replace("-", "").isdigit()
 
 
-def _records(node, out: dict) -> dict:
+def _records(node, date_keys: Sequence[str], out: dict) -> dict:
     """Group every ``(matter_number, date)`` co-occurrence into per-matter
-    records — the association half of provenance (the escalator's block,
-    reading this skill's date fields)."""
+    records — the association half of provenance."""
     if isinstance(node, dict):
         number = node.get("matter_number")
         if isinstance(number, str) and number:
-            for key in _RECORD_DATE_KEYS:
+            for key in date_keys:
                 value = node.get(key)
                 if not isinstance(value, str):
                     continue
@@ -60,21 +62,21 @@ def _records(node, out: dict) -> dict:
                 if day not in dates:
                     dates.append(day)
         for child in node.values():
-            _records(child, out)
+            _records(child, date_keys, out)
     elif isinstance(node, list):
         for child in node:
-            _records(child, out)
+            _records(child, date_keys, out)
     return out
 
 
-def write_pre_run_handoff(payload: dict, *, skill: str, started_at: str) -> None:
+def write_pre_run_handoff(payload: dict, *, skill: str, started_at: str, date_keys: Sequence[str]) -> None:
     """Project + write, atomically, 0600. Same writer pattern as the
     escalator's (O_EXCL against a pre-planted symlink; unlink against a
     wedged temp)."""
     try:
-        grouped = _records(payload, {})
+        grouped = _records(payload, date_keys, {})
         days: list[str] = []
-        for key in _RECORD_DATE_KEYS:
+        for key in date_keys:
             for value in _values(payload, key, []):
                 day = value[:10]
                 if _is_iso_day(day) and day not in days:

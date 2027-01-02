@@ -720,6 +720,71 @@
       ]
      }
     },
+    "operator/hermes-smd-overlay/shared/task_starter.py::ask_broker": {
+     "behaviour": {
+      "empty-reply/ascii": "raise JSONDecodeError connects=1",
+      "fault-after-send/ascii": "raise JSONDecodeError connects=1",
+      "no-socket/ascii": "raise FileNotFoundError connects=1",
+      "non-json/ascii": "raise JSONDecodeError connects=1",
+      "not-ok/ascii": "return value:dict 7a6b2b49e18f1b62 connects=1",
+      "ok/ascii": "return value:dict 5fba6d5555d91301 connects=1",
+      "ok/non-ascii": "return value:dict 5fba6d5555d91301 connects=1",
+      "refused/ascii": "raise ConnectionRefusedError connects=1"
+     },
+     "calls": [
+      "broker_socket.request(path, request, timeout=TIMEOUT_SECONDS)"
+     ],
+     "kind": "function",
+     "modes": [
+      "raises-ConnectionRefusedError-on-refused",
+      "raises-FileNotFoundError-on-no-socket",
+      "raises-JSONDecodeError-on-empty-reply",
+      "raises-JSONDecodeError-on-fault-after-send",
+      "raises-JSONDecodeError-on-non-json",
+      "returns-value-on-not-ok",
+      "wire-utf8"
+     ],
+     "status": "executable",
+     "tree": "overlay",
+     "wire": {
+      "empty-reply/ascii": [
+       {
+        "bytes": "{\"verb\": \"ping\", \"n\": 1}\n",
+        "len": 25
+       }
+      ],
+      "fault-after-send/ascii": [
+       {
+        "bytes": "{\"verb\": \"ping\", \"n\": 1}\n",
+        "len": 25
+       }
+      ],
+      "non-json/ascii": [
+       {
+        "bytes": "{\"verb\": \"ping\", \"n\": 1}\n",
+        "len": 25
+       }
+      ],
+      "not-ok/ascii": [
+       {
+        "bytes": "{\"verb\": \"ping\", \"n\": 1}\n",
+        "len": 25
+       }
+      ],
+      "ok/ascii": [
+       {
+        "bytes": "{\"verb\": \"ping\", \"n\": 1}\n",
+        "len": 25
+       }
+      ],
+      "ok/non-ascii": [
+       {
+        "bytes": "{\"verb\": \"note\", \"text\": \"café naïve 日本 ±\"}\n",
+        "len": 51
+       }
+      ]
+     }
+    },
     "operator/hermes-smd-overlay/shared/tasks_client.py::TasksBrokerClient._request": {
      "behaviour": {
       "empty-reply/ascii": "raise TasksBrokerError connects=1",
@@ -993,7 +1058,7 @@
       "refused/ascii": "raise ConnectionRefusedError connects=1"
      },
      "calls": [
-      "sock.connect(path)"
+      "broker_socket.request(path, request, timeout=_BROKER_TIMEOUT_SECONDS)"
      ],
      "kind": "function",
      "modes": [
@@ -1003,7 +1068,7 @@
       "raises-JSONDecodeError-on-fault-after-send",
       "raises-JSONDecodeError-on-non-json",
       "returns-value-on-not-ok",
-      "wire-ascii-escaped"
+      "wire-utf8"
      ],
      "status": "executable",
      "tree": "skill",
@@ -1040,8 +1105,8 @@
       ],
       "ok/non-ascii": [
        {
-        "bytes": "{\"verb\": \"note\", \"text\": \"caf\\u00e9 na\\u00efve \\u65e5\\u672c \\u00b1\"}\n",
-        "len": 69
+        "bytes": "{\"verb\": \"note\", \"text\": \"café naïve 日本 ±\"}\n",
+        "len": 51
        }
       ]
      }
@@ -1058,7 +1123,7 @@
       "refused/ascii": "raise ConnectionRefusedError connects=1"
      },
      "calls": [
-      "sock.connect(self._socket_path)"
+      "broker_socket.request(self._socket_path, request, timeout=_HEARTBEAT_TIMEOUT_SECONDS)"
      ],
      "kind": "function",
      "modes": [
@@ -1068,7 +1133,7 @@
       "raises-JSONDecodeError-on-fault-after-send",
       "raises-JSONDecodeError-on-non-json",
       "raises-RuntimeError-on-not-ok",
-      "wire-ascii-escaped"
+      "wire-utf8"
      ],
      "status": "executable",
      "tree": "skill",
@@ -1105,528 +1170,8 @@
       ],
       "ok/non-ascii": [
        {
-        "bytes": "{\"action\": \"note\", \"row\": {\"action_type\": \"caf\\u00e9 na\\u00efve \\u65e5\\u672c \\u00b1\", \"actor\": \"agent\", \"actor_role\": \"agent\", \"skill_name\": \"caf\\u00e9 na\\u00efve \\u65e5\\u672c \\u00b1\", \"input_digest\": \"b2c1b2cb4a0f80e79424e9793e153909db4594a4130fb43702d11411c8762f7e\", \"metadata\": \"{\\\"customer\\\":\\\"boot-harness\\\",\\\"decision_basis\\\":\\\"caf\\\\u00e9 na\\\\u00efve \\\\u65e5\\\\u672c \\\\u00b1\\\",\\\"next_scheduled_at\\\":\\\"caf\\\\u00e9 na\\\\u00efve \\\\u65e5\\\\u672c \\\\u00b1\\\",\\\"platform\\\":\\\"cron-pre-run\\\"}\"}}\n",
-        "len": 488
-       }
-      ]
-     }
-    },
-    "operator/skills/lien-ledger-tracker/pre_run.py::BrokerSuppressedWakeWriter._append": {
-     "behaviour": {
-      "empty-reply/ascii": "raise JSONDecodeError connects=1",
-      "fault-after-send/ascii": "raise JSONDecodeError connects=1",
-      "no-socket/ascii": "raise FileNotFoundError connects=1",
-      "non-json/ascii": "raise JSONDecodeError connects=1",
-      "not-ok/ascii": "raise RuntimeError connects=1",
-      "ok/ascii": "return empty:str 12ae32cb1ec02d01 connects=1",
-      "ok/non-ascii": "return empty:str 12ae32cb1ec02d01 connects=1",
-      "refused/ascii": "raise ConnectionRefusedError connects=1"
-     },
-     "calls": [
-      "sock.connect(self._socket_path)"
-     ],
-     "kind": "function",
-     "modes": [
-      "raises-ConnectionRefusedError-on-refused",
-      "raises-FileNotFoundError-on-no-socket",
-      "raises-JSONDecodeError-on-empty-reply",
-      "raises-JSONDecodeError-on-fault-after-send",
-      "raises-JSONDecodeError-on-non-json",
-      "raises-RuntimeError-on-not-ok",
-      "wire-ascii-escaped"
-     ],
-     "status": "executable",
-     "tree": "skill",
-     "wire": {
-      "empty-reply/ascii": [
-       {
-        "bytes": "{\"action\": \"ping\", \"row\": {\"action_type\": \"ping\", \"actor\": \"agent\", \"actor_role\": \"agent\", \"skill_name\": \"ping\", \"input_digest\": \"89179336e417457a8b29cb3792018bd12046df76715ee6d30128552243e014c8\", \"metadata\": \"{\\\"customer\\\":\\\"boot-harness\\\",\\\"decision_basis\\\":\\\"ping\\\",\\\"next_scheduled_at\\\":\\\"ping\\\",\\\"platform\\\":\\\"cron-pre-run\\\"}\"}}\n",
-        "len": 334
-       }
-      ],
-      "fault-after-send/ascii": [
-       {
-        "bytes": "{\"action\": \"ping\", \"row\": {\"action_type\": \"ping\", \"actor\": \"agent\", \"actor_role\": \"agent\", \"skill_name\": \"ping\", \"input_digest\": \"89179336e417457a8b29cb3792018bd12046df76715ee6d30128552243e014c8\", \"metadata\": \"{\\\"customer\\\":\\\"boot-harness\\\",\\\"decision_basis\\\":\\\"ping\\\",\\\"next_scheduled_at\\\":\\\"ping\\\",\\\"platform\\\":\\\"cron-pre-run\\\"}\"}}\n",
-        "len": 334
-       }
-      ],
-      "non-json/ascii": [
-       {
-        "bytes": "{\"action\": \"ping\", \"row\": {\"action_type\": \"ping\", \"actor\": \"agent\", \"actor_role\": \"agent\", \"skill_name\": \"ping\", \"input_digest\": \"89179336e417457a8b29cb3792018bd12046df76715ee6d30128552243e014c8\", \"metadata\": \"{\\\"customer\\\":\\\"boot-harness\\\",\\\"decision_basis\\\":\\\"ping\\\",\\\"next_scheduled_at\\\":\\\"ping\\\",\\\"platform\\\":\\\"cron-pre-run\\\"}\"}}\n",
-        "len": 334
-       }
-      ],
-      "not-ok/ascii": [
-       {
-        "bytes": "{\"action\": \"ping\", \"row\": {\"action_type\": \"ping\", \"actor\": \"agent\", \"actor_role\": \"agent\", \"skill_name\": \"ping\", \"input_digest\": \"89179336e417457a8b29cb3792018bd12046df76715ee6d30128552243e014c8\", \"metadata\": \"{\\\"customer\\\":\\\"boot-harness\\\",\\\"decision_basis\\\":\\\"ping\\\",\\\"next_scheduled_at\\\":\\\"ping\\\",\\\"platform\\\":\\\"cron-pre-run\\\"}\"}}\n",
-        "len": 334
-       }
-      ],
-      "ok/ascii": [
-       {
-        "bytes": "{\"action\": \"ping\", \"row\": {\"action_type\": \"ping\", \"actor\": \"agent\", \"actor_role\": \"agent\", \"skill_name\": \"ping\", \"input_digest\": \"89179336e417457a8b29cb3792018bd12046df76715ee6d30128552243e014c8\", \"metadata\": \"{\\\"customer\\\":\\\"boot-harness\\\",\\\"decision_basis\\\":\\\"ping\\\",\\\"next_scheduled_at\\\":\\\"ping\\\",\\\"platform\\\":\\\"cron-pre-run\\\"}\"}}\n",
-        "len": 334
-       }
-      ],
-      "ok/non-ascii": [
-       {
-        "bytes": "{\"action\": \"note\", \"row\": {\"action_type\": \"caf\\u00e9 na\\u00efve \\u65e5\\u672c \\u00b1\", \"actor\": \"agent\", \"actor_role\": \"agent\", \"skill_name\": \"caf\\u00e9 na\\u00efve \\u65e5\\u672c \\u00b1\", \"input_digest\": \"b2c1b2cb4a0f80e79424e9793e153909db4594a4130fb43702d11411c8762f7e\", \"metadata\": \"{\\\"customer\\\":\\\"boot-harness\\\",\\\"decision_basis\\\":\\\"caf\\\\u00e9 na\\\\u00efve \\\\u65e5\\\\u672c \\\\u00b1\\\",\\\"next_scheduled_at\\\":\\\"caf\\\\u00e9 na\\\\u00efve \\\\u65e5\\\\u672c \\\\u00b1\\\",\\\"platform\\\":\\\"cron-pre-run\\\"}\"}}\n",
-        "len": 488
-       }
-      ]
-     }
-    },
-    "operator/skills/litigation-status/pre_run.py::_lit_broker": {
-     "behaviour": {
-      "empty-reply/ascii": "raise JSONDecodeError connects=1",
-      "fault-after-send/ascii": "raise JSONDecodeError connects=1",
-      "no-socket/ascii": "raise FileNotFoundError connects=1",
-      "non-json/ascii": "raise JSONDecodeError connects=1",
-      "not-ok/ascii": "return value:dict 7a6b2b49e18f1b62 connects=1",
-      "ok/ascii": "return value:dict 5fba6d5555d91301 connects=1",
-      "ok/non-ascii": "return value:dict 5fba6d5555d91301 connects=1",
-      "refused/ascii": "raise ConnectionRefusedError connects=1"
-     },
-     "calls": [
-      "sock.connect(path)"
-     ],
-     "kind": "function",
-     "modes": [
-      "raises-ConnectionRefusedError-on-refused",
-      "raises-FileNotFoundError-on-no-socket",
-      "raises-JSONDecodeError-on-empty-reply",
-      "raises-JSONDecodeError-on-fault-after-send",
-      "raises-JSONDecodeError-on-non-json",
-      "returns-value-on-not-ok",
-      "wire-ascii-escaped"
-     ],
-     "status": "executable",
-     "tree": "skill",
-     "wire": {
-      "empty-reply/ascii": [
-       {
-        "bytes": "{\"verb\": \"ping\", \"n\": 1}\n",
-        "len": 25
-       }
-      ],
-      "fault-after-send/ascii": [
-       {
-        "bytes": "{\"verb\": \"ping\", \"n\": 1}\n",
-        "len": 25
-       }
-      ],
-      "non-json/ascii": [
-       {
-        "bytes": "{\"verb\": \"ping\", \"n\": 1}\n",
-        "len": 25
-       }
-      ],
-      "not-ok/ascii": [
-       {
-        "bytes": "{\"verb\": \"ping\", \"n\": 1}\n",
-        "len": 25
-       }
-      ],
-      "ok/ascii": [
-       {
-        "bytes": "{\"verb\": \"ping\", \"n\": 1}\n",
-        "len": 25
-       }
-      ],
-      "ok/non-ascii": [
-       {
-        "bytes": "{\"verb\": \"note\", \"text\": \"caf\\u00e9 na\\u00efve \\u65e5\\u672c \\u00b1\"}\n",
-        "len": 69
-       }
-      ]
-     }
-    },
-    "operator/skills/medical-records-chaser/pre_run.py::BrokerSuppressedWakeWriter._append": {
-     "behaviour": {
-      "empty-reply/ascii": "raise JSONDecodeError connects=1",
-      "fault-after-send/ascii": "raise JSONDecodeError connects=1",
-      "no-socket/ascii": "raise FileNotFoundError connects=1",
-      "non-json/ascii": "raise JSONDecodeError connects=1",
-      "not-ok/ascii": "raise RuntimeError connects=1",
-      "ok/ascii": "return empty:str 12ae32cb1ec02d01 connects=1",
-      "ok/non-ascii": "return empty:str 12ae32cb1ec02d01 connects=1",
-      "refused/ascii": "raise ConnectionRefusedError connects=1"
-     },
-     "calls": [
-      "sock.connect(self._socket_path)"
-     ],
-     "kind": "function",
-     "modes": [
-      "raises-ConnectionRefusedError-on-refused",
-      "raises-FileNotFoundError-on-no-socket",
-      "raises-JSONDecodeError-on-empty-reply",
-      "raises-JSONDecodeError-on-fault-after-send",
-      "raises-JSONDecodeError-on-non-json",
-      "raises-RuntimeError-on-not-ok",
-      "wire-ascii-escaped"
-     ],
-     "status": "executable",
-     "tree": "skill",
-     "wire": {
-      "empty-reply/ascii": [
-       {
-        "bytes": "{\"action\": \"ping\", \"row\": {\"action_type\": \"ping\", \"actor\": \"agent\", \"actor_role\": \"agent\", \"skill_name\": \"ping\", \"input_digest\": \"89179336e417457a8b29cb3792018bd12046df76715ee6d30128552243e014c8\", \"metadata\": \"{\\\"customer\\\":\\\"boot-harness\\\",\\\"decision_basis\\\":\\\"ping\\\",\\\"next_scheduled_at\\\":\\\"ping\\\",\\\"platform\\\":\\\"cron-pre-run\\\"}\"}}\n",
-        "len": 334
-       }
-      ],
-      "fault-after-send/ascii": [
-       {
-        "bytes": "{\"action\": \"ping\", \"row\": {\"action_type\": \"ping\", \"actor\": \"agent\", \"actor_role\": \"agent\", \"skill_name\": \"ping\", \"input_digest\": \"89179336e417457a8b29cb3792018bd12046df76715ee6d30128552243e014c8\", \"metadata\": \"{\\\"customer\\\":\\\"boot-harness\\\",\\\"decision_basis\\\":\\\"ping\\\",\\\"next_scheduled_at\\\":\\\"ping\\\",\\\"platform\\\":\\\"cron-pre-run\\\"}\"}}\n",
-        "len": 334
-       }
-      ],
-      "non-json/ascii": [
-       {
-        "bytes": "{\"action\": \"ping\", \"row\": {\"action_type\": \"ping\", \"actor\": \"agent\", \"actor_role\": \"agent\", \"skill_name\": \"ping\", \"input_digest\": \"89179336e417457a8b29cb3792018bd12046df76715ee6d30128552243e014c8\", \"metadata\": \"{\\\"customer\\\":\\\"boot-harness\\\",\\\"decision_basis\\\":\\\"ping\\\",\\\"next_scheduled_at\\\":\\\"ping\\\",\\\"platform\\\":\\\"cron-pre-run\\\"}\"}}\n",
-        "len": 334
-       }
-      ],
-      "not-ok/ascii": [
-       {
-        "bytes": "{\"action\": \"ping\", \"row\": {\"action_type\": \"ping\", \"actor\": \"agent\", \"actor_role\": \"agent\", \"skill_name\": \"ping\", \"input_digest\": \"89179336e417457a8b29cb3792018bd12046df76715ee6d30128552243e014c8\", \"metadata\": \"{\\\"customer\\\":\\\"boot-harness\\\",\\\"decision_basis\\\":\\\"ping\\\",\\\"next_scheduled_at\\\":\\\"ping\\\",\\\"platform\\\":\\\"cron-pre-run\\\"}\"}}\n",
-        "len": 334
-       }
-      ],
-      "ok/ascii": [
-       {
-        "bytes": "{\"action\": \"ping\", \"row\": {\"action_type\": \"ping\", \"actor\": \"agent\", \"actor_role\": \"agent\", \"skill_name\": \"ping\", \"input_digest\": \"89179336e417457a8b29cb3792018bd12046df76715ee6d30128552243e014c8\", \"metadata\": \"{\\\"customer\\\":\\\"boot-harness\\\",\\\"decision_basis\\\":\\\"ping\\\",\\\"next_scheduled_at\\\":\\\"ping\\\",\\\"platform\\\":\\\"cron-pre-run\\\"}\"}}\n",
-        "len": 334
-       }
-      ],
-      "ok/non-ascii": [
-       {
-        "bytes": "{\"action\": \"note\", \"row\": {\"action_type\": \"caf\\u00e9 na\\u00efve \\u65e5\\u672c \\u00b1\", \"actor\": \"agent\", \"actor_role\": \"agent\", \"skill_name\": \"caf\\u00e9 na\\u00efve \\u65e5\\u672c \\u00b1\", \"input_digest\": \"b2c1b2cb4a0f80e79424e9793e153909db4594a4130fb43702d11411c8762f7e\", \"metadata\": \"{\\\"customer\\\":\\\"boot-harness\\\",\\\"decision_basis\\\":\\\"caf\\\\u00e9 na\\\\u00efve \\\\u65e5\\\\u672c \\\\u00b1\\\",\\\"next_scheduled_at\\\":\\\"caf\\\\u00e9 na\\\\u00efve \\\\u65e5\\\\u672c \\\\u00b1\\\",\\\"platform\\\":\\\"cron-pre-run\\\"}\"}}\n",
-        "len": 488
-       }
-      ]
-     }
-    },
-    "operator/skills/negotiation-watch/pre_run.py::_neg_broker": {
-     "behaviour": {
-      "empty-reply/ascii": "raise JSONDecodeError connects=1",
-      "fault-after-send/ascii": "raise JSONDecodeError connects=1",
-      "no-socket/ascii": "raise FileNotFoundError connects=1",
-      "non-json/ascii": "raise JSONDecodeError connects=1",
-      "not-ok/ascii": "return value:dict 7a6b2b49e18f1b62 connects=1",
-      "ok/ascii": "return value:dict 5fba6d5555d91301 connects=1",
-      "ok/non-ascii": "return value:dict 5fba6d5555d91301 connects=1",
-      "refused/ascii": "raise ConnectionRefusedError connects=1"
-     },
-     "calls": [
-      "sock.connect(path)"
-     ],
-     "kind": "function",
-     "modes": [
-      "raises-ConnectionRefusedError-on-refused",
-      "raises-FileNotFoundError-on-no-socket",
-      "raises-JSONDecodeError-on-empty-reply",
-      "raises-JSONDecodeError-on-fault-after-send",
-      "raises-JSONDecodeError-on-non-json",
-      "returns-value-on-not-ok",
-      "wire-ascii-escaped"
-     ],
-     "status": "executable",
-     "tree": "skill",
-     "wire": {
-      "empty-reply/ascii": [
-       {
-        "bytes": "{\"verb\": \"ping\", \"n\": 1}\n",
-        "len": 25
-       }
-      ],
-      "fault-after-send/ascii": [
-       {
-        "bytes": "{\"verb\": \"ping\", \"n\": 1}\n",
-        "len": 25
-       }
-      ],
-      "non-json/ascii": [
-       {
-        "bytes": "{\"verb\": \"ping\", \"n\": 1}\n",
-        "len": 25
-       }
-      ],
-      "not-ok/ascii": [
-       {
-        "bytes": "{\"verb\": \"ping\", \"n\": 1}\n",
-        "len": 25
-       }
-      ],
-      "ok/ascii": [
-       {
-        "bytes": "{\"verb\": \"ping\", \"n\": 1}\n",
-        "len": 25
-       }
-      ],
-      "ok/non-ascii": [
-       {
-        "bytes": "{\"verb\": \"note\", \"text\": \"caf\\u00e9 na\\u00efve \\u65e5\\u672c \\u00b1\"}\n",
-        "len": 69
-       }
-      ]
-     }
-    },
-    "operator/skills/operator-help/pre_run.py::_wake_row": {
-     "behaviour": {
-      "empty-reply/ascii": "return false fcbcf165908dd18a connects=1",
-      "fault-after-send/ascii": "return false fcbcf165908dd18a connects=1",
-      "no-socket/ascii": "return false fcbcf165908dd18a connects=1",
-      "non-json/ascii": "return false fcbcf165908dd18a connects=1",
-      "not-ok/ascii": "return false fcbcf165908dd18a connects=1",
-      "ok/ascii": "return value:bool b5bea41b6c623f7c connects=1",
-      "ok/non-ascii": "return value:bool b5bea41b6c623f7c connects=1",
-      "refused/ascii": "return false fcbcf165908dd18a connects=1"
-     },
-     "calls": [
-      "sock.connect(socket_path)"
-     ],
-     "kind": "function",
-     "modes": [
-      "returns-false-on-empty-reply",
-      "returns-false-on-fault-after-send",
-      "returns-false-on-no-socket",
-      "returns-false-on-non-json",
-      "returns-false-on-not-ok",
-      "returns-false-on-refused",
-      "wire-ascii-escaped"
-     ],
-     "status": "executable",
-     "tree": "skill",
-     "wire": {
-      "empty-reply/ascii": [
-       {
-        "bytes": "{\"action\": \"ping\", \"row\": {\"action_type\": \"ping\", \"actor\": \"agent\", \"actor_role\": \"agent\", \"skill_name\": \"operator-help\", \"metadata\": \"{\\\"customer\\\":\\\"\\\",\\\"decision_basis\\\":\\\"ping\\\",\\\"platform\\\":\\\"cron-pre-run\\\"}\"}}\n",
-        "len": 216
-       }
-      ],
-      "fault-after-send/ascii": [
-       {
-        "bytes": "{\"action\": \"ping\", \"row\": {\"action_type\": \"ping\", \"actor\": \"agent\", \"actor_role\": \"agent\", \"skill_name\": \"operator-help\", \"metadata\": \"{\\\"customer\\\":\\\"\\\",\\\"decision_basis\\\":\\\"ping\\\",\\\"platform\\\":\\\"cron-pre-run\\\"}\"}}\n",
-        "len": 216
-       }
-      ],
-      "non-json/ascii": [
-       {
-        "bytes": "{\"action\": \"ping\", \"row\": {\"action_type\": \"ping\", \"actor\": \"agent\", \"actor_role\": \"agent\", \"skill_name\": \"operator-help\", \"metadata\": \"{\\\"customer\\\":\\\"\\\",\\\"decision_basis\\\":\\\"ping\\\",\\\"platform\\\":\\\"cron-pre-run\\\"}\"}}\n",
-        "len": 216
-       }
-      ],
-      "not-ok/ascii": [
-       {
-        "bytes": "{\"action\": \"ping\", \"row\": {\"action_type\": \"ping\", \"actor\": \"agent\", \"actor_role\": \"agent\", \"skill_name\": \"operator-help\", \"metadata\": \"{\\\"customer\\\":\\\"\\\",\\\"decision_basis\\\":\\\"ping\\\",\\\"platform\\\":\\\"cron-pre-run\\\"}\"}}\n",
-        "len": 216
-       }
-      ],
-      "ok/ascii": [
-       {
-        "bytes": "{\"action\": \"ping\", \"row\": {\"action_type\": \"ping\", \"actor\": \"agent\", \"actor_role\": \"agent\", \"skill_name\": \"operator-help\", \"metadata\": \"{\\\"customer\\\":\\\"\\\",\\\"decision_basis\\\":\\\"ping\\\",\\\"platform\\\":\\\"cron-pre-run\\\"}\"}}\n",
-        "len": 216
-       }
-      ],
-      "ok/non-ascii": [
-       {
-        "bytes": "{\"action\": \"note\", \"row\": {\"action_type\": \"caf\\u00e9 na\\u00efve \\u65e5\\u672c \\u00b1\", \"actor\": \"agent\", \"actor_role\": \"agent\", \"skill_name\": \"operator-help\", \"metadata\": \"{\\\"customer\\\":\\\"\\\",\\\"decision_basis\\\":\\\"caf\\\\u00e9 na\\\\u00efve \\\\u65e5\\\\u672c \\\\u00b1\\\",\\\"platform\\\":\\\"cron-pre-run\\\"}\"}}\n",
-        "len": 293
-       }
-      ]
-     }
-    },
-    "operator/skills/post-intake-daily-list/pre_run.py::_wake_row": {
-     "behaviour": {
-      "empty-reply/ascii": "return false fcbcf165908dd18a connects=1",
-      "fault-after-send/ascii": "return false fcbcf165908dd18a connects=1",
-      "no-socket/ascii": "return false fcbcf165908dd18a connects=1",
-      "non-json/ascii": "return false fcbcf165908dd18a connects=1",
-      "not-ok/ascii": "return false fcbcf165908dd18a connects=1",
-      "ok/ascii": "return value:bool b5bea41b6c623f7c connects=1",
-      "ok/non-ascii": "return value:bool b5bea41b6c623f7c connects=1",
-      "refused/ascii": "return false fcbcf165908dd18a connects=1"
-     },
-     "calls": [
-      "sock.connect(socket_path)"
-     ],
-     "kind": "function",
-     "modes": [
-      "returns-false-on-empty-reply",
-      "returns-false-on-fault-after-send",
-      "returns-false-on-no-socket",
-      "returns-false-on-non-json",
-      "returns-false-on-not-ok",
-      "returns-false-on-refused",
-      "wire-ascii-escaped"
-     ],
-     "status": "executable",
-     "tree": "skill",
-     "wire": {
-      "empty-reply/ascii": [
-       {
-        "bytes": "{\"action\": \"ping\", \"row\": {\"action_type\": \"ping\", \"actor\": \"agent\", \"actor_role\": \"agent\", \"skill_name\": \"post-intake-daily-list\", \"metadata\": \"{\\\"customer\\\":\\\"\\\",\\\"decision_basis\\\":\\\"ping\\\",\\\"platform\\\":\\\"cron-pre-run\\\"}\"}}\n",
-        "len": 225
-       }
-      ],
-      "fault-after-send/ascii": [
-       {
-        "bytes": "{\"action\": \"ping\", \"row\": {\"action_type\": \"ping\", \"actor\": \"agent\", \"actor_role\": \"agent\", \"skill_name\": \"post-intake-daily-list\", \"metadata\": \"{\\\"customer\\\":\\\"\\\",\\\"decision_basis\\\":\\\"ping\\\",\\\"platform\\\":\\\"cron-pre-run\\\"}\"}}\n",
-        "len": 225
-       }
-      ],
-      "non-json/ascii": [
-       {
-        "bytes": "{\"action\": \"ping\", \"row\": {\"action_type\": \"ping\", \"actor\": \"agent\", \"actor_role\": \"agent\", \"skill_name\": \"post-intake-daily-list\", \"metadata\": \"{\\\"customer\\\":\\\"\\\",\\\"decision_basis\\\":\\\"ping\\\",\\\"platform\\\":\\\"cron-pre-run\\\"}\"}}\n",
-        "len": 225
-       }
-      ],
-      "not-ok/ascii": [
-       {
-        "bytes": "{\"action\": \"ping\", \"row\": {\"action_type\": \"ping\", \"actor\": \"agent\", \"actor_role\": \"agent\", \"skill_name\": \"post-intake-daily-list\", \"metadata\": \"{\\\"customer\\\":\\\"\\\",\\\"decision_basis\\\":\\\"ping\\\",\\\"platform\\\":\\\"cron-pre-run\\\"}\"}}\n",
-        "len": 225
-       }
-      ],
-      "ok/ascii": [
-       {
-        "bytes": "{\"action\": \"ping\", \"row\": {\"action_type\": \"ping\", \"actor\": \"agent\", \"actor_role\": \"agent\", \"skill_name\": \"post-intake-daily-list\", \"metadata\": \"{\\\"customer\\\":\\\"\\\",\\\"decision_basis\\\":\\\"ping\\\",\\\"platform\\\":\\\"cron-pre-run\\\"}\"}}\n",
-        "len": 225
-       }
-      ],
-      "ok/non-ascii": [
-       {
-        "bytes": "{\"action\": \"note\", \"row\": {\"action_type\": \"caf\\u00e9 na\\u00efve \\u65e5\\u672c \\u00b1\", \"actor\": \"agent\", \"actor_role\": \"agent\", \"skill_name\": \"post-intake-daily-list\", \"metadata\": \"{\\\"customer\\\":\\\"\\\",\\\"decision_basis\\\":\\\"caf\\\\u00e9 na\\\\u00efve \\\\u65e5\\\\u672c \\\\u00b1\\\",\\\"platform\\\":\\\"cron-pre-run\\\"}\"}}\n",
-        "len": 302
-       }
-      ]
-     }
-    },
-    "operator/skills/records-order-chase/pre_run.py::_broker_call": {
-     "behaviour": {
-      "empty-reply/ascii": "raise JSONDecodeError connects=1",
-      "fault-after-send/ascii": "raise JSONDecodeError connects=1",
-      "no-socket/ascii": "raise FileNotFoundError connects=1",
-      "non-json/ascii": "raise JSONDecodeError connects=1",
-      "not-ok/ascii": "return value:dict 7a6b2b49e18f1b62 connects=1",
-      "ok/ascii": "return value:dict 5fba6d5555d91301 connects=1",
-      "ok/non-ascii": "return value:dict 5fba6d5555d91301 connects=1",
-      "refused/ascii": "raise ConnectionRefusedError connects=1"
-     },
-     "calls": [
-      "sock.connect(socket_path)"
-     ],
-     "kind": "function",
-     "modes": [
-      "raises-ConnectionRefusedError-on-refused",
-      "raises-FileNotFoundError-on-no-socket",
-      "raises-JSONDecodeError-on-empty-reply",
-      "raises-JSONDecodeError-on-fault-after-send",
-      "raises-JSONDecodeError-on-non-json",
-      "returns-value-on-not-ok",
-      "wire-ascii-escaped"
-     ],
-     "status": "executable",
-     "tree": "skill",
-     "wire": {
-      "empty-reply/ascii": [
-       {
-        "bytes": "{\"verb\": \"ping\", \"n\": 1}\n",
-        "len": 25
-       }
-      ],
-      "fault-after-send/ascii": [
-       {
-        "bytes": "{\"verb\": \"ping\", \"n\": 1}\n",
-        "len": 25
-       }
-      ],
-      "non-json/ascii": [
-       {
-        "bytes": "{\"verb\": \"ping\", \"n\": 1}\n",
-        "len": 25
-       }
-      ],
-      "not-ok/ascii": [
-       {
-        "bytes": "{\"verb\": \"ping\", \"n\": 1}\n",
-        "len": 25
-       }
-      ],
-      "ok/ascii": [
-       {
-        "bytes": "{\"verb\": \"ping\", \"n\": 1}\n",
-        "len": 25
-       }
-      ],
-      "ok/non-ascii": [
-       {
-        "bytes": "{\"verb\": \"note\", \"text\": \"caf\\u00e9 na\\u00efve \\u65e5\\u672c \\u00b1\"}\n",
-        "len": 69
-       }
-      ]
-     }
-    },
-    "operator/skills/statute-watch/pre_run.py::_heartbeat": {
-     "behaviour": {
-      "empty-reply/ascii": "return false fcbcf165908dd18a connects=1",
-      "fault-after-send/ascii": "return false fcbcf165908dd18a connects=1",
-      "no-socket/ascii": "return false fcbcf165908dd18a connects=1",
-      "non-json/ascii": "return false fcbcf165908dd18a connects=1",
-      "not-ok/ascii": "return false fcbcf165908dd18a connects=1",
-      "ok/ascii": "return value:bool b5bea41b6c623f7c connects=1",
-      "ok/non-ascii": "return value:bool b5bea41b6c623f7c connects=1",
-      "refused/ascii": "return false fcbcf165908dd18a connects=1"
-     },
-     "calls": [
-      "sock.connect(socket_path)"
-     ],
-     "kind": "function",
-     "modes": [
-      "returns-false-on-empty-reply",
-      "returns-false-on-fault-after-send",
-      "returns-false-on-no-socket",
-      "returns-false-on-non-json",
-      "returns-false-on-not-ok",
-      "returns-false-on-refused",
-      "wire-ascii-escaped"
-     ],
-     "status": "executable",
-     "tree": "skill",
-     "wire": {
-      "empty-reply/ascii": [
-       {
-        "bytes": "{\"action\": \"ping\", \"row\": {\"action_type\": \"ping\", \"actor\": \"agent\", \"actor_role\": \"agent\", \"skill_name\": \"statute-watch\", \"metadata\": \"{\\\"customer\\\":\\\"\\\",\\\"decision_basis\\\":\\\"ping\\\",\\\"platform\\\":\\\"cron-pre-run\\\"}\"}}\n",
-        "len": 216
-       }
-      ],
-      "fault-after-send/ascii": [
-       {
-        "bytes": "{\"action\": \"ping\", \"row\": {\"action_type\": \"ping\", \"actor\": \"agent\", \"actor_role\": \"agent\", \"skill_name\": \"statute-watch\", \"metadata\": \"{\\\"customer\\\":\\\"\\\",\\\"decision_basis\\\":\\\"ping\\\",\\\"platform\\\":\\\"cron-pre-run\\\"}\"}}\n",
-        "len": 216
-       }
-      ],
-      "non-json/ascii": [
-       {
-        "bytes": "{\"action\": \"ping\", \"row\": {\"action_type\": \"ping\", \"actor\": \"agent\", \"actor_role\": \"agent\", \"skill_name\": \"statute-watch\", \"metadata\": \"{\\\"customer\\\":\\\"\\\",\\\"decision_basis\\\":\\\"ping\\\",\\\"platform\\\":\\\"cron-pre-run\\\"}\"}}\n",
-        "len": 216
-       }
-      ],
-      "not-ok/ascii": [
-       {
-        "bytes": "{\"action\": \"ping\", \"row\": {\"action_type\": \"ping\", \"actor\": \"agent\", \"actor_role\": \"agent\", \"skill_name\": \"statute-watch\", \"metadata\": \"{\\\"customer\\\":\\\"\\\",\\\"decision_basis\\\":\\\"ping\\\",\\\"platform\\\":\\\"cron-pre-run\\\"}\"}}\n",
-        "len": 216
-       }
-      ],
-      "ok/ascii": [
-       {
-        "bytes": "{\"action\": \"ping\", \"row\": {\"action_type\": \"ping\", \"actor\": \"agent\", \"actor_role\": \"agent\", \"skill_name\": \"statute-watch\", \"metadata\": \"{\\\"customer\\\":\\\"\\\",\\\"decision_basis\\\":\\\"ping\\\",\\\"platform\\\":\\\"cron-pre-run\\\"}\"}}\n",
-        "len": 216
-       }
-      ],
-      "ok/non-ascii": [
-       {
-        "bytes": "{\"action\": \"note\", \"row\": {\"action_type\": \"caf\\u00e9 na\\u00efve \\u65e5\\u672c \\u00b1\", \"actor\": \"agent\", \"actor_role\": \"agent\", \"skill_name\": \"statute-watch\", \"metadata\": \"{\\\"customer\\\":\\\"\\\",\\\"decision_basis\\\":\\\"caf\\\\u00e9 na\\\\u00efve \\\\u65e5\\\\u672c \\\\u00b1\\\",\\\"platform\\\":\\\"cron-pre-run\\\"}\"}}\n",
-        "len": 293
+        "bytes": "{\"action\": \"note\", \"row\": {\"action_type\": \"café naïve 日本 ±\", \"actor\": \"agent\", \"actor_role\": \"agent\", \"skill_name\": \"café naïve 日本 ±\", \"input_digest\": \"b2c1b2cb4a0f80e79424e9793e153909db4594a4130fb43702d11411c8762f7e\", \"metadata\": \"{\\\"customer\\\":\\\"boot-harness\\\",\\\"decision_basis\\\":\\\"caf\\\\u00e9 na\\\\u00efve \\\\u65e5\\\\u672c \\\\u00b1\\\",\\\"next_scheduled_at\\\":\\\"caf\\\\u00e9 na\\\\u00efve \\\\u65e5\\\\u672c \\\\u00b1\\\",\\\"platform\\\":\\\"cron-pre-run\\\"}\"}}\n",
+        "len": 452
        }
       ]
      }
@@ -1708,7 +1253,7 @@
       "refused/ascii": "return false fcbcf165908dd18a connects=1"
      },
      "calls": [
-      "sock.connect(socket_path)"
+      "broker_socket.request(socket_path, request, timeout=_HEARTBEAT_TIMEOUT_SECONDS)"
      ],
      "kind": "function",
      "modes": [
@@ -1718,7 +1263,7 @@
       "returns-false-on-non-json",
       "returns-false-on-not-ok",
       "returns-false-on-refused",
-      "wire-ascii-escaped"
+      "wire-utf8"
      ],
      "status": "executable",
      "tree": "templates",
@@ -1755,8 +1300,8 @@
       ],
       "ok/non-ascii": [
        {
-        "bytes": "{\"action\": \"note\", \"row\": {\"action_type\": \"caf\\u00e9 na\\u00efve \\u65e5\\u672c \\u00b1\", \"actor\": \"agent\", \"actor_role\": \"agent\", \"skill_name\": \"caf\\u00e9 na\\u00efve \\u65e5\\u672c \\u00b1\", \"metadata\": \"{\\\"customer\\\":\\\"\\\",\\\"decision_basis\\\":\\\"caf\\\\u00e9 na\\\\u00efve \\\\u65e5\\\\u672c \\\\u00b1\\\",\\\"platform\\\":\\\"cron-pre-run\\\"}\"}}\n",
-        "len": 320
+        "bytes": "{\"action\": \"note\", \"row\": {\"action_type\": \"café naïve 日本 ±\", \"actor\": \"agent\", \"actor_role\": \"agent\", \"skill_name\": \"café naïve 日本 ±\", \"metadata\": \"{\\\"customer\\\":\\\"\\\",\\\"decision_basis\\\":\\\"caf\\\\u00e9 na\\\\u00efve \\\\u65e5\\\\u672c \\\\u00b1\\\",\\\"platform\\\":\\\"cron-pre-run\\\"}\"}}\n",
+        "len": 284
        }
       ]
      }
@@ -1822,6 +1367,71 @@
        {
         "bytes": "{\\\"action\\\":\\\"health\\\"}\n",
         "len": 24
+       }
+      ]
+     }
+    },
+    "operator/templates/skill_helpers.py::broker_call": {
+     "behaviour": {
+      "empty-reply/ascii": "raise JSONDecodeError connects=1",
+      "fault-after-send/ascii": "raise JSONDecodeError connects=1",
+      "no-socket/ascii": "raise FileNotFoundError connects=1",
+      "non-json/ascii": "raise JSONDecodeError connects=1",
+      "not-ok/ascii": "return value:dict 7a6b2b49e18f1b62 connects=1",
+      "ok/ascii": "return value:dict 5fba6d5555d91301 connects=1",
+      "ok/non-ascii": "return value:dict 5fba6d5555d91301 connects=1",
+      "refused/ascii": "raise ConnectionRefusedError connects=1"
+     },
+     "calls": [
+      "broker_socket.request(socket_path, request, timeout=BROKER_TIMEOUT_SECONDS)"
+     ],
+     "kind": "function",
+     "modes": [
+      "raises-ConnectionRefusedError-on-refused",
+      "raises-FileNotFoundError-on-no-socket",
+      "raises-JSONDecodeError-on-empty-reply",
+      "raises-JSONDecodeError-on-fault-after-send",
+      "raises-JSONDecodeError-on-non-json",
+      "returns-value-on-not-ok",
+      "wire-utf8"
+     ],
+     "status": "executable",
+     "tree": "templates",
+     "wire": {
+      "empty-reply/ascii": [
+       {
+        "bytes": "{\"verb\": \"ping\", \"n\": 1}\n",
+        "len": 25
+       }
+      ],
+      "fault-after-send/ascii": [
+       {
+        "bytes": "{\"verb\": \"ping\", \"n\": 1}\n",
+        "len": 25
+       }
+      ],
+      "non-json/ascii": [
+       {
+        "bytes": "{\"verb\": \"ping\", \"n\": 1}\n",
+        "len": 25
+       }
+      ],
+      "not-ok/ascii": [
+       {
+        "bytes": "{\"verb\": \"ping\", \"n\": 1}\n",
+        "len": 25
+       }
+      ],
+      "ok/ascii": [
+       {
+        "bytes": "{\"verb\": \"ping\", \"n\": 1}\n",
+        "len": 25
+       }
+      ],
+      "ok/non-ascii": [
+       {
+        "bytes": "{\"verb\": \"note\", \"text\": \"café naïve 日本 ±\"}\n",
+        "len": 51
        }
       ]
      }
@@ -9212,6 +8822,36 @@
      "status": "executable",
      "tree": "overlay"
     },
+    "operator/hermes-smd-overlay/shared/task_starter.py::record": {
+     "behaviour": {
+      "both": "return false fcbcf165908dd18a connects=1",
+      "empty": "return false fcbcf165908dd18a connects=1",
+      "padded": "return false fcbcf165908dd18a connects=1",
+      "unset": "return false fcbcf165908dd18a connects=1",
+      "valid": "return false fcbcf165908dd18a connects=1",
+      "whitespace": "return false fcbcf165908dd18a connects=1"
+     },
+     "calls": [
+      "os.environ.get(\"CUSTOMER_SLUG\", \"\")"
+     ],
+     "kind": "function",
+     "modes": [
+      "input-insensitive"
+     ],
+     "slug_names_read": [
+      "CUSTOMER_SLUG"
+     ],
+     "slug_values": {
+      "both": false,
+      "empty": false,
+      "padded": false,
+      "unset": false,
+      "valid": false,
+      "whitespace": false
+     },
+     "status": "executable",
+     "tree": "overlay"
+    },
     "operator/hermes-smd-overlay/shared/unknown_sends.py::page": {
      "behaviour": {
       "both": "return none 74234e98afe7498f",
@@ -9546,36 +9186,6 @@
      "status": "executable",
      "tree": "skill"
     },
-    "operator/skills/litigation-status/pre_run.py::_lit_heartbeat": {
-     "behaviour": {
-      "both": "return false fcbcf165908dd18a connects=1",
-      "empty": "return false fcbcf165908dd18a connects=1",
-      "padded": "return false fcbcf165908dd18a connects=1",
-      "unset": "return false fcbcf165908dd18a connects=1",
-      "valid": "return false fcbcf165908dd18a connects=1",
-      "whitespace": "return false fcbcf165908dd18a connects=1"
-     },
-     "calls": [
-      "os.environ.get(\"CUSTOMER_SLUG\", \"\")"
-     ],
-     "kind": "function",
-     "modes": [
-      "input-insensitive"
-     ],
-     "slug_names_read": [
-      "CUSTOMER_SLUG"
-     ],
-     "slug_values": {
-      "both": false,
-      "empty": false,
-      "padded": false,
-      "unset": false,
-      "valid": false,
-      "whitespace": false
-     },
-     "status": "executable",
-     "tree": "skill"
-    },
     "operator/skills/medical-records-chaser/pre_run.py::main": {
      "behaviour": {
       "both": "return value:int 280a505ffc3546b5 reads=1 connects=1 stdout=2c6fb6629b05f346",
@@ -9615,157 +9225,37 @@
      "status": "executable",
      "tree": "skill"
     },
-    "operator/skills/negotiation-watch/pre_run.py::_neg_heartbeat": {
-     "behaviour": {
-      "both": "return false fcbcf165908dd18a connects=1",
-      "empty": "return false fcbcf165908dd18a connects=1",
-      "padded": "return false fcbcf165908dd18a connects=1",
-      "unset": "return false fcbcf165908dd18a connects=1",
-      "valid": "return false fcbcf165908dd18a connects=1",
-      "whitespace": "return false fcbcf165908dd18a connects=1"
-     },
-     "calls": [
-      "os.environ.get(\"CUSTOMER_SLUG\", \"\")"
-     ],
-     "kind": "function",
-     "modes": [
-      "input-insensitive"
-     ],
-     "slug_names_read": [
-      "CUSTOMER_SLUG"
-     ],
-     "slug_values": {
-      "both": false,
-      "empty": false,
-      "padded": false,
-      "unset": false,
-      "valid": false,
-      "whitespace": false
-     },
-     "status": "executable",
-     "tree": "skill"
-    },
-    "operator/skills/operator-help/pre_run.py::_wake_row": {
-     "behaviour": {
-      "both": "return false fcbcf165908dd18a connects=1",
-      "empty": "return false fcbcf165908dd18a connects=1",
-      "padded": "return false fcbcf165908dd18a connects=1",
-      "unset": "return false fcbcf165908dd18a connects=1",
-      "valid": "return false fcbcf165908dd18a connects=1",
-      "whitespace": "return false fcbcf165908dd18a connects=1"
-     },
-     "calls": [
-      "os.environ.get(\"CUSTOMER_SLUG\", \"\")"
-     ],
-     "kind": "function",
-     "modes": [
-      "input-insensitive"
-     ],
-     "slug_names_read": [
-      "CUSTOMER_SLUG"
-     ],
-     "slug_values": {
-      "both": false,
-      "empty": false,
-      "padded": false,
-      "unset": false,
-      "valid": false,
-      "whitespace": false
-     },
-     "status": "executable",
-     "tree": "skill"
-    },
-    "operator/skills/post-intake-daily-list/pre_run.py::_wake_row": {
-     "behaviour": {
-      "both": "return false fcbcf165908dd18a connects=1",
-      "empty": "return false fcbcf165908dd18a connects=1",
-      "padded": "return false fcbcf165908dd18a connects=1",
-      "unset": "return false fcbcf165908dd18a connects=1",
-      "valid": "return false fcbcf165908dd18a connects=1",
-      "whitespace": "return false fcbcf165908dd18a connects=1"
-     },
-     "calls": [
-      "os.environ.get(\"CUSTOMER_SLUG\", \"\")"
-     ],
-     "kind": "function",
-     "modes": [
-      "input-insensitive"
-     ],
-     "slug_names_read": [
-      "CUSTOMER_SLUG"
-     ],
-     "slug_values": {
-      "both": false,
-      "empty": false,
-      "padded": false,
-      "unset": false,
-      "valid": false,
-      "whitespace": false
-     },
-     "status": "executable",
-     "tree": "skill"
-    },
-    "operator/skills/records-order-chase/pre_run.py::_row": {
-     "behaviour": {
-      "both": "return false fcbcf165908dd18a connects=1",
-      "empty": "return false fcbcf165908dd18a connects=1",
-      "padded": "return false fcbcf165908dd18a connects=1",
-      "unset": "return false fcbcf165908dd18a connects=1",
-      "valid": "return false fcbcf165908dd18a connects=1",
-      "whitespace": "return false fcbcf165908dd18a connects=1"
-     },
-     "calls": [
-      "os.environ.get(\"CUSTOMER_SLUG\", \"\")"
-     ],
-     "kind": "function",
-     "modes": [
-      "input-insensitive"
-     ],
-     "slug_names_read": [
-      "CUSTOMER_SLUG"
-     ],
-     "slug_values": {
-      "both": false,
-      "empty": false,
-      "padded": false,
-      "unset": false,
-      "valid": false,
-      "whitespace": false
-     },
-     "status": "executable",
-     "tree": "skill"
-    },
-    "operator/skills/statute-watch/pre_run.py::_heartbeat": {
-     "behaviour": {
-      "both": "return false fcbcf165908dd18a connects=1",
-      "empty": "return false fcbcf165908dd18a connects=1",
-      "padded": "return false fcbcf165908dd18a connects=1",
-      "unset": "return false fcbcf165908dd18a connects=1",
-      "valid": "return false fcbcf165908dd18a connects=1",
-      "whitespace": "return false fcbcf165908dd18a connects=1"
-     },
-     "calls": [
-      "os.environ.get(\"CUSTOMER_SLUG\", \"\")"
-     ],
-     "kind": "function",
-     "modes": [
-      "input-insensitive"
-     ],
-     "slug_names_read": [
-      "CUSTOMER_SLUG"
-     ],
-     "slug_values": {
-      "both": false,
-      "empty": false,
-      "padded": false,
-      "unset": false,
-      "valid": false,
-      "whitespace": false
-     },
-     "status": "executable",
-     "tree": "skill"
-    },
     "operator/templates/pre_run_gate.py::_append_wake_row": {
+     "behaviour": {
+      "both": "return false fcbcf165908dd18a connects=1",
+      "empty": "return false fcbcf165908dd18a connects=1",
+      "padded": "return false fcbcf165908dd18a connects=1",
+      "unset": "return false fcbcf165908dd18a connects=1",
+      "valid": "return false fcbcf165908dd18a connects=1",
+      "whitespace": "return false fcbcf165908dd18a connects=1"
+     },
+     "calls": [
+      "os.environ.get(\"CUSTOMER_SLUG\", \"\")"
+     ],
+     "kind": "function",
+     "modes": [
+      "input-insensitive"
+     ],
+     "slug_names_read": [
+      "CUSTOMER_SLUG"
+     ],
+     "slug_values": {
+      "both": false,
+      "empty": false,
+      "padded": false,
+      "unset": false,
+      "valid": false,
+      "whitespace": false
+     },
+     "status": "executable",
+     "tree": "templates"
+    },
+    "operator/templates/skill_helpers.py::wake_row": {
      "behaviour": {
       "both": "return false fcbcf165908dd18a connects=1",
       "empty": "return false fcbcf165908dd18a connects=1",

@@ -45,15 +45,12 @@ from __future__ import annotations
 
 import json
 import os
-import socket
 import sys
 from datetime import date, datetime, timezone
 
 SKILL = "records-order-chase"
 _SKILL_DIRNAME = "records-order-chase"
-_BROKER_TIMEOUT_SECONDS = 10
 _READ_VERB = "records_orders_placed"
-ROUTING_LEG = "central"
 #: The most matters one run reads; the rest are counted and come first next week.
 MAX_MATTERS_PER_RUN = 60
 
@@ -93,29 +90,11 @@ _PULL = _H.load_sibling(_SKILL_DIRNAME, __file__, "pull.py", "records_order_chas
 
 def chase_recipient(cfg: dict) -> str | None:
     """``settings.recipient`` on this skill: one address, or None (no imposed default)."""
-    value = _H.find_skill_settings(cfg, SKILL).get("recipient")
-    if isinstance(value, str) and "@" in value.strip() and " " not in value.strip() and "," not in value:
-        return value.strip()
-    return None
-
-
-def chase_zone(cfg: dict) -> str:
-    """``HERMES_TIMEZONE`` (what the cron runs in), else ``business_hours.timezone``, else UTC."""
-    configured = os.environ.get("HERMES_TIMEZONE", "").strip()
-    if configured:
-        return configured
-    hours = cfg.get("business_hours") if isinstance(cfg, dict) else None
-    zone = hours.get("timezone") if isinstance(hours, dict) else None
-    return zone.strip() if isinstance(zone, str) and zone.strip() else "UTC"
+    return _H.one_recipient(cfg, SKILL, refuse_comma=True)
 
 
 def seat_day(moment: datetime, zone: str) -> date:
-    try:
-        from zoneinfo import ZoneInfo
-
-        return moment.astimezone(ZoneInfo(zone)).date()
-    except Exception:  # noqa: BLE001 - an unknown zone reads as the UTC day
-        return moment.astimezone(timezone.utc).date()
+    return _H.at_seat(moment, zone).date()
 
 
 def _committed_day(stamp: object, zone: str) -> date | None:
@@ -128,8 +107,7 @@ def _committed_day(stamp: object, zone: str) -> date | None:
     return seat_day(moment if moment.tzinfo else moment.replace(tzinfo=timezone.utc), zone)
 
 
-def _stamp(moment: datetime) -> str:
-    return moment.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
+_stamp = _H.utc_stamp
 
 
 # ---------------------------------------------------------------------------
@@ -142,20 +120,8 @@ class LedgerUnreadable(RuntimeError):
 
 
 def _broker_call(request: dict) -> dict:
-    socket_path = os.environ.get("SMD_AUDIT_BROKER_SOCKET") or os.environ.get("SMD_WORKSPACE_BROKER_SOCKET")
-    if not socket_path:
-        raise OSError("no broker socket on this seat")
-    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
-        sock.settimeout(_BROKER_TIMEOUT_SECONDS)
-        sock.connect(socket_path)
-        sock.sendall(json.dumps(request).encode("utf-8") + b"\n")
-        raw = b""
-        while not raw.endswith(b"\n"):
-            chunk = sock.recv(65536)
-            if not chunk:
-                break
-            raw += chunk
-    reply = json.loads(raw.decode("utf-8"))
+    """The broker's reply; one that is not an object reads as a refusal."""
+    reply = _H.broker_call(request)
     return reply if isinstance(reply, dict) else {}
 
 
@@ -173,15 +139,7 @@ def read_placed() -> list[dict]:
 
 def _row(verb: str, action_type: str, basis: str, extra: dict) -> bool:
     """One wake row through the broker's agent-uid verb. Counts only. True on ack."""
-    metadata = {"decision_basis": basis, "platform": "cron-pre-run", "customer": os.environ.get("CUSTOMER_SLUG", "")}
-    metadata.update(extra)
-    row = {"action_type": action_type, "actor": "agent", "actor_role": "agent", "skill_name": SKILL}
-    row["metadata"] = json.dumps(metadata, sort_keys=True, separators=(",", ":"))
-    try:
-        return _broker_call({"action": verb, "row": row}).get("ok") is True
-    except Exception as exc:  # noqa: BLE001 - a heartbeat failure is reported, never raised
-        _H.warn_observability_failure(exc, "records-order-chase heartbeat")
-        return False
+    return _H.wake_row(SKILL, verb, action_type, basis, extra, call=_broker_call)
 
 
 def _verdict(payload: dict) -> int:
@@ -226,27 +184,15 @@ def _cap(by_matter: dict[str, list[date]]) -> tuple[dict[str, list[date]], int]:
 
 
 def build_envelope(recipient: str, subject_line: str, body: str, skeleton_body: str, started_at: str) -> dict:
-    dispatch = {
-        "recipients": [recipient],
-        "cc": [],
-        "routing_leg": ROUTING_LEG,
-        "subject": subject_line,
-        "full_body": body,
-        "skeleton_body": skeleton_body,
-        "body_sha256_full": _H.canonical_body_sha256(body),
-        "body_sha256_skeleton": _H.canonical_body_sha256(skeleton_body),
-        "appends": [],
-    }
-    return {
-        "skill": SKILL,
-        "render_mode": "templated",
-        "started_at": started_at,
-        "dispatches": [dispatch],
-        "unroutable": [],
-        "memo_matters": [],
-        "in_turn": [{"name": "records_chase_skeleton", "template": skeleton_body, "slots": {}}],
-        "in_turn_enforce": True,
-    }
+    return _H.one_dispatch_envelope(
+        SKILL,
+        recipient=recipient,
+        subject=subject_line,
+        full_body=body,
+        skeleton_body=skeleton_body,
+        started_at=started_at,
+        in_turn_name="records_chase_skeleton",
+    )
 
 
 def write_handoff(seeds: dict, matter_ids: list[str], started_at: str) -> None:
@@ -272,7 +218,7 @@ def run(cfg: dict, *, read_orders=read_placed, read_matters=None, clock=None, dr
     """Read, select, render, write, wake. Every failure is a silent, recorded verdict."""
     clock = clock or (lambda: datetime.now(timezone.utc))
     read_matters = read_matters or _PULL.read_matters
-    zone = chase_zone(cfg)
+    zone = _H.seat_zone(cfg)
     today = seat_day(clock(), zone)
     recipient = chase_recipient(cfg)
     if recipient is None and not dry:
@@ -309,18 +255,7 @@ def run(cfg: dict, *, read_orders=read_placed, read_matters=None, clock=None, dr
     envelope = build_envelope(recipient, _REPORT.subject(report), body, skeleton_body, stamp)
     if not _H.write_dispatch_envelope(SKILL, envelope):
         return _silent("envelope_write_failed", counts, dry=dry)
-    dispatch = envelope["dispatches"][0]
-    stamps = {
-        "render_mode": "templated",
-        "dispatch_count": 1,
-        "body_sha256": [
-            {
-                "body_sha256_full": dispatch["body_sha256_full"],
-                "body_sha256_skeleton": dispatch["body_sha256_skeleton"],
-            }
-        ],
-    }
-    _row("emitted_wake_append", "EMITTED_WAKE", "chase_ready", {**counts, **stamps})
+    _row("emitted_wake_append", "EMITTED_WAKE", "chase_ready", {**counts, **_H.one_dispatch_stamps(envelope)})
     return _verdict({"wakeAgent": True, "dispatch_expected": True, "status": "chase_ready", **counts})
 
 

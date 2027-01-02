@@ -5,7 +5,7 @@ Split out of ``pre_run.py`` under the module-size ratchet
 No I/O, no state: every function here maps an untrusted payload value to a
 typed value or None, which is why they were the safe thing to move.
 
-Sibling module, path-loaded like ``blind_wake.py`` and ``handoff_writer.py``.
+Sibling module, path-loaded like ``failure_note.py`` and ``handoff_writer.py``.
 
 ``parse_iso_date`` and ``first_date`` lived here too, as copies of the shared
 ``skill_helpers`` bodies; the pre_run calls ``_H.first_date`` now (code review

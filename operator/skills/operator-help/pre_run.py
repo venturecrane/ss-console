@@ -42,19 +42,16 @@ from __future__ import annotations
 
 import json
 import os
-import socket
 import sqlite3
 import sys
-from datetime import date, datetime, timezone
+from datetime import datetime, timezone
 from pathlib import Path
 
 SKILL = "operator-help"
 _SKILL_DIRNAME = "operator-help"
-_BROKER_TIMEOUT_SECONDS = 10
 #: Monday, in the seat's own zone.
 NOTE_WEEKDAY = 0
 WINDOW_DAYS = 7
-ROUTING_LEG = "central"
 DEFAULT_STATE_PATH = "/opt/data/smd/help_state.db"
 _ACTIONS = ("promote", "demote", "reorder")
 
@@ -97,29 +94,7 @@ _H = _load_skill_helpers()
 
 def note_recipient(cfg: dict) -> str | None:
     """``settings.recipient`` on this skill: one address, or None (no imposed default)."""
-    value = _H.find_skill_settings(cfg, SKILL).get("recipient")
-    if isinstance(value, str) and "@" in value.strip() and " " not in value.strip():
-        return value.strip()
-    return None
-
-
-def help_zone(cfg: dict) -> str:
-    """``HERMES_TIMEZONE`` (what the cron runs in), else ``business_hours.timezone``, else UTC."""
-    configured = os.environ.get("HERMES_TIMEZONE", "").strip()
-    if configured:
-        return configured
-    hours = cfg.get("business_hours") if isinstance(cfg, dict) else None
-    zone = hours.get("timezone") if isinstance(hours, dict) else None
-    return zone.strip() if isinstance(zone, str) and zone.strip() else "UTC"
-
-
-def help_local_day(now: datetime, zone: str) -> date:
-    try:
-        from zoneinfo import ZoneInfo
-
-        return now.astimezone(ZoneInfo(zone)).date()
-    except Exception:  # noqa: BLE001 - an unknown zone reads as the UTC day
-        return now.astimezone(timezone.utc).date()
+    return _H.one_recipient(cfg, SKILL, refuse_comma=False)
 
 
 def state_path() -> Path:
@@ -306,27 +281,15 @@ SKELETON = "Hello,\n\nThis week's help note could not be sent in full.\n\n" + UN
 
 def build_envelope(recipient: str, body: str, started_at: str) -> dict:
     """One dispatch to the one authored recipient; the skeleton as the turn's only body."""
-    dispatch = {
-        "recipients": [recipient],
-        "cc": [],
-        "routing_leg": ROUTING_LEG,
-        "subject": SUBJECT,
-        "full_body": body,
-        "skeleton_body": SKELETON,
-        "body_sha256_full": _H.canonical_body_sha256(body),
-        "body_sha256_skeleton": _H.canonical_body_sha256(SKELETON),
-        "appends": [],
-    }
-    return {
-        "skill": SKILL,
-        "render_mode": "templated",
-        "started_at": started_at,
-        "dispatches": [dispatch],
-        "unroutable": [],
-        "memo_matters": [],
-        "in_turn": [{"name": "help_note_skeleton", "template": SKELETON, "slots": {}}],
-        "in_turn_enforce": True,
-    }
+    return _H.one_dispatch_envelope(
+        SKILL,
+        recipient=recipient,
+        subject=SUBJECT,
+        full_body=body,
+        skeleton_body=SKELETON,
+        started_at=started_at,
+        in_turn_name="help_note_skeleton",
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -336,28 +299,7 @@ def build_envelope(recipient: str, body: str, started_at: str) -> dict:
 
 def _wake_row(verb: str, action_type: str, basis: str, extra: dict) -> bool:
     """One wake row through the broker's agent-uid verb. Counts only. True on ack."""
-    socket_path = os.environ.get("SMD_AUDIT_BROKER_SOCKET") or os.environ.get("SMD_WORKSPACE_BROKER_SOCKET")
-    if not socket_path:
-        return False
-    metadata = {"decision_basis": basis, "platform": "cron-pre-run", "customer": os.environ.get("CUSTOMER_SLUG", "")}
-    metadata.update(extra)
-    row = {"action_type": action_type, "actor": "agent", "actor_role": "agent", "skill_name": SKILL}
-    row["metadata"] = json.dumps(metadata, sort_keys=True, separators=(",", ":"))
-    try:
-        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
-            sock.settimeout(_BROKER_TIMEOUT_SECONDS)
-            sock.connect(socket_path)
-            sock.sendall(json.dumps({"action": verb, "row": row}).encode("utf-8") + b"\n")
-            raw = b""
-            while not raw.endswith(b"\n"):
-                chunk = sock.recv(4096)
-                if not chunk:
-                    break
-                raw += chunk
-        return json.loads(raw.decode("utf-8")).get("ok") is True
-    except Exception as exc:  # noqa: BLE001 - a heartbeat failure is reported, never raised
-        _H.warn_observability_failure(exc, "operator-help heartbeat")
-        return False
+    return _H.wake_row(SKILL, verb, action_type, basis, extra)
 
 
 def _say(payload: dict) -> int:
@@ -368,7 +310,7 @@ def _say(payload: dict) -> int:
 def run(cfg: dict, *, clock=lambda: datetime.now(timezone.utc), force: bool = False, dry: bool = False) -> int:
     """Decide the note, write it, and wake the review. Never raises past ``main``."""
     now = clock()
-    today = help_local_day(now, help_zone(cfg))
+    today = _H.at_seat(now, _H.seat_zone(cfg)).date()
     note_due = force or today.weekday() == NOTE_WEEKDAY
     if not note_due:
         # Every wake writes its row: the daily health check (cron_slots) counts a
@@ -393,22 +335,11 @@ def run(cfg: dict, *, clock=lambda: datetime.now(timezone.utc), force: bool = Fa
         sys.stderr.write("[pre_run] operator-help: no recipient authored; no weekly note\n")
         _wake_row("suppressed_wake_append", "SUPPRESSED_WAKE", "note_recipient_unauthored", counts)
         return _say({"wakeAgent": True, "mode": "review", "status": "note_recipient_unauthored", "note": False})
-    stamp = now.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
-    envelope = build_envelope(recipient, render_note(week), stamp)
+    envelope = build_envelope(recipient, render_note(week), _H.utc_stamp(now))
     if not _H.write_dispatch_envelope(SKILL, envelope):
         _wake_row("suppressed_wake_append", "SUPPRESSED_WAKE", "note_envelope_write_failed", counts)
         return _say({"wakeAgent": True, "mode": "review", "status": "note_envelope_write_failed", "note": False})
-    stamps = {
-        "render_mode": "templated",
-        "dispatch_count": 1,
-        "body_sha256": [
-            {
-                "body_sha256_full": envelope["dispatches"][0]["body_sha256_full"],
-                "body_sha256_skeleton": envelope["dispatches"][0]["body_sha256_skeleton"],
-            }
-        ],
-    }
-    _wake_row("emitted_wake_append", "EMITTED_WAKE", "note_ready", {**counts, **stamps})
+    _wake_row("emitted_wake_append", "EMITTED_WAKE", "note_ready", {**counts, **_H.one_dispatch_stamps(envelope)})
     return _say(
         {"wakeAgent": True, "dispatch_expected": True, "mode": "review", "status": "note_ready", "note": True, **counts}
     )

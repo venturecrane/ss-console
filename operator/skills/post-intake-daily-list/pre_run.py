@@ -40,7 +40,6 @@ from __future__ import annotations
 
 import json
 import os
-import socket
 import sys
 from datetime import date, datetime, timezone
 from pathlib import Path
@@ -48,8 +47,6 @@ from typing import Any
 
 SKILL = "post-intake-daily-list"
 _SKILL_DIRNAME = "post-intake-daily-list"
-_BROKER_TIMEOUT_SECONDS = 10
-ROUTING_LEG = "central"
 JOURNAL_DIR_ENV = "SMD_POST_JOURNAL_DIR"
 DEFAULT_JOURNAL_DIR = "/opt/data/post-intake-journal"
 RETAIN_DAYS = 45
@@ -106,28 +103,7 @@ _H = _load_skill_helpers()
 
 def list_recipient(cfg: dict) -> str | None:
     """``settings.recipient`` on this skill: one address, or None (no imposed default)."""
-    value = _H.find_skill_settings(cfg, SKILL).get("recipient")
-    if isinstance(value, str) and "@" in value.strip() and " " not in value.strip() and "," not in value:
-        return value.strip()
-    return None
-
-
-def seat_zone(cfg: dict) -> str:
-    configured = os.environ.get("HERMES_TIMEZONE", "").strip()
-    if configured:
-        return configured
-    hours = cfg.get("business_hours") if isinstance(cfg, dict) else None
-    zone = hours.get("timezone") if isinstance(hours, dict) else None
-    return zone.strip() if isinstance(zone, str) and zone.strip() else "UTC"
-
-
-def _local(moment: datetime, zone: str) -> datetime:
-    try:
-        from zoneinfo import ZoneInfo
-
-        return moment.astimezone(ZoneInfo(zone))
-    except Exception:  # noqa: BLE001 - an unknown zone reads as UTC
-        return moment.astimezone(timezone.utc)
+    return _H.one_recipient(cfg, SKILL, refuse_comma=True)
 
 
 def _parse(stamp: Any) -> datetime | None:
@@ -140,8 +116,7 @@ def _parse(stamp: Any) -> datetime | None:
     return moment if moment.tzinfo else moment.replace(tzinfo=timezone.utc)
 
 
-def _iso(moment: datetime) -> str:
-    return moment.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
+_iso = _H.utc_stamp
 
 
 def journal_dir() -> Path:
@@ -204,7 +179,7 @@ def _clock(moment: datetime | None) -> str:
 
 def _scan(record: dict, zone: str) -> str:
     when = _parse(record.get("received_at")) or _parse(record.get("recorded_at"))
-    local = _local(when, zone) if when else None
+    local = _H.at_seat(when, zone) if when else None
     return f'Scan of {_clock(local)} ("{record.get("file_name")}")'
 
 
@@ -408,27 +383,15 @@ def write_handoff(listing: dict, started_at: str) -> None:
 
 
 def build_envelope(recipient: str, subject_line: str, body: str, skeleton_body: str, started_at: str) -> dict:
-    dispatch = {
-        "recipients": [recipient],
-        "cc": [],
-        "routing_leg": ROUTING_LEG,
-        "subject": subject_line,
-        "full_body": body,
-        "skeleton_body": skeleton_body,
-        "body_sha256_full": _H.canonical_body_sha256(body),
-        "body_sha256_skeleton": _H.canonical_body_sha256(skeleton_body),
-        "appends": [],
-    }
-    return {
-        "skill": SKILL,
-        "render_mode": "templated",
-        "started_at": started_at,
-        "dispatches": [dispatch],
-        "unroutable": [],
-        "memo_matters": [],
-        "in_turn": [{"name": "post_list_skeleton", "template": skeleton_body, "slots": {}}],
-        "in_turn_enforce": True,
-    }
+    return _H.one_dispatch_envelope(
+        SKILL,
+        recipient=recipient,
+        subject=subject_line,
+        full_body=body,
+        skeleton_body=skeleton_body,
+        started_at=started_at,
+        in_turn_name="post_list_skeleton",
+    )
 
 
 def _prune(directory: Path) -> None:
@@ -450,28 +413,7 @@ def _prune(directory: Path) -> None:
 
 def _wake_row(verb: str, action_type: str, basis: str, extra: dict) -> bool:
     """One wake row through the broker's agent-uid verb. Counts only. True on ack."""
-    socket_path = os.environ.get("SMD_AUDIT_BROKER_SOCKET") or os.environ.get("SMD_WORKSPACE_BROKER_SOCKET")
-    if not socket_path:
-        return False
-    metadata = {"decision_basis": basis, "platform": "cron-pre-run", "customer": os.environ.get("CUSTOMER_SLUG", "")}
-    metadata.update(extra)
-    row = {"action_type": action_type, "actor": "agent", "actor_role": "agent", "skill_name": SKILL}
-    row["metadata"] = json.dumps(metadata, sort_keys=True, separators=(",", ":"))
-    try:
-        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
-            sock.settimeout(_BROKER_TIMEOUT_SECONDS)
-            sock.connect(socket_path)
-            sock.sendall(json.dumps({"action": verb, "row": row}).encode("utf-8") + b"\n")
-            raw = b""
-            while not raw.endswith(b"\n"):
-                chunk = sock.recv(4096)
-                if not chunk:
-                    break
-                raw += chunk
-        return json.loads(raw.decode("utf-8")).get("ok") is True
-    except Exception as exc:  # noqa: BLE001 - a heartbeat failure is reported, never raised
-        _H.warn_observability_failure(exc, "post-intake-daily-list heartbeat")
-        return False
+    return _H.wake_row(SKILL, verb, action_type, basis, extra)
 
 
 def _say(payload: dict) -> int:
@@ -487,14 +429,14 @@ def _quiet(status: str, counts: dict, *, dry: bool) -> int:
 
 def run(cfg: dict, *, clock=lambda: datetime.now(timezone.utc), dry: bool = False) -> int:
     now = clock()
-    zone = seat_zone(cfg)
+    zone = _H.seat_zone(cfg)
     recipient = list_recipient(cfg)
     if recipient is None and not dry:
         return _quiet("recipient_unauthored", {}, dry=dry)
     root = journal_dir()
     try:
         cursor = read_cursor(root)
-        start_of_day = _local(now, zone).replace(hour=0, minute=0, second=0, microsecond=0)
+        start_of_day = _H.at_seat(now, zone).replace(hour=0, minute=0, second=0, microsecond=0)
         since = cursor if cursor is not None else start_of_day
         batches = read_batches(root, since, now)
     except JournalUnreadable:
@@ -516,7 +458,7 @@ def run(cfg: dict, *, clock=lambda: datetime.now(timezone.utc), dry: bool = Fals
         return _quiet("nothing_to_list", counts, dry=dry)
     if _H.sending_held():  # before the list is written down as sent
         return _quiet("seat_paused", counts, dry=dry)
-    ref = list_ref(root, _local(now, zone).date())
+    ref = list_ref(root, _H.at_seat(now, zone).date())
     body, skeleton_body = render(listing), skeleton(listing)
     stamp = _iso(clock())
     try:
@@ -533,17 +475,7 @@ def run(cfg: dict, *, clock=lambda: datetime.now(timezone.utc), dry: bool = Fals
         _write_json(root / "state.json", {"listed_through": _iso(now)})
     except OSError:
         sys.stderr.write("[pre_run] post-intake-daily-list: cursor not written; the next list repeats these lines\n")
-    stamps = {
-        "render_mode": "templated",
-        "dispatch_count": 1,
-        "body_sha256": [
-            {
-                "body_sha256_full": envelope["dispatches"][0]["body_sha256_full"],
-                "body_sha256_skeleton": envelope["dispatches"][0]["body_sha256_skeleton"],
-            }
-        ],
-    }
-    _wake_row("emitted_wake_append", "EMITTED_WAKE", "list_ready", {**counts, **stamps})
+    _wake_row("emitted_wake_append", "EMITTED_WAKE", "list_ready", {**counts, **_H.one_dispatch_stamps(envelope)})
     return _say({"wakeAgent": True, "dispatch_expected": True, "status": "list_ready", **counts})
 
 

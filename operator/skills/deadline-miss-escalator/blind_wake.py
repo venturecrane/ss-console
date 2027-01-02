@@ -1,26 +1,10 @@
-"""What a decision-less ("blind") wake must still do (2026-09-02).
+"""What the escalator hands the EMITTED_WAKE row about a decided wake.
 
-THE INCIDENT. pilot-smokeball's Smokeball refresh token hit its 30-day
-absolute expiry. ``pre_run`` took a fail-open path, and the seat produced a
-scheduled tick with NEITHER a ``SUPPRESSED_WAKE`` nor an ``EMITTED_WAKE`` row
--- the dead-man's-switch signal SKILL.md step 5 names -- while the woken turn,
-handed no rendered dispatch, composed a deadline digest out of nothing and
-sent it. Two guarantees failed in the same tick, and both had been written
-down rather than enforced:
-
-* **The row.** ``_try_write_emitted_wake`` takes a ``WakeDecision``, so every
-  decision-less wake skipped it. The exemption was reasoned for the two bases
-  where the writer is genuinely unusable and then applied to all of them,
-  including a crash fail-open where the writer is fine. A blind wake is the
-  MOST important tick to record, not the least: it is the one where the turn
-  knows least and can invent most.
-* **The body.** The one-line failure note was a SKILL.md instruction. An
-  instruction to the model is not a control. It is now an envelope, dispatched
-  out of turn on the same path as a real digest.
-
-Neither write may suppress or delay the wake -- observability is never a gate
--- so both are best-effort and bounded, exactly as the decision path's row
-already is.
+The row itself is written by ``skill_helpers.try_write_emitted_wake`` (shared
+with the verification tracker since the 2026-09-25 review); this skill hands it
+``plan_counts`` below, which caps the way the wake line caps and fingerprints
+the digest. A wake with no decision behind it is ``failure_note.py``, which both
+skills carry.
 
 Sibling module, path-loaded by ``pre_run.py`` (module-size ratchet:
 ``tests/operator-module-size.test.ts``), resolved from the synced skill dir
@@ -37,71 +21,8 @@ if TYPE_CHECKING:
     # class (pyright 2026-09-10: it was an undefined name).
     from pre_run import WakeDecision
 
-import asyncio
 import hashlib
 import json
-import sys
-
-#: The only two fail-open bases where an ``EMITTED_WAKE`` row is genuinely
-#: unwritable: the first fires BECAUSE no writer resolved, the second BECAUSE a
-#: write to that writer just failed. Asking a broken writer to record that it
-#: is broken adds nothing. Every OTHER blind wake has a working writer and
-#: must leave a row.
-UNWRITABLE_BASES = frozenset({"no_audit_writer_fail_open", "suppress_heartbeat_failed_fail_open"})
-
-
-def render_failure_note(basis: str, load_sibling) -> dict:
-    """Write the failure-note envelope so the turn has a rendered body to
-    deliver instead of a gap to fill. {} when it could not be written (no
-    authored recipient, or render.py unavailable) -- an honest fail-closed
-    floor, and the row below is then what makes the slot visible."""
-    try:
-        envelope_mod = load_sibling("dispatch_envelope.py", "escalator_dispatch_envelope")
-        if envelope_mod is None:
-            return {}
-        return envelope_mod.write_failure_note_envelope(reason=basis) or {}
-    except Exception as exc:  # noqa: BLE001 — observability never gates the wake
-        sys.stderr.write("[pre_run] blind-wake failure note failed (" + str(exc) + ")\n")
-        return {}
-
-
-def write_row(
-    basis: str,
-    *,
-    writer_factory,
-    skill_name: str,
-    next_scheduled_at: str,
-    extra: dict,
-) -> None:
-    """Best-effort ``EMITTED_WAKE`` row for a wake with no decision behind it."""
-    if basis in UNWRITABLE_BASES:
-        return
-    try:
-        writer = writer_factory()
-        if writer is None:
-            return
-        asyncio.run(
-            writer.write_emitted_wake(
-                skill_name=skill_name,
-                # No decision means no inputs digest to stamp. Empty is the
-                # honest value; a fabricated digest would make a blind tick
-                # look like it had read something.
-                pre_run_inputs=b"",
-                decision_basis=basis,
-                next_scheduled_at=next_scheduled_at,
-                extra_metadata={"blind_wake": True, **extra},
-            )
-        )
-    except Exception as exc:  # noqa: BLE001 — observability never gates the wake
-        sys.stderr.write("[pre_run] blind-wake row failed (" + str(exc) + ")\n")
-
-
-# ---------------------------------------------------------------------------
-# The DECISION path's accounting. The row itself is written by
-# skill_helpers.try_write_emitted_wake (shared with the verification tracker
-# since the 2026-09-25 review); this skill hands it ``plan_counts`` below,
-# which caps the way the wake line caps and fingerprints the digest.
-# ---------------------------------------------------------------------------
 
 #: Mirrors pre_run._MAX_SERIALIZED_PLANS. Duplicated deliberately: the
 #: sibling must load standalone, and a drift here shows up as a plan-count

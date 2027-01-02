@@ -27,9 +27,6 @@ from __future__ import annotations
 
 SKILL_NAME = "statute-watch"
 
-#: The authored-recipient leg: one address named in the skill's settings.
-ROUTING_LEG = "central"
-
 #: The one attachment type the overlay and the broker accept (pinned interface).
 XLSX_CONTENT_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
@@ -40,19 +37,18 @@ def attachment_name(month: str, year: int) -> str:
 
 
 def build(
+    helpers,
     *,
     recipient: str,
     subject: str,
     full_body: str,
     skeleton_body: str,
     started_at: str,
-    body_hash,
     attachment: dict | None = None,
     body_without_attachment: str | None = None,
 ) -> dict:
-    """The envelope, ready to write. ``body_hash`` is the shared canonical hash
-    (``skill_helpers.canonical_body_sha256``), passed in so this module stays
-    free of imports.
+    """The envelope, ready to write. ``helpers`` is the skill's loaded
+    ``skill_helpers``, passed in so this module stays free of imports.
 
     ``attachment`` is the workbook (``{"name", "content_b64", "sha256"}``);
     with it the dispatch carries the pinned ``attachments`` list and the
@@ -60,18 +56,17 @@ def build(
     body saying the workbook could not be attached, sent when the attachment
     is refused and the body is not. Without it (the workbook could not be
     built) the full body already says so and neither field is present."""
-    dispatch = {
-        "recipients": [recipient],
-        "cc": [],
-        "routing_leg": ROUTING_LEG,
-        "subject": subject,
-        "full_body": full_body,
-        "skeleton_body": skeleton_body,
-        "body_sha256_full": body_hash(full_body),
-        "body_sha256_skeleton": body_hash(skeleton_body),
-        "appends": [],
-    }
+    envelope = helpers.one_dispatch_envelope(
+        SKILL_NAME,
+        recipient=recipient,
+        subject=subject,
+        full_body=full_body,
+        skeleton_body=skeleton_body,
+        started_at=started_at,
+        in_turn_name="statute_report_skeleton",
+    )
     if attachment is not None and body_without_attachment is not None:
+        dispatch = envelope["dispatches"][0]
         dispatch["attachments"] = [
             {
                 "name": attachment["name"],
@@ -81,17 +76,8 @@ def build(
             }
         ]
         dispatch["body_without_attachment"] = body_without_attachment
-        dispatch["body_sha256_without_attachment"] = body_hash(body_without_attachment)
-    return {
-        "skill": SKILL_NAME,
-        "render_mode": "templated",
-        "started_at": started_at,
-        "dispatches": [dispatch],
-        "unroutable": [],
-        "memo_matters": [],
-        "in_turn": [{"name": "statute_report_skeleton", "template": skeleton_body, "slots": {}}],
-        "in_turn_enforce": True,
-    }
+        dispatch["body_sha256_without_attachment"] = helpers.canonical_body_sha256(body_without_attachment)
+    return envelope
 
 
 def wake_stamps(envelope: dict) -> list[dict]:

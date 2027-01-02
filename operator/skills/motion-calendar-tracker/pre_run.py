@@ -82,7 +82,6 @@ import json
 import hashlib
 import os
 import re
-import socket
 import subprocess
 import sys
 from datetime import datetime, timezone
@@ -834,16 +833,9 @@ def _append_wake_row(*, verb: str, action_type: str, skill_name: str, basis: str
         },
     }
     try:
-        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
-            sock.settimeout(_HEARTBEAT_TIMEOUT_SECONDS)
-            sock.connect(socket_path)
-            sock.sendall(json.dumps(request).encode("utf-8") + b"\n")
-            raw = b""
-            while not raw.endswith(b"\n"):
-                chunk = sock.recv(4096)
-                if not chunk:
-                    break
-                raw += chunk
+        from shared import broker_socket
+
+        raw = broker_socket.request(socket_path, request, timeout=_HEARTBEAT_TIMEOUT_SECONDS)
         response = json.loads(raw.decode("utf-8"))
         if response.get("ok") is True:
             return True

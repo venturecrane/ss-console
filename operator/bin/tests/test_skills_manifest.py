@@ -70,6 +70,23 @@ def test_needs_are_references_not_prose(tmp_path: Path) -> None:
     ]
 
 
+def test_every_form_of_shared_import_is_a_need_and_prose_or_another_package_is_not(tmp_path: Path) -> None:
+    d = _skill(tmp_path)
+    (d / "pre_run.py").write_text(
+        '"""from shared import in_prose"""\n'
+        "import json, shared.plain\n"
+        "from shared import one as first, two\n"
+        "from shared.named import thing\n"
+        "from shared_things import other\n"
+        "from .shared import sibling\n"
+        "def f():\n    try:\n        from shared import inside\n    except ImportError:\n        pass\n"
+    )
+    (d / "tests" / "test_x.py").write_text("from shared import only_a_test\n")
+    got = {Path(p).name for p in skill_needs.shared_modules_needed(d)}
+    assert got == {"plain.py", "one.py", "two.py", "named.py", "inside.py"}
+    assert skill_needs.shared_modules_needed(d) <= set(skill_needs.paths_needed(d))
+
+
 def test_tool_universe_excludes_banned_tools() -> None:
     tools, classes = skill_needs.tool_universe_from_source(ACTION_CLASSES_SRC)
     assert tools == {"email_search", "mcp_smokeball_create_memo"}
@@ -146,7 +163,10 @@ def test_real_catalog_needs_are_satisfiable_by_a_tree_shaped_like_the_image() ->
         if not d.is_dir():
             continue
         for need in skill_needs.paths_needed(d):
-            if not need.startswith("/opt/connectors/"):
+            if need.startswith(skill_needs.OVERLAY_PACK + "/"):
+                source = OPERATOR / "hermes-smd-overlay" / need.removeprefix(skill_needs.OVERLAY_PACK + "/")
+                assert source.is_file(), f"{d.name} needs {need}, which no image will carry"
+            elif not need.startswith("/opt/connectors/"):
                 assert need.startswith("/app/operator/templates/drafting"), f"{d.name} needs {need}: classify it"
 
 

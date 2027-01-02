@@ -45,7 +45,6 @@ from __future__ import annotations
 
 import json
 import os
-import socket
 import subprocess
 import sys
 from pathlib import Path
@@ -121,16 +120,9 @@ def _broker(request: dict) -> dict:
     path = os.environ.get("SMD_WORKSPACE_BROKER_SOCKET") or os.environ.get("SMD_AUDIT_BROKER_SOCKET") or ""
     if not path:
         raise RuntimeError("no broker socket in this environment")
-    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
-        sock.settimeout(_BROKER_TIMEOUT_SECONDS)
-        sock.connect(path)
-        sock.sendall(json.dumps(request).encode("utf-8") + b"\n")
-        raw = b""
-        while not raw.endswith(b"\n"):
-            chunk = sock.recv(4096)
-            if not chunk:
-                break
-            raw += chunk
+    from shared import broker_socket
+
+    raw = broker_socket.request(path, request, timeout=_BROKER_TIMEOUT_SECONDS)
     answer = json.loads(raw.decode("utf-8"))
     if not isinstance(answer, dict):
         raise RuntimeError("the broker's answer is not an object")

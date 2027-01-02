@@ -9,8 +9,8 @@ that can make a skills version wrong for a seat is the seat's IMAGE lacking
 something a skill needs.
 
 CAPABILITY GATE. The manifest's ``needs`` (built in CI by
-scripts/lib/skill_needs.py) lists, per skill, the image paths it cites, the
-tools and broker verbs it names, and its declared action class. The seat's
+scripts/lib/skill_needs.py) lists, per skill, the image paths it cites and the
+``shared`` files it imports, the tools and broker verbs it names, and its declared action class. The seat's
 image's provisions are fleet/images/<digest>/image-capabilities.json (baked by
 operator/templates/gen-image-capabilities.py, uploaded by `fleet build`). The
 digest is found from the seat's heartbeat image_ref. Unknown image, or no

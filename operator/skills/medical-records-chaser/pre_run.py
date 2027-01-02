@@ -87,15 +87,12 @@ Exit codes:
 from __future__ import annotations
 
 import asyncio
-import hashlib
 import json
 import os
-import socket
 import subprocess
 import sys
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, timezone
-from pathlib import Path
 from typing import Protocol, Sequence
 
 
@@ -235,22 +232,7 @@ def load_chase_config(customer_yaml_path: str | None = None) -> tuple[ChaseConfi
 
 
 def _load_ledger_module():
-    import importlib.util
-
-    candidates = [Path(__file__).resolve().parent]
-    for base in ("/opt/data/skills", "/app/skills"):
-        candidates.append(Path(base) / SKILL_NAME)
-    for cand in candidates:
-        module_path = cand / "escalation_ledger.py"
-        if module_path.is_file():
-            spec = importlib.util.spec_from_file_location("escalation_ledger_vendored_mrc", module_path)
-            if spec is None or spec.loader is None:
-                continue
-            module = importlib.util.module_from_spec(spec)
-            sys.modules[spec.name] = module
-            spec.loader.exec_module(module)
-            return module
-    return None
+    return _H.load_sibling(SKILL_NAME, __file__, "escalation_ledger.py", "escalation_ledger_vendored_mrc")
 
 
 # ---------------------------------------------------------------------------
@@ -637,7 +619,6 @@ async def run_once(
 
 _CONNECTOR_PYTHON_DEFAULT = "/opt/connectors/smokeball/.venv/bin/python"
 _PULL_TIMEOUT_SECONDS = 60
-_HEARTBEAT_TIMEOUT_SECONDS = 10
 _PULL_PAGE_LIMIT = 500
 
 # The firm-authored records-request roster tasks carry this marker in their
@@ -771,102 +752,11 @@ class SmokeballSubprocessSource:
         return pull
 
 
-class BrokerSuppressedWakeWriter:
-    """Heartbeat writer over the broker's uid-gated verbs (#2253)."""
-
-    def __init__(self, socket_path: str, customer_slug: str) -> None:
-        self._socket_path = socket_path
-        self._customer_slug = customer_slug
-
-    async def write_suppressed_wake(
-        self,
-        *,
-        skill_name: str,
-        pre_run_inputs: bytes,
-        decision_basis: str,
-        next_scheduled_at: str,
-        extra_metadata: dict | None = None,
-    ) -> str:
-        return self._append(
-            verb="suppressed_wake_append",
-            action_type="SUPPRESSED_WAKE",
-            skill_name=skill_name,
-            pre_run_inputs=pre_run_inputs,
-            decision_basis=decision_basis,
-            next_scheduled_at=next_scheduled_at,
-            extra_metadata=extra_metadata,
-        )
-
-    async def write_emitted_wake(
-        self,
-        *,
-        skill_name: str,
-        pre_run_inputs: bytes,
-        decision_basis: str,
-        next_scheduled_at: str,
-        extra_metadata: dict | None = None,
-    ) -> str:
-        return self._append(
-            verb="emitted_wake_append",
-            action_type="EMITTED_WAKE",
-            skill_name=skill_name,
-            pre_run_inputs=pre_run_inputs,
-            decision_basis=decision_basis,
-            next_scheduled_at=next_scheduled_at,
-            extra_metadata=extra_metadata,
-        )
-
-    def _append(
-        self,
-        *,
-        verb: str,
-        action_type: str,
-        skill_name: str,
-        pre_run_inputs: bytes,
-        decision_basis: str,
-        next_scheduled_at: str,
-        extra_metadata: dict | None,
-    ) -> str:
-        request = {
-            "action": verb,
-            "row": {
-                "action_type": action_type,
-                "actor": "agent",
-                "actor_role": "agent",
-                "skill_name": skill_name,
-                "input_digest": hashlib.sha256(pre_run_inputs).hexdigest(),
-                "metadata": json.dumps(
-                    {
-                        "decision_basis": decision_basis,
-                        "next_scheduled_at": next_scheduled_at,
-                        "platform": "cron-pre-run",
-                        "customer": self._customer_slug,
-                        **(extra_metadata or {}),
-                    },
-                    sort_keys=True,
-                    separators=(",", ":"),
-                    default=str,
-                ),
-            },
-        }
-        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
-            sock.settimeout(_HEARTBEAT_TIMEOUT_SECONDS)
-            sock.connect(self._socket_path)
-            sock.sendall(json.dumps(request).encode("utf-8") + b"\n")
-            raw = b""
-            while not raw.endswith(b"\n"):
-                chunk = sock.recv(4096)
-                if not chunk:
-                    break
-                raw += chunk
-        response = json.loads(raw.decode("utf-8"))
-        if response.get("ok") is not True:
-            raise RuntimeError(f"heartbeat rejected: {response}")
-        return str(response.get("id", ""))
-
-
 def _writer_factory():
-    return _H.writer_factory(BrokerSuppressedWakeWriter)
+    writer_mod = _H.load_sibling(SKILL_NAME, __file__, "broker_writer.py", "skill_broker_writer")
+    if writer_mod is None:
+        return None  # run_once treats None as "no writer wired" -> wake
+    return _H.writer_factory(writer_mod.BrokerSuppressedWakeWriter)
 
 
 def main() -> int:

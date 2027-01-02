@@ -332,101 +332,20 @@ def write_failure_note_envelope(
     reason: str,
     customer_yaml_path: str | None = None,
 ) -> dict:
-    """Write an envelope carrying ONLY the authored one-line failure note.
-
-    WHY THIS EXISTS (2026-09-02, pilot-smokeball). When the Smokeball
-    credential expired, ``build_and_write`` degraded to "no envelope" exactly
-    as designed, and the two things meant to carry the miss both failed: the
-    SKILL.md failure-note instruction is a sentence the model may or may not
-    follow, and it did not -- it composed a bare digest body instead and sent
-    it; and the ``no_send_attempted`` pager cannot fire on a run that DID
-    send. An instruction to the model is not a control. So the note is now
-    RENDERED and dispatched by the gate on the same out-of-turn path as a real
-    digest, and the model composes nothing either way.
-
-    Deliberately connector-free: recipients come from the authored
-    ``escalation.red_flag_recipients`` (else ``case_alert_routing.
-    fallback_recipients``), which is the same central-triage leg routing.py
-    resolves without touching staff data. A run that cannot read matters can
-    still read its own customer.yaml.
-
-    Returns {} and writes nothing when there is nobody authored to tell, or
-    when render.py itself will not load. Both are honest fail-closed floors:
-    the first has no delivery address, the second cannot produce the authored
-    text and must NOT invent a substitute. In both cases the EMITTED_WAKE row
-    pre_run now always writes is what makes the slot visible.
-    """
-    try:
-        render = _H.load_sibling(SKILL_NAME, __file__, "render.py", "escalator_render")
-        if render is None:
-            return {}
-        customer_yaml = _H.load_customer_yaml(customer_yaml_path)
-        esc = customer_yaml.get("escalation") or {}
-        if not isinstance(esc, dict):
-            return {}
-        routing_block = esc.get("case_alert_routing") or {}
-        recipients = [
-            str(r).strip() for r in (esc.get("red_flag_recipients") or []) if isinstance(r, str) and str(r).strip()
-        ]
-        leg = "central"
-        if not recipients and isinstance(routing_block, dict):
-            recipients = [
-                str(r).strip()
-                for r in (routing_block.get("fallback_recipients") or [])
-                if isinstance(r, str) and str(r).strip()
-            ]
-            leg = "fallback"
-        if not recipients:
-            return {}
-
-        body = render.FAILURE_NOTE
-        envelope = {
-            "skill": SKILL_NAME,
-            "render_mode": "templated",
-            "started_at": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
-            "dispatches": [
-                {
-                    "recipients": recipients,
-                    "cc": [],
-                    "routing_leg": leg,
-                    "subject": render.FAILURE_NOTE_SUBJECT,
-                    "full_body": body,
-                    # No degraded rung below a one-line note: skeleton IS the
-                    # note. The overlay's full -> skeleton ladder therefore
-                    # cannot turn this into something shorter and vaguer.
-                    "skeleton_body": body,
-                    "body_sha256_full": _H.canonical_body_sha256(body),
-                    "body_sha256_skeleton": _H.canonical_body_sha256(body),
-                    # Nothing was raised, so nothing is appended. A `fired`
-                    # append here would record an escalation that never
-                    # happened.
-                    "appends": [],
-                }
-            ],
-            "unroutable": [],
-            "memo_matters": [],
-            "in_turn": [],
-            "failure_note_reason": reason,
-        }
-        if not _H.write_dispatch_envelope(SKILL_NAME, envelope):
-            return {}
-        note_sha = _H.canonical_body_sha256(body)
-        return {
-            "render_mode": "templated",
-            # The wake's half of the hash join, exactly as the decision path
-            # stamps it. Without it every failure note graded `no_wake_hash`
-            # on the reconciler (pilot-smokeball 2026-10-03..05): a hold no
-            # later deploy could clear, because the row is already written.
-            "body_sha256": [{"body_sha256_full": note_sha, "body_sha256_skeleton": note_sha}],
-            "dispatch_expected": True,
-            "dispatch_count": 1,
-            "dispatch_variant": "failure_note",
-            "failure_note_reason": reason,
-            "routing_legs": {leg: 1},
-        }
-    except Exception as exc:  # noqa: BLE001 — the envelope is optional; the wake is not
-        sys.stderr.write("[pre_run] failure-note envelope write failed (" + str(exc) + ")\n")
+    """An envelope carrying ONLY the authored one-line failure note, or {} and
+    nothing written (``failure_note.write_failure_note`` says when and why)."""
+    note = _H.load_sibling(SKILL_NAME, __file__, "failure_note.py", "escalator_failure_note")
+    if note is None:
         return {}
+    return note.write_failure_note(
+        _H,
+        skill=SKILL_NAME,
+        anchor=__file__,
+        render_module="escalator_render",
+        render_mode="templated",
+        reason=reason,
+        customer_yaml_path=customer_yaml_path,
+    )
 
 
 def build_and_write(

@@ -90,7 +90,6 @@ import subprocess
 import sys
 from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta, timezone
-from pathlib import Path
 from typing import Protocol, Sequence
 
 
@@ -285,25 +284,7 @@ def load_chase_config(customer_yaml_path: str | None = None) -> tuple[ChaseConfi
 
 
 def _load_sibling_module(filename: str, module_name: str):
-    import importlib.util
-
-    candidates = [Path(__file__).resolve().parent]
-    for base in ("/opt/data/skills", "/app/skills"):
-        candidates.append(Path(base) / SKILL_NAME)
-    for cand in candidates:
-        module_path = cand / filename
-        if module_path.is_file():
-            spec = importlib.util.spec_from_file_location(module_name, module_path)
-            if spec is None or spec.loader is None:
-                continue
-            module = importlib.util.module_from_spec(spec)
-            # Register BEFORE exec: on Python 3.14 a `@dataclass` under
-            # `from __future__ import annotations` resolves its string
-            # annotations via sys.modules[cls.__module__] at class-creation time.
-            sys.modules[spec.name] = module
-            spec.loader.exec_module(module)
-            return module
-    return None
+    return _H.load_sibling(SKILL_NAME, __file__, filename, module_name)
 
 
 def _load_ledger_module():
@@ -656,7 +637,12 @@ def _write_pre_run_handoff(payload: dict) -> None:
     if writer is None:
         sys.stderr.write("[pre_run] handoff writer sibling unavailable\n")
         return
-    writer.write_pre_run_handoff(payload, skill=_HANDOFF_SKILL, started_at=_HANDOFF_STARTED_AT)
+    writer.write_pre_run_handoff(
+        payload,
+        skill=_HANDOFF_SKILL,
+        started_at=_HANDOFF_STARTED_AT,
+        date_keys=("authored_date", "next_chase_due"),
+    )
 
 
 _emit_suppress = _H.emit_suppress
@@ -732,7 +718,7 @@ def _emit_wake(
         # dispatch note is injected, the SKILL.md failure-note applies.
         payload["dispatch_expected"] = True
     if extra:
-        # Already filtered to blind_wake.WAKE_PAYLOAD_KEYS. Carrying
+        # Already filtered to _BLIND_WAKE_KEYS. Carrying
         # dispatch_expected is what puts the turn on SKILL.md's "a dispatch is
         # coming, compose nothing" branch instead of the one it ignored on
         # 2026-09-02.
@@ -1031,14 +1017,10 @@ class SmokeballSubprocessSource:
 
 
 # The SUPPRESSED/EMITTED_WAKE heartbeat writer (BrokerSuppressedWakeWriter)
-# lives in the sibling ``broker_writer.py``, loaded like the vendored ledger —
-# this skill deliberately DROPPED the vendored `_writer_factory` /
-# `BrokerSuppressedWakeWriter` copies (pre-run-shared-symbols contract
-# regenerated; the sibling split is what got pre_run.py back under the
-# module-size ratchet). A missing sibling degrades to None, which run_once
-# already treats as "no writer wired" — every tick wakes
-# (no_audit_writer_fail_open) and the missing heartbeat trail is what the
-# watcher-health view alarms on. Loud, never silent.
+# lives in the sibling ``broker_writer.py``, a stamped copy like the ledger. A
+# missing sibling degrades to None, which run_once already treats as "no writer
+# wired": every tick wakes (no_audit_writer_fail_open) and the missing heartbeat
+# trail is what the watcher-health view alarms on. Loud, never silent.
 def _sibling_writer_factory():
     writer_mod = _load_sibling_module("broker_writer.py", "cvt_broker_writer")
     if writer_mod is None:
@@ -1046,27 +1028,32 @@ def _sibling_writer_factory():
     return writer_mod.writer_factory()
 
 
+#: The only keys a blind wake may add to the stdout wake line. A closed set:
+#: the payload is injected verbatim into the woken turn's prompt, so anything
+#: that leaks in here is something the turn will read as fact.
+_BLIND_WAKE_KEYS = ("dispatch_expected", "dispatch_variant")
+
+
 def _blind_wake(basis: str) -> int:
     """Wake with no decision, but never without a trace and never bare.
 
     The two guarantees, and the 2026-09-02 tick that forced them, live in the
-    sibling ``blind_wake.py``. A missing sibling degrades to the pre-fix
+    sibling ``failure_note.py``. A missing sibling degrades to the pre-fix
     behaviour, which is why that failure is loud rather than swallowed.
     """
-    mod = _load_sibling_module("blind_wake.py", "cvt_blind_wake")
+    mod = _load_sibling_module("failure_note.py", "cvt_failure_note")
     if mod is None:
         sys.stderr.write("[pre_run] blind_wake sibling missing; waking bare\n")
         return _emit_wake(basis=basis)
-    return _emit_wake(
-        basis=basis,
-        extra=mod.wake_blind(
-            basis,
-            load_sibling=_load_sibling_module,
-            writer_factory=_sibling_writer_factory,
-            skill_name=SKILL_NAME,
-            next_scheduled_at=_next_scheduled_at(datetime.now(timezone.utc)),
-        ),
+    extra = mod.render_failure_note(basis, _load_sibling_module, "cvt_dispatch_envelope")
+    mod.write_row(
+        basis,
+        writer_factory=_sibling_writer_factory,
+        skill_name=SKILL_NAME,
+        next_scheduled_at=_next_scheduled_at(datetime.now(timezone.utc)),
+        extra=extra,
     )
+    return _emit_wake(basis=basis, extra={k: v for k, v in extra.items() if k in _BLIND_WAKE_KEYS})
 
 
 def main() -> int:
