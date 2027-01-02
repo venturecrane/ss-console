@@ -1,0 +1,22 @@
+[project]
+name = "smd-operator-core"
+version = "0.1.0"
+description = "The Core System's components, as the package `core`. NOT published; installed from this path into the seat's Hermes venv, and copied as source to the Broker's tree."
+requires-python = ">=3.11"
+# None declared, by rule: the image installs this with --no-deps, and the Broker's venv and the Hermes venv
+# have different packages. A module that needs one says so by importing it, and runs only where it is.
+dependencies = []
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+# This folder IS the package: its files install under `core/`. Every component folder is taken without being
+# named here, so a new one cannot be left out. A path rewrite cannot be installed editable: reinstall after a
+# change, or put `operator/` on the path, which finds the same package.
+[tool.hatch.build.targets.wheel]
+include = ["/**/*.py"]
+exclude = ["/tests", "/.venv"]
+
+[tool.hatch.build.targets.wheel.sources]
+"" = "core"

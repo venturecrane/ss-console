@@ -32,6 +32,8 @@ from adapter.audit_log import ACCEPTED_ACTION_TYPES  # noqa: E402 - needs the op
 from adapter.work_kinds import both_actions  # noqa: E402 - needs the operator root on sys.path too
 
 BROKER = OPERATOR / "workspace_broker"
+#: Where its modules go when they move to their component.
+CORE = OPERATOR / "core"
 VOCABULARY = OPERATOR / "contracts" / "audit-action-vocabulary.json"
 TYPE = re.compile(r"\A[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+\Z")
 TYPE_NAME = re.compile(r"AUDIT.*TYPE|ACTION_TYPE", re.IGNORECASE)
@@ -70,7 +72,7 @@ def written_types(source: str) -> set[str]:
 def broker_types() -> dict[str, list[str]]:
     """type -> the broker modules that write it."""
     out: dict[str, list[str]] = {}
-    for path in sorted(BROKER.glob("*.py")):
+    for path in sorted([*BROKER.glob("*.py"), *CORE.glob("*/*.py")]):
         for t in written_types(path.read_text(encoding="utf-8")):
             out.setdefault(t, []).append(path.name)
     return out
