@@ -151,7 +151,7 @@ def test_an_unreachable_broker_on_a_non_holding_writer_is_classified(machine_hom
 
 
 def test_the_heartbeat_carries_the_histogram_and_an_empty_one():
-    from shared import heartbeat as hb
+    from core.caretaker import heartbeat as hb
 
     base = {
         "heartbeat_ts": "2026-10-20T00:00:00Z",

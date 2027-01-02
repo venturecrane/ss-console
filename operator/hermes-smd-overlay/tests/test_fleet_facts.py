@@ -1,4 +1,4 @@
-"""Fleet-table heartbeat fields (shared/fleet_facts.py + build_payload wiring).
+"""Fleet-table heartbeat fields (core/caretaker/fleet_facts.py + build_payload wiring).
 
 Null is unknown, 0 is none. The tests that matter most are the ones where a
 seat must NOT look idle: a stale or malformed kind file makes every task sum
@@ -13,9 +13,8 @@ import os
 from typing import Any
 
 import pytest
-
-from shared import fleet_facts as ff
-from shared import heartbeat as hb
+from core.caretaker import fleet_facts as ff
+from core.caretaker import heartbeat as hb
 
 NOW = 1_800_000_000.0
 

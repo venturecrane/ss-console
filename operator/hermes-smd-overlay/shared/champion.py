@@ -3,7 +3,7 @@
 A CHAMPION is an insider at a client business who carries the internal case for
 the Operator to the people who decide there. SMD can enroll one on its guide
 seat (``seat.role: guide``) with a champion code: the broker writes the
-enrolled entry with label :data:`shared.sender_enrollment.CHAMPION_LABEL`
+enrolled entry with label :data:`core.gatekeeper.sender_enrollment.CHAMPION_LABEL`
 (``workspace_broker/sender_enrollment.py`` redeem). From then on the guide
 answers them like anyone enrolled, with three differences, each made in code
 and never left to the model:
@@ -254,7 +254,7 @@ def _library_names(refs: Path | None) -> frozenset[str]:
 def is_champion(address: Any) -> bool:
     """Whether this address is enrolled with a champion code (read live). Never raises."""
     try:
-        from shared import sender_enrollment
+        from core.gatekeeper import sender_enrollment
 
         return sender_enrollment.is_champion(address)
     except Exception:  # noqa: BLE001 - unreadable enrollment marks nobody
@@ -405,7 +405,7 @@ def champion_turn(session_id: Any) -> bool:
     if IN_FLIGHT.has(sid):
         return True
     try:
-        from shared.inbound import SESSION_INBOUND_ORIGIN
+        from core.gatekeeper.inbound import SESSION_INBOUND_ORIGIN
 
         origin = SESSION_INBOUND_ORIGIN.bound_this_turn(sid)
     except Exception:  # noqa: BLE001 - no origin is no champion

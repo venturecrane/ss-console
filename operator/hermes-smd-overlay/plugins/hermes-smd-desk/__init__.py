@@ -94,7 +94,7 @@ DOMAIN_ONLY = (
 
 def _tainted(session_id: str) -> bool:
     try:
-        from shared.inbound import SESSION_TAINT
+        from core.gatekeeper.inbound import SESSION_TAINT
 
         return SESSION_TAINT.is_tainted(session_id)
     except Exception:  # noqa: BLE001 - unknown taint reads as tainted

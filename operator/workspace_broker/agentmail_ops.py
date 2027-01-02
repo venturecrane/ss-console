@@ -259,7 +259,7 @@ class AgentMailOps:
     # -- verbs -------------------------------------------------------------
 
     def received(self, message_id: str) -> tuple[str, dict[str, Any]]:
-        """One message this inbox received: its ``From`` address (a claim until ``shared.sender_auth`` says otherwise)
+        """One message this inbox received: its ``From`` address (a claim until ``core.gatekeeper.sender_auth`` says otherwise)
         and the message as the vendor holds it. RAISES on any failure, and for one this inbox sent itself."""
         wanted = str(message_id or "").strip()
         if not wanted:

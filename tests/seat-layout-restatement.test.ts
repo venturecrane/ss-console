@@ -36,8 +36,6 @@ const TASKS_IDS_PREFIX = /^(tasks_|demand_|drafting_|litigation_|negotiation_)/
 const ALLOWED: Record<string, string> = {
   'scripts/sprawl/snapshot.json':
     'the sprawl census of the tree: data that counts where each literal still appears',
-  'scripts/sprawl/literal-baseline.json':
-    'the restated-literal ratchet: data that caps each literal at its remaining count (docstrings count there)',
 }
 
 /** Data files the census writes: they record literals, they do not use them. */

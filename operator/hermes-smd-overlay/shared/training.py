@@ -780,9 +780,10 @@ def turn_person(session_id: Any) -> TurnPerson | None:
     """The verified sender of the email that opened this turn, when they are on
     the seat's roster now, with their own words. None otherwise (see module
     docstring, WHO)."""
+    from core.gatekeeper.inbound import SESSION_INBOUND_ORIGIN
+
     from shared import record_store
     from shared.cron_attribution import parse_cron_session
-    from shared.inbound import SESSION_INBOUND_ORIGIN
 
     sid = session_id if isinstance(session_id, str) else ""
     if not sid or parse_cron_session(sid):

@@ -16,8 +16,8 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
+from core.caretaker import heartbeat as hb
 
-from shared import heartbeat as hb
 from shared.connector_check import ConnectorCheck
 from shared.scheduler_check import SchedulerCheck
 from shared.spec_control_check import SpecControlCheck
@@ -3107,28 +3107,13 @@ def test_enrollment_absent_when_the_ledger_cannot_be_read(tmp_path):
 
 
 def test_enrollment_vocabulary_is_the_brokers():
-    """The heartbeat's strings are the broker's: its FAILURES set, its seat-wide
-    limit and its attempt row's action type, read from the broker's own source
-    (parsed, not imported: the broker module imports its own package)."""
-    import ast
+    """What the heartbeat counts is what the Broker counts: the same refusals, its seat-wide limit and its row's type."""
+    from core.gatekeeper import enrollment_store
+    from workspace_broker import enrollment_verbs
 
-    broker = Path(__file__).resolve().parents[2] / "workspace_broker"
-    store = ast.parse((broker / "sender_enrollment.py").read_text(encoding="utf-8"))
-    names: dict[str, object] = {}
-    failures: set[object] = set()
-    for node in store.body:
-        if not isinstance(node, ast.Assign) or not isinstance(node.targets[0], ast.Name):
-            continue
-        target = node.targets[0].id
-        if isinstance(node.value, ast.Constant):
-            names[target] = node.value.value
-        if target == "FAILURES":
-            elts = node.value.args[0].elts
-            failures = {names[e.id] if isinstance(e, ast.Name) else e.value for e in elts}
-    assert failures == set(hb.SENDER_ENROLLMENT_FAILURES)
-    assert names["SEAT_MAX_FAILURES"] == hb.SENDER_ENROLLMENT_SEAT_MAX_FAILURES
-    verbs = (broker / "enrollment_verbs.py").read_text(encoding="utf-8")
-    assert f'AUDIT_TYPE = "{hb.SENDER_ENROLLMENT_ACTION}"' in verbs
+    assert set(hb.SENDER_ENROLLMENT_FAILURES) == enrollment_store.FAILURES
+    assert hb.SENDER_ENROLLMENT_SEAT_MAX_FAILURES == enrollment_store.SEAT_MAX_FAILURES
+    assert hb.SENDER_ENROLLMENT_ACTION == enrollment_verbs.AUDIT_TYPE
 
 
 def test_emitter_ships_sender_enrollment_on_a_guide_seat(tmp_path, monkeypatch):

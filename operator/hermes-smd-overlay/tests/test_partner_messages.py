@@ -14,10 +14,10 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from core.gatekeeper.inbound import SESSION_INBOUND_ORIGIN, SESSION_TAINT
 
 from shared import partner_messages as pm
 from shared import send_dispatch, space, telegram_bot
-from shared.inbound import SESSION_INBOUND_ORIGIN, SESSION_TAINT
 from shared.send_dispatch import DispatchResult
 from tests.conftest import load_plugin
 from tests.couples_fixtures import (

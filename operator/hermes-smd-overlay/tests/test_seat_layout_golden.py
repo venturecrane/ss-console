@@ -16,40 +16,33 @@ from pathlib import Path
 from types import ModuleType
 
 import pytest
+from core.caretaker import firm_files_loop, firm_inputs, fleet_facts, settings_loop, skills_loop
 
 import bootstrap.cli
-import config_applier.__main__
 import establish_intake.__main__
-import firm_inputs_applier.applier
 import shared.customer_config
-import shared.fleet_facts
 import shared.oauth_callback
 import shared.policy_profile
 import shared.review_task
 import shared.scheduler_check
 import shared.selftest_check
-import skills_applier.__main__
-import spec_applier.__main__
 from tests.conftest import load_plugin
 
-#: Imported by name (never from a string), one per golden module.
+#: The golden names each module as it was when the literals were taken.
 MODULES: dict[str, ModuleType] = {
-    m.__name__: m
-    for m in (
-        bootstrap.cli,
-        config_applier.__main__,
-        establish_intake.__main__,
-        firm_inputs_applier.applier,
-        shared.customer_config,
-        shared.fleet_facts,
-        shared.oauth_callback,
-        shared.policy_profile,
-        shared.review_task,
-        shared.scheduler_check,
-        shared.selftest_check,
-        skills_applier.__main__,
-        spec_applier.__main__,
-    )
+    "bootstrap.cli": bootstrap.cli,
+    "config_applier.__main__": settings_loop,
+    "establish_intake.__main__": establish_intake.__main__,
+    "firm_inputs_applier.applier": firm_inputs,
+    "shared.customer_config": shared.customer_config,
+    "shared.fleet_facts": fleet_facts,
+    "shared.oauth_callback": shared.oauth_callback,
+    "shared.policy_profile": shared.policy_profile,
+    "shared.review_task": shared.review_task,
+    "shared.scheduler_check": shared.scheduler_check,
+    "shared.selftest_check": shared.selftest_check,
+    "skills_applier.__main__": skills_loop,
+    "spec_applier.__main__": firm_files_loop,
 }
 
 GOLDEN = json.loads(
@@ -73,7 +66,7 @@ def test_a_plugin_default_is_the_literal_it_replaced(key: str) -> None:
 
 
 def test_the_config_applier_default_volume_is_the_literal_it_replaced() -> None:
-    from config_applier import applier
+    from core.caretaker import settings as applier
 
     default = inspect.signature(applier.apply).parameters["volume_path"].default
     assert str(default) == GOLDEN["config_applier.applier:apply(volume_path=)"]

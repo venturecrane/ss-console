@@ -296,8 +296,6 @@ export const TEXT_PIN_POLICY_SCANS: Readonly<Record<string, string>> = {
     'Security: the workspace image grants sudo for exactly two scripts, by each spelling.',
   'tests/ops-requests.test.ts':
     'Contract: every task table is covered by the request index queries.',
-  'operator/hermes-smd-overlay/tests/test_heartbeat.py':
-    'Contract: the sender-enrollment action constant agrees.',
   'operator/hermes-smd-overlay/tests/test_dispatch_body_stamp.py':
     "Contract: the send-render mirror is the send verifier's stamp contract.",
   'operator/hermes-smd-overlay/tests/test_rule_reader_registry.py':

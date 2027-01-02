@@ -8,9 +8,9 @@ gets one fixed sentence and SMD keeps the record. The rule tool itself is
 from __future__ import annotations
 
 import pytest
+from core.gatekeeper.inbound import SESSION_INBOUND_ORIGIN, SESSION_TAINT, InboundOrigin
 
 from shared import smd_owed
-from shared.inbound import SESSION_INBOUND_ORIGIN, SESSION_TAINT, InboundOrigin
 from shared.pending_acts import PENDING_ACTS
 from tests.conftest import load_plugin
 from tests.email_turn import email_arrived, open_email

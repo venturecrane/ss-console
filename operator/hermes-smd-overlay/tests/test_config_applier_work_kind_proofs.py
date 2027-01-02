@@ -20,10 +20,10 @@ import stat
 from pathlib import Path
 
 import pytest
+from core.caretaker import kind_proofs as lp
+from core.caretaker import settings_loop as applier_main
+from core.caretaker.settings_loop import PollLoop
 
-from config_applier import __main__ as applier_main
-from config_applier import work_kind_proofs as lp
-from config_applier.__main__ import PollLoop
 from shared import work_kind_proofs as gate
 
 SLUG = "ashton-price"
@@ -131,8 +131,8 @@ def test_the_loop_the_entrypoint_launches_carries_the_adopter(monkeypatch, tmp_p
         "SMD_APPLIER_VOLUME_PATH": str(tmp_path / "customer.yaml"),
     }.items():
         monkeypatch.setenv(name, value)
-    monkeypatch.setattr(applier_main, "_build_s3_client", lambda: FakeVault())
-    monkeypatch.setattr(applier_main, "audit_client_from_env", lambda **_kw: None)
+    monkeypatch.setattr(applier_main.root, "vault_client", lambda _who: FakeVault())
+    monkeypatch.setattr(applier_main.root, "recorder_client", lambda _slug: None)
     monkeypatch.setattr(applier_main, "_build_spec_verifier", lambda *a: None)
 
     loop = applier_main.build_loop()

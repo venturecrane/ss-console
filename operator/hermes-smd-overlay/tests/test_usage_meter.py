@@ -9,8 +9,8 @@ vs system fallback), and the hard rule that metering can never fail a turn.
 from __future__ import annotations
 
 import pytest
+from core.gatekeeper import inbound
 
-from shared import inbound
 from tests.conftest import load_plugin
 
 _MOD = load_plugin("hermes-smd-usage")

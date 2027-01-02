@@ -13,9 +13,9 @@ import importlib
 import json
 
 import pytest
+from core.caretaker import heartbeat
 
 from shared import (
-    heartbeat,
     reply_could_not,
     rule_reading,
     smd_owed,

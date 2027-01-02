@@ -17,9 +17,9 @@ from __future__ import annotations
 from dataclasses import replace
 
 import pytest
+from core.gatekeeper.inbound import SESSION_INBOUND_ORIGIN, SESSION_TAINT
 
 from shared import act_broker, firm_question, reply_reader, rule_dispatch, silence, smd_owed
-from shared.inbound import SESSION_INBOUND_ORIGIN, SESSION_TAINT
 from shared.pending_acts import PENDING_ACTS, WHICH_QUESTION
 from tests.conftest import load_plugin
 from tests.rule_turns import bound_turn

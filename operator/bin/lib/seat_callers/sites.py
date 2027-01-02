@@ -255,6 +255,18 @@ OVERRIDES: dict[str, dict[str, Any]] = {
     "operator/hermes-smd-overlay/shared/seat_file.py::read": {
         "kwargs": lambda c, m: {"path": c.path, "parse": seat_config.parse},
     },
+    "operator/core/caretaker/bundle_boot.py::_decide": {
+        "kwargs": lambda c, m: {"client": None, "spec": m.TASKS},
+    },
+    # It parses the work kinds' proofs file. The Caretaker reads that and customer.yaml through one
+    # fetch, and what that fetch returns is followed to every caller of it.
+    "operator/hermes-smd-overlay/shared/work_kind_proofs.py::_parse": {
+        "skip": "it is handed kind-proofs.yaml, never customer.yaml: the two share only the function that fetches them"
+    },
+    "operator/core/caretaker/skills_volume.py::refresh_profiles": {
+        "kwargs": lambda c, m: _booted_home(c),
+    },
+    # The same one where it stood before it moved: a tree from then is called with this table too.
     "operator/hermes-smd-overlay/skills_applier/sync.py::refresh_profiles": {
         "kwargs": lambda c, m: _booted_home(c),
     },
@@ -265,8 +277,8 @@ OVERRIDES: dict[str, dict[str, Any]] = {
     "operator/templates/pre_run_gate.py::routine_label": {"kwargs": lambda c, m: {"skill": "statute-watch"}},
     "operator/workspace_broker/knowledge_for.py::_broker": {"kwargs": lambda c, m: {"question": {"work": "memo"}}},
     "operator/workspace_broker/medchron_ledger.py::skill_settings": {"kwargs": lambda c, m: {"name": m.SKILL_NAME}},
-    "operator/workspace_broker/sender_enrollment_cli.py::partition_roots": {"kwargs": lambda c, m: {"config": c.path}},
-    "operator/workspace_broker/sender_enrollment_cli.py::listed_addresses": {
+    "operator/core/gatekeeper/enrollment_cli.py::partition_roots": {"kwargs": lambda c, m: {"config": c.path}},
+    "operator/core/gatekeeper/enrollment_cli.py::listed_addresses": {
         "kwargs": lambda c, m: {"config": c.path, "store": SimpleNamespace(enrolled_addresses=list)},
     },
     "operator/workspace_broker/establishment_acts.py::ActProposals._seat_config": {
@@ -279,14 +291,15 @@ OVERRIDES: dict[str, dict[str, Any]] = {
     "operator/templates/skill_helpers.py::writer_factory": {
         "kwargs": lambda c, m: {"writer_cls": lambda sock, slug: {"socket": sock, "slug": slug}},
     },
-    "operator/hermes-smd-overlay/shared/heartbeat.py::emitter_from_env": {
+    "operator/core/caretaker/loop.py::require_env": {
+        "kwargs": lambda c, m: {"name": "CUSTOMER_SLUG", "who": "the caller table"},
+    },
+    "operator/core/caretaker/heartbeat.py::emitter_from_env": {
         "kwargs": lambda c, m: {"audit_db_path_fn": lambda: str(c.tmp / "audit.db")},
     },
-    "operator/hermes-smd-overlay/webhook_gate.py::_Handler._handle_runtime": {
-        "skip": "an HTTP request handler method: it runs only on a live request object the gate's server builds"
-    },
-    "operator/hermes-smd-overlay/webhook_gate.py::main": {
-        "skip": "it listens on the gate's port before it reads the slug, then serves until it is stopped"
+    # The same one where it stood before it moved: a tree from then is called with this table too.
+    "operator/hermes-smd-overlay/shared/heartbeat.py::emitter_from_env": {
+        "kwargs": lambda c, m: {"audit_db_path_fn": lambda: str(c.tmp / "audit.db")},
     },
     "operator/hermes-smd-overlay/shared/cost_breaker.py::pin_hard_stops": {
         "kwargs": lambda c, m: {"path": str(c.tmp / "hard-stops.json")},

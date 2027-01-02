@@ -8,8 +8,9 @@ from __future__ import annotations
 import json
 
 import pytest
+from core.gatekeeper import inbound_bodies
 
-from shared import inbound_bodies, reply_reader
+from shared import reply_reader
 from shared.action_classes import ActionClass, classify_tool
 from tests.test_drafting_tools import ADMIN, IMID, _clear, _email
 

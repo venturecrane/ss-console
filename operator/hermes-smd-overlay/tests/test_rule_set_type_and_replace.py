@@ -22,10 +22,10 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import pytest
+from core.caretaker.firm_forms import MAX_ADJUSTMENTS, parse_and_verify, render_spec
 
 from establish_intake.intake import EstablishIntake
 from shared import wording_rules, wording_rules_store
-from spec_applier.applier import MAX_ADJUSTMENTS, parse_and_verify, render_spec
 from tests.test_establish_intake_firm_adjust import (
     KEY,
     FakeS3,

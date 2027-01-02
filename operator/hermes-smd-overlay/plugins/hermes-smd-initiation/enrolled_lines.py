@@ -18,7 +18,7 @@ def enrolled_name_line(cfg: Any, sender: str) -> str:
     """The name SMD issued an enrolled person's invite code for, as one
     platform-stated line, or ``""``. Never a placeholder when there is no name."""
     try:
-        from shared import sender_enrollment
+        from core.gatekeeper import sender_enrollment
 
         if not sender_enrollment.enabled_in(cfg.raw):
             return ""

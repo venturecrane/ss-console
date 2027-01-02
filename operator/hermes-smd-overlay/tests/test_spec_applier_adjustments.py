@@ -30,7 +30,7 @@ import hashlib
 import io
 import json
 
-from spec_applier.applier import (
+from core.caretaker.firm_forms import (
     MANIFEST_NAME,
     MAX_ADJUSTMENTS,
     SCHEMA_VERSION,

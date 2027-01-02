@@ -18,10 +18,11 @@ from pathlib import Path
 
 import pytest
 import yaml
+from core.gatekeeper import inbound
+from core.gatekeeper.inbound import SESSION_TAINT
 
 from bootstrap.cron_materialize import materialize_cron
-from shared import cron_attribution, inbound, send_anchor, send_dispatch, space, space_delivery
-from shared.inbound import SESSION_TAINT
+from shared import cron_attribution, send_anchor, send_dispatch, space, space_delivery
 from tests.conftest import load_plugin
 
 P1, P2 = "pat@example.com", "sam@example.com"

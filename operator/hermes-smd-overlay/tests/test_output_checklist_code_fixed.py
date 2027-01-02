@@ -12,9 +12,10 @@ and the spec floors are stubbed, so a refusal here is the gate's own.
 from __future__ import annotations
 
 import pytest
+from core.gatekeeper import inbound
+from core.gatekeeper.inbound import SESSION_TAINT, TRUST_CLASS_UNKNOWN_EXTERNAL
 
-from shared import inbound, output_checklist, provenance, send_dispatch, spec_gate
-from shared.inbound import SESSION_TAINT, TRUST_CLASS_UNKNOWN_EXTERNAL
+from shared import output_checklist, provenance, send_dispatch, spec_gate
 from tests.conftest import load_plugin
 
 trust = load_plugin("hermes-smd-trust")

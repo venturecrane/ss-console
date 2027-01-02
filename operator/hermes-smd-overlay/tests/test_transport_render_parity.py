@@ -79,7 +79,8 @@ from __future__ import annotations
 
 import json
 
-from shared import inbound
+from core.gatekeeper import inbound
+
 from tests.conftest import load_plugin
 
 _TO = "greg@whitfield.example"

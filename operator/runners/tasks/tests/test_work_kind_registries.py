@@ -143,7 +143,7 @@ def test_every_work_kind_heartbeat_is_read_by_the_seat_fleet_facts(mod: ModuleTy
     # The overlay sums every kind's heartbeat into the fleet table's task counts;
     # a kind of work it does not list runs tasks the console never sees.
     beat = _heartbeat(mod)
-    src = (_OPERATOR / "hermes-smd-overlay" / "shared" / "fleet_facts.py").read_text(encoding="utf-8")
+    src = (_OPERATOR / "core" / "caretaker" / "fleet_facts.py").read_text(encoding="utf-8")
     assert f'"{beat}",' in src, (
         f"fleet_facts.WORK_KIND_HEARTBEATS does not read {beat!r} (lane {_work_kind_name(mod)!r})"
     )

@@ -89,7 +89,7 @@ def _sessions(kwargs: dict[str, Any]) -> tuple[str, str]:
 
 def _marker(raw: str) -> Any:
     def _mark(session_id: str) -> None:
-        from shared.inbound import SESSION_TAINT, TRUST_CLASS_WEB_DERIVED
+        from core.gatekeeper.inbound import SESSION_TAINT, TRUST_CLASS_WEB_DERIVED
 
         for sid in {raw, session_id}:
             SESSION_TAINT.mark(sid, TRUST_CLASS_WEB_DERIVED)

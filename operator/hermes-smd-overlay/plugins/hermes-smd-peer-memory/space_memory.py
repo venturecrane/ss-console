@@ -21,9 +21,10 @@ from __future__ import annotations
 import logging
 from typing import Any
 
+from core.gatekeeper.inbound import SESSION_TAINT
+
 from shared import space as space_mod
 from shared import space_taint
-from shared.inbound import SESSION_TAINT
 
 from . import store
 

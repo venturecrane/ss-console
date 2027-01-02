@@ -20,7 +20,9 @@ import logging
 from collections.abc import Callable, Iterable
 from typing import Any
 
-from shared import escalation_ledger, inbound_bodies, reply_reader
+from core.gatekeeper import inbound_bodies
+
+from shared import escalation_ledger, reply_reader
 from shared.digest_reply_ref import RAISE_EVENTS, valid_digest_number, valid_snooze_days
 
 logger = logging.getLogger(__name__)

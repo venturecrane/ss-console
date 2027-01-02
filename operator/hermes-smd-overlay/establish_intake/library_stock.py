@@ -42,10 +42,11 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from core.caretaker import firm_library as lib
+
 from establish_intake import library_accept as A
 from establish_intake.intake import STATUS_ACCEPTED_PENDING, STATUS_INSTALLED, STATUS_REJECTED
 from shared import library_ledger as L
-from spec_applier import library as lib
 
 #: ``operator_connector_sdk.library.resolver.SMD_STOCKED``: the resolver reads
 #: a file stocked this way from the seat's kept copy alone.

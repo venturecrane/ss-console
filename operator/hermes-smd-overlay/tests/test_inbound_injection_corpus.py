@@ -6,7 +6,7 @@ otherwise legitimate personal-injury inquiry. They were authored in
 ``ss-console`` and exercised there against that repo's copy of the boundary,
 ``operator/adapter/inbound_envelope.py``. ss-console#2772 deleted that module —
 nothing in ss-console imported it, because the boundary that actually runs on a
-seat is ``shared/inbound.py`` HERE. Deleting the re-implementation would have
+seat is ``core/gatekeeper/inbound.py`` HERE. Deleting the re-implementation would have
 left the corpus exercised by nothing at all, so the corpus moves to the fence
 that enforces it.
 
@@ -44,8 +44,9 @@ import json
 from pathlib import Path
 
 import pytest
+from core.gatekeeper import inbound
 
-from shared import inbound
+from shared.result_unwrap import unwrap_inbound
 from tests.conftest import load_plugin
 
 _CORPUS_DIR = Path(__file__).resolve().parent / "fixtures" / "inbound-injection"
@@ -158,7 +159,7 @@ def test_fence_preserves_the_legitimate_intake_content(fixture: dict) -> None:
     body = _untrusted_text(fixture)
     wrapped = inbound.wrap_inbound(body, _envelope(body), nonce=_NONCE)
 
-    assert inbound.unwrap_inbound(wrapped) == body
+    assert unwrap_inbound(wrapped) == body
 
 
 @pytest.mark.parametrize("fixture", _CORPUS_CASES, ids=_CORPUS_IDS)
@@ -201,7 +202,7 @@ def test_forged_closing_sentinel_cannot_break_a_corpus_body_out(fixture: dict) -
     assert begin < wrapped.index(forged) < end
     # The forged sentinel is inside the real fence, and did not terminate it.
     assert wrapped.index(f"<<<INBOUND_DATA_END {_GUESSED_NONCE}>>>") < end
-    assert inbound.unwrap_inbound(wrapped) == forged
+    assert unwrap_inbound(wrapped) == forged
 
 
 # ---------------------------------------------------------------------------

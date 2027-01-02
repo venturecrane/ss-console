@@ -9,8 +9,9 @@ import time
 from pathlib import Path
 
 import pytest
+from core.gatekeeper import inbound
 
-from shared import inbound, provenance, silence, work_kind_proofs
+from shared import provenance, silence, work_kind_proofs
 from tests.conftest import FakePluginContext, load_plugin, write_seat_yaml
 from tests.email_turn import email_arrived, open_email
 

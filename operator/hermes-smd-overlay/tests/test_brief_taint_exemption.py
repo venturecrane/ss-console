@@ -15,10 +15,11 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
+from core.gatekeeper import inbound
+from core.gatekeeper.inbound import SESSION_TAINT, TRUST_CLASS_UNKNOWN_EXTERNAL
 
-from shared import inbound, send_dispatch, spec_gate
+from shared import send_dispatch, spec_gate
 from shared.casework_acts import CASEWORK_ACTS
-from shared.inbound import SESSION_TAINT, TRUST_CLASS_UNKNOWN_EXTERNAL
 from tests.conftest import load_plugin
 
 trust = load_plugin("hermes-smd-trust")

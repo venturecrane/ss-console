@@ -22,7 +22,8 @@ for at in (OPERATOR, OPERATOR / "runners/tasks", OPERATOR / "connectors/_contrac
     sys.path.insert(0, str(at))
 
 from records_contract import both_names, review_row  # noqa: E402 - the path is set just above
-from shared import handed_cards, heartbeat, review_task, turn_sources  # noqa: E402 - the path is set just above
+from core.caretaker import heartbeat  # noqa: E402 - the path is set just above
+from shared import handed_cards, review_task, turn_sources  # noqa: E402 - the path is set just above
 from tasks import (  # noqa: E402 - the path is set just above
     demand_work_kind,
     drafting_work_kind,

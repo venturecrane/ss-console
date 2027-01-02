@@ -273,7 +273,7 @@ def _session_calls(conn: sqlite3.Connection, sessions: list[str], horizon: str) 
 
     One fixed query over the window, filtered here: the window is days of one
     seat's calls, and a fixed statement is one no placeholder list can bend."""
-    from shared import heartbeat
+    from core.caretaker import heartbeat
 
     wanted = set(sessions)
     out: dict[str, list] = {s: [] for s in sessions}
@@ -625,7 +625,7 @@ def decide(
     ``audit_conn``. Raises on a ledger it cannot read; the leg then sends
     nothing this tick rather than deciding "no reply" from a failed read.
     """
-    from shared import heartbeat
+    from core.caretaker import heartbeat
 
     now = now.astimezone(timezone.utc)
     held = _hold_cards(requests, audit_conn, proofs, done, now) if proofs is not None else []

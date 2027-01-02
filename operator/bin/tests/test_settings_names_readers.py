@@ -30,7 +30,7 @@ from bin.tests import settings_words as words
 from bin.tests import test_seat_limit_parity as parity
 from bootstrap.translate import translate_customer_yaml
 from bootstrap.validate import validate_customer_yaml
-from config_applier import applier
+from core.caretaker import settings as applier
 from operator_connector_sdk import seat_limit
 from safety_substrate.invariants import trust_plugin
 from shared import capabilities, exposure_override, seat_doc

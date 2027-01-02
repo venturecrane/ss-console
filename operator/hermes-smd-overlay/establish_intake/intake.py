@@ -81,9 +81,15 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from core.caretaker.firm_forms import (
+    MAX_ADJUSTMENT_TEXT_BYTES,
+    MAX_ADJUSTMENTS,
+    render_spec,
+)
+from core.caretaker.firm_preferences import person_pref_key, previous_person_pref_key
+from core.caretaker.settings import atomic_write
 from core.recorder.ids import iso_utc, sha256
 
-from config_applier.applier import atomic_write
 from establish_intake import gates, retire
 from shared import wording_rules
 from shared.person_prefs import (
@@ -92,12 +98,6 @@ from shared.person_prefs import (
     normalize_person_address,
     person_slug,
 )
-from spec_applier.applier import (
-    MAX_ADJUSTMENT_TEXT_BYTES,
-    MAX_ADJUSTMENTS,
-    render_spec,
-)
-from spec_applier.preferences import person_pref_key, previous_person_pref_key
 
 logger = logging.getLogger(__name__)
 

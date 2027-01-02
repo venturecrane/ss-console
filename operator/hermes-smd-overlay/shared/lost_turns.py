@@ -24,7 +24,9 @@ import sqlite3
 import threading
 from pathlib import Path
 
-from shared import inbound, request_index
+from core.gatekeeper import inbound
+
+from shared import request_index
 from shared.cron_session_sweep import profile_homes
 
 logger = logging.getLogger(__name__)

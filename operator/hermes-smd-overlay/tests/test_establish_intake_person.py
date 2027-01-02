@@ -34,6 +34,7 @@ import json
 from pathlib import Path
 
 import pytest
+from core.caretaker.firm_preferences import person_pref_key, previous_person_pref_key
 
 from establish_intake import gates
 from establish_intake.intake import (
@@ -43,7 +44,6 @@ from establish_intake.intake import (
     EstablishIntake,
 )
 from shared.person_prefs import PREFS_MANIFEST_NAME, person_slug
-from spec_applier.preferences import person_pref_key, previous_person_pref_key
 
 BUCKET = "smd-customer-config"
 SLUG = "pilot-smokeball"

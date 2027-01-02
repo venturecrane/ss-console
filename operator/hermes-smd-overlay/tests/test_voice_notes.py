@@ -243,7 +243,7 @@ def test_a_forged_rostered_from_is_refused_before_any_byte_is_read(
     monkeypatch: pytest.MonkeyPatch, mail_seat: None, results: Any
 ) -> None:
     """A From naming a rostered address is only a claim until the vendor's
-    verdicts authenticate it (shared/sender_auth.py). ``None`` stands for a
+    verdicts authenticate it (core/gatekeeper/sender_auth.py). ``None`` stands for a
     verdict read that failed.
 
     FALSIFIER: delete the sender_auth check in _sender_is_rostered and the

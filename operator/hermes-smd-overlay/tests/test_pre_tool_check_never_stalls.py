@@ -15,8 +15,9 @@ import time
 from pathlib import Path
 
 import pytest
+from core.caretaker import heartbeat
 
-from shared import check_stalled, gateway_identity, heartbeat, seat_config, seat_file
+from shared import check_stalled, gateway_identity, seat_config, seat_file
 from shared.customer_config import CustomerConfig, CustomerConfigError, CustomerConfigMissingError
 from shared.trust_decision import TRUST_DECISIONS
 from shared.workspace_broker import GRANT_ARG

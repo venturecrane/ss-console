@@ -14,10 +14,10 @@ import json
 import os
 
 import pytest
+from core.gatekeeper.inbound import SESSION_TAINT
 
 from shared import record_store, space, space_taint
 from shared.d1_client import D1Client
-from shared.inbound import SESSION_TAINT
 from tests.conftest import load_plugin
 from tests.couples_fixtures import (
     A_EMAIL,

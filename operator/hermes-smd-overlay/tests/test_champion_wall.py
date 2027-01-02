@@ -23,9 +23,9 @@ from pathlib import Path
 
 import pytest
 import yaml
+from core.gatekeeper import sender_enrollment as se
 
 from shared import answered_messages, champion, outbound_gate, output_checklist
-from shared import sender_enrollment as se
 from shared.pending_acts import PENDING_ACTS
 from tests.conftest import load_plugin
 from tests.test_reply import _draft, _record_origin, relay_mod  # noqa: F401 - fixture reuse
