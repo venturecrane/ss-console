@@ -332,11 +332,12 @@ def _image_release(ctx: Ctx, release_id: str) -> dict[str, Any]:
 
 def _image_rollout(ctx: Ctx, holder: str, align_on: bool | None = None) -> ImageRollout:
     """``align_on`` None (the tick) reads the bundle switch from the environment; a hand run passes its decision."""
+    reads = _Reads(ctx)
     return ImageRollout(
         ctx.store, ctx.fly, BusyGate(ctx.fly, holder, ctx.sleep, ctx.clock), PreflightChecker.for_ctx(ctx),
         SmokeRunner(ctx.runner, str(ctx.repo)), ctx.render, ctx.log, ctx.sleep, ctx.clock,
         FleetSideChecks(ctx.fly, str(ctx.repo), ctx.sleep, ctx.clock), ctx.ledger, bundle_align_for(ctx, align_on),
-        holder, SettingsNames(ctx.store, ctx.r2, _Reads(ctx).at_or_after),
+        holder, SettingsNames(ctx.store, ctx.r2, reads.at_or_after, reads.left_main),
     )  # fmt: skip
 
 

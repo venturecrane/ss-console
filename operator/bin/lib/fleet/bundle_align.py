@@ -24,7 +24,9 @@ WHICH BUNDLE. floor(X) (ordering.bundle_floor) is the last commit at or before
 the image's commit X that changed a bundle path. A bundle built at S qualifies
 for X when S is floor(X) or descends from it (it carries every bundle change X
 carries) and base(S) is X or an ancestor of it (the image the bundle needs,
-ordering.py). The newest qualifying one is chosen. When none qualifies the
+ordering.py). The newest qualifying one is chosen, among main's bundles for an
+image of main, and among every recorded one for an image main's history does not
+hold, whose own bundles main does not hold either. When none qualifies the
 bundle for floor(X) is still being published: the image tick defers that seat
 (:meth:`BundleAlign.deferrals`) and a one-seat release stops it before the
 deploy. A commit that changed no bundle path builds no bundle; its floor is the
@@ -76,14 +78,14 @@ class BundleAlign:
     def __init__(
         self,
         r2: R2,
-        releases: Callable[[], list[dict[str, Any]]],
+        releases: Callable[[str], list[dict[str, Any]]],
         authoring: set[str],
         floor_of: Callable[[str], str | None],
         at_or_after: Callable[[str, str], bool],
         base_of: Callable[[str], str | None],
         name: str = bundles.TASKS,
     ) -> None:
-        """``releases()``: the bundle releases published from main, newest first."""
+        """``releases(image_sha)``: the bundle releases an image built there may take, newest first."""
         self.r2, self.releases, self.authoring, self.name = r2, releases, authoring, name
         self.floor_of, self.at_or_after, self.base_of = floor_of, at_or_after, base_of
         self._chosen: dict[str, tuple[dict[str, Any] | None, str]] = {}
@@ -101,11 +103,10 @@ class BundleAlign:
         floor = self.floor_of(image_sha)
         if not floor:
             return None, f"no bundle floor for the image's commit {image_sha[:8]}"
-        for rel in self.releases():
+        for rel in self.releases(image_sha):
             sha = rel.get("ss_console_sha") or ""
             if not ids.SHA_RE.match(sha) or not self.at_or_after(floor, sha):
-                # Newest first: every release after this one is older than the floor too.
-                break
+                continue
             base = self.base_of(sha)
             if base and self.at_or_after(base, image_sha):
                 return rel, f"{self.name} {rel['artifact_version']} (built at {sha[:8]}; floor {floor[:8]})"
